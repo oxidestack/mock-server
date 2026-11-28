@@ -9,7 +9,8 @@
 #   emulated (tools/ci/image-job.sh: a request answered, MockServer's Testcontainers tests against it, the SBOMs),
 #   then its end-to-end suites (tools/ci/e2e-job.sh: the mixed cluster, upstream's docker-compose and helm cases);
 #   `lint-commits` is the commit-message gate over a pull request's commits; `lint-actions` is this directory's own
-#   gate. `tools-test` and `docker-tests` run on the runner itself, where Docker is.
+#   gate. `tools-test` and `docker-tests` run on the runner itself, where Docker is. `perf-gate` fails a change that
+#   raises the instructions or allocations a request beyond bench/gate-baseline.json's tolerance.
 # - Every test the repository has runs in one of these jobs, none skipped: a test that needs Docker runs where Docker
 #   is, with MOCK_SERVER_REQUIRE_DOCKER=1, so a missing daemon fails it instead of skipping it.
 #
@@ -300,6 +301,42 @@ jobs:
       - run: git submodule update --init --depth 1 upstream/mockserver
       - run: rustup component add clippy
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  perf-gate:
+    # The cost of a request may not rise (bench/README.md, "The performance gate"): instructions and allocations per
+    # request of the data-plane rows at WARN (matched, unmatched, json, headers × 1 and 1,000 expectations), counted by
+    # Valgrind's Callgrind and the `alloc-count` build, against bench/gate-baseline.json. Counts, not times, so a shared
+    # runner gives the figures the baseline's machine gave. Its own release build: the conformance job's has no
+    # `alloc-count`, and a copy of it would wait for the dashboard. No submodule: the build embeds no dashboard.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    container: rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      # Debian bookworm's Valgrind (3.19) and the image's glibc are part of the measurement: the baseline names its
+      # Valgrind, and a new image digest is a new baseline.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends valgrind python3 >/dev/null
+      - run: cargo build --locked --release --features alloc-count --bin mock-server
+      - run: python3 bench/gate.py target/release/mock-server --out target/perf-gate
+      # Kept on success as well: its results.json holds the figures a deliberate change records as the baseline.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: perf-gate
+          path: target/perf-gate/
+          retention-days: 7
+          if-no-files-found: ignore
 
   licenses:
     # The CNCF third-party licence policy (`make licenses`): third_party/ byte for byte as third_party/MANIFEST

@@ -126,6 +126,8 @@ google-cloud-auth = "1.17.0"
 # The GCS JSON API calls the SDK makes over gRPC only (`src/blob/gcs.rs`); the version the SDK already uses.
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls"] }
 crc32c = "0.6.8"
+# The `alloc-count` build counts calls into the image's allocator on every target (src/alloc_count.rs).
+mimalloc = { version = "0.1", default-features = false, optional = true }
 
 # The static musl image's allocator: musl's own malloc is one lock, 3-4x slower at --cpus 2 on amd64.
 # mimalloc is MIT. Other targets keep the system allocator.
@@ -133,9 +135,10 @@ crc32c = "0.6.8"
 mimalloc = { version = "0.1", default-features = false }
 
 # `alloc-count`: the binary counts its allocator calls and prints them on SIGUSR1 (src/alloc_count.rs), for
-# bench/run.sh's allocations per request. Benchmark builds only; no release enables it.
+# bench/run.sh's allocations per request and CI's performance gate (bench/gate.py). Benchmark builds only; no release
+# enables it.
 [features]
-alloc-count = []
+alloc-count = ["dep:mimalloc"]
 
 # build.rs compresses the embedded dashboard bundle (the same crate inflates it at runtime).
 [build-dependencies]

@@ -1,7 +1,9 @@
 # Benchmarks
 
 `bench/run.sh` puts the same HTTP load on mock-server and on the MockServer image `oracle.env` pins, and writes down
-what it measured. `bench/startup.sh` times a container's start to its `started on port` line.
+what it measured. `bench/startup.sh` times a container's start to its `started on port` line. `bench/gate.py` is
+CI's performance gate: instructions and allocations a request against a committed baseline
+([The performance gate](#the-performance-gate)).
 
 ## Running it
 
@@ -150,6 +152,78 @@ ALLOC_IMAGE=mock-server:alloc-count RESULTS=site/public/benchmarks/results.json 
 The image profile's fat LTO needs several GiB to link; a Docker VM with too little memory kills the link. The counts
 do not depend on it, so such a machine can build the counting image from a copy of the `Dockerfile` with
 `ENV CARGO_PROFILE_IMAGE_LTO=thin` before the `cargo auditable build` step.
+
+## The performance gate
+
+`bench/run.sh` takes hours on a machine of its own, so it cannot stop a change. The `perf-gate` job of
+`.github/workflows/ci.yml` does: on every push it runs [`gate.py`](gate.py), which measures what a request costs on
+the data-plane rows above at `WARN` (`matched`, `unmatched`, `json`, `headers`, each at 1 and 1,000 expectations) and
+fails when a row costs more than [`gate-baseline.json`](gate-baseline.json) allows. Speed was not gated before, and
+in two months it went from ~12 to ~46 µs a request without anyone noticing.
+
+### What it counts, and why counts
+
+A shared CI runner's wall clock and CPU time vary by tens of percent from run to run, more than any regression worth
+catching. Hardware counters (`perf stat -e instructions`) are not exposed on GitHub's hosted runners. So the gate
+counts two things that do not depend on the machine:
+
+- **instructions a request**: the server runs under Valgrind's Callgrind, which counts every user-space instruction
+  it executes. The kernel's share (a `recvfrom` and a `sendto` a request) is not counted; a change that adds
+  system calls shows only in their user-space side, and bench/run.sh's CPU time a request remains the full figure.
+- **allocations a request**: the `alloc-count` build's counters (see above), alloc and alloc_zeroed calls.
+
+Both come from one binary, `cargo build --release --features alloc-count`, in the job's pinned image
+(`rust:1.98.0-bookworm` by digest, Debian's Valgrind 3.19). Valgrind presents the same CPU to the program on any
+host, so glibc picks the same routines, and the same commit gives the same counts on a 2-vCPU runner and on a
+32-core VM of the same architecture.
+
+### One measurement
+
+For each row `gate.py` starts the binary under `valgrind --tool=callgrind` with
+`MOCKSERVER_LOG_LEVEL=WARN`, two tokio workers (`MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT=2`, whatever the runner's
+cores) and `MOCKSERVER_MAX_LOG_ENTRIES=1000`. It creates the row's expectations (bench/run.sh's, the same bodies),
+sends 1,200 warm-up requests, which fill the event log so that the window runs in the steady state where every
+request evicts the oldest entry, and signals the server (`SIGUSR1`). In the `alloc-count` build that signal dumps
+and zeroes Callgrind's counters (a Valgrind client request, a no-op outside Valgrind) and prints the allocation
+counters. Then 2,000 requests, one after another on one keep-alive connection from a Python
+client outside Valgrind, and a second signal. The second dump's instruction total and the difference of the two
+allocation lines, each divided by 2,000, are the row's figures. A row takes 5-50 s (`json`-1000); the job about 15 minutes, most
+of it the release build.
+
+### Spread and tolerance
+
+Run to run, on the same binary (x86_64, an 8-vCPU VM, three runs of every row): instructions a request vary by at
+most 0.84 % (`json`-1, whose 4 KiB body arrives in a varying number of reads), 0.5 % on `json`-1000 and 0.35 % or
+less on every other row; allocations a request do not vary at all (each row allocates a whole number of times a
+request). The counting build uses mimalloc, the image's allocator, on every target: with glibc's malloc one row
+(`headers`-1) cost 6-7 % more in one run out of five, inside malloc's own consolidation. Hence the tolerance in
+`gate-baseline.json`:
+
+- instructions: **+2 %** over the baseline fails the row, more than twice the widest spread;
+- allocations: **+0.5** a request fails it, so a single new allocation on the path fails the gate.
+
+Each row's lowest figures over its runs count (noise only adds). A row over its tolerance is measured twice more
+before the gate fails, so a rare outlier does not fail a change and a regression, there in every run, still does. A
+row cheaper than its baseline beyond the tolerance passes, with a note asking for a new baseline, so that the gain is
+held from then on. A baseline takes the lowest of three runs (`--record`).
+
+### The baseline
+
+`gate-baseline.json` holds one figure pair per row for `x86_64`, the runner's architecture, with the Valgrind it was
+counted with. It changes only by a commit that says why. To record it, on any x86_64 machine with Docker (a dc-pool
+VM; the Mac must not emulate amd64), from the repository's root:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922 \
+  bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends valgrind python3 >/dev/null &&
+           cargo build --locked --release --features alloc-count --bin mock-server &&
+           python3 bench/gate.py target/release/mock-server --record'
+```
+
+or take the `results.json` of the `perf-gate` artifact a CI run keeps. The same command without `--record` is the
+gate as CI runs it; `--repeat 3 --no-compare` measures every row three times and prints the spread, which works on an
+arm64 machine too (its counts differ from x86_64's and have no baseline). The image's digest and `warmup_requests`,
+`requests` in the baseline are part of the measurement: changing any of them is a new baseline.
 
 ## Publishing a run
 
