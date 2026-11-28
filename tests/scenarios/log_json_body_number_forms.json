@@ -1,0 +1,127 @@
+{
+ "steps": [
+  {
+   "note": "every number form in one body the log writes from its text",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"n\":[1,-7,9223372036854775807,9223372036854775808,-123456789012345678901234567890,-0,0,1.50,0.1,-0.0,100.000,0.000,1e3,1E+3,-1e3,2.0E-3,1e400,-1e400,1e-400,-1e-400,123e-2,0e0,0.12345678901234567890123,3.141592653589793238462643383279,1e21,1.0E7,1E-7,0.0001,0.001,9999999.99,12345678.9,4.9e-324,1.7976931348623157e308]}"
+  },
+  {
+   "note": "the same forms in a body the log writes from its tree (a repeated key)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"n\":[0],\"n\":[1,-7,9223372036854775807,9223372036854775808,-123456789012345678901234567890,-0,0,1.50,0.1,-0.0,100.000,0.000,1e3,1E+3,-1e3,2.0E-3,1e400,-1e400,1e-400,-1e-400,123e-2,0e0,0.12345678901234567890123,3.141592653589793238462643383279,1e21,1.0E7,1E-7,0.0001,0.001,9999999.99,12345678.9,4.9e-324,1.7976931348623157e308]}"
+  },
+  {
+   "note": "a scalar body 1e3 (REQUESTS keeps the raw bytes of one its BigDecimal does not write back)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "1e3"
+  },
+  {
+   "note": "a scalar body 1.50 (REQUESTS keeps the raw bytes of one its BigDecimal does not write back)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "1.50"
+  },
+  {
+   "note": "a scalar body -0.0 (REQUESTS keeps the raw bytes of one its BigDecimal does not write back)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "-0.0"
+  },
+  {
+   "note": "a scalar body 1e400 (REQUESTS keeps the raw bytes of one its BigDecimal does not write back)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "1e400"
+  },
+  {
+   "note": "a scalar body 123456789012345678901234567890 (REQUESTS keeps the raw bytes of one its BigDecimal does not write back)",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "123456789012345678901234567890"
+  },
+  {
+   "note": "one number in an object, 1e3",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1e3}"
+  },
+  {
+   "note": "one number in an object, 1.0",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1.0}"
+  },
+  {
+   "note": "one number in an object, -0.0",
+   "method": "POST",
+   "path": "/numbers",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":-0.0}"
+  },
+  {
+   "note": "the log prints each fraction or exponent as a double",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/numbers"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "body": {
+    "path": "/numbers"
+   },
+   "mask": [
+    "\"epochTime\" : \\d+"
+   ]
+  },
+  {
+   "note": "the retrieved requests keep each as a BigDecimal",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS&format=JSON",
+   "body": {
+    "path": "/numbers"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON",
+   "body": {
+    "path": "/numbers"
+   }
+  }
+ ]
+}

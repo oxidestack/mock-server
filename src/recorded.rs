@@ -2461,7 +2461,7 @@ fn received_text_into(out: &mut String, scratch: &mut String, logged: &crate::lo
 /// A request as log lines print it (`received request`, `request … didn't match`, …): the ordered form with the
 /// body as its bare value — JSON as JSON, text as a string, binary as its base64.
 pub fn logged(request: &HttpRequest) -> Value {
-    let mut logged = bare_body(ordered(request));
+    let mut logged = bare_body(ordered_with(request, BodyForm::Logged));
     // The log's request printer leaves out the wire bytes of a decoded body (oracle, scenario request_decoding_codings).
     if let Some(o) = logged.as_object_mut() {
         o.remove("originalBody");
@@ -2597,7 +2597,7 @@ impl serde::Serialize for LoggedView<'_> {
         if let Some(text) = logged_json_body_text(request, 1 + self.1) {
             // the text as it is: a number's text is what `serde_json` writes without a change
             o.serialize_entry("body", &serde_json::Number::from_string_unchecked(text))?;
-        } else if let Some(body) = request_body_json(request, BodyForm::Ordered) {
+        } else if let Some(body) = request_body_json(request, BodyForm::Logged) {
             o.serialize_entry("body", &bare(body))?;
         }
         o.end()
@@ -3047,8 +3047,11 @@ fn cookies_value(cookies: &[(String, String)]) -> Value {
 pub enum BodyForm {
     /// `retrieve?type=REQUESTS`, verification messages: typed bodies with `rawBytes` (JSON only when not compact).
     Flat,
-    /// `REQUEST_RESPONSES`, logs: untyped text without `Content-Type`, JSON without `rawBytes`.
+    /// `REQUEST_RESPONSES`: untyped text without `Content-Type`, JSON without `rawBytes`.
     Ordered,
+    /// Log lines and `LOG_ENTRIES` ([`logged`]): [`Self::Ordered`] with a JSON body's fractions and exponents as `LogEntry`
+    /// reads them, `double`s ([`crate::model::logged_double_in_place`]).
+    Logged,
     /// Recorded expectations: always typed, always `rawBytes`.
     Recorded,
 }
@@ -3137,19 +3140,28 @@ fn json_body(body: &[u8], ct: &str, media: &crate::media_type::MediaType, form: 
     let parsed = if blank { None } else { crate::json::parse_lenient(text.as_bytes()).ok() };
     // `rawBytes` is only kept, on the request-retrieval path, when the bytes are not simply the compact rendering of
     // the JSON (`OBJECT_MAPPER.writeValueAsBytes(jsonNode)`).
-    // Only the flat form asks (the log's ordered form, rendered for each console line, never does).
-    let compact = form == BodyForm::Flat && parsed.as_ref().is_some_and(|v| crate::json::compact(v).as_bytes() == body);
+    // Only the flat form asks (the log's form, rendered for each console line, never does). The tree is
+    // written with its numbers as `BigDecimal`s: `{"a":1e3}` is written `{"a":1E+3}`, and `-0.0` as `0.0`.
+    let mut compact = false;
     let json = match parsed {
+        // the log reads the body with the default mapper: a fraction or an exponent is a `double`, a value node too
+        Some(mut v) if form == BodyForm::Logged => {
+            crate::model::logged_double_in_place(&mut v);
+            v
+        }
         Some(mut v) => {
             crate::model::big_decimal_in_place(&mut v);
-            if v.is_array() || v.is_object() || crate::json::compact(&v) == text { v } else { crate::model::number(&text) }
+            let container = v.is_array() || v.is_object();
+            let written = (form == BodyForm::Flat || !container).then(|| crate::json::compact(&v));
+            compact = form == BodyForm::Flat && written.as_deref().is_some_and(|w| w.as_bytes() == body);
+            if container || written.as_deref() == Some(text.as_str()) { v } else { crate::model::number(&text) }
         }
         None if blank => Value::Null,
         None => Value::String(text),
     };
     // `JsonBodyDTOSerializer`: a body with only default values (the default content type, and no `rawBytes`) is
     // written as the bare JSON (forward_json_response_logged).
-    if is_default_json_content_type(ct) && (form == BodyForm::Ordered || form == BodyForm::Flat && compact) {
+    if is_default_json_content_type(ct) && (matches!(form, BodyForm::Ordered | BodyForm::Logged) || form == BodyForm::Flat && compact) {
         return json;
     }
     let mut o = Map::new();

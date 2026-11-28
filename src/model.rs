@@ -467,6 +467,25 @@ pub fn big_decimal_in_place(v: &mut Value) {
     }
 }
 
+/// A JSON body's tree as the log prints it (`LogEntry`'s default `readTree`): each fraction or exponent rewritten where
+/// it is as [`crate::json::logged_double_into`] writes it (a `double`, an overflow the string `"Infinity"`).
+pub fn logged_double_in_place(v: &mut Value) {
+    match v {
+        Value::Number(n) if n.as_str().contains(['.', 'e', 'E']) && !(n.is_i64() || n.is_u64()) => {
+            let mut text = String::new();
+            crate::json::logged_double_into(&mut text, n.as_str());
+            if let Some(word) = text.strip_prefix('"') {
+                *v = Value::String(word.trim_end_matches('"').to_string());
+            } else if text != n.as_str() {
+                *v = number(&text);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(logged_double_in_place),
+        Value::Object(o) => o.values_mut().for_each(logged_double_in_place),
+        _ => {}
+    }
+}
+
 /// `String.valueOf` of a scalar read into a Java `Object`.
 fn java_string_value(v: &Value) -> String {
     match v {

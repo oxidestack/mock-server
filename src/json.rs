@@ -416,8 +416,8 @@ pub fn pretty_into_at<T: Serialize + ?Sized>(out: &mut String, value: &T, depth:
     value.serialize(&mut ser).expect("serialising JSON into memory cannot fail");
 }
 
-/// [`pretty_into`] of a JSON body's tree as the log prints it (read by [`parse_lenient`], its floats as `BigDecimal`s:
-/// [`crate::model::big_decimal_in_place`]), at formatter depth `depth`, written straight from `text` without building
+/// [`pretty_into`] of a JSON body's tree as the log prints it (read by [`parse_lenient`], its floats as `double`s:
+/// [`crate::model::logged_double_in_place`]), at formatter depth `depth`, written straight from `text` without building
 /// the tree. Only a body that is one object or array of strict JSON with nothing after it is written so; `false`, and
 /// `out` as it was, for any other (a scalar, a duplicate key, a key with an escape, an object of many keys, a deep
 /// nesting, anything only the lenient reader takes), which the caller renders from the tree.
@@ -617,8 +617,8 @@ impl<'a> PrettyText<'a> {
         Some((!escaped).then(|| &self.text[from..at]))
     }
 
-    /// A number at the cursor, as `serde_json`'s arbitrary-precision reader keeps it (the exponent's letter lower-case,
-    /// `-0` read as the integer 0) and [`crate::model::big_decimal_in_place`] prints a fraction or exponent.
+    /// A number at the cursor, as [`parse_lenient`] reads it (`-0` as the integer 0) and
+    /// [`crate::model::logged_double_in_place`] prints a fraction or exponent ([`logged_double_into`]).
     fn number(&mut self, out: &mut String) -> Option<()> {
         let from = self.i;
         let digits = |s: &[u8], mut at: usize| {
@@ -658,12 +658,45 @@ impl<'a> PrettyText<'a> {
             out.push_str(if lexeme == "-0" { "0" } else { lexeme });
             return Some(());
         }
-        let read = lexeme.replace('E', "e");
-        match java_compat::big_decimal_to_string(&read) {
-            Some(text) => out.push_str(&text),
-            None => out.push_str(&read),
-        }
+        logged_double_into(out, lexeme);
         Some(())
+    }
+}
+
+/// A JSON number with a fraction or an exponent (`lexeme`, valid JSON) as the log prints it: `LogEntry` reads a body
+/// with Jackson's default `readTree`, which holds it as a `double`, written as `Double.toString` (`1e3` → `1000.0`,
+/// `1.50` → `1.5`, `-0.0` → `-0.0`, `1E-7` → `1.0E-7`), and an overflow as the string `"Infinity"` (`WRITE_NAN_AS_STRINGS`).
+/// A plain fraction of at most 15 significant digits between 10^-3 and 10^7 is its own shortest form, written from the
+/// text with its trailing zeros dropped; any other is parsed and formatted.
+pub fn logged_double_into(out: &mut String, lexeme: &str) {
+    let (negative, unsigned) = match lexeme.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, lexeme),
+    };
+    if let Some((int, frac)) = unsigned.split_once('.')
+        && !frac.contains(['e', 'E'])
+    {
+        let int = int.trim_start_matches('0');
+        let frac_zeros = frac.len() - frac.trim_start_matches('0').len();
+        let frac = frac.trim_end_matches('0');
+        // a fraction of at most 15 significant digits names one double, whose shortest text it is
+        let significant = if int.is_empty() { frac.len() - frac_zeros.min(frac.len()) } else { int.len() + frac.len() };
+        let zero = int.is_empty() && frac.is_empty();
+        if zero || (significant <= 15 && int.len() <= 7 && (!int.is_empty() || frac_zeros <= 2)) {
+            if negative {
+                out.push('-');
+            }
+            out.push_str(if int.is_empty() { "0" } else { int });
+            out.push('.');
+            out.push_str(if frac.is_empty() { "0" } else { frac });
+            return;
+        }
+    }
+    let d: f64 = lexeme.parse().unwrap_or(0.0);
+    if d.is_infinite() {
+        out.push_str(if d > 0.0 { "\"Infinity\"" } else { "\"-Infinity\"" });
+    } else {
+        out.push_str(&java_compat::double_to_string(d));
     }
 }
 
@@ -787,7 +820,7 @@ mod tests {
     fn pretty_text_is_the_tree_printed() {
         let tree_text = |text: &str| {
             let mut tree = parse_lenient(text.as_bytes()).unwrap();
-            crate::model::big_decimal_in_place(&mut tree);
+            crate::model::logged_double_in_place(&mut tree);
             // as a field of an object: depth 1 (put in as it is: `json!` would convert its numbers again)
             let mut object = serde_json::Map::new();
             object.insert("body".into(), tree);
@@ -828,6 +861,52 @@ mod tests {
         assert_eq!(direct(&many), None);
         let fewer: String = format!("{{{}}}", (0..32).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
         assert_eq!(direct(&fewer).as_deref(), Some(tree_text(&fewer).as_str()));
+        // each number form as the 9.2.0 oracle's log prints it in `{"a":<form>}` (scenario log_json_body_number_forms)
+        let forms = [
+            ("1", "1"),
+            ("-7", "-7"),
+            ("9223372036854775807", "9223372036854775807"),
+            ("9223372036854775808", "9223372036854775808"),
+            ("-123456789012345678901234567890", "-123456789012345678901234567890"),
+            ("-0", "0"),
+            ("0", "0"),
+            ("1.50", "1.5"),
+            ("0.1", "0.1"),
+            ("-0.0", "-0.0"),
+            ("100.000", "100.0"),
+            ("0.000", "0.0"),
+            ("1e3", "1000.0"),
+            ("1E+3", "1000.0"),
+            ("-1e3", "-1000.0"),
+            ("2.0E-3", "0.002"),
+            ("1e400", "\"Infinity\""),
+            ("-1e400", "\"-Infinity\""),
+            ("1e-400", "0.0"),
+            ("-1e-400", "-0.0"),
+            ("123e-2", "1.23"),
+            ("0e0", "0.0"),
+            ("0.12345678901234567890123", "0.12345678901234568"),
+            ("3.141592653589793238462643383279", "3.141592653589793"),
+            ("1e21", "1.0E21"),
+            ("1.0E7", "1.0E7"),
+            ("1E-7", "1.0E-7"),
+            ("0.0001", "1.0E-4"),
+            ("0.001", "0.001"),
+            ("9999999.99", "9999999.99"),
+            ("12345678.9", "1.23456789E7"),
+            ("4.9e-324", "4.9E-324"),
+            ("1.7976931348623157e308", "1.7976931348623157E308"),
+        ];
+        for (form, oracle) in forms {
+            let text = format!(r#"{{"a":{form}}}"#);
+            let expected = format!("{{\n  \"body\" : {{\n    \"a\" : {oracle}\n  }}\n}}");
+            assert_eq!(direct(&text).as_deref(), Some(expected.as_str()), "{form}");
+            assert_eq!(tree_text(&text), expected, "{form}");
+            // the tree path alone: a repeated key keeps the text path out
+            let repeated = format!(r#"{{"a":0,"a":{form}}}"#);
+            assert_eq!(direct(&repeated), None);
+            assert_eq!(tree_text(&repeated), expected, "{form}");
+        }
     }
 
     #[test]
