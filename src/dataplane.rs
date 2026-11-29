@@ -652,9 +652,12 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         (Some(_), Some(action)) if logged_is_request && logged_response.get("timing").is_none() => {
             // the empty body boxed: the builder is kept with the exchange in the log, and an absent one took 88 bytes
             let (empty_body, action) = (log.empty_body.clone().map(Box::new), crate::recorded::interned_shared(action));
+            // the expectation's own response as the entry quotes it, when its JSON body reads otherwise there
+            let quoted = _post.expectation.as_ref().filter(|e| e.served_response().is_some_and(|r| Arc::ptr_eq(r, &action))).and_then(|e| e.served_line()).cloned();
             // the console line is written from the entry's parts when they are the response and action as they are
-            let line_action = empty_body.is_none().then(|| action.clone());
-            Some((move |x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest| served_entry(x, logged, &action, empty_body.as_deref()), line_action))
+            let line_action = empty_body.is_none().then(|| (action.clone(), quoted.clone()));
+            let served = move |x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest| served_entry(x, logged, &action, quoted.as_ref(), empty_body.as_deref());
+            Some((served, line_action))
         }
         (_, action) => {
             log.served_action = action;
@@ -718,7 +721,9 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         let warned_request = informational_warning.as_ref().map(|_| request.clone());
         match (served, message) {
             (Some((make, line_action)), _) => {
-                let line = line_action.as_ref().map(|action| move |x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest, out: &mut String, scratch: &mut String| served_line(x, logged, action, out, scratch));
+                let line = line_action.as_ref().map(|(action, quoted)| {
+                    move |x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest, out: &mut String, scratch: &mut String| served_line(x, logged, action, quoted.as_ref(), out, scratch)
+                });
                 let line = line.as_ref().map(|line| line as crate::recorded::ServedLine<'_>);
                 state.log.record_served(&logged_request, logged_response, served_by, Kind::ExpectationResponse, make, line)
             }
@@ -757,14 +762,30 @@ fn with_empty_body(v: &serde_json::Value, empty_body: Option<&(serde_json::Value
     }
 }
 
+/// The response and the action a `returning response` entry quotes: `quoted` for both when the response is the action
+/// (the expectation's own response, [`crate::store::Expectation::served_line`]), else each one's logged form, built
+/// once.
+fn served_quotes(x: &crate::recorded::Exchange, action: &Arc<serde_json::Value>, quoted: Option<&crate::log_entry::Json>) -> (crate::log_entry::Json, crate::log_entry::Json) {
+    match quoted {
+        Some(quoted) if Arc::ptr_eq(&x.response, action) => (quoted.clone(), quoted.clone()),
+        _ => (crate::recorded::logged_response_json(&x.response), crate::recorded::logged_response_json(action)),
+    }
+}
+
 /// The `returning response` entry of an exchange a mock response `action` of its expectation served, its request in
 /// the logged form `logged`.
-fn served_entry(x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest, action: &Arc<serde_json::Value>, empty_body: Option<&(serde_json::Value, bool)>) -> crate::recorded::LogEntry {
+fn served_entry(
+    x: &crate::recorded::Exchange,
+    logged: &crate::recorded::LoggedRequest,
+    action: &Arc<serde_json::Value>,
+    quoted: Option<&crate::log_entry::Json>,
+    empty_body: Option<&(serde_json::Value, bool)>,
+) -> crate::recorded::LogEntry {
     use crate::recorded::{Arg, Kind, LogEntry, logged_response};
     let id = x.expectation_id.as_deref().unwrap_or_default();
     let (response, action) = match empty_body {
         // the response and the action, mostly one value, quoted as their logged form built once
-        None => (crate::recorded::logged_response_json(&x.response), crate::recorded::logged_response_json(action)),
+        None => served_quotes(x, action, quoted),
         Some(_) => (
             crate::log_entry::Json::new(logged_response(&with_empty_body(&x.response, empty_body, false))),
             crate::log_entry::Json::new(logged_response(&with_empty_body(action, empty_body, true))),
@@ -777,9 +798,16 @@ fn served_entry(x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedR
 
 /// [`served_entry`]'s console message (the response and action as they are, no empty body logged in their place),
 /// written from its parts.
-fn served_line(x: &crate::recorded::Exchange, logged: &crate::recorded::LoggedRequest, action: &Arc<serde_json::Value>, out: &mut String, scratch: &mut String) {
+fn served_line(
+    x: &crate::recorded::Exchange,
+    logged: &crate::recorded::LoggedRequest,
+    action: &Arc<serde_json::Value>,
+    quoted: Option<&crate::log_entry::Json>,
+    out: &mut String,
+    scratch: &mut String,
+) {
     let id = x.expectation_id.as_deref().unwrap_or_default();
-    let (response, action) = (crate::recorded::logged_response_json(&x.response), crate::recorded::logged_response_json(action));
+    let (response, action) = served_quotes(x, action, quoted);
     crate::matcher::format_log_message_blocks_into(out, 0, SERVED_FORMAT, 4, |i, out| match i {
         0 => response.write_block(out, scratch),
         1 => logged.json.write_block(out, scratch),

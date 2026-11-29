@@ -1,0 +1,564 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001000",
+    "httpRequest": {
+     "path": "/w0",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":2}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w0",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1e400}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":2} against {\"a\":1e400}: compared"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001001",
+    "httpRequest": {
+     "path": "/w1",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":2}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w1",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":-1e400}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":2} against {\"a\":-1e400}: compared, negative"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001002",
+    "httpRequest": {
+     "path": "/w2",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":2}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w2",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[2,1e400]}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":2} against {\"a\":[2,1e400]}: quoted in an array"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001003",
+    "httpRequest": {
+     "path": "/w3",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w3",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1,\"b\":1e400}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":1} against {\"a\":1,\"b\":1e400}: an extra field a lenient match never reads"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001004",
+    "httpRequest": {
+     "path": "/w4",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1}",
+      "matchType": "STRICT"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w4",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1,\"b\":1e400}",
+   "note": "STRICT {\"a\":1} against {\"a\":1,\"b\":1e400}: quoted as an extra field"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001005",
+    "httpRequest": {
+     "path": "/w5",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1}",
+      "matchType": "STRICT"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w5",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1,\"b\":{\"c\":1e400}}",
+   "note": "STRICT {\"a\":1} against {\"a\":1,\"b\":{\"c\":1e400}}: an extra object holding one"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001006",
+    "httpRequest": {
+     "path": "/w6",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":\"x\"}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w6",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":{\"b\":1e400}}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":\"x\"} against {\"a\":{\"b\":1e400}}: quoted in an object"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001007",
+    "httpRequest": {
+     "path": "/w7",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":[1]}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w7",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[1e400,1]}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":[1]} against {\"a\":[1e400,1]}: an element ComparisonMatrix compares"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001008",
+    "httpRequest": {
+     "path": "/w8",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":[1]}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w8",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[1,\"x\",{\"b\":1e400}]}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":[1]} against {\"a\":[1,\"x\",{\"b\":1e400}]}: elements ComparisonMatrix never reads"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001009",
+    "httpRequest": {
+     "path": "/w9",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":[\"x\"]}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w9",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[1e400]}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":[\"x\"]} against {\"a\":[1e400]}: the one unpaired element quoted"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001010",
+    "httpRequest": {
+     "path": "/w10",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1,\"z\":2}",
+      "matchType": "STRICT"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w10",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":2,\"z\":1e400}",
+   "note": "STRICT {\"a\":1,\"z\":2} against {\"a\":2,\"z\":1e400}: after a difference heard"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001011",
+    "httpRequest": {
+     "path": "/w11",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":[{\"k\":1}]}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w11",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[{\"k\":1},{\"j\":1e400}]}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":[{\"k\":1}]} against {\"a\":[{\"k\":1},{\"j\":1e400}]}: an object whose keys differ, quoted whole"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001012",
+    "httpRequest": {
+     "path": "/w12",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1e400}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w12",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":1e400} against {\"a\":1}: expected"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001013",
+    "httpRequest": {
+     "path": "/w13",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1e400}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w13",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":\"x\"}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":1e400} against {\"a\":\"x\"}: expected, quoted"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001014",
+    "httpRequest": {
+     "path": "/w14",
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1e400}",
+      "matchType": "ONLY_MATCHING_FIELDS"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w14",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1e400}",
+   "note": "ONLY_MATCHING_FIELDS {\"a\":1e400} against {\"a\":1e400}: both"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "cccccccc-0000-4000-8000-000000001015",
+    "httpRequest": {
+     "path": "/w15",
+     "body": {
+      "type": "JSON",
+      "json": "[1]",
+      "matchType": "STRICT"
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/w15",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "[1,-1e400]",
+   "note": "STRICT [1] against [1,-1e400]: an extra array item"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  }
+ ]
+}

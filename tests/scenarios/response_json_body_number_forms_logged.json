@@ -1,0 +1,130 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "dddddddd-0000-4000-8000-000000001057",
+    "httpRequest": {
+     "path": "/r1"
+    },
+    "httpResponse": {
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1e3,\"b\":1.50,\"c\":-0.0,\"d\":1e400,\"e\":[1E-7,0.0001,-0],\"f\":100.000,\"g\":12345678.9,\"h\":-1e400,\"i\":1,\"j\":\"x\"}"
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "dddddddd-0001-4000-8000-000000001057",
+    "httpRequest": {
+     "path": "/r2"
+    },
+    "httpResponse": {
+     "body": {
+      "type": "JSON",
+      "json": "[1.50,-0.0]",
+      "contentType": "application/vnd.x+json"
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "dddddddd-0002-4000-8000-000000001057",
+    "httpRequest": {
+     "path": "/r3"
+    },
+    "httpResponse": {
+     "headers": {
+      "content-type": [
+       "application/json"
+      ]
+     },
+     "body": "{\"a\":1e3,\"b\":1.50,\"c\":-0.0,\"d\":1e400,\"e\":[1E-7,0.0001,-0],\"f\":100.000,\"g\":12345678.9,\"h\":-1e400,\"i\":1,\"j\":\"x\"}"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "dddddddd-0003-4000-8000-000000001057",
+    "httpRequest": {
+     "path": "/r4"
+    },
+    "httpResponse": {
+     "body": {
+      "type": "JSON",
+      "json": "{\"a\":1,\"b\":[2,\"x\"]}"
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "dddddddd-0004-4000-8000-000000001057",
+    "httpRequest": {
+     "path": "/r5"
+    },
+    "httpResponse": {
+     "body": {
+      "type": "JSON",
+      "json": "-0.0"
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/r1",
+   "note": "a JSON body given as a string: doubles in the entry"
+  },
+  {
+   "method": "GET",
+   "path": "/r2",
+   "note": "with its own content type"
+  },
+  {
+   "method": "GET",
+   "path": "/r3",
+   "note": "a string body is quoted as it is"
+  },
+  {
+   "method": "GET",
+   "path": "/r4",
+   "note": "integers alone"
+  },
+  {
+   "method": "GET",
+   "path": "/r5",
+   "note": "a scalar"
+  },
+  {
+   "method": "GET",
+   "path": "/r1",
+   "note": "again: the same quote"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES",
+   "note": "the responses keep their BigDecimals"
+  }
+ ]
+}

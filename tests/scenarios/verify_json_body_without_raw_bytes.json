@@ -1,0 +1,123 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "POST",
+   "path": "/vv",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{ \"a\" : 1 }",
+   "note": "a JSON body { \"a\" : 1 }"
+  },
+  {
+   "method": "POST",
+   "path": "/vv",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1e3}",
+   "note": "a JSON body {\"a\":1e3}"
+  },
+  {
+   "method": "POST",
+   "path": "/vv",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":1.50}",
+   "note": "a JSON body {\"a\":1.50}"
+  },
+  {
+   "method": "POST",
+   "path": "/vv",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "-0.0",
+   "note": "a JSON body -0.0"
+  },
+  {
+   "method": "POST",
+   "path": "/vv",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{\"a\":[1e3, 2]}",
+   "note": "a JSON body {\"a\":[1e3, 2]}"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/vv"
+    },
+    "times": {
+     "atLeast": 10
+    }
+   },
+   "note": "but was: the requests, JSON bodies without rawBytes"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/vv",
+     "body": "{ \"a\" : 1 }"
+    },
+    "times": {
+     "atLeast": 2
+    }
+   },
+   "note": "the same with the one request it found"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verifySequence",
+   "body": {
+    "httpRequests": [
+     {
+      "path": "/none"
+     }
+    ]
+   },
+   "note": "a sequence: the same quote"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS",
+   "note": "REQUESTS keeps the rawBytes"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "POST",
+   "path": "/one",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": "{ \"a\" : 1.50 }",
+   "note": "one request"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/one"
+    },
+    "times": {
+     "atLeast": 2
+    }
+   },
+   "note": "but was: the one request alone"
+  }
+ ]
+}

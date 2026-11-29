@@ -2474,6 +2474,72 @@ pub fn logged_response(response: &Value) -> Value {
     bare_body(response.clone())
 }
 
+/// A mock response as its `returning response` entry quotes it, as the response and as the action, when its JSON body
+/// reads otherwise there than in [`logged_response`]: `LogEntry` reads the JSON of the response's `JsonBody`, the text
+/// it was given, with the default mapper, so a fraction or an exponent is a `double` (`1e3` → `1000.0`, `-0.0` keeps
+/// its sign, `1e400` → `"Infinity"`; [`crate::model::logged_double_in_place`]), while `LOG_ENTRIES`' `httpResponse`
+/// and the expectation's echo keep each as a `BigDecimal`. `given` is the body as the expectation gave it: the JSON as
+/// a string or a value, typed or not. `None` for a response whose body is not JSON or reads the same.
+pub fn served_line_response(response: &Value, given: &Value) -> Option<Value> {
+    // the body as [`bare`] leaves it, looked at before anything is copied: a string body may be megabytes
+    let shown = response.get("body").map(|body| match body.get("type").and_then(Value::as_str) {
+        Some("JSON") => body.get("json").unwrap_or(body),
+        Some("XML" | "STRING" | "BINARY") => &Value::Null,
+        _ => body,
+    })?;
+    if !(shown.is_object() || shown.is_array() || shown.is_number()) {
+        return None;
+    }
+    let mut line = logged_response(response);
+    let body = line.get_mut("body")?;
+    // the JSON as given: the `json` field of a typed body (or of one whose type the deserializer infers from it), as
+    // text or as a value, else the body itself; trusted only when it holds what the canonical body holds, so a form
+    // read otherwise than here falls back to the canonical body, whose `BigDecimal`s have lost a `-0.0`'s sign
+    fn field(o: &Map<String, Value>) -> Option<&Value> {
+        o.iter().rfind(|(k, _)| k.eq_ignore_ascii_case("json")).map(|(_, v)| v)
+    }
+    let candidates = match given {
+        Value::Object(o) => [field(o), Some(given)],
+        _ => [Some(given), None],
+    };
+    let mut json = candidates
+        .into_iter()
+        .flatten()
+        .filter_map(|json| match json {
+            Value::String(text) => crate::json::parse_lenient(text.as_bytes()).ok(),
+            json => Some(json.clone()),
+        })
+        .find(|json| same_json(json, shown))
+        .unwrap_or_else(|| shown.clone());
+    crate::model::logged_double_in_place(&mut json);
+    zero_integers_in_place(&mut json);
+    if json == *body {
+        return None;
+    }
+    *body = json;
+    Some(line)
+}
+
+/// Whether two JSON values hold the same keys, in the same order, and the same values, numbers compared by value.
+fn same_json(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_str() == y.as_str() || x.as_str().parse::<f64>().ok() == y.as_str().parse::<f64>().ok(),
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().zip(y).all(|((kx, x), (ky, y))| kx == ky && same_json(x, y)),
+        _ => a == b,
+    }
+}
+
+/// An integer `-0` read as Jackson reads it, `0`.
+fn zero_integers_in_place(v: &mut Value) {
+    match v {
+        Value::Number(n) if n.as_str() == "-0" => *v = Value::from(0),
+        Value::Array(items) => items.iter_mut().for_each(zero_integers_in_place),
+        Value::Object(o) => o.values_mut().for_each(zero_integers_in_place),
+        _ => {}
+    }
+}
+
 /// A log entry's request (`httpRequest`/`httpRequests` of `LOG_ENTRIES`) as `LogEntry.updateBody` leaves it: a JSON
 /// body as its parsed value, a parameter, string, XML or binary body as its `toString` (form-encoded, the text, the
 /// base64), any other body (regex, XPath, schemas, …) as it is.
@@ -3045,8 +3111,11 @@ fn cookies_value(cookies: &[(String, String)]) -> Value {
 /// Which of MockServer's body renderings to produce.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BodyForm {
-    /// `retrieve?type=REQUESTS`, verification messages: typed bodies with `rawBytes` (JSON only when not compact).
+    /// `retrieve?type=REQUESTS`: typed bodies with `rawBytes` (JSON only when not compact).
     Flat,
+    /// Verification messages: [`Self::Flat`] without a JSON body's `rawBytes`, which `JsonBodyDTOSerializer` writes on
+    /// the request-retrieval path alone (its `emitRawBytes` attribute).
+    Verified,
     /// `REQUEST_RESPONSES`: untyped text without `Content-Type`, JSON without `rawBytes`.
     Ordered,
     /// Log lines and `LOG_ENTRIES` ([`logged`]): [`Self::Ordered`] with a JSON body's fractions and exponents as `LogEntry`
@@ -3153,7 +3222,7 @@ fn json_body(body: &[u8], ct: &str, media: &crate::media_type::MediaType, form: 
             crate::model::big_decimal_in_place(&mut v);
             let container = v.is_array() || v.is_object();
             let written = (form == BodyForm::Flat || !container).then(|| crate::json::compact(&v));
-            compact = form == BodyForm::Flat && written.as_deref().is_some_and(|w| w.as_bytes() == body);
+            compact = form == BodyForm::Verified || (form == BodyForm::Flat && written.as_deref().is_some_and(|w| w.as_bytes() == body));
             if container || written.as_deref() == Some(text.as_str()) { v } else { crate::model::number(&text) }
         }
         None if blank => Value::Null,
@@ -3161,7 +3230,7 @@ fn json_body(body: &[u8], ct: &str, media: &crate::media_type::MediaType, form: 
     };
     // `JsonBodyDTOSerializer`: a body with only default values (the default content type, and no `rawBytes`) is
     // written as the bare JSON (forward_json_response_logged).
-    if is_default_json_content_type(ct) && (matches!(form, BodyForm::Ordered | BodyForm::Logged) || form == BodyForm::Flat && compact) {
+    if is_default_json_content_type(ct) && (matches!(form, BodyForm::Ordered | BodyForm::Logged) || matches!(form, BodyForm::Flat | BodyForm::Verified) && compact) {
         return json;
     }
     let mut o = Map::new();
@@ -3234,11 +3303,6 @@ fn string_body(text: &str) -> &str {
     if crate::media_type::is_blank(text) { "" } else { text }
 }
 
-fn body_value(request: &HttpRequest, with_json_raw_bytes: bool) -> Option<Value> {
-    let form = if with_json_raw_bytes { BodyForm::Flat } else { BodyForm::Ordered };
-    request_body_json(request, form)
-}
-
 /// [`body_json`] of a request's body: one `maxLoggedBodyBytes` cut is a `BinaryBody` whatever its bytes say.
 fn request_body_json(request: &HttpRequest, form: BodyForm) -> Option<Value> {
     if request.body_kind == BodyKind::Binary && !request.body.is_empty() {
@@ -3256,8 +3320,17 @@ pub(crate) fn expectation_body(request: &HttpRequest) -> Option<Value> {
 /// The flat form (`retrieve?type=REQUESTS`, verification messages): `HttpRequestPrettyPrintedDTO`, which has no
 /// `clientCertificateChain`.
 pub fn flat(request: &HttpRequest) -> Value {
+    flat_with(request, BodyForm::Flat)
+}
+
+/// [`flat`] as a verification message quotes a request: a JSON body without its `rawBytes` ([`BodyForm::Verified`]).
+pub fn verified(request: &HttpRequest) -> Value {
+    flat_with(request, BodyForm::Verified)
+}
+
+fn flat_with(request: &HttpRequest, form: BodyForm) -> Value {
     let mut o = Map::new();
-    if let Some(body) = body_value(request, true) {
+    if let Some(body) = request_body_json(request, form) {
         o.insert("body".into(), body);
     }
     if request.cookies.iter().any(|(_, v)| !v.is_empty()) {
@@ -3498,3 +3571,33 @@ pub fn logged_response_json(response: &Arc<Value>) -> crate::log_entry::Json {
 #[cfg(test)]
 #[path = "recorded_tests.rs"]
 mod concurrency_tests;
+
+#[cfg(test)]
+mod served_line_tests {
+    use super::served_line_response;
+    use serde_json::json;
+
+    /// A mocked JSON body reads as doubles in its `returning response` entry, from the text the expectation gave
+    /// (9.2.0 oracle, scenario `response_json_body_number_forms_logged`): `-0.0` keeps its sign there.
+    #[test]
+    fn a_mocked_json_body_is_quoted_as_the_log_reads_it() {
+        let given = json!({"type": "JSON", "json": "{\"a\":1e3,\"c\":-0.0,\"d\":1e400,\"e\":[1E-7,0.0001,-0],\"g\":12345678.9}"});
+        let canonical = crate::canonical::response(&json!({"body": given}));
+        let line = served_line_response(&canonical, &given).expect("read otherwise");
+        assert_eq!(
+            crate::json::pretty(&line["body"]),
+            "{\n  \"a\" : 1000.0,\n  \"c\" : -0.0,\n  \"d\" : \"Infinity\",\n  \"e\" : [ 1.0E-7, 1.0E-4, 0 ],\n  \"g\" : 1.23456789E7\n}"
+        );
+        // integers and strings read the same; a string body is no JSON
+        let given = json!({"type": "JSON", "json": "{\"a\":1,\"b\":[2,\"x\"]}"});
+        assert!(served_line_response(&crate::canonical::response(&json!({"body": given})), &given).is_none());
+        let given = json!("{\"a\":1e3}");
+        assert!(served_line_response(&crate::canonical::response(&json!({"body": given})), &given).is_none());
+        // a body given as `{"json": …}` without its type is that JSON (scenario `replay`)
+        let given = json!({"json": {"ok": true}});
+        assert!(served_line_response(&crate::canonical::response(&json!({"body": given})), &given).is_none());
+        let given: serde_json::Value = serde_json::from_str(r#"{"json": {"a": 0.0001}}"#).expect("JSON");
+        let line = served_line_response(&crate::canonical::response(&json!({"body": given})), &given).expect("read otherwise");
+        assert_eq!(crate::json::compact(&line["body"]), r#"{"a":1.0E-4}"#);
+    }
+}

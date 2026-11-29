@@ -63,6 +63,9 @@ pub struct Expectation {
     empty_response_body: std::sync::OnceLock<Option<Value>>,
     /// The canonical `httpResponse`, shared with the log entries of the requests it serves; made when first served.
     served_response: std::sync::OnceLock<Option<Arc<Value>>>,
+    /// [`crate::recorded::served_line_response`] of it: how a `returning response` entry quotes it, when its JSON
+    /// body reads otherwise there; made when first served.
+    served_line: std::sync::OnceLock<Option<crate::log_entry::Json>>,
     /// Which of the rarely given fields ([`Rare`]) it has, worked out when it is built.
     rare: u16,
     /// The first of [`crate::metrics::ACTIONS`] it has, which the metrics count it under.
@@ -208,6 +211,7 @@ impl Expectation {
             in_progress: Default::default(),
             empty_response_body: Default::default(),
             served_response: Default::default(),
+            served_line: Default::default(),
             rare,
             metrics_action,
             primary_error,
@@ -277,6 +281,18 @@ impl Expectation {
             .get_or_init(|| match self.canonical() {
                 std::borrow::Cow::Borrowed(c) => c.get("httpResponse").map(|r| Arc::new(r.clone())),
                 std::borrow::Cow::Owned(mut c) => c.as_object_mut().and_then(|o| o.swap_remove("httpResponse")).map(Arc::new),
+            })
+            .as_ref()
+    }
+
+    /// [`Self::served_response`] as a `returning response` entry quotes it (as the response and as the action), when
+    /// its JSON body reads otherwise there ([`crate::recorded::served_line_response`]); `None` for any other.
+    pub fn served_line(&self) -> Option<&crate::log_entry::Json> {
+        self.served_line
+            .get_or_init(|| {
+                let input = self.input();
+                let given = input.get("httpResponse")?.get("body")?;
+                crate::recorded::served_line_response(self.served_response()?, given).map(crate::log_entry::Json::with_kept_text)
             })
             .as_ref()
     }

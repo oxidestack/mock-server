@@ -402,7 +402,7 @@ fn pretty_multimap(v: Option<&Value>, multi: bool) -> Option<Value> {
 }
 
 fn all_requests_text(all: &[std::sync::Arc<HttpRequest>]) -> String {
-    let requests: Vec<Value> = all.iter().map(|r| recorded::flat(r)).collect();
+    let requests: Vec<Value> = all.iter().map(|r| recorded::verified(r)).collect();
     // `HttpRequestSerializer.serialize` writes an empty list as `[]`.
     match requests.len() {
         0 => "[]".to_string(),
@@ -420,7 +420,7 @@ fn received_text(all: &[recorded::Received]) -> String {
     let requests: Vec<Value> = all
         .iter()
         .map(|r| match r {
-            recorded::Received::Http(r) => recorded::flat(r),
+            recorded::Received::Http(r) => recorded::verified(r),
             recorded::Received::Definition(d) => d.clone(),
         })
         .collect();
