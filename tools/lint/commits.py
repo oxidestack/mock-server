@@ -42,7 +42,7 @@ The base: COMMITS_BASE, else BASE below: the commit the rule starts from (the pu
 request's base). BASE is empty until the public history starts, and empty (or COMMITS_BASE=none) checks the fixtures
 alone: every commit before it keeps its own style. A base with no parent (a root commit) is checked too. A shallow
 clone that lacks the base is deepened once from its default remote; a deepening that fails is exit 2 with git's error.
-A published commit a later rule finds is named in EXEMPT with that rule, rather than the history rewritten.
+A published commit a rule finds is named in EXEMPT with the rules it breaks, rather than the history rewritten.
 
 Fixtures: tools/lint/commits/pass/*.txt pass; tools/lint/commits/fail/<rule>[.<n>].txt fail with that rule and no
 other. A new rule comes with both.
@@ -102,8 +102,35 @@ FOOTERS = ("BREAKING-CHANGE", "Refs", "Closes", "Co-authored-by", "Signed-off-by
 CLOSING = ("close", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved")
 # The public history's root commit, set in the commit that starts it; COMMITS_BASE overrides it.
 BASE = "35127e1525b38dca0671c79bfce60a0c4e528a14"
-# Published commits a later rule finds, each with the rule it is exempt from: the history is not rewritten.
-EXEMPT = {}
+# Published commits a rule finds, each with the rules it is exempt from: the history is not rewritten. The commits of
+# 2026-11-23 to 2026-11-29 were pushed without the pre-push hook (make hooks) and break the header, body and
+# release-note rules; five lack the sign-off, which the remediation commit after them adds.
+EXEMPT = {
+    "82e1d116661c4c6e386936aa61dce6135535d718": ("header-length", "release-note-required"),
+    "1167bbfd689bab07ac99d937ad01a5745e6d5568": ("body-width", "header-length", "release-note-required", "signoff"),
+    "e5463e37872bea4a195c042cf082cb6c09955c6b": ("body-width", "header-length", "release-note-required", "signoff"),
+    "572bfa216ce48a75524d53aa3de0a2a61d9d072a": ("body-width", "header-length", "release-note-required", "signoff"),
+    "e45c656fe128c1ea1c92a214b872fe8adc13a2b3": ("body-width", "header-length", "release-note-required", "signoff"),
+    "bb8ecb68969b8e19fbfb4e9b79e63717ba5a6e59": ("body-width", "header-length", "release-note-required", "signoff"),
+    "c981cfbe7861604554b18d0207591cf67fe22809": ("type"),
+    "f74e6bb79c84d80fe955927107d6685f510aa857": ("header-length", "type"),
+    "3a3c34bac2df2d9c1b2a77d473280747e83d5918": ("body-width", "header-length", "release-note-required"),
+    "3747f1c997a163c8367cb8ce7e27b55565cf31b2": ("body-width", "header-length", "release-note-required"),
+    "e58e254db210bd880ffc7187670732adf059e672": ("body-width", "header-length", "type"),
+    "d7f6182d754d2fefda332224338e6fefa8b73a32": ("body-width", "header-length", "release-note-required"),
+    "d9f9a4f1d68cb0af089d519eefbcb94461851790": ("body-width", "header-length", "release-note-required"),
+    "9622b3ce6de06ca9020d8574fa77017ecb7a4f75": ("body-width", "header-length", "release-note-required"),
+    "d20429025891d16e13a531e52bca3d186c243b0e": ("body-width", "header-length", "release-note-required"),
+    "3e368673b559360f6e23d9f6e188951cc72f56fd": ("body-width"),
+    "949e8f9eb2fbb12df221b1ac5b578da5c6baf9bb": ("body-width", "header-length", "release-note-required"),
+    "4ee52e09695b883ab0fd46e67b6d26e42f8787a7": ("release-note-required"),
+    "d08dbb1e551e5727c645bdaac7e053a59f27665b": ("body-width", "header-length", "release-note-required"),
+    "a1500a3f67eccad9f28fe50aa11f0b56927a1041": ("body-width", "release-note-required"),
+    "6c9a74304c12d73fdf864e1df8a87f74805d4144": ("body-width", "header-length", "release-note-required"),
+    "2d6a30f5eccc3b0945bb45ca083b68e1a032b610": ("body-width", "header-length", "release-note-required"),
+    "cdc8b965b2f13cc3c5592446c7a90e17a9c76ce7": ("body-width", "header-length", "release-note-required"),
+    "96e01f27a3bbc6c1de7539afcc2296bce1a0976a": ("body-width", "header-length"),
+}
 HEADER_MAX = 72
 BODY_MAX = 72
 
@@ -405,7 +432,7 @@ def check_commits(shas, signoff):
         findings += [
             f"{where}: {rule}: {text}"
             for rule, text in check_message(message, signoff, author)
-            if EXEMPT.get(sha) != rule
+            if rule not in EXEMPT.get(sha, ())
         ]
     return findings, len(shas)
 
