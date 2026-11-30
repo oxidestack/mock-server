@@ -168,9 +168,25 @@ catching. Hardware counters (`perf stat -e instructions`) are not exposed on Git
 counts two things that do not depend on the machine:
 
 - **instructions a request**: the server runs under Valgrind's Callgrind, which counts every user-space instruction
-  it executes. The kernel's share (a `recvfrom` and a `sendto` a request) is not counted; a change that adds
-  system calls shows only in their user-space side, and bench/run.sh's CPU time a request remains the full figure.
+  it executes, and the gate takes those executed inside the polls of the program's tokio tasks. The kernel's share
+  (a `recvfrom` and a `sendto` a request) is not counted; a change that adds system calls shows only in their
+  user-space side, and bench/run.sh's CPU time a request remains the full figure.
 - **allocations a request**: the `alloc-count` build's counters (see above), alloc and alloc_zeroed calls.
+
+Every task the program spawns is polled through tokio's `raw::poll::<T>`, one function per task type, and Callgrind
+records each call of it with its inclusive cost, so their sum is all of the program's async work: reading and parsing
+the request, matching, the reply, the event log, and any task a request spawns. What is left out is the runtime's own
+work between polls: the worker's scheduling loop, parking, epoll and the timer wheel. That part does not follow the
+request but the clock. How often a worker wakes depends on when the client's next request and the kernel's readiness
+events arrive: the same binary measured on two GitHub runners parked its worker 2,355 and 3,985 times over the same
+2,000 `json`-1 requests, and counted the whole process at 34,328.6 and 35,237.0 instructions a request (+2.6 %),
+while the task polls inside those dumps differed by 0.14 %. `spawn_blocking` work is left out too: its task type,
+`BlockingTask`, is the one a worker thread itself runs in. A task that wakes on a timer rather than for a request
+would bring the clock back in; during the window today only the connection's task and the signal's are polled.
+
+The server under the gate has one tokio worker, so the connection's task always runs on the same thread: no work
+stealing, and no block freed into another thread's mimalloc heap. With two workers, mimalloc's slow paths moved
+`headers`-1 by 0.26 % between the two runners.
 
 Both come from one binary, `cargo build --release --features alloc-count`, in the job's pinned image
 (`rust:1.98.0-bookworm` by digest, Debian's Valgrind 3.19). Valgrind presents the same CPU to the program on any
@@ -180,27 +196,35 @@ host, so glibc picks the same routines, and the same commit gives the same count
 ### One measurement
 
 For each row `gate.py` starts the binary under `valgrind --tool=callgrind` with
-`MOCKSERVER_LOG_LEVEL=WARN`, two tokio workers (`MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT=2`, whatever the runner's
+`MOCKSERVER_LOG_LEVEL=WARN`, one tokio worker (`MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT=1`, whatever the runner's
 cores) and `MOCKSERVER_MAX_LOG_ENTRIES=1000`. It creates the row's expectations (bench/run.sh's, the same bodies),
 sends 1,200 warm-up requests, which fill the event log so that the window runs in the steady state where every
 request evicts the oldest entry, and signals the server (`SIGUSR1`). In the `alloc-count` build that signal dumps
 and zeroes Callgrind's counters (a Valgrind client request, a no-op outside Valgrind) and prints the allocation
 counters. Then 2,000 requests, one after another on one keep-alive connection from a Python
-client outside Valgrind, and a second signal. The second dump's instruction total and the difference of the two
-allocation lines, each divided by 2,000, are the row's figures. A row takes 5-50 s (`json`-1000); the job about 15 minutes, most
-of it the release build.
+client outside Valgrind, and a second signal. The instructions inside task polls in the second dump and the difference
+of the two allocation lines, each divided by 2,000, are the row's figures; `results.json` also keeps the whole
+process's count (`process_instructions_per_req`), which is not compared. A row takes 5-50 s (`json`-1000); the job
+about 15 minutes, most of it the release build.
 
 ### Spread and tolerance
 
-Run to run, on the same binary (x86_64, an 8-vCPU VM, three runs of every row): instructions a request vary by at
-most 0.84 % (`json`-1, whose 4 KiB body arrives in a varying number of reads), 0.5 % on `json`-1000 and 0.35 % or
-less on every other row; allocations a request do not vary at all (each row allocates a whole number of times a
-request). The counting build uses mimalloc, the image's allocator, on every target: with glibc's malloc one row
-(`headers`-1) cost 6-7 % more in one run out of five, inside malloc's own consolidation. Hence the tolerance in
-`gate-baseline.json`:
+Counted inside task polls, the same binary on two GitHub runners differs by 0.26 % at most (`headers`-1, with the two
+workers the gate had then; 0.14 % on `json`-1, whose whole-process count differed by 2.6 %). With one worker, on
+aarch64 (a native container, eight runs of every row, five on an idle machine and three with every CPU busy under
+`stress-ng`), every row varies by at most 0.12 %, `json`-1 by 0.35 %: there its 4 KiB body arrives in one read or
+two. On the runners it always came in one. Allocations a request do not vary at all (each row allocates a whole
+number of times a request). The counting build uses mimalloc, the image's allocator, on every target: with glibc's
+malloc one row (`headers`-1) cost 6-7 % more in one run out of five, inside malloc's own consolidation. The count is
+read from the dump's call records, not from its `summary:` line: on aarch64 that line sometimes carried about
+11.5 million instructions that no function in the dump accounts for (+15-20 % a request, one run in ten). Hence
+the tolerance in `gate-baseline.json`:
 
-- instructions: **+2 %** over the baseline fails the row, more than twice the widest spread;
+- instructions: **+2 %** over the baseline fails the row, more than five times the widest spread;
 - allocations: **+0.5** a request fails it, so a single new allocation on the path fails the gate.
+
+A `std::hint::black_box(Box::new(0u64))` at the top of `dataplane::handle_inline` fails every row on allocations
+(+1.000) and raises instructions by 0.5-1.1 % (aarch64), each above the spread but under the instructions' tolerance.
 
 Each row's lowest figures over its runs count (noise only adds). A row over its tolerance is measured twice more
 before the gate fails, so a rare outlier does not fail a change and a regression, there in every run, still does. A

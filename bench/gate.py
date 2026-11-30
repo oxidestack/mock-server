@@ -4,10 +4,11 @@
 bench/README.md ("The performance gate") says what it measures and why. In short: each row starts the `alloc-count`
 build of the binary under Valgrind's Callgrind, creates the row's expectations, warms it up, signals it (SIGUSR1:
 Callgrind's counters dumped and zeroed, the allocation counters printed), sends a fixed number of requests one after
-another on one keep-alive connection, and signals it again. The second dump's
-instructions and the difference of the two allocation lines, divided by the requests, are the row's figures. Both are
-counts, not times: the same binary on the same image gives the same figures on any machine of the architecture, so a
-shared CI runner can hold them to a tolerance a wall clock never could.
+another on one keep-alive connection, and signals it again. The instructions the second dump counts inside the polls of
+the program's tasks, and the difference of the two allocation lines, divided by the requests, are the row's figures.
+Both are counts, not times: the same binary on the same image gives the same figures on any machine of the
+architecture, so a shared CI runner can hold them to a tolerance a wall clock never could. The runtime's own work
+between polls (parking, epoll, the timer wheel) is left out: how often a worker wakes depends on the runner's timing.
 
     bench/gate.py <binary>                      measure and compare with bench/gate-baseline.json; exit 1 beyond it
     bench/gate.py <binary> --record             measure and write this architecture's baseline (commit the file)
@@ -40,18 +41,63 @@ EXPECTATIONS = (1, 1000)
 ROWS = [f"{request}-{n}" for n in EXPECTATIONS for request in REQUESTS]
 STATUS = {"matched": 200, "unmatched": 404, "json": 201, "headers": 200}
 
-# The server's configuration: WARN as the rows the benchmark leads Java on; two tokio workers whatever the runner's
-# cores; an event log of 1,000 entries, which the warm-up fills, so the window runs in the steady state where every
-# request evicts the oldest entry (the default bound follows the heap and is never reached in a short run).
+# The server's configuration: WARN as the rows the benchmark leads Java on; one tokio worker whatever the runner's
+# cores, so the connection's task always runs on the same thread (no work stealing, no cross-thread frees); an event
+# log of 1,000 entries, which the warm-up fills, so the window runs in the steady state where every request evicts the
+# oldest entry (the default bound follows the heap and is never reached in a short run).
 # Runs per row for a baseline, and runs again for a row over its tolerance; the lowest figures count.
 RECORD_RUNS = 3
 RETRIES = 2
 
 SERVER_ENV = {
     "MOCKSERVER_LOG_LEVEL": "WARN",
-    "MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT": "2",
+    "MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT": "1",
     "MOCKSERVER_MAX_LOG_ENTRIES": "1000",
 }
+
+
+# What a row's instructions count: the calls of tokio's task-poll functions, one per task type, each call's cost
+# inclusive. Every task the program spawns is polled through one, so this is all of its async work: parsing, matching,
+# the reply, the event log. Left out: the worker's scheduling loop, parking, the I/O and timer drivers, whose count
+# follows wall time and timing (bench/README.md, "What it counts, and why counts"), and `spawn_blocking` work, whose
+# task type is `BlockingTask` like the worker threads themselves (a worker runs inside one, so counting it counts
+# everything).
+TASK_POLL = "tokio::runtime::task::raw::poll::<"
+WORKER_TASK = TASK_POLL + "tokio::runtime::blocking::task::BlockingTask<"
+
+
+def task_instructions(dump):
+    """(instructions inside task polls, all instructions) of a Callgrind dump.
+
+    Callgrind's format: `fn=` names the function whose lines follow, `cfn=` a function it calls, and the line after a
+    `calls=` line holds that call's inclusive cost. Names are compressed: `(id) name` the first time, `(id)` after.
+    """
+    names = {}
+    callee = None
+    in_call = False
+    polls = total = 0
+    with open(dump, errors="replace") as lines:
+        for line in lines:
+            if line.startswith(("fn=", "cfn=")):
+                ref = line.split("=", 1)[1].strip()
+                m = re.match(r"\((\d+)\)(?: (.*))?$", ref)
+                if not m:
+                    name = ref
+                elif m.group(2):
+                    name = names[m.group(1)] = m.group(2)
+                else:
+                    name = names.get(m.group(1), "")
+                if line.startswith("cfn="):
+                    callee = name
+            elif line.startswith("calls="):
+                in_call = True
+            elif in_call:
+                in_call = False
+                if callee.startswith(TASK_POLL) and not callee.startswith(WORKER_TASK):
+                    polls += int(line.split()[1])
+            elif line.startswith("totals:"):
+                total = int(line.split()[1])
+    return polls, total
 
 
 def order_body(order_id):
@@ -148,15 +194,15 @@ class Server:
         return {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)}
 
     def last_dump_instructions(self):
-        """Ir of Callgrind's newest numbered dump (`<out>.<n>`)."""
+        """(instructions inside task polls, all instructions) of Callgrind's newest numbered dump (`<out>.<n>`)."""
         dumps = sorted((int(p.name.rsplit(".", 1)[1]), p) for p in self.cg.parent.glob(self.cg.name + ".*")
                        if p.name.rsplit(".", 1)[1].isdigit())
         if not dumps:
             raise SystemExit(f"no Callgrind dump {self.cg}.<n>: is the server running under Valgrind?")
-        for line in dumps[-1][1].read_text().splitlines():
-            if line.startswith(("summary:", "totals:")):
-                return int(line.split()[1])
-        raise SystemExit(f"no totals in {dumps[-1][1]}")
+        polls, total = task_instructions(dumps[-1][1])
+        if not polls:
+            raise SystemExit(f"no instructions inside {TASK_POLL}...> in {dumps[-1][1]}: did tokio rename its task poll?")
+        return polls, total
 
     def stop(self):
         if self.proc.poll() is None:
@@ -207,13 +253,14 @@ def measure(binary, row, out_dir, tag, warmup, requests):
         for _ in range(requests):
             send(conn, method, path, body, headers, STATUS[request])
         after = server.counters()
-        instructions = server.last_dump_instructions()
+        instructions, process = server.last_dump_instructions()
         conn.close()
     finally:
         server.stop()
     return {
         "instructions_per_req": round(instructions / requests, 1),
         "allocs_per_req": round((after["allocs"] - before["allocs"]) / requests, 3),
+        "process_instructions_per_req": round(process / requests, 1),
     }
 
 
