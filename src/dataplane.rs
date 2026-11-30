@@ -116,7 +116,7 @@ struct Matched<'a> {
 impl Matched<'_> {
     /// The declarative `rateLimit` (`rateLimitResponseOrNull`, which counts the request).
     fn rate_limit(&self) -> Option<Reply> {
-        self.expectation.has(crate::store::Rare::RateLimit).then(|| crate::rate_limit::rejection(self.state, &self.expectation.input, &self.expectation.id)).flatten()
+        self.expectation.has(crate::store::Rare::RateLimit).then(|| crate::rate_limit::rejection(self.state, &self.expectation.hot().input, &self.expectation.id)).flatten()
     }
 }
 
@@ -261,7 +261,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
             state.config.metrics.expectation_matched(&e.id);
         }
     }
-    if matched.as_ref().is_some_and(|e| e.canonical["times"].get("remainingTimes").is_some()) {
+    if matched.as_ref().is_some_and(|e| e.remaining_now() >= 0) {
         // A counted use changes what is persisted (`notifyListeners` on `remainingMatchesDecremented`).
         crate::persistence::changed(state, None);
     }
@@ -275,10 +275,10 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     let _post = PostProcess { state: &**state, expectation: matched.clone() };
     if let Some(expectation) = &matched {
         if expectation.has(crate::store::Rare::Capture) {
-            crate::capture::process(state, expectation.input.get("capture"), &request, &expectation.matcher.path_match(&request));
+            crate::capture::process(state, expectation.hot().input.get("capture"), &request, &expectation.matcher.path_match(&request));
         }
         if expectation.has(crate::store::Rare::CrossProtocol) {
-            state.bus().fire_for_http_request(&expectation.input, &request);
+            state.bus().fire_for_http_request(&expectation.hot().input, &request);
         }
     }
     // `beforeActions` / pre-responder `steps` first; the after-actions fire when `_after` drops, whichever way the
@@ -286,12 +286,12 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     let _after = match matched.as_ref().filter(|e| e.has(crate::store::Rare::SideActions)) {
         Some(e) => {
             let trigger = crate::side_actions::Trigger { state: state.clone(), request: HttpRequest::clone(&request), path: e.matcher.path_match(&request) };
-            if let Err(body) = crate::side_actions::before(&trigger, &e.input).await {
-                crate::side_actions::after(&trigger, &e.input, false);
+            if let Err(body) = crate::side_actions::before(&trigger, &e.hot().input).await {
+                crate::side_actions::after(&trigger, &e.hot().input, false);
                 return Outcome::respond(crate::side_actions::bad_gateway(body).finalize(&request, &state.config));
             }
-            crate::side_actions::secondary(&trigger, &e.input);
-            Some(crate::side_actions::After { trigger, expectation: e.input.clone() })
+            crate::side_actions::secondary(&trigger, &e.hot().input);
+            Some(crate::side_actions::After { trigger, expectation: e.hot().input.clone() })
         }
         None => None,
     };
@@ -307,7 +307,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     // for mock responses (`writeResponseActionResponse`, after the response is generated and the connection not
     // dropped) and forwards (`writeForwardActionResponse`, after the upstream answered); the streaming protocols take
     // it here, before anything is served. Object callbacks and errors have none.
-    let rate_limit = |e: &crate::store::Expectation| e.has(crate::store::Rare::RateLimit).then(|| crate::rate_limit::rejection(state, &e.input, &e.id)).flatten();
+    let rate_limit = |e: &crate::store::Expectation| e.has(crate::store::Rare::RateLimit).then(|| crate::rate_limit::rejection(state, &e.hot().input, &e.id)).flatten();
     let funnelled = |action: &Action| {
         matches!(
             action,
@@ -375,7 +375,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                 Action::GrpcStream(_) => Some("grpcStreamResponse"),
                 _ => None,
             };
-            log.served_action = key.map(|k| Arc::new(expectation.canonical.get(k).cloned().unwrap_or_default()));
+            log.served_action = key.map(|k| Arc::new(expectation.hot().canonical.get(k).cloned().unwrap_or_default()));
             // that overload passes no chaos and no rate limit (already taken, so not counted as chaos), but still
             // applies `globalResponseDelayMillis` and logs its `timing` (oracle)
             match chaos_and_delay(state, None, reply, Arc::new(logged), || None, || None).await {
@@ -393,7 +393,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                         return cut.outcome(state, &request);
                     }
                     // `returning error:` names the action twice: as the response and as the action served.
-                    let action = expectation.canonical.get("httpError").cloned().unwrap_or_default();
+                    let action = expectation.hot().canonical.get("httpError").cloned().unwrap_or_default();
                     let mut message = crate::recorded::LogEntry::new(crate::recorded::Kind::ExpectationResponse, "returning error:{}for request:{}for action:{}from expectation:{}").args([
                         (&action).into(),
                         crate::recorded::Arg::from(crate::recorded::logged(&request)),
@@ -434,7 +434,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                         state.log.message_about(entry, crate::recorded::Subject::Request(request.clone()));
                     }
                     let key = if *kind == "DNS_RESPONSE" { "dnsResponse" } else { "binaryResponse" };
-                    log.served_action = Some(Arc::new(expectation.canonical.get(key).cloned().unwrap_or_default()));
+                    log.served_action = Some(Arc::new(expectation.hot().canonical.get(key).cloned().unwrap_or_default()));
                     let mut reply = Reply::status(501);
                     reply.reason = Some("Not Implemented".into());
                     reply.body = bytes::Bytes::from(body.clone());
@@ -451,7 +451,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                     if let Err(cut) = action_dispatch_delay(state, delay.map(|d| d.resolve(state, &request))).await {
                         return cut.outcome(state, &request);
                     }
-                    let action = expectation.canonical.get("grpcStreamResponse").cloned().unwrap_or_default();
+                    let action = expectation.hot().canonical.get("grpcStreamResponse").cloned().unwrap_or_default();
                     // `HttpActionHandler` names the transport when the response writer is `Http3GrpcResponseWriter`.
                     // `Http3GrpcResponseWriter` serves gRPC requests only; any other request's stream goes through
                     // the plain HTTP/3 writer, which logs no transport (upstream 18b3a36e7).
@@ -480,7 +480,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                         state.log.message_about(entry, crate::recorded::Subject::Request(request.clone()));
                     }
                     // `writeResponseActionResponse(…, action, …)`: logged as returned for the WebSocket action
-                    log.served_action = Some(Arc::new(expectation.canonical.get("httpWebSocketResponse").cloned().unwrap_or_default()));
+                    log.served_action = Some(Arc::new(expectation.hot().canonical.get("httpWebSocketResponse").cloned().unwrap_or_default()));
                     let mut reply = Reply::status(501);
                     reply.body = bytes::Bytes::from_static(UNSUPPORTED.as_bytes());
                     (reply, Arc::new(serde_json::json!({"statusCode": 501, "body": UNSUPPORTED})))
@@ -490,7 +490,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                     if let Err(cut) = action_dispatch_delay(state, delay.map(|d| d.resolve(state, &request))).await {
                         return cut.outcome(state, &request);
                     }
-                    let action = expectation.canonical.get("httpWebSocketResponse").cloned().unwrap_or_default();
+                    let action = expectation.hot().canonical.get("httpWebSocketResponse").cloned().unwrap_or_default();
                     let message = crate::recorded::LogEntry::new(crate::recorded::Kind::ExpectationResponse, "returning WebSocket response for request:{}for action:{}from expectation:{}")
                         .args([crate::recorded::Arg::from(crate::recorded::logged(&request)), (&action).into(), (&expectation.id).into()]);
                     // an `EXPECTATION_RESPONSE`, kept whatever the `logLevel` (`HttpActionHandler`)
@@ -501,7 +501,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                     if let Err(cut) = action_dispatch_delay(state, sse.delay.as_ref().map(|d| d.resolve(state, &request))).await {
                         return cut.outcome(state, &request);
                     }
-                    let action = expectation.canonical.get("httpSseResponse").cloned().unwrap_or_default();
+                    let action = expectation.hot().canonical.get("httpSseResponse").cloned().unwrap_or_default();
                     let message = crate::recorded::LogEntry::new(crate::recorded::Kind::ExpectationResponse, "returning SSE response for request:{}for action:{}from expectation:{}")
                         .args([crate::recorded::Arg::from(crate::recorded::logged(&request)), (&action).into(), (&expectation.id).into()]);
                     // kept whatever the `logLevel` (`HttpActionHandler`'s SSE_RESPONSE asks none)
@@ -797,12 +797,12 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
             // `selectRecoveryResponse`: a `recoverAfter` clause serves its failure response first.
             let recovery = expectation
                 .has(crate::store::Rare::RecoverAfter)
-                .then(|| expectation.canonical.get("httpResponse"))
+                .then(|| expectation.hot().canonical.get("httpResponse"))
                 .flatten()
                 .and_then(|configured| crate::chaos::http::recovery_response(state, configured, &expectation.id, request, match_count));
             let recovered = recovery.as_ref().map(action::respond);
             let respond = recovered.as_ref().unwrap_or(respond);
-            let synthesized = graphql_synthesized(state, &expectation.canonical, respond, generation);
+            let synthesized = expectation.has(crate::store::Rare::GraphQl).then(|| graphql_synthesized(state, &expectation.hot().canonical, respond, generation)).flatten();
             let respond = synthesized.as_ref().map_or(respond, |(r, _)| r);
             // `handle` resolves the action's delay before the response is materialised (and logs a fallback),
             // then the write funnel resolves the materialised response's delay again, which is the one applied
@@ -817,7 +817,7 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
             match materialised {
                 Ok(mut reply) => {
                     // `WasmResponseShaper`: a WASM body matcher's module may rewrite the static response.
-                    if let Some(module) = expectation.canonical.get("httpRequest").and_then(|r| r.get("body")).filter(|b| b.get("type").and_then(serde_json::Value::as_str) == Some("WASM")).and_then(|b| b.get("moduleName")).and_then(serde_json::Value::as_str) {
+                    if let Some(module) = expectation.has(crate::store::Rare::WasmBody).then(|| expectation.hot().canonical.get("httpRequest")).flatten().and_then(|r| r.get("body")).filter(|b| b.get("type").and_then(serde_json::Value::as_str) == Some("WASM")).and_then(|b| b.get("moduleName")).and_then(serde_json::Value::as_str) {
                         crate::wasm::shape(state, module, request, &mut reply);
                     }
                     let delay = || respond.delay.as_ref().map(|d| d.resolve(state, generation));
@@ -834,7 +834,7 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
                                 (Some(failure), _) => crate::canonical::response(failure),
                                 (None, Some(shared)) => serde_json::Value::clone(shared),
                                 // a responder step's response when steps are configured
-                                (None, None) => crate::side_actions::responder_value(&expectation.canonical, "httpResponse").cloned().unwrap_or_default(),
+                                (None, None) => crate::side_actions::responder_value(&expectation.hot().canonical, "httpResponse").cloned().unwrap_or_default(),
                             };
                             // `HttpResponseActionHandler` generates a `generateFromSchema` body into a clone: the
                             // logged action is the expectation's own, without it; the logged response has it.
@@ -863,7 +863,7 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
                     if reply.status == 500 || warn.is_some() {
                         log.served_action = Some(Arc::new(file_error_action(match &recovery {
                             Some(failure) => crate::canonical::response(failure),
-                            None => expectation.canonical.get("httpResponse").cloned().unwrap_or_default(),
+                            None => expectation.hot().canonical.get("httpResponse").cloned().unwrap_or_default(),
                         })));
                     }
                     log.after_warn = warn;
@@ -976,7 +976,7 @@ fn forward_action<'a>(m: &'a Matched<'_>, forward: &'a crate::forward::Forward, 
                     let upstream = crate::drift::Observed::head(forwarded.reply.status, &forwarded.reply.headers);
                     let head = std::mem::take(&mut forwarded.reply).finalize(request, &state.config);
                     let close = head.close;
-                    let (log_state, id, canonical, sent) = (state.clone(), expectation.id.clone(), expectation.canonical.clone(), forwarded.sent.clone());
+                    let (log_state, id, canonical, sent) = (state.clone(), expectation.id.clone(), expectation.hot().canonical.clone(), forwarded.sent.clone());
                     let (done_tx, done_rx) = tokio::sync::oneshot::channel();
                     let mut streaming = forwarded.streaming.take().expect("streaming");
                     let usage = observe_forwarded_llm_stream(state, &mut streaming, &forwarded, None);
@@ -1003,7 +1003,7 @@ fn forward_action<'a>(m: &'a Matched<'_>, forward: &'a crate::forward::Forward, 
                     // `handleAnyException`: the 404 is logged as the action's response, then the exception.
                     let reply = forwarded.reply.finalize(request, &state.config);
                     // `writeResponseActionResponse`'s `EXPECTATION_RESPONSE`, logged without asking a level
-                    let action = expectation.canonical.as_object().and_then(|o| o.iter().find(|(k, _)| k.starts_with("http") && *k != "httpRequest")).map(|(_, v)| v.clone()).unwrap_or_default();
+                    let action = expectation.hot().canonical.as_object().and_then(|o| o.iter().find(|(k, _)| k.starts_with("http") && *k != "httpRequest")).map(|(_, v)| v.clone()).unwrap_or_default();
                     let message = crate::recorded::LogEntry::new(crate::recorded::Kind::ExpectationResponse, "returning response:{}for request:{}for action:{}from expectation:{}").args([
                         crate::recorded::Arg::from(&forwarded.logged_response),
                         crate::recorded::logged(&forwarded.logged_request).into(),
@@ -1049,7 +1049,7 @@ fn forward_action<'a>(m: &'a Matched<'_>, forward: &'a crate::forward::Forward, 
                         }
                     }
                     // the loop hint (upstream 48b7e14d2, 9.1.0): appended to a named reason, else the 502's whole body
-                    if let Some(hint) = forwarded.error.as_ref().and_then(|e| forward_loop_hint(&expectation.canonical, &forwarded.logged_request, e)) {
+                    if let Some(hint) = forwarded.error.as_ref().and_then(|e| forward_loop_hint(&expectation.hot().canonical, &forwarded.logged_request, e)) {
                         let body = match forwarded.error.as_ref().and_then(|e| e.connect_failure_reason(true)) {
                             Some(reason) => format!("{reason}; {hint}"),
                             None => hint.to_string(),
@@ -1057,10 +1057,10 @@ fn forward_action<'a>(m: &'a Matched<'_>, forward: &'a crate::forward::Forward, 
                         forwarded.reply.body = body.clone().into();
                         forwarded.logged_response = serde_json::json!({"statusCode": 502, "reasonPhrase": "Bad Gateway", "body": body});
                     }
-                    let message = forwarded_message(&forwarded, &expectation.canonical, &expectation.id, replaced);
+                    let message = forwarded_message(&forwarded, &expectation.hot().canonical, &expectation.id, replaced);
                     let reply = forwarded.reply.finalize(request, &state.config);
                     match &forwarded.error {
-                        Some(error) => forward_failed(state, &forwarded.logged_request, error, &expectation.canonical, forward.reports_exception_class() || forwarded.retried, forwarded.logged_response),
+                        Some(error) => forward_failed(state, &forwarded.logged_request, error, &expectation.hot().canonical, forward.reports_exception_class() || forwarded.retried, forwarded.logged_response),
                         None => {
                             let drifted = drift_request(forward, request, &forwarded.logged_request).clone();
                             // `analyseDrift` is a `scheduler.submit` racing this entry; a warm oracle logs it after
@@ -1077,7 +1077,7 @@ fn forward_action<'a>(m: &'a Matched<'_>, forward: &'a crate::forward::Forward, 
                 }
                 Err(mut failed) => {
                     // The answer is logged as the forward template's response (`handleAnyException`), then the exception.
-                    log.served_action = expectation.canonical.as_object().and_then(|o| o.iter().find(|(k, _)| k.starts_with("http") && *k != "httpRequest")).map(|(_, v)| Arc::new(v.clone()));
+                    log.served_action = expectation.hot().canonical.as_object().and_then(|o| o.iter().find(|(k, _)| k.starts_with("http") && *k != "httpRequest")).map(|(_, v)| Arc::new(v.clone()));
                     log.after_warn = failed.take_after(templates::failure_as_server_error(state));
                     template_failure_answer(state, &failed)
                 }
@@ -1102,7 +1102,7 @@ fn template_action<'a>(m: &'a Matched<'_>, template: &'a templates::Template, de
             let thread = queued.start(&state.overload).await;
             let path = expectation.matcher.path_match(generation);
             // `returning response … for action`: the template, whether or not it produced a valid response
-            log.served_action = Some(Arc::new(expectation.canonical.get("httpResponseTemplate").cloned().unwrap_or_default()));
+            log.served_action = Some(Arc::new(expectation.hot().canonical.get("httpResponseTemplate").cloned().unwrap_or_default()));
             let rendered = crate::blocking::off_worker(|| templates::execute(state, &state.velocity_engines.response, template, generation, &path, None, templates::Role::Response));
             drop(thread);
             match rendered {
@@ -1173,7 +1173,7 @@ fn callback_action<'a>(m: &'a Matched<'_>, client_id: &'a str, delay: Option<&'a
                         Err(Unmaterialised::Fallback(fallback)) => {
                             let (reply, logged, _) = *fallback;
                             // `handleAnyException`'s `writeResponseActionResponse` logs the 500 against the callback action
-                            log.served_action = Some(Arc::new(expectation.canonical.get("httpResponseObjectCallback").cloned().unwrap_or_default()));
+                            log.served_action = Some(Arc::new(expectation.hot().canonical.get("httpResponseObjectCallback").cloned().unwrap_or_default()));
                             (reply, logged)
                         }
                     }
@@ -1199,7 +1199,7 @@ fn class_callback_action<'a>(m: &'a Matched<'_>, class: &'a str, delay: Option<&
             if let Some(delay) = delay && let Err(cut) = dispatch_delay(state, delay.resolve(state, request)).await {
                 return Arm::Done(cut.outcome(state, request));
             }
-            log.served_action = Some(Arc::new(expectation.canonical.get("httpResponseClassCallback").cloned().unwrap_or_default()));
+            log.served_action = Some(Arc::new(expectation.hot().canonical.get("httpResponseClassCallback").cloned().unwrap_or_default()));
             let parameters = expectation.matcher.path_match(generation).parameters;
             let model = crate::recorded::ordered_with_path_parameters(generation, &parameters);
             match crate::class_callback::respond(state, class, generation, model).await {
@@ -1244,7 +1244,7 @@ fn llm_action<'a>(m: &'a Matched<'_>, configured: &'a crate::llm::Llm, log: &'a 
             let streamed_block = preemptive.as_ref().and_then(|(error, _)| configured.streamed_block(error, request));
             let streaming = streamed_block.is_some() || (preemptive.is_none() && llm.has_completion && llm.completion.streaming);
             // The action as its log lines print it (`HttpLlmResponse.toString`): properties alphabetical.
-            let action = crate::canonical::sorted(&expectation.input.get("httpLlmResponse").cloned().unwrap_or_default());
+            let action = crate::canonical::sorted(&expectation.hot().input.get("httpLlmResponse").cloned().unwrap_or_default());
             // the chaos outcome is taken before the action is scheduled; the log entry and the answer after it
             let delay = action.get("delay").filter(|d| !d.is_null()).and_then(action::delay);
             if let Err(cut) = action_dispatch_delay(state, delay.map(|d| d.resolve(state, request))).await {
@@ -1633,7 +1633,7 @@ fn mock_response_operation(state: &State, expectation: &crate::store::Expectatio
     if !state.config.hot_bool(crate::config::Hot::OpenApiResponseValidation, false) {
         return None;
     }
-    let text = |pointer: &str| expectation.canonical.pointer(pointer).and_then(serde_json::Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_string);
+    let text = |pointer: &str| expectation.hot().canonical.pointer(pointer).and_then(serde_json::Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_string);
     Some((text("/httpRequest/specUrlOrPayload")?, text("/httpRequest/operationId")?, expectation.id.clone()))
 }
 
@@ -2880,7 +2880,7 @@ const NO_TIMEOUTS: u32 = u32::MAX;
 /// `DnsRequestPropertiesMatcher.matches` and `BinaryRequestPropertiesMatcher.matches` reject an HTTP request without
 /// logging anything. Only an unsupported matcher is either.
 fn skipped_unsupported(e: &crate::store::Expectation) -> bool {
-    e.matcher.is_unsupported() && (e.dns.is_some() || crate::canonical::is_binary_request(&e.canonical["httpRequest"]))
+    e.matcher.is_unsupported() && (e.dns.is_some() || crate::canonical::is_binary_request(&e.hot().canonical["httpRequest"]))
 }
 
 impl ClosestWalk {

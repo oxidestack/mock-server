@@ -32,7 +32,7 @@ const TRUNCATED_BODY_HEADER: &str = "x-mockserver-body-truncated";
 fn summary(e: &Expectation) -> Map<String, Value> {
     let mut result = Map::new();
     result.insert("expectationId".into(), e.id.clone().into());
-    let http_request = &e.canonical["httpRequest"];
+    let http_request = &e.canonical()["httpRequest"];
     // `expectation.getHttpRequest() instanceof HttpRequest`
     if http_request.get("specUrlOrPayload").is_none() && !crate::canonical::is_conditional_request(http_request) {
         let printed = |k: &str| http_request.get(k).and_then(Value::as_str).map(|s| s.trim_start_matches('!').to_string()).unwrap_or_default();
@@ -91,6 +91,7 @@ fn walk(state: &State, request: &HttpRequest, scrub: &dyn Fn(&str) -> String) ->
             break;
         }
         evaluated += 1;
+        let input = e.input();
         let mut reason: Option<&str> = None;
         let mut explanation = String::new();
         let mut node;
@@ -111,7 +112,7 @@ fn walk(state: &State, request: &HttpRequest, scrub: &dyn Fn(&str) -> String) ->
             node = compared;
             if !matches {
                 let fields: Vec<String> = node.get("differences").and_then(Value::as_object).map(|d| d.keys().cloned().collect()).unwrap_or_default();
-                if fields.is_empty() && e.canonical["httpRequest"].get("not").and_then(Value::as_bool) == Some(true) {
+                if fields.is_empty() && e.canonical()["httpRequest"].get("not").and_then(Value::as_bool) == Some(true) {
                     reason = Some("NOT_OPERATOR");
                     explanation = "the request matches every field of its request matcher, which is wrapped in not(...), so it excludes this request".into();
                 } else {
@@ -121,15 +122,15 @@ fn walk(state: &State, request: &HttpRequest, scrub: &dyn Fn(&str) -> String) ->
                         closest = Some((differing, e.id.clone()));
                     }
                 }
-            } else if !crate::llm::conversation::matches(&e.input, request, crate::store::Store::MAX_LLM_CONVERSATION_BODY, state.store.semantic.get()) {
+            } else if !crate::llm::conversation::matches(&input, request, crate::store::Store::MAX_LLM_CONVERSATION_BODY, state.store.semantic.get()) {
                 reason = Some("CONVERSATION");
                 explanation = "the request matches but its LLM conversation does not match the expectation's conversation predicates".into();
-            } else if !state.store.scenarios.gate(&e.input, request) {
+            } else if !state.store.scenarios.gate(&input, request) {
                 reason = Some("SCENARIO_STATE");
-                let name = e.input.get("scenarioName").and_then(Value::as_str).unwrap_or_default();
-                let required = e.input.get("scenarioState").and_then(Value::as_str).unwrap_or_default();
+                let name = input.get("scenarioName").and_then(Value::as_str).unwrap_or_default();
+                let required = input.get("scenarioState").and_then(Value::as_str).unwrap_or_default();
                 explanation = format!("it requires scenario '{name}' to be in state '{required}' but the scenario is now in state '{}'", state.store.scenarios.state_for(name, request));
-            } else if let Some(percentage) = e.input.get("percentage").and_then(Value::as_i64).filter(|p| *p < 100) {
+            } else if let Some(percentage) = input.get("percentage").and_then(Value::as_i64).filter(|p| *p < 100) {
                 reason = Some("PERCENTAGE");
                 explanation = if percentage <= 0 {
                     "the request matches but its percentage is 0, so it is never served".into()
@@ -304,7 +305,7 @@ pub fn explain(state: &State, request: &HttpRequest) -> Reply {
         Some(recorded) if status == 200 && narration_requested(request) => {
             // the facts quote the expectations' matcher values too, so their credential values are scrubbed as well
             let mut quoted = vec![crate::recorded::logged(&recorded)];
-            quoted.extend(state.store.all().iter().take(EVALUATION_BUDGET).map(|e| e.canonical["httpRequest"].clone()));
+            quoted.extend(state.store.all().iter().take(EVALUATION_BUDGET).map(|e| e.canonical()["httpRequest"].clone()));
             narrate(state, body, &quoted)
         }
         _ => body,

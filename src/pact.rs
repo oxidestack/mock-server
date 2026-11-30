@@ -237,7 +237,7 @@ pub fn export(state: &State, consumer: Option<&str>, provider: Option<&str>) -> 
     let blank = |v: Option<&str>, fallback: &str| v.filter(|s| !s.trim().is_empty()).unwrap_or(fallback).to_string();
     let mut interactions = Vec::new();
     for expectation in state.store.active() {
-        let input = &expectation.input;
+        let input = &expectation.input();
         let Some(request) = input.get("httpRequest").and_then(Value::as_object) else { continue };
         if request.contains_key("specUrlOrPayload") {
             continue;
@@ -368,7 +368,8 @@ type Headers = Vec<(String, Vec<String>)>;
 
 /// The response a matched expectation serves, when it is a static one: status, headers, body text.
 fn static_response(expectation: &crate::store::Expectation) -> Option<(i64, Headers, String)> {
-    let response = match (expectation.input.get("httpResponse"), expectation.input.get("httpResponses")) {
+    let input = expectation.input();
+    let response = match (input.get("httpResponse"), input.get("httpResponses")) {
         (Some(r), _) if !r.is_null() => r,
         (_, Some(Value::Array(items))) if !items.is_empty() => &items[0],
         _ => return None,
@@ -468,8 +469,9 @@ pub fn verify(state: &State, body: &str) -> Result<(bool, Value), String> {
         }
         let matching: Vec<_> = state.store.evaluate_all(&request).into_iter().filter(|e| e.matched).map(|e| e.expectation).collect();
         let satisfied = |e: &crate::store::Expectation| {
-            e.input.get("scenarioName").and_then(Value::as_str) != Some(SCENARIO)
-                || e.input.get("scenarioState").and_then(Value::as_str).is_none_or(|required| Some(required) == provider_state.as_deref())
+            let input = e.input();
+            input.get("scenarioName").and_then(Value::as_str) != Some(SCENARIO)
+                || input.get("scenarioState").and_then(Value::as_str).is_none_or(|required| Some(required) == provider_state.as_deref())
         };
         let Some(matched) = matching.iter().find(|e| satisfied(e)) else {
             let reason = if matching.is_empty() {

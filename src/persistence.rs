@@ -470,7 +470,7 @@ fn restore_expectations(state: &State, key: &str, json: &str) -> Result<usize, S
         for e in &expectations {
             let verb = match state.store.get(&e.id) {
                 None => "creating",
-                Some(existing) if existing.canonical != e.canonical => "updated",
+                Some(existing) if !existing.same_canonical(e) => "updated",
                 Some(_) => continue,
             };
             crate::control::log_upsert(state, verb, e);

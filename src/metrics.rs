@@ -46,8 +46,13 @@ pub const NAMES: &[(&str, &str)] = &[
     ("WEBSOCKET_CALLBACK_FORWARD_HANDLERS_COUNT", "Websocket callback forward handler count"),
 ];
 
+/// The first of [`ACTIONS`] an expectation's canonical form has, the action it is counted under.
+pub fn action_index(canonical: &Value) -> Option<u8> {
+    ACTIONS.iter().position(|(key, _, _)| canonical.get(*key).is_some()).and_then(|i| u8::try_from(i).ok())
+}
+
 /// The expectation action keys and their `Action.Type` names, with the count each one feeds.
-const ACTIONS: &[(&str, &str, &str)] = &[
+pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("httpResponse", "RESPONSE", "RESPONSE_ACTIONS_COUNT"),
     ("httpResponseTemplate", "RESPONSE_TEMPLATE", "RESPONSE_TEMPLATE_ACTIONS_COUNT"),
     ("httpResponseClassCallback", "RESPONSE_CLASS_CALLBACK", "RESPONSE_CLASS_CALLBACK_ACTIONS_COUNT"),
@@ -908,7 +913,7 @@ fn values(state: &crate::state::State) -> Vec<(&'static str, &'static str, i64)>
     let metrics = &state.config.metrics;
     let mut by_action: BTreeMap<&str, i64> = BTreeMap::new();
     for e in state.store.active() {
-        if let Some((_, _, name)) = ACTIONS.iter().find(|(key, _, _)| e.canonical.get(*key).is_some()) {
+        if let Some((_, _, name)) = e.metrics_action().map(|i| ACTIONS[i]) {
             *by_action.entry(name).or_default() += 1;
         }
     }
@@ -1356,7 +1361,7 @@ pub fn snapshots(state: &crate::state::State) -> Vec<Snapshot> {
     families.push(Snapshot::gauge("mock_server_cluster_members", "Number of members in the MockServer cluster (1 for a single-node deployment)", vec![(none(), members as f64)]));
     let mut by_type: BTreeMap<&str, i64> = BTreeMap::new();
     for e in state.store.active() {
-        if let Some((_, kind, _)) = ACTIONS.iter().find(|(key, _, _)| e.canonical.get(*key).is_some()) {
+        if let Some((_, kind, _)) = e.metrics_action().map(|i| ACTIONS[i]) {
             *by_type.entry(kind).or_default() += 1;
         }
     }

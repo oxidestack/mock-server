@@ -146,18 +146,21 @@ pub struct RequestMatcher {
     cookies: MultiMapMatcher,
     body: Option<BodyMatcher>,
     /// The canonical definition this matcher was compiled from (the filter's own body and headers, which the
-    /// control plane matches other definitions' bodies against).
-    definition: Value,
+    /// control plane matches other definitions' bodies against), as compact JSON text: [`RequestMatcher::definition`]
+    /// parses it, which only control-plane comparisons need.
+    definition: Box<str>,
+    /// The definition's body as a string, lower-cased, worked out when a control-plane match first needs it.
+    body_text: std::sync::OnceLock<Option<Box<str>>>,
     keep_alive: Option<bool>,
     secure: Option<bool>,
     /// `protocol`: `HTTP_1_1` or `HTTP_2`, compared exactly (`ExactStringMatcher`).
     protocol: Option<String>,
     /// `clientCertificate`: criteria on the leaf of the request's TLS client certificate chain.
-    client_certificate: Option<client_cert::ClientCertificateMatcher>,
+    client_certificate: Option<Box<client_cert::ClientCertificateMatcher>>,
     /// `clientIp`: an IP address or CIDR range the request's peer address must (or, negated, must not) fall in.
     client_ip: Option<client_ip::ClientIpMatcher>,
     /// `jwt`: criteria on the decoded JSON Web Token in a request header.
-    jwt: Option<jwt::JwtMatcher>,
+    jwt: Option<Box<jwt::JwtMatcher>>,
     /// A matcher kind this server does not evaluate here (binary, DNS): never matches.
     unsupported: bool,
     /// An OpenAPI matcher: one alternative per operation (and body content type), or why the spec failed to load.
@@ -167,7 +170,7 @@ pub struct RequestMatcher {
     /// A compound request definition (`if`/`then`/`else`, or `anyOf`); every other field is then unset.
     conditional: Option<Box<Conditional>>,
     /// A DNS request definition (`dnsName`), which only DNS queries and DNS definitions can satisfy.
-    dns: Option<crate::dns::DnsMatcher>,
+    dns: Option<Box<crate::dns::DnsMatcher>>,
     /// `matchExactCase` (see [`with_exact_case`]): the data plane matches the method case-sensitively.
     exact_case: bool,
 }
@@ -415,17 +418,28 @@ impl RequestMatcher {
             keep_alive: o.get("keepAlive").and_then(Value::as_bool),
             secure: o.get("secure").and_then(Value::as_bool),
             protocol: o.get("protocol").and_then(Value::as_str).map(str::to_string),
-            client_certificate: o.get("clientCertificate").and_then(client_cert::ClientCertificateMatcher::compile),
-            jwt: o.get("jwt").and_then(jwt::JwtMatcher::compile),
+            client_certificate: o.get("clientCertificate").and_then(client_cert::ClientCertificateMatcher::compile).map(Box::new),
+            jwt: o.get("jwt").and_then(jwt::JwtMatcher::compile).map(Box::new),
             client_ip: o.get("clientIp").and_then(|c| client_ip::ClientIpMatcher::compile(c).ok()),
             unsupported,
             openapi,
             operations,
             conditional,
-            dns: crate::dns::DnsMatcher::compile(&v),
-            definition: v,
+            dns: crate::dns::DnsMatcher::compile(&v).map(Box::new),
+            definition: Box::from(serde_json::to_string(&v).unwrap_or_default().as_str()),
+            body_text: std::sync::OnceLock::new(),
             exact_case: exact_case(),
         }
+    }
+
+    /// The canonical definition this matcher was compiled from.
+    fn definition(&self) -> Value {
+        serde_json::from_str(&self.definition).unwrap_or_default()
+    }
+
+    /// The definition's body as a string, lower-cased (`None`: it has no body).
+    fn body_text(&self) -> Option<&str> {
+        self.body_text.get_or_init(|| self.definition().get("body").map(|b| definition::body_to_string(b).to_lowercase().into_boxed_str())).as_deref()
     }
 
     /// The conditional (`if`/`then`/`else`), when this is a conditional request definition.
@@ -441,13 +455,18 @@ impl RequestMatcher {
     /// The bytes of a binary request definition (`binaryData`), when this is one.
     pub fn binary_data(&self) -> Option<Vec<u8>> {
         use base64::Engine;
-        let data = self.definition.get("binaryData")?.as_str()?;
+        // most definitions are not binary ones: those are told apart without parsing the text
+        if !self.definition.contains("\"binaryData\"") {
+            return None;
+        }
+        let definition = self.definition();
+        let data = definition.get("binaryData")?.as_str()?;
         Some(base64::engine::general_purpose::STANDARD.decode(data).unwrap_or_default())
     }
 
     /// The DNS matcher, when this is a DNS request definition.
     pub fn dns(&self) -> Option<&crate::dns::DnsMatcher> {
-        self.dns.as_ref()
+        self.dns.as_deref()
     }
 
     /// Why an OpenAPI matcher's spec could not be loaded (the oracle rejects such an expectation with 400).
@@ -576,7 +595,7 @@ impl RequestMatcher {
             // (a filter body against another matcher's body definition).
             let same_definition = control_plane
                 && !request.body.is_empty()
-                && self.definition.get("body").is_some_and(|b| definition::body_to_string(b).to_lowercase() == request.body_str().to_lowercase());
+                && self.body_text().is_some_and(|b| *b == *request.body_str().to_lowercase());
             if !same_definition && !b.matches(request, body_ci) {
                 return false;
             }

@@ -1445,7 +1445,7 @@ fn lint(state: &State, request: &HttpRequest) -> Reply {
             .store
             .all()
             .iter()
-            .map(|e| crate::lint::Stored { input: e.input.clone(), canonical: e.current(), active: e.is_active(), match_count: e.match_count() })
+            .map(|e| crate::lint::Stored { input: e.input().into_owned(), canonical: e.current(), active: e.is_active(), match_count: e.match_count() })
             .collect();
         return Reply::api_body(200, "application/json", json::pretty(&crate::lint::lint_stored(&stored)));
     }
@@ -1529,7 +1529,7 @@ fn explain_unmatched(state: &State, request: &HttpRequest) -> Reply {
             .map(|(_, mut result, e)| {
                 if suggest_fixes && fixes < crate::fix_suggest::FIXES_PER_REQUEST && result.get("matches") != Some(&Value::Bool(true)) {
                     let fields = crate::fix_suggest::differing_fields(&result);
-                    let fix = crate::fix_suggest::suggest(&e.canonical["httpRequest"], r, &fields, redaction.as_ref());
+                    let fix = crate::fix_suggest::suggest(&e.canonical()["httpRequest"], r, &fields, redaction.as_ref());
                     result.insert("suggestedFix".into(), fix);
                     fixes += 1;
                 }
@@ -1555,7 +1555,7 @@ fn explain_unmatched(state: &State, request: &HttpRequest) -> Reply {
     // `explainUnmatchedWithOptionalNarration` (9.1.0)
     if crate::explain::narration_requested(request) {
         let mut quoted: Vec<Value> = state.log.unmatched(limit).iter().map(|x| crate::recorded::logged(&x.request)).collect();
-        quoted.extend(state.store.active().iter().take(MAX_EXPECTATIONS).map(|e| e.canonical["httpRequest"].clone()));
+        quoted.extend(state.store.active().iter().take(MAX_EXPECTATIONS).map(|e| e.canonical()["httpRequest"].clone()));
         body = crate::explain::narrate(state, body, &quoted);
     }
     Reply::api_body(200, "application/json", json::pretty(&body))
@@ -1618,7 +1618,7 @@ fn debug_mismatch(state: &State, request: &HttpRequest) -> Reply {
     for e in expectations.iter().take(evaluated) {
         let mut result = serde_json::Map::new();
         result.insert("expectationId".into(), e.id.clone().into());
-        let http_request = &e.canonical["httpRequest"];
+        let http_request = &e.canonical()["httpRequest"];
         if http_request.get("specUrlOrPayload").is_none() && !canonical::is_conditional_request(http_request) {
             let printed = |k: &str| http_request.get(k).and_then(Value::as_str).map(|s| s.trim_start_matches('!').to_string()).unwrap_or_default();
             result.insert("expectationPath".into(), printed("path").into());
@@ -2025,18 +2025,18 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
         // `httpRequestMatcher.update` returns false for an equal expectation: the stored one stays, unlogged, and is
         // what the answer shows (an update changing only `rateLimit`)
         if let Some(old) = existing.as_ref().filter(|old| old.upstream_equals(&e)) {
-            created.push(old.canonical.clone());
+            created.push(old.canonical().into_owned());
             if let Some(advice) = &mut advice {
-                advice.add(&old.input, &old.current());
+                advice.add(&old.input(), &old.current());
             }
             accepted += 1;
             continue;
         }
         let verb = if existing.is_some() { "updated" } else { "creating" };
         log_upsert(state, verb, &e);
-        created.push(e.canonical.clone());
+        created.push(e.canonical().into_owned());
         if let Some(advice) = &mut advice {
-            advice.add(&e.input, &e.canonical);
+            advice.add(&e.input(), &e.canonical());
         }
         if let Err(error) = state.store.try_upsert(vec![e]) {
             if accepted > 0 {
@@ -2065,7 +2065,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
 
 /// An expectation [`canonical::unwritable_json_body`] reports: `ExpectationSerializer` cannot write it.
 fn unwritable(e: &Expectation) -> bool {
-    e.input.as_object().is_some_and(canonical::unwritable_json_body)
+    e.input().as_object().is_some_and(canonical::unwritable_json_body)
 }
 
 /// `ExpectationSerializer.failure`: the RuntimeException a JSON rendering of an [`unwritable`] expectation throws,
@@ -2156,12 +2156,12 @@ fn body_matcher_failure(state: &State, request: &HttpRequest, e: &Expectation, e
 /// `HttpState.add`: generated expectations (input form) upserted and logged like created ones; their canonical form.
 pub fn add_generated(state: &State, items: &[Value]) -> Vec<Value> {
     let expectations: Vec<Expectation> = items.iter().filter_map(Value::as_object).map(|o| compile_expectation(state, o)).collect();
-    let created: Vec<Value> = expectations.iter().map(|e| e.canonical.clone()).collect();
+    let created: Vec<Value> = expectations.iter().map(|e| e.canonical().into_owned()).collect();
     // `RequestMatchers.add`: `updated expectation` only for one whose definition changed
     for e in &expectations {
         match state.store.get(&e.id) {
             None => log_upsert(state, "creating", e),
-            Some(existing) if existing.canonical != e.canonical => log_upsert(state, "updated", e),
+            Some(existing) if !existing.same_canonical(e) => log_upsert(state, "updated", e),
             Some(_) => {}
         }
     }
@@ -2262,7 +2262,6 @@ fn saml(state: &State, request: &HttpRequest) -> Reply {
 /// (`LogEntry.updateBody` returns `null` for any definition but an `HttpRequest`, DNS or binary one).
 pub(crate) fn log_upsert(state: &State, verb: &str, e: &Expectation) {
     use crate::recorded::{Arg, Kind, LogEntry};
-    let shown = canonical::logged_expectation_ending(&e.canonical, e.end_date_millis());
     let kind = if verb == "creating" { Kind::CreatedExpectation } else { Kind::UpdatedExpectation };
     let subject = e.request_definition();
     // (A binary one is written as it prints since upstream #102: `LogEntry.updateBody` passes it through.)
@@ -2276,6 +2275,7 @@ pub(crate) fn log_upsert(state: &State, verb: &str, e: &Expectation) {
     if !state.info_enabled() {
         return;
     }
+    let shown = canonical::logged_expectation_ending(&e.canonical(), e.end_date_millis());
     let format = format!("{verb} expectation:{{}}with id:{{}}");
     let entry = LogEntry::new(kind, format).request_json(attached).args([Arg::from(shown), (&e.id).into()]);
     crate::log::entry(state, &entry);
@@ -2292,7 +2292,7 @@ fn log_openapi_matcher_created(state: &State, e: &Expectation, definition: &Valu
         return;
     }
     if let Some(old) = state.store.get(&e.id) {
-        match old.canonical.get("httpRequest") {
+        match old.canonical().get("httpRequest") {
             Some(previous) if previous.get("specUrlOrPayload").is_some() && previous != definition => {}
             _ => return,
         }
@@ -2401,11 +2401,11 @@ fn openapi_expectations(state: &State, request: &HttpRequest) -> Reply {
         for e in &expectations {
             match state.store.get(&e.id) {
                 None => log_upsert(state, "creating", e),
-                Some(existing) if existing.canonical != e.canonical => log_upsert(state, "updated", e),
+                Some(existing) if !existing.same_canonical(e) => log_upsert(state, "updated", e),
                 Some(_) => {}
             }
         }
-        upserted.extend(expectations.iter().map(|e| e.canonical.clone()));
+        upserted.extend(expectations.iter().map(|e| e.canonical().into_owned()));
         state.store.upsert(expectations);
     }
     crate::persistence::changed(state, None);
@@ -2436,7 +2436,6 @@ pub fn compile_expectation(state: &State, input: &serde_json::Map<String, Value>
 pub fn compile_expectation_owned(state: &State, input: serde_json::Map<String, Value>) -> Expectation {
     let id = input.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let canonical = canonical::expectation(&input, &id);
-    let default_values = canonical::expectation_with_default_values(&input, &id);
     // SECURITY: every compile from untrusted input carries the server's remote-`$ref` policy.
     let matcher = matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || {
         matcher::with_exact_case(state.config.match_exact_case(), || {
@@ -2458,7 +2457,7 @@ pub fn compile_expectation_owned(state: &State, input: serde_json::Map<String, V
             Action::compile(&crate::side_actions::primary_input(&input))
         }),
     };
-    Expectation::new(id, priority, canonical, default_values, Value::Object(input), matcher, action)
+    Expectation::new(id, priority, canonical, Value::Object(input), matcher, action)
 }
 
 /// A verification's answer; a rejected one is `HttpState.handle`'s `IllegalArgumentException`, logged with the request.
@@ -2471,7 +2470,7 @@ fn verification_reply(state: &State, request: &HttpRequest, outcome: crate::veri
 
 /// `getAction()` on an expectation: why it throws (several action types without exactly one primary), if it does.
 pub(crate) fn primary_action_error(e: &Expectation) -> Option<&'static str> {
-    crate::side_actions::primary(e.input.as_object()?).err()
+    e.primary_error()
 }
 
 /// `removeHttpRequestMatcher` over `candidates` (match order), as `RequestMatchers.reset` and `clear` walk them: each
@@ -3159,7 +3158,7 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                     // always listed; a DNS or binary filter narrows it.
                     _ if e.dns.is_some() && matcher.as_ref().is_none_or(|m| m.dns().is_none() && m.binary_data().is_none()) => true,
                     // Nor a conditional one, which only a conditional, DNS or binary filter narrows.
-                    _ if canonical::is_conditional_request(&e.canonical["httpRequest"])
+                    _ if canonical::is_conditional_request(&e.canonical()["httpRequest"])
                         && matcher.as_ref().is_none_or(|m| m.dns().is_none() && m.conditional().is_none() && m.binary_data().is_none()) =>
                     {
                         true
@@ -3176,10 +3175,12 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                 ("JSON", _) if active.iter().any(|e| unwritable(e)) => return unwritable_failure(state, request),
                 ("JSON", _) => json_array(&current),
                 ("JAVA", _) => {
+                    let inputs: Vec<_> = active.iter().map(|e| e.input()).collect();
                     let sources: Vec<_> = active
                         .iter()
                         .zip(&current)
-                        .map(|(e, c)| codegen::java::Source { input: &e.input, id: Some(&e.id), times: &c["times"], time_to_live: &c["timeToLive"] })
+                        .zip(&inputs)
+                        .map(|((e, c), input)| codegen::java::Source { input, id: Some(&e.id), times: &c["times"], time_to_live: &c["timeToLive"] })
                         .collect();
                     match codegen::java::expectations(&sources) {
                         Ok(code) => Reply::api_typed(200, "application/java", code),
@@ -3188,10 +3189,10 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                 }
                 (_, Some(language)) => code_reply(language, &active.iter().map(|e| e.current_default_values()).collect::<Vec<_>>()),
                 ("LOG_ENTRIES" | "CURL", _) => retrieved_text(200, format!("{format} not supported for ACTIVE_EXPECTATIONS")),
-                ("HAR", _) => har(active.iter().filter_map(|e| expectation_pair(&e.input, &e.canonical)).collect()),
-                ("OPENAPI", _) => openapi(active.iter().map(|e| export_expectation(&e.id, &e.input, &e.canonical)).collect()),
-                ("POSTMAN", _) => postman(active.iter().map(|e| export_expectation(&e.id, &e.input, &e.canonical)).collect()),
-                ("BRUNO", _) => bruno(active.iter().map(|e| export_expectation(&e.id, &e.input, &e.canonical)).collect(), "expectations"),
+                ("HAR", _) => har(active.iter().filter_map(|e| expectation_pair(&e.input(), &e.canonical())).collect()),
+                ("OPENAPI", _) => openapi(active.iter().map(|e| export_expectation(&e.id, &e.input(), &e.canonical())).collect()),
+                ("POSTMAN", _) => postman(active.iter().map(|e| export_expectation(&e.id, &e.input(), &e.canonical())).collect()),
+                ("BRUNO", _) => bruno(active.iter().map(|e| export_expectation(&e.id, &e.input(), &e.canonical())).collect(), "expectations"),
                 _ => return unsupported(raw_kind, raw_format),
             };
             // `scheduleLazyRemoval` runs on the scheduler, which logs the removal while the listing is written: its
@@ -3517,7 +3518,7 @@ fn exchange_pair(state: &State, x: &crate::recorded::Exchange) -> crate::export:
             if response.body.is_none() {
                 response.body = recorded.as_mut().and_then(|r| r.body.take()).filter(|b| b.text.is_empty() && !b.binary);
             }
-            let input = recorded.or_else(|| x.expectation_id.as_deref().and_then(|id| state.store.get(id)).and_then(|e| e.input.get("httpResponse").map(crate::export::Response::json)));
+            let input = recorded.or_else(|| x.expectation_id.as_deref().and_then(|id| state.store.get(id)).and_then(|e| e.input().get("httpResponse").map(crate::export::Response::json)));
             if let Some(input) = input {
                 response.headers.sort_by_key(|(k, _)| input.headers.iter().position(|(n, _)| n == k).unwrap_or(usize::MAX));
             }
@@ -3787,9 +3788,11 @@ pub(crate) fn log_removals(state: &State, removed: &[std::sync::Arc<Expectation>
         }
     }
     let remaining = state.store.all();
-    for name in removed.iter().filter_map(|e| e.input.get("scenarioName").and_then(Value::as_str)).filter(|n| !n.trim().is_empty()) {
-        if !remaining.iter().any(|e| e.input.get("scenarioName").and_then(Value::as_str) == Some(name)) {
-            state.scenarios().clear(name);
+    // only an expectation with a `scenarioName` is parsed for it
+    let scenario = |e: &Arc<Expectation>| e.has(crate::store::Rare::Scenario).then(|| e.input().get("scenarioName").and_then(Value::as_str).map(str::to_string)).flatten();
+    for name in removed.iter().filter_map(scenario).filter(|n| !n.trim().is_empty()) {
+        if !remaining.iter().any(|e| scenario(e).as_deref() == Some(name.as_str())) {
+            state.scenarios().clear(&name);
         }
     }
 }

@@ -202,7 +202,7 @@ pub fn handle(state: &State, packet: &[u8]) -> Option<Vec<u8>> {
     }
     // `DnsRequestHandler`: the received entry is logged at every level with the query's definition, once matched, so it
     // names the expectation that answered it (upstream #97, #101): verify and retrieve find it.
-    let answered = matched.as_ref().filter(|e| e.input.get("dnsResponse").is_some_and(|r| !r.is_null()));
+    let answered = matched.as_ref().filter(|e| e.hot().input.get("dnsResponse").is_some_and(|r| !r.is_null()));
     let mut entry = LogEntry::new(Kind::ReceivedRequest, "received DNS query for name:{} type:{} class:{}")
         .correlation(&correlation)
         .request_json(request.clone())
@@ -218,7 +218,7 @@ pub fn handle(state: &State, packet: &[u8]) -> Option<Vec<u8>> {
     state.log.message_about(entry, crate::recorded::Subject::Definition(request.clone()));
     // What the scan dropped as expired (`scheduleLazyRemoval`), logged as removed.
     crate::control::log_lazy_removals(state, None);
-    match matched.and_then(|e| e.input.get("dnsResponse").filter(|r| r.is_object()).cloned()) {
+    match matched.and_then(|e| e.hot().input.get("dnsResponse").filter(|r| r.is_object()).cloned()) {
         Some(response) => respond(state, &query, question, &response, &correlation),
         None => error_response(&query, RCODE_NXDOMAIN),
     }

@@ -174,7 +174,8 @@ impl ExpectationFilter {
         if self.metadata_key.is_none() && self.json_path.is_none() {
             return true;
         }
-        let Some(metadata) = expectation.canonical.get("metadata").and_then(Value::as_object) else { return false };
+        let canonical = expectation.canonical();
+        let Some(metadata) = canonical.get("metadata").and_then(Value::as_object) else { return false };
         if let Some(key) = &self.metadata_key {
             let Some(stored) = metadata.get(key) else { return false };
             if let Some(expected) = &self.metadata_value

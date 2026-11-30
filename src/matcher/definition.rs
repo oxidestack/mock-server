@@ -101,7 +101,8 @@ impl RequestMatcher {
         // filter's own) are matched against the definition's path parameters.
         if self.has_path() {
             let filter_path = self.path.as_ref().map(|p| p.original().to_string()).unwrap_or_default();
-            let filter_parameters = self.definition.get("pathParameters");
+            let definition = self.definition();
+            let filter_parameters = definition.get("pathParameters");
             let expected = match d_path.as_ref().and_then(|p| p.extract(&filter_path, &[])) {
                 Some(Ok(extracted)) => merged(filter_parameters, &extracted),
                 Some(Err(_)) => Value::Object(Map::new()),
@@ -133,9 +134,8 @@ impl RequestMatcher {
     /// (`StrictBodyDTODeserializer`) and matched, as a matcher, over the filter's body.
     fn body_matches_definition(&self, d: &Value, d_request: &HttpRequest) -> bool {
         let Some(matcher) = &self.body else { return true };
-        let filter_body = self.definition.get("body");
         let d_body = d.get("body");
-        if let (Some(f), Some(b)) = (filter_body, d_body) && body_to_string(f).to_lowercase() == body_to_string(b).to_lowercase() {
+        if let (Some(f), Some(b)) = (self.body_text(), d_body) && *f == *body_to_string(b).to_lowercase() {
             return true;
         }
         if matcher.matches(d_request, true) {
@@ -149,7 +149,7 @@ impl RequestMatcher {
             return false;
         }
         match strict_body_definition(&text) {
-            Some(body) => BodyMatcher::compile(&canonical::body(&body)).matches(&as_request(&self.definition), true),
+            Some(body) => BodyMatcher::compile(&canonical::body(&body)).matches(&as_request(&self.definition()), true),
             None => false,
         }
     }

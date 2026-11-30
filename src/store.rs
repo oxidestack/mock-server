@@ -20,12 +20,17 @@ pub struct Expectation {
     pub id: String,
     pub priority: i64,
     created: u64,
-    /// The form echoed by the control plane.
-    pub canonical: Value,
-    /// The JSON as given, in its own key order (what upstream's model keeps; the Java code format reads it).
-    pub input: Value,
-    /// The canonical form with default values written out (the other code formats embed it).
-    pub default_values: Value,
+    /// The JSON as given, in its own key order (what upstream's model keeps; the Java code format reads it), as
+    /// compact JSON text: [`Expectation::input`] reads it. Its other forms are derived from it when asked: the
+    /// canonical form the control plane echoes ([`Expectation::canonical`]) and the form with default values written
+    /// out, which the other code formats embed ([`Expectation::current_default_values`]).
+    input: Box<str>,
+    /// Both forms parsed, kept once a request served by a rarely used feature needs them ([`Expectation::hot`]):
+    /// a store of plain expectations keeps its JSON as text, a few times smaller than a tree of it.
+    hot: std::sync::OnceLock<Box<Trees>>,
+    /// The canonical form as built, kept only until the store holds the expectation ([`Expectation::into_stored`]):
+    /// creating it echoes, logs and indexes that form, which is then not derived again.
+    fresh: Option<Box<Value>>,
     pub matcher: RequestMatcher,
     pub action: Action,
     /// `-1` means unlimited.
@@ -35,7 +40,7 @@ pub struct Expectation {
     end_date: Option<i64>,
     index_key: Option<String>,
     /// The expectation's `chaos` (`HttpChaosProfile`).
-    pub chaos: Option<crate::chaos::HttpChaosProfile>,
+    pub chaos: Option<Box<crate::chaos::HttpChaosProfile>>,
     /// `matchCount`: how many requests it has served.
     matches: std::sync::atomic::AtomicU32,
     /// `rotationCount`: matches that advanced `httpResponses` (a forced response index does not).
@@ -45,7 +50,7 @@ pub struct Expectation {
     /// The trimmed, non-blank `namespace`; `None` for a global expectation.
     pub namespace: Option<String>,
     /// The DNS request definition's matcher, when `httpRequest` is one.
-    pub dns: Option<crate::dns::DnsMatcher>,
+    pub dns: Option<Box<crate::dns::DnsMatcher>>,
     /// `responseInProgress`: set when a request is served by it, cleared by [`Store::post_process`]. A used-up
     /// expectation stays stored (and evaluated) while it is set. Shared with the expectation a local update replaces
     /// this one with (upstream's flag lives on the matcher, which an update keeps).
@@ -58,9 +63,64 @@ pub struct Expectation {
     empty_response_body: std::sync::OnceLock<Option<Value>>,
     /// The canonical `httpResponse`, shared with the log entries of the requests it serves; made when first served.
     served_response: std::sync::OnceLock<Option<Arc<Value>>>,
-    /// Which of the rarely given fields ([`Rare`]) it has, worked out when first asked: each is looked up in its JSON
-    /// by a SipHash of the key, and a request asked for a dozen of them.
-    rare: std::sync::OnceLock<u16>,
+    /// Which of the rarely given fields ([`Rare`]) it has, worked out when it is built.
+    rare: u16,
+    /// The first of [`crate::metrics::ACTIONS`] it has, which the metrics count it under.
+    metrics_action: Option<u8>,
+    /// Why `getAction()` throws for it (several action types without exactly one primary), worked out when it is built.
+    primary_error: Option<&'static str>,
+}
+
+/// An expectation's JSON forms parsed ([`Expectation::hot`]).
+pub struct Trees {
+    pub input: Value,
+    pub canonical: Value,
+}
+
+/// Compact JSON text of `v`, which parses back to an equal value (numbers keep their text: `arbitrary_precision`).
+fn json_text(v: &Value) -> Box<str> {
+    // copied into a block of its exact size: the writer's grown buffer would keep its spare capacity, which shrinking
+    // it in place does not give back
+    Box::from(serde_json::to_string(v).unwrap_or_default().as_str())
+}
+
+fn parse_text(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+/// The canonical form of an expectation given as `input`, with id `id`, as it was built.
+fn canonical_of(input: &Value, id: &str) -> Value {
+    match input {
+        Value::Object(input) => crate::canonical::expectation(input, id),
+        _ => crate::canonical::expectation(&serde_json::Map::new(), id),
+    }
+}
+
+/// The [`Rare`] fields an expectation given as `input` (canonical form `canonical`) has.
+fn rare_fields(input: &Value, canonical: &Value) -> u16 {
+    let present = |key: &str| input.get(key).is_some_and(|v| !v.is_null());
+    let response = canonical.get("httpResponse");
+    let request_body = canonical.get("httpRequest").and_then(|r| r.get("body"));
+    let body_type = request_body.and_then(|b| b.get("type")).and_then(Value::as_str);
+    // what `graphql_synthesized` (the data plane) asks before it synthesizes a body
+    let graphql = body_type == Some("GRAPHQL")
+        && request_body.and_then(|b| b.get("schema")).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty())
+        && response.is_some_and(|r| r.get("body").is_none_or(Value::is_null) && r.get("generateFromSchema").is_none_or(Value::is_null));
+    [
+        (present("scenarioName"), Rare::Scenario),
+        (input.get("crossProtocolScenarios").and_then(Value::as_array).is_some_and(|a| !a.is_empty()), Rare::CrossProtocol),
+        (crate::side_actions::any(input), Rare::SideActions),
+        (present("rateLimit"), Rare::RateLimit),
+        (present("percentage"), Rare::Percentage),
+        (present("httpLlmResponse"), Rare::Llm),
+        (present("capture"), Rare::Capture),
+        (response.and_then(|r| r.get("recoverAfter")).is_some(), Rare::RecoverAfter),
+        (graphql, Rare::GraphQl),
+        (body_type == Some("WASM"), Rare::WasmBody),
+    ]
+    .iter()
+    .filter(|(has, _)| *has)
+    .fold(0, |fields, (_, rare)| fields | *rare as u16)
 }
 
 /// The rarely given fields of an expectation a served request asks about ([`Expectation::has`]).
@@ -83,19 +143,30 @@ pub enum Rare {
     Capture = 64,
     /// `httpResponse.recoverAfter`
     RecoverAfter = 128,
+    /// a `GRAPHQL` request body matcher with a `schema`, under an `httpResponse` without a body: the response's body
+    /// is synthesized from the schema
+    GraphQl = 256,
+    /// a `WASM` request body matcher, whose module may shape the response
+    WasmBody = 512,
 }
 
 impl Expectation {
     /// The `httpRequest` as a request matcher: its canonical form, except that a binary definition keeps its
     /// `binaryData` even when empty (the echo leaves an empty one out), so it stays a binary definition.
     pub fn request_definition(&self) -> Value {
-        match self.input.get("httpRequest").filter(|r| crate::canonical::is_binary_request(r)) {
-            Some(binary) => crate::canonical::request_definition(binary),
-            None => self.canonical.get("httpRequest").cloned().unwrap_or_else(|| Value::Object(Default::default())),
+        // a binary definition names `binaryData`, which a canonical form may leave out; any other is the canonical one's
+        if let Some(canonical) = self.fresh.as_deref().filter(|_| !self.input.contains("\"binaryData\"")) {
+            return canonical.get("httpRequest").cloned().unwrap_or_else(|| Value::Object(Default::default()));
+        }
+        match self.input().get("httpRequest") {
+            Some(binary) if crate::canonical::is_binary_request(binary) => crate::canonical::request_definition(binary),
+            // the canonical form's `httpRequest`, derived alone
+            Some(request) => crate::canonical::shown_definition(crate::canonical::request_definition(request)),
+            None => Value::Object(Default::default()),
         }
     }
 
-    pub fn new(id: String, priority: i64, canonical: Value, default_values: Value, input: Value, matcher: RequestMatcher, action: Action) -> Expectation {
+    pub fn new(id: String, priority: i64, canonical: Value, input: Value, matcher: RequestMatcher, action: Action) -> Expectation {
         let remaining = match canonical["times"].get("remainingTimes").and_then(Value::as_i64) {
             Some(n) => n.max(0),
             None => -1,
@@ -106,11 +177,14 @@ impl Expectation {
         // `TimeService.currentTimeMillis() + timeUnit.toMillis(timeToLive)`, wrapping as a Java `long` does.
         let end_millis = ttl(&canonical["timeToLive"]).map(|d| end_date.unwrap_or_else(|| crate::clock::now_millis().wrapping_add(i64::try_from(d.as_millis()).unwrap_or(i64::MAX))));
         let index_key = matcher.index_key();
-        let chaos = input.get("chaos").filter(|c| !c.is_null()).and_then(|c| <crate::chaos::HttpChaosProfile as crate::chaos::HostProfile>::from_json(c).ok());
+        let chaos = input.get("chaos").filter(|c| !c.is_null()).and_then(|c| <crate::chaos::HttpChaosProfile as crate::chaos::HostProfile>::from_json(c).ok()).map(Box::new);
         let namespace = canonical.get("namespace").and_then(Value::as_str).map(str::to_string);
-        let dns = crate::dns::DnsMatcher::compile(&canonical["httpRequest"]);
+        let dns = crate::dns::DnsMatcher::compile(&canonical["httpRequest"]).map(Box::new);
         let weight = heap_size::estimate(&input, &canonical, dns.is_some());
         let early = input.pointer("/httpRequest/respondBeforeBody").and_then(Value::as_bool) == Some(true);
+        let rare = rare_fields(&input, &canonical);
+        let metrics_action = crate::metrics::action_index(&canonical);
+        let primary_error = input.as_object().and_then(|o| crate::side_actions::primary(o).err());
         Expectation {
             weight,
             early,
@@ -119,9 +193,9 @@ impl Expectation {
             id,
             priority,
             created: 0,
-            canonical,
-            default_values,
-            input,
+            input: json_text(&input),
+            hot: std::sync::OnceLock::new(),
+            fresh: Some(Box::new(canonical)),
             matcher,
             action,
             remaining: AtomicI64::new(remaining),
@@ -134,41 +208,83 @@ impl Expectation {
             in_progress: Default::default(),
             empty_response_body: Default::default(),
             served_response: Default::default(),
-            rare: Default::default(),
+            rare,
+            metrics_action,
+            primary_error,
         }
+    }
+
+    /// The JSON as given, in its own key order: borrowed when [`Expectation::hot`] keeps it, else parsed from its
+    /// text for this read (a control-plane read keeps nothing).
+    pub fn input(&self) -> std::borrow::Cow<'_, Value> {
+        match self.hot.get() {
+            Some(trees) => std::borrow::Cow::Borrowed(&trees.input),
+            None => std::borrow::Cow::Owned(parse_text(&self.input)),
+        }
+    }
+
+    /// The canonical form (as built, before the current remaining count: see [`Expectation::current`]): borrowed
+    /// when [`Expectation::hot`] keeps it, else derived from the JSON as given for this read.
+    pub fn canonical(&self) -> std::borrow::Cow<'_, Value> {
+        if let Some(canonical) = &self.fresh {
+            return std::borrow::Cow::Borrowed(canonical);
+        }
+        match self.hot.get() {
+            Some(trees) => std::borrow::Cow::Borrowed(&trees.canonical),
+            None => std::borrow::Cow::Owned(canonical_of(&parse_text(&self.input), &self.id)),
+        }
+    }
+
+    /// The expectation as the store holds it: without the canonical form it was built with.
+    fn into_stored(mut self) -> Arc<Expectation> {
+        self.fresh = None;
+        Arc::new(self)
+    }
+
+    /// Both forms parsed and kept from now on: for what a served request reads, so that a rarely used feature
+    /// (scenarios, side actions, forwards, templates, …) parses its expectation once rather than per request.
+    pub fn hot(&self) -> &Trees {
+        self.hot.get_or_init(|| {
+            let input = parse_text(&self.input);
+            let canonical = canonical_of(&input, &self.id);
+            Box::new(Trees { input, canonical })
+        })
+    }
+
+    /// Whether `other`'s canonical form equals this one's (`Value` equality: objects compare whatever their order).
+    pub fn same_canonical(&self, other: &Expectation) -> bool {
+        (self.id == other.id && self.input == other.input) || *self.canonical() == *other.canonical()
+    }
+
+    /// Why `getAction()` throws for it, if it does.
+    pub fn primary_error(&self) -> Option<&'static str> {
+        self.primary_error
+    }
+
+    /// The first of [`crate::metrics::ACTIONS`] it has.
+    pub fn metrics_action(&self) -> Option<usize> {
+        self.metrics_action.map(usize::from)
     }
 
     /// Whether it has the field `rare` stands for; `false` rules out what the field would do.
     pub fn has(&self, rare: Rare) -> bool {
-        let fields = *self.rare.get_or_init(|| {
-            let input = &self.input;
-            let present = |key: &str| input.get(key).is_some_and(|v| !v.is_null());
-            [
-                (present("scenarioName"), Rare::Scenario),
-                (input.get("crossProtocolScenarios").and_then(Value::as_array).is_some_and(|a| !a.is_empty()), Rare::CrossProtocol),
-                (crate::side_actions::any(input), Rare::SideActions),
-                (present("rateLimit"), Rare::RateLimit),
-                (present("percentage"), Rare::Percentage),
-                (present("httpLlmResponse"), Rare::Llm),
-                (present("capture"), Rare::Capture),
-                (self.canonical.get("httpResponse").and_then(|r| r.get("recoverAfter")).is_some(), Rare::RecoverAfter),
-            ]
-            .iter()
-            .filter(|(has, _)| *has)
-            .fold(0, |fields, (_, rare)| fields | *rare as u16)
-        });
-        fields & rare as u16 != 0
+        self.rare & rare as u16 != 0
     }
 
     /// The canonical `httpResponse` as the entries of the requests it serves hold it: one copy for all of them.
     pub fn served_response(&self) -> Option<&Arc<Value>> {
-        self.served_response.get_or_init(|| self.canonical.get("httpResponse").map(|r| Arc::new(r.clone()))).as_ref()
+        self.served_response
+            .get_or_init(|| match self.canonical() {
+                std::borrow::Cow::Borrowed(c) => c.get("httpResponse").map(|r| Arc::new(r.clone())),
+                std::borrow::Cow::Owned(mut c) => c.as_object_mut().and_then(|o| o.swap_remove("httpResponse")).map(Arc::new),
+            })
+            .as_ref()
     }
 
     /// The body a `returning response` entry prints for its `httpResponse` (as given) whose echo leaves an empty body
     /// out ([`crate::canonical::empty_response_body`]); it depends on the expectation alone, so it is worked out once.
     pub fn empty_response_body(&self) -> Option<&Value> {
-        self.empty_response_body.get_or_init(|| self.input.get("httpResponse").and_then(crate::canonical::empty_response_body)).as_ref()
+        self.empty_response_body.get_or_init(|| self.input().get("httpResponse").and_then(crate::canonical::empty_response_body)).as_ref()
     }
 
     /// `matchesByPercentage`: `percentage` of matches are served (all when absent or 100, none at 0).
@@ -176,7 +292,7 @@ impl Expectation {
         if !self.has(Rare::Percentage) {
             return true;
         }
-        match self.input.get("percentage").and_then(Value::as_i64) {
+        match self.hot().input.get("percentage").and_then(Value::as_i64) {
             None | Some(100) => true,
             Some(0) => false,
             Some(p) => {
@@ -276,7 +392,7 @@ impl Expectation {
     /// The JSON `ExpectationEntry` carries: the expectation as given, with its id, and the absolute end of a finite
     /// time to live so that another node expires it at the same instant.
     fn backend_json(&self) -> Value {
-        let mut json = self.input.clone();
+        let mut json = self.input().into_owned();
         json["id"] = Value::String(self.id.clone());
         if let (Some(end), Some(ttl)) = (self.end_date_millis(), json.get_mut("timeToLive").and_then(Value::as_object_mut)) {
             ttl.insert("endDate".to_string(), Value::from(end));
@@ -313,17 +429,23 @@ impl Expectation {
             }
             v
         };
-        self.current() == self.canonical && strip(self.canonical.clone()) == strip(new.canonical.clone())
+        let canonical = self.canonical().into_owned();
+        Self::with_remaining_at(canonical.clone(), self.remaining_now()) == canonical && strip(canonical) == strip(new.canonical().into_owned())
     }
 
     /// The canonical form with the current remaining count, as `retrieve` reports it.
     pub fn current(&self) -> Value {
-        self.with_remaining(&self.canonical)
+        Self::with_remaining_at(self.canonical().into_owned(), self.remaining_now())
     }
 
-    /// [`Expectation::current`] with default values written out.
+    /// [`Expectation::current`] with default values written out, derived from the JSON as given (as it was when the
+    /// expectation was built).
     pub fn current_default_values(&self) -> Value {
-        self.with_remaining(&self.default_values)
+        let input = match self.input().into_owned() {
+            Value::Object(input) => input,
+            _ => Default::default(),
+        };
+        Self::with_remaining_at(crate::canonical::expectation_with_default_values(&input, &self.id), self.remaining_now())
     }
 
     /// The remaining count [`Expectation::current`] shows (negative: unlimited, the canonical `times` shown).
@@ -333,15 +455,10 @@ impl Expectation {
 
     /// [`Expectation::current`] as it is with `remaining` as its count.
     pub fn current_at(&self, remaining: i64) -> Value {
-        Self::with_remaining_at(&self.canonical, remaining)
+        Self::with_remaining_at(self.canonical().into_owned(), remaining)
     }
 
-    fn with_remaining(&self, v: &Value) -> Value {
-        Self::with_remaining_at(v, self.remaining.load(Ordering::Acquire))
-    }
-
-    fn with_remaining_at(v: &Value, remaining: i64) -> Value {
-        let mut v = v.clone();
+    fn with_remaining_at(mut v: Value, remaining: i64) -> Value {
         if remaining >= 0 {
             v["times"] = serde_json::json!({"remainingTimes": remaining});
         }
@@ -758,8 +875,9 @@ pub struct Store {
     byte_budget_warned: std::sync::atomic::AtomicBool,
     byte_budget_warning: std::sync::OnceLock<Box<dyn Fn(u64) + Send + Sync>>,
     /// Every expectation's `httpRequest` by id, kept after the expectation is used up or cleared, until reset
-    /// (upstream's `expectationRequestDefinitions`): ids stay resolvable for verify/clear/retrieve.
-    definitions: RwLock<HashMap<String, Value>>,
+    /// (upstream's `expectationRequestDefinitions`): ids stay resolvable for verify/clear/retrieve. Kept as compact
+    /// JSON text, parsed when one is asked for.
+    definitions: RwLock<HashMap<String, Box<str>>>,
     /// The clustered state backend this store is a view over (`stateBackend=infinispan`, `clusterEnabled=true`).
     cluster: std::sync::OnceLock<Arc<ClusterLink>>,
     /// This server's `ScenarioManager` and `CrossProtocolEventBus`.
@@ -1099,13 +1217,13 @@ impl Store {
         // `RequestMatchers.add` notifies its listeners once per expectation
         let added = new.len() as u64;
         // `ExpectationDTO.buildObject`: its cross-protocol scenarios join the event bus.
-        for e in &new {
-            self.bus.register_cross_protocol(&e.input);
+        for e in new.iter().filter(|e| e.has(Rare::CrossProtocol)) {
+            self.bus.register_cross_protocol(&e.input());
         }
         {
             let mut definitions = self.definitions.write();
             for e in &new {
-                definitions.insert(e.id.clone(), e.request_definition());
+                definitions.insert(e.id.clone(), json_text(&e.request_definition()));
             }
         }
         let cluster = self.cluster.get().cloned().filter(|_| backed);
@@ -1137,14 +1255,14 @@ impl Store {
                     Some(i) => {
                         e.created = inner.list[i].created;
                         e.in_progress = inner.list[i].in_progress.clone();
-                        inner.list_mut()[i] = Arc::new(e);
+                        inner.list_mut()[i] = e.into_stored();
                     }
                     None => {
                         e.created = match backend_created.get(&e.id) {
                             Some(created) => *created,
                             None => self.next_created.fetch_add(1, Ordering::Relaxed),
                         };
-                        inner.list_mut().push(Arc::new(e));
+                        inner.list_mut().push(e.into_stored());
                     }
                 }
                 // Over a bound: the oldest by insertion goes (an update keeps its place, `replaceValue`).
@@ -1238,15 +1356,17 @@ impl Store {
             for (e, version) in incoming {
                 self.next_created.fetch_max(e.created + 1, Ordering::Relaxed);
                 let id = e.id.clone();
-                self.definitions.write().insert(id.clone(), e.request_definition());
+                self.definitions.write().insert(id.clone(), json_text(&e.request_definition()));
                 match inner.list.iter().position(|existing| existing.id == e.id) {
                     Some(i) => {
                         e.adopt_runtime(&inner.list[i]);
-                        inner.list_mut()[i] = Arc::new(e);
+                        inner.list_mut()[i] = e.into_stored();
                     }
                     None => {
-                        self.bus.register_cross_protocol_local(&e.input);
-                        inner.list_mut().push(Arc::new(e));
+                        if e.has(Rare::CrossProtocol) {
+                            self.bus.register_cross_protocol_local(&e.input());
+                        }
+                        inner.list_mut().push(e.into_stored());
                     }
                 }
                 changed = true;
@@ -1326,10 +1446,10 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
             }
             // `LlmConversationMatcher`: an `httpLlmResponse` with conversation predicates must accept the request's
             // conversation too; a rejection logs nothing of its own.
-            let matched = matched && (!e.has(Rare::Llm) || crate::llm::conversation::matches(&e.input, request, Self::MAX_LLM_CONVERSATION_BODY, self.semantic.get()));
+            let matched = matched && (!e.has(Rare::Llm) || crate::llm::conversation::matches(&e.hot().input, request, Self::MAX_LLM_CONVERSATION_BODY, self.semantic.get()));
             // `ScenarioManager`: a scenario-gated expectation serves only in its state, then moves it on.
             let mut warning = None;
-            let committed = matched && (!e.has(Rare::Scenario) || self.scenarios.gate(&e.input, request)) && e.by_percentage() && self.commit(e, request, &mut prune, Some(&mut warning));
+            let committed = matched && (!e.has(Rare::Scenario) || self.scenarios.gate(&e.hot().input, request)) && e.by_percentage() && self.commit(e, request, &mut prune, Some(&mut warning));
             if let Some(last) = evaluated.as_deref_mut().and_then(|e| e.last_mut()) {
                 last.warning = warning;
             }
@@ -1355,7 +1475,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
             return false;
         }
         self.paused(Pause::Consumed);
-        if e.has(Rare::Scenario) && !self.scenarios.transition(&e.input, request) {
+        if e.has(Rare::Scenario) && !self.scenarios.transition(&e.hot().input, request) {
             e.in_progress.store(false, Ordering::Release);
             return false;
         }
@@ -1453,7 +1573,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
                 // `firstMatchingExpectation` marks the response in progress; `DnsRequestHandler` never calls
                 // `postProcess`, so it stays so: a DNS expectation once matched is never removed lazily, and a
                 // used-up one stays listed (with `remainingTimes` 0) until it is cleared.
-                if matched && self.scenarios.gate(&e.input, &none) && e.by_percentage() && self.commit(e, &none, &mut prune, None) {
+                if matched && (!e.has(Rare::Scenario) || self.scenarios.gate(&e.hot().input, &none)) && e.by_percentage() && self.commit(e, &none, &mut prune, None) {
                     e.record_match();
                     found = Some(e.clone());
                     break;
@@ -1482,7 +1602,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         let mut evaluated = Vec::new();
         let now = self.clock.now_millis();
         let early = |e: &&Arc<Expectation>| {
-            e.early && e.input.get("httpRequest").and_then(|r| r.get("body")).is_none_or(Value::is_null)
+            e.early && e.hot().input.get("httpRequest").and_then(|r| r.get("body")).is_none_or(Value::is_null)
         };
         // As `first_match_traced`: over a snapshot, no lock of this store held while matching.
         let snapshot = self.view().shared();
@@ -1512,17 +1632,18 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         let mut evaluated = Vec::new();
         let (mut found, mut prune) = (None, false);
         for e in admissible(snapshot.iter(), None).filter(|e| e.alive(now)) {
-            let Some(data) = e.input.get("httpRequest").and_then(|r| r.get("binaryData")).and_then(Value::as_str) else {
+            let input = e.input();
+            let Some(data) = input.get("httpRequest").and_then(|r| r.get("binaryData")).and_then(Value::as_str) else {
                 evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched: false, dns: false, differences: 0, active: true });
                 continue;
             };
             let expected = base64::engine::general_purpose::STANDARD.decode(data).unwrap_or_default();
-            let not = e.input["httpRequest"].get("not").and_then(Value::as_bool).unwrap_or(false);
+            let not = input["httpRequest"].get("not").and_then(Value::as_bool).unwrap_or(false);
             let matched = (expected.is_empty() || expected == bytes) != not;
             evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched, dns: true, differences: usize::from(!matched), active: true });
             // `firstMatchingExpectation` marks the response in progress; `BinaryRequestProxyingHandler` then calls
             // `postProcess` ([`Store::post_process`]), which removes a used-up one.
-            if matched && self.scenarios.gate(&e.input, &none) && e.by_percentage() && self.commit(e, &none, &mut prune, None) {
+            if matched && (!e.has(Rare::Scenario) || self.scenarios.gate(&e.hot().input, &none)) && e.by_percentage() && self.commit(e, &none, &mut prune, None) {
                 e.record_match();
                 found = Some(e.clone());
                 break;
@@ -1662,7 +1783,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
 
     /// The request matcher of expectation `id`, even if it is no longer active.
     pub fn definition(&self, id: &str) -> Option<Value> {
-        self.definitions.read().get(id).cloned()
+        self.definitions.read().get(id).map(|text| parse_text(text))
     }
 }
 

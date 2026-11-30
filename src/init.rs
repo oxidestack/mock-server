@@ -116,7 +116,7 @@ fn log_loaded(state: &State, format: &str, expectations: &[crate::store::Expecta
     if state.log_level != "TRACE" {
         return;
     }
-    let shown = expectations.iter().map(|e| crate::recorded::Arg::from(crate::canonical::logged_expectation_ending(&e.canonical, e.end_date_millis()))).collect();
+    let shown = expectations.iter().map(|e| crate::recorded::Arg::from(crate::canonical::logged_expectation_ending(&e.canonical(), e.end_date_millis()))).collect();
     let entry = LogEntry::at(Level::Trace, format).args([crate::recorded::Arg::list(shown), source.into()]);
     log::entry(state, &entry);
     state.log.message(entry);
@@ -131,7 +131,7 @@ fn update(state: &State, source: &str, expectations: Vec<crate::store::Expectati
     for e in &expectations {
         match state.store.get(&e.id) {
             None => control::log_upsert(state, "creating", e),
-            Some(existing) if existing.canonical != e.canonical => control::log_upsert(state, "updated", e),
+            Some(existing) if !existing.same_canonical(e) => control::log_upsert(state, "updated", e),
             Some(_) => continue,
         }
         changes += 1;
@@ -240,7 +240,7 @@ fn advise_on_load(state: &State, file: &str, expectations: &[crate::store::Expec
     if matches!(state.log_level.as_str(), "OFF" | "ERROR") {
         return;
     }
-    let loaded: Vec<(Value, Value, bool)> = expectations.iter().map(|e| (e.input.clone(), e.canonical.clone(), generated.contains(&e.id))).collect();
+    let loaded: Vec<(Value, Value, bool)> = expectations.iter().map(|e| (e.input().into_owned(), e.canonical().into_owned(), generated.contains(&e.id))).collect();
     let mut digests = state.lint_digests.lock().unwrap();
     let previous = digests.get(file).copied().unwrap_or(0);
     let (digest, warning) = crate::lint::advise_on_load(&loaded, previous);

@@ -71,7 +71,7 @@ pub fn route(state: &State, request: &HttpRequest) -> Reply {
 /// The suggestions as the answer shows them: added at once unless `preview`.
 fn suggested(state: &State, preview: bool, stubs: &[Value]) -> Vec<Value> {
     if preview {
-        stubs.iter().filter_map(Value::as_object).map(|o| crate::control::compile_expectation(state, o).canonical).collect()
+        stubs.iter().filter_map(Value::as_object).map(|o| crate::control::compile_expectation(state, o).canonical().into_owned()).collect()
     } else if stubs.is_empty() {
         Vec::new()
     } else {
@@ -152,7 +152,7 @@ fn prompt(state: &State, definition: &Value) -> String {
     if !context.is_empty() {
         p.push_str("EXISTING EXPECTATIONS (for context on the API style):\n");
         for e in context.iter().take(MAX_CONTEXT) {
-            let r = &e.canonical["httpRequest"];
+            let r = &e.canonical()["httpRequest"];
             if e.dns.is_some() || r.get("specUrlOrPayload").is_some() {
                 continue;
             }

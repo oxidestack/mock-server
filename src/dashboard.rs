@@ -1369,7 +1369,7 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
         .filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective))
         .map(|e| {
             let mut value = e.current();
-            let http_request = e.canonical["httpRequest"].clone();
+            let http_request = e.canonical()["httpRequest"].clone();
             if http_request.get("specUrlOrPayload").is_some() && let Some(definition) = http_request.as_object() && let Ok(matchers) = crate::openapi::request_matchers(definition) {
                 // `HttpRequest`'s own property order, whatever order the operation's parameters came in.
                 const ORDER: &[&str] = &[

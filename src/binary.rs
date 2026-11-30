@@ -116,7 +116,7 @@ fn binary_definition(state: &State, request: &[u8]) -> serde_json::Value {
 
 /// The id [`log_received`] names: the matched expectation's, when it has a binary response.
 fn answering_id(expectation: Option<&Arc<crate::store::Expectation>>) -> Option<&str> {
-    expectation.filter(|e| e.input.get("binaryResponse").is_some_and(|r| !r.is_null())).map(|e| e.id.as_str())
+    expectation.filter(|e| e.hot().input.get("binaryResponse").is_some_and(|r| !r.is_null())).map(|e| e.id.as_str())
 }
 
 /// An address argument: `json` is its Jackson form (`host:port`, also what the dashboard shows), `text` its `toString`.
@@ -267,7 +267,7 @@ fn local_answer(state: &State, conn: &Connection, request: &[u8], cid: &str, tar
     }
     log_received(state, cid, request, answering_id(found.as_ref()));
     let expectation = found?;
-    let Some(binary_response) = expectation.input.get("binaryResponse") else {
+    let Some(binary_response) = expectation.hot().input.get("binaryResponse") else {
         if state.store.post_process(&expectation) {
             crate::control::log_removals(state, std::slice::from_ref(&expectation), &uuid::Uuid::new_v4().to_string());
         }
@@ -1288,11 +1288,11 @@ async fn serve_messages(state: Arc<State>, mut conn: Connection, mut stream: Box
                 crate::control::log_removals(&state, std::slice::from_ref(e), &uuid::Uuid::new_v4().to_string());
             }
             // `matchedExpectation.getBinaryResponse() != null`: a match without one is no answer.
-            found.filter(|e| e.input.get("binaryResponse").is_some())
+            found.filter(|e| e.hot().input.get("binaryResponse").is_some())
         };
         match answering {
             Some(e) => {
-                let binary_response = &e.input["binaryResponse"];
+                let binary_response = &e.hot().input["binaryResponse"];
                 let data = binary_response.get("binaryData").and_then(serde_json::Value::as_str).unwrap_or_default();
                 let response = base64::engine::general_purpose::STANDARD.decode(data).unwrap_or_default();
                 if response.is_empty() {

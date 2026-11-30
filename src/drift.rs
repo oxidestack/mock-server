@@ -306,7 +306,7 @@ fn stubs(matching: &[Arc<crate::store::Expectation>]) -> Vec<(String, Observed)>
     matching
         .iter()
         .filter(|e| matches!(e.action, crate::action::Action::Respond(_)))
-        .filter_map(|e| e.input.get("httpResponse").map(|stub| (e.id.clone(), Observed::json(stub))))
+        .filter_map(|e| e.input().get("httpResponse").map(|stub| (e.id.clone(), Observed::json(stub))))
         .collect()
 }
 
@@ -807,7 +807,7 @@ pub fn baseline_compare(state: &State, request: &HttpRequest) -> Result<Reply, S
     let baseline = expectations(baseline)?;
     let current = match root.get("current").filter(|c| !c.is_null()) {
         Some(current) => expectations(current)?,
-        None => state.store.active().iter().map(|e| e.input.clone()).collect(),
+        None => state.store.active().iter().map(|e| e.input().into_owned()).collect(),
     };
     Ok(Reply::api_body(200, "application/json", serde_json::to_string(&baseline_report(&baseline, &current)).unwrap_or_default()))
 }

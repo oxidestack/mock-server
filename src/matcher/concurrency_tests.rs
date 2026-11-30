@@ -235,7 +235,7 @@ fn lifecycle_spec_without_operations_does_not_match_every_request_on_the_data_pl
 fn lifecycle_blank_spec_collapses_to_the_empty_definition_as_the_oracle_does() {
     let state = state();
     let blank = expectation(&state, json!({"id": "blank", "httpRequest": {"specUrlOrPayload": ""}, "httpResponse": {"statusCode": 200}}));
-    assert_eq!(blank.canonical["httpRequest"], json!({}), "oracle: httpRequest is an empty object");
+    assert_eq!(blank.canonical()["httpRequest"], json!({}), "oracle: httpRequest is an empty object");
     assert!(blank.matcher.matches(&request("GET", "/anything-at-all"), Mode::DataPlane));
 }
 
