@@ -214,6 +214,8 @@ export function page(results) {
     `  ([Configuration](${BASE}/configuration/#memory-usage-configuration)).`,
     '- One run on one machine: another machine, another CPU limit or another load gives other figures. The',
     '  comparison between the two servers in the same run holds better than either absolute figure.',
+    '- These figures are the server serving as a mock. How much load it can inject into a target with its load',
+    `  scenarios is another measurement: [Load injection performance](${BASE}/load-injection-performance/).`,
     '',
     '## Run it yourself',
     '',
