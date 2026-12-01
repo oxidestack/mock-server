@@ -121,7 +121,7 @@ having to copy and paste commands. Use OpenAPI as a fallback for AI tools that d
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec
 - OpenAPI for AI (this page) — use the server's OpenAPI spec as a fallback for AI tools without MCP support
-- *MCP and A2A mocking* — mock MCP servers and A2A agents your AI application depends on
+- [MCP and A2A mocking](ai-protocol-mocking.md) — mock MCP servers and A2A agents your AI application depends on
 - *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
   with provider-correct formatting, streaming, conversations, and chaos
 - [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
