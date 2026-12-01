@@ -2414,7 +2414,7 @@ Pass the full WSDL XML as the request body with `Content-Type: text/xml`.
 ## Related pages / next steps
 
 - [Initialize Expectations from an OpenAPI
-  file](initializing-expectations.md#expectation-initializer-openapi) — load a spec
+  file](initializing-expectations.md#load-expectations-from-an-openapi-specification) — load a spec
   automatically when mock-server starts
 - [Importing Expectations](importing-expectations.md) — import expectations from HAR, Postman, and Pact files
 - Verify Requests ([Verification](verification.md)) — use an OpenAPI spec as a request matcher to verify requests and request sequences

@@ -257,7 +257,7 @@ To create a file-based mock-server cluster all instances need to:
   [NFS](https://en.wikipedia.org/wiki/Network_File_System), [AWS EFS](https://aws.amazon.com/efs/), [Azure
   Files](https://docs.microsoft.com/en-us/azure/storage/files/), etc
 - configure identical [expectation
-  initialiser](initializing-expectations.md#expectation-initializer-json) and
+  initialiser](initializing-expectations.md#load-expectations-from-a-json-file) and
   expectation persistence
 - bind to a free port i.e. separate ports if on same physical / virtual machine
 
@@ -381,7 +381,7 @@ The file can be a YAML (.yaml, .yml) or JSON (.json) OpenAPI v3 specification. m
 for each operation defined in the spec, with example responses derived from the schema.
 
 To watch multiple files use file globs as documented here: [glob
-patterns](initializing-expectations.md#multiple-files-glob-patterns)
+patterns](initializing-expectations.md#load-many-files)
 
 Type: string Default: null
 

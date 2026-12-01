@@ -1,1004 +1,244 @@
-# Expectation initializers
+# Initializing expectations
 
-To ensure expectations are available as soon as mock-server is started it is possible to use an expectation initializer,
-there are four options:
+Instead of sending expectations once the server is up, you can give it files to load as it starts: JSON files of
+expectations, OpenAPI specifications, or both. The server is then ready to answer from its first request, which suits
+a server started by Docker Compose or Kubernetes for a whole test suite, and a mock environment kept for manual
+testing. With the file watcher on, editing a file changes the expectations while the server runs.
 
-- **[initializer class](#expectation-initializer-class)** loaded from the classpath to construct an array of
-  expectations
-- **[initializer JSON file](#expectation-initializer-json)** loaded from the filesystem containing a serialised
-  array of expectations
-- **[initializer OpenAPI file](#expectation-initializer-openapi)** loaded from the filesystem containing an OpenAPI
-  v3 specification (YAML or JSON)
-- **[maven plugin initializer class](#maven-plugin-expectation-initializer-class)** loaded from the classpath to
-  add expectations using the MockServerClient
-
-**Note:** all four options require the class or file to be available to the server, i.e. in the local classpath or
-filesystem; here the class options are [callback plugins](../callback-plugins.md) or not available, as the sections
-below say. To remotely initialise the server a client is required to connect to the server after it has started and
-submit one or more expectations.
-
-**Tip:** a [published JSON Schema](#json-schema-for-ide-support) gives JSON initializer files
-autocompletion and validation in IDEs such as VS Code and IntelliJ — so you can author expectation files with editor
-support and catch mistakes before mock-server loads them.
-
-## Expectation initializer class
-
-> [!WARNING]
-> **Differs from MockServer.** `mockserver.initializationClass` names a Java class, which the binary cannot load: here
-> it names an initializer that a [callback plugin](../callback-plugins.md) provides. Without one, the server warns
-> that the setting has no effect. Use `mockserver.initializationJsonPath` for expectations in a JSON file. See
-> [the divergences](../divergences.md) ("Startup with JVM-only input").
-
-mock-server expectations can be initialized when the server starts, using a class, by specified the
-**initializationClass** configuration property as described in the [Configuration
-Properties](configuration.md) page, for example:
-
-```java
-System.setProperty("mockserver.initializationClass", ExpectationInitializerExample.class.getName());
-int mockServerPort = new ClientAndServer().getLocalPort();
+```mermaid
+flowchart TD
+    accTitle: What mock-server loads at start-up
+    S[The server starts] --> J[Load each file initializationJsonPath matches]
+    J --> O[Load each specification initializationOpenAPIPath matches]
+    O --> R[GET /mockserver/ready answers 200]
+    R --> W{watchInitializationJson?}
+    W -->|true| P[Poll the files, apply each change]
 ```
 
-When using Spring's `@MockServerTest`, the initializer class can be configured directly in the annotation:
+## Load expectations from a JSON file
 
-```java
-@MockServerTest("mockserver.initializationClass=org.mockserver.server.initialize.ExpectationInitializerExample")
-@ExtendWith(SpringExtension.class) // JUnit 5; use @RunWith(SpringRunner.class) on JUnit 4
-public class MyTest {
-    private MockServerClient mockServerClient;  // auto-injected with expectations already loaded
-}
-```
-
-The class must implement the **org.mockserver.server.initialize.ExpectationInitializer** interface and have a default
-constructor with zero arguments, for example:
-
-```java
-public class ExpectationInitializerExample implements ExpectationInitializer {
-    @Override
-    public Expectation[] initializeExpectations() {
-        return new Expectation[]{
-            new Expectation(
-                request()
-                    .withPath("/simpleFirst")
-            )
-                .thenRespond(
-                response()
-                    .withBody("some first response")
-            ),
-            new Expectation(
-                request()
-                    .withPath("/simpleSecond")
-            )
-                .thenRespond(
-                response()
-                    .withBody("some second response")
-            )
-        };
-    }
-}
-```
-
-## Expectation initializer JSON
-
-mock-server expectations can be initialized when the server starts, using a JSON file, by specified the
-**initializationJsonPath** configuration property as described in the [Configuration
-Properties](configuration.md) page, for example:
-
-```bash
-mock-server -Dmockserver.initializationJsonPath="org/mockserver/server/initialize/initializerJson.json" -serverPort 1080 -logLevel INFO
-```
-
-**initializationJsonPath** supports:
-
-- relative or absolute paths
-- both filesystem and classpath locations
-- multiple files by using glob patterns that can expand a wildcard pattern into a list of paths that match the given
-  pattern using characters such as *, **, ?, [] and {}, for more details see [glob
-  patterns](#multiple-files-glob-patterns)
-
-**Lint on load:** each time a JSON initializer file loads, at start-up and on every reload of a watched file,
-mock-server checks its expectations for mistakes that stop them matching, such as an expectation shadowed by one earlier
-in the same file or a path without a leading `/`. Every expectation is still loaded; any problems are written to the log
-as one `WARN` naming the file (see [Linting expectations](troubleshooting-matching.md#linting-expectations)).
-
-**Supported action types in JSON initializer files:** any expectation action that can be expressed in JSON is supported
-— the JSON initializer accepts the same expectation shape as the REST API and Java client. This includes, but is not
-limited to, `httpResponse`, `httpResponseTemplate`, `httpResponseClassCallback`, `httpForward`, `httpForwardTemplate`,
-`httpForwardClassCallback`, `httpForwardWithFallback`, `httpForwardValidateAction`, `httpOverrideForwardedRequest`,
-`httpError`, `httpSseResponse`, `grpcStreamResponse`, and `grpcBidiResponse`, as well as `beforeActions`,
-`afterActions`, and `steps`.
-
-The exception is the WebSocket-based object callbacks (`httpResponseObjectCallback` and `httpForwardObjectCallback`):
-although they serialise to JSON, they cannot do anything useful when loaded from an initializer file because they
-require an active WebSocket connection from a running client to dispatch to.
-
-The JSON file should contain an array of serialised expectations, for example:
+Write the expectations in a JSON array, exactly as you would send them to `PUT /mockserver/expectation`. This file,
+`expectations/inventory.json`, mocks the inventory service of [Getting started](getting-started.md):
 
 ```json
 [
   {
-    "httpRequest": {
-      "path": "/simpleFirst"
-    },
+    "id": "inventory-42",
+    "httpRequest": { "method": "GET", "path": "/inventory/42" },
     "httpResponse": {
-      "body": "some first response"
+      "statusCode": 200,
+      "headers": { "Content-Type": ["application/json"] },
+      "body": "{\"sku\": \"42\", \"inStock\": 3}"
     }
   },
   {
-    "httpRequest": {
-      "path": "/simpleSecond"
-    },
-    "httpResponse": {
-      "body": "some second response"
-    }
+    "id": "inventory-7",
+    "httpRequest": { "method": "GET", "path": "/inventory/7" },
+    "httpResponse": { "statusCode": 200, "body": "{\"sku\": \"7\", \"inStock\": 0}" }
   }
 ]
 ```
 
-### JSON schema for IDE support
+Name it in `initializationJsonPath` when the server starts. With the image, mount the directory and set the
+environment variable:
 
-A self-contained JSON Schema is published for mock-server expectations, providing autocompletion and validation in IDEs
-such as VS Code, IntelliJ, and any editor that supports [JSON Schema](https://json-schema.org/).
+```sh
+docker run --rm -p 1080:1080 \
+  -v "$PWD/expectations:/config" \
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
+```
 
-The schema is available at:
+With the binary, pass it as a property:
 
-- **Single expectation:**
-  [https://www.mock-server.com/schema/expectation.json](https://www.mock-server.com/schema/expectation.json)
-- **Array of expectations:**
-  [https://www.mock-server.com/schema/expectations.json](https://www.mock-server.com/schema/expectations.json)
+```sh
+mock-server run -p 1080 -Dmockserver.initializationJsonPath=expectations/inventory.json
+```
 
-The schema is also registered with the [JSON Schema Store](https://www.schemastore.org/json/), which means IDEs will
-automatically apply the schema to files matching these patterns:
+The first request is answered from the file (the page's example check cannot run this: it needs the server started
+with the file):
 
-- `mockserverInitialization.json` — the default mock-server initialization file
-- `*mockserver*Initialization.json` — any initialization file containing "mockserver" and "Initialization" in the name
-- `mockserver*.json` — any JSON file starting with "mockserver"
+```sh nocheck
+curl -s http://localhost:1080/inventory/42
+```
 
-To manually reference the schema in a JSON file, add a `$schema` property at the top level:
+A path is absolute, or relative to the directory the server runs in; the server also looks for it on its class path
+roots ([Configuration](configuration.md)). A file holds what `PUT /mockserver/expectation` accepts: every action,
+before and after actions, steps, scenarios, templates. Object callbacks (`httpResponseObjectCallback`,
+`httpForwardObjectCallback`) load, but do nothing without a client connected to receive them.
 
-```jsonc
+### Load many files
+
+`initializationJsonPath` is a glob, so one setting loads a directory tree. `expectations/**/*.json` loads
+`expectations/inventory.json` and `expectations/orders/payments.json` alike:
+
+| Pattern | Matches |
+| --- | --- |
+| `*` | any characters within one directory name |
+| `**` | any characters across directories, including none |
+| `?` | exactly one character |
+| `[abc]`, `[a-z]`, `[!a-c]` | one character of a set, of a range, or not in it; `*`, `?` and `\` are themselves inside brackets, and `-` is itself first in the brackets |
+| `{json,yaml}` | any of the comma-separated patterns; groups do not nest |
+| `\*` | a special character as itself; `\\` is a backslash |
+
+### Get help from your editor
+
+JSON Schema Store maps the file names `mockserverInitialization.json`, `*mockserver*Initialization.json` and
+`mockserver*.json` to a schema of the expectation format, so VS Code, IntelliJ and other editors that use it complete
+fields and flag mistakes in such files as you type. The schemas the server itself validates against are in this
+repository, under `spec/mockserver/schema/` (`expectations.json` for a file).
+
+### What happens to a bad expectation
+
+The server loads what it can, and tells you about the rest in its log:
+
+- An expectation that fails validation, such as a `statusCode` of `2000`, is skipped with a `WARN` naming its
+  position and path; the rest of the file loads.
+- A file that does not exist, or is not JSON, is skipped with a `WARN`.
+- Each file that loads is [linted](troubleshooting-matching.md#linting-expectations): one `WARN` lists the
+  expectations that can never match, such as a path without its leading `/` or one shadowed by an earlier
+  expectation. They are loaded unchanged.
+- Two expectations with the same `id`, in one file or in several, leave the last, in the place of the first, as
+  `PUT /mockserver/expectation` does. The log and `mockserver lint` report it as `DUPLICATE_ID`.
+
+When a half-loaded server is worse than none, as in CI, set `failOnInitializationError=true`: any skipped expectation
+or file stops the server, which exits with status `1`.
+
+`GET /mockserver/ready` answers `503` until the files are loaded and `200` after, so a readiness probe or a test's
+wait does not start too early.
+
+## Load expectations from an OpenAPI specification
+
+`initializationOpenAPIPath` names OpenAPI v3 specifications, in YAML or JSON, also as a glob. The server creates one
+expectation per operation, answering with the operation's example, or with one generated from its schema. With a
+specification of the order service, `specs/orders.yaml`, that defines `GET /orders/{orderId}` with an example (a second server, which the example check does not start):
+
+```sh nocheck
+mock-server run -p 1080 -Dmockserver.initializationOpenAPIPath=specs/orders.yaml
+curl -s http://localhost:1080/orders/1001
+```
+
+```text
 {
-  "$schema": "https://www.mock-server.com/schema/expectations.json",
-  ...
+  "id" : "1001",
+  "status" : "PENDING"
 }
 ```
 
-### Multiple files (glob patterns)
+Both settings can be used together: the JSON files load first, then the specifications. [OpenAPI](openapi.md) says
+how operations become expectations, and how to choose the response.
 
-- The * character matches zero or more characters of a name component without crossing directory boundaries.
-- The ** characters matches zero or more characters crossing directory boundaries.
-- The ? character matches exactly one character of a name component.
-- The backslash character (\) is used to escape characters that would otherwise be interpreted as special characters.
-  The expression \\ matches a single backslash and "\{" matches a left brace for example.
-- The [ ] characters are a bracket expression that match a single character of a name component out of a set of
-  characters. For example, [abc] matches "a", "b", or "c". The hyphen (-) may be used to specify a range so [a-z]
-  specifies a range that matches from "a" to "z" (inclusive). These forms can be mixed so [abce-g] matches "a", "b",
-  "c", "e", "f" or "g". If the character after the [ is a ! then it is used for negation so [!a-c] matches any character
-  except "a", "b", or "c".
-- Within a bracket expression the *, ? and \ characters match themselves. The (-) character matches itself if it is the
-  first character within the brackets, or the first character after the ! if negating.
-- The { } characters are a group of subpatterns, where the group matches if any subpattern in the group matches. The ","
-  character is used to separate the subpatterns. Groups cannot be nested.
+## Reload the files when they change
 
-## Expectation initializer file watcher
+With `watchInitializationJson=true`, the server polls the files every `watchInitializationJsonPollPeriodMillis`
+(default `5000`) and applies what changed:
 
-If a JSON expectation initializer or OpenAPI initializer is specified, a file watcher can be enabled that watches for
-changes in the initialization files and updates the expectations when a file is modified. Changes are detected at most
-after 5 seconds if the file contents has changed.
-
-If enabled the initialization JSON and OpenAPI files will be watched for changes, any changes found will result in
-expectations being created, removed or updated by matching against their key.
-
-If two expectations have the same `id`, in one file or in several files, the last one is kept, as when they are sent to
-`PUT /mockserver/expectation`. It is matched in the place of the first one. `mockserver lint` reports each replaced
-expectation as `DUPLICATE_ID`, and the `WARN` logged each time a file loads reports each expectation replaced within
-that file.
-
-The order of expectations in the file is the order in which they are created if they are new, however, re-ordering
-existing expectations does not change the order they are matched against incoming requests.
-
-```bash
-MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-MOCKSERVER_INITIALIZATION_JSON_PATH=mockserverInitialization.json \
-mock-server -serverPort 1080,1081 -logLevel INFO
+```sh
+docker run --rm -p 1080:1080 \
+  -v "$PWD/expectations:/config" \
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH='/config/**/*.json' \
+  -e MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-or
+- An expectation still in the file, matched by its `id`, is updated in place.
+- One that left the file is removed; one new to the file is added.
+- Expectations created through the API are left alone.
+- A new expectation takes its place in the order of the file. Reordering existing ones does not change the order in
+  which they match: give them a `priority` for that.
 
-```bash
-mock-server \
--Dmockserver.watchInitializationJson=true \
--Dmockserver.initializationJsonPath=mockserverInitialization.json \
--serverPort 1080,1081 -logLevel INFO
-```
+Give each expectation in a watched file an `id`, so that an edit updates it rather than replacing it. Specifications
+named by `initializationOpenAPIPath` are watched too.
 
-## Expectation initializer OpenAPI
+## Initialize from code
 
-mock-server expectations can be initialized when the server starts, using an OpenAPI v3 specification file (YAML or
-JSON), by specifying the **initializationOpenAPIPath** configuration property as described in the [Configuration
-Properties](configuration.md) page, for
-example:
+`initializationClass` names an initializer to call at start-up: it returns the expectations to load. The server
+loads no Java classes, so the name must be one a [callback plugin](../callback-plugins.md) exports with
+`CallbackClass::new().with_initializer(...)`; for any other name, the server logs a `WARN` and starts without it.
 
-```bash
-mock-server -Dmockserver.initializationOpenAPIPath="/config/petstore.yaml" -serverPort 1080 -logLevel INFO
-```
+```rust
+use mock_server_callback_sdk::{CallbackClass, CallbackError, ExpectationInitializer, Value, json};
 
-mock-server will generate an expectation for each operation defined in the OpenAPI spec, with example responses derived
-from the schema definitions.
+struct Inventory;
 
-**initializationOpenAPIPath** supports:
-
-- relative or absolute paths
-- both filesystem and classpath locations
-- YAML (.yaml, .yml) and JSON (.json) OpenAPI v3 specifications
-- multiple files by using glob patterns (see [glob patterns](#multiple-files-glob-patterns))
-
-This can also be used with environment variables, which is particularly useful with Docker:
-
-```bash
-MOCKSERVER_INITIALIZATION_OPENAPI_PATH=/config/petstore.yaml \
-mock-server -serverPort 1080,1081 -logLevel INFO
-```
-
-Both **initializationJsonPath** and **initializationOpenAPIPath** can be used together. JSON expectations are loaded
-first, followed by OpenAPI expectations.
-
-The file watcher (**watchInitializationJson**) also monitors OpenAPI files for changes when enabled.
-
-## Clustering mock-server
-
-mock-server supports a very high request throughput ([Performance](performance.md)) from a single node. When you need high availability,
-horizontal scale beyond one node, or zero-downtime rolling updates, mock-server can run as a cluster so that all nodes
-share state.
-
-There are two ways to cluster mock-server. For the full deployment guide — architecture diagrams, Docker Compose and
-Helm examples, and a decision table — see [Centralised deployment](centralised-deployment.md).
-
-### Infinispan state backend (recommended)
-
-The production-grade approach uses an embedded [Infinispan](https://infinispan.org/) state backend that replicates state
-synchronously across all nodes over JGroups. Expectations, scenario state, CRUD entity stores, and chaos profiles are
-visible on every node immediately after any write, and per-expectation `Times` match limits are enforced cluster-wide.
-No shared filesystem is required.
-
-> [!NOTE]
-> **Only in this server.** Clustering is built into the binary and into every image
-> (`quay.io/oxidestack/mock-server:9.2.0-rc.1` included): there is no `mockserver-state-infinispan` module to add, no
-> `clustered` image to choose, and no JVM to give memory outside the heap. MockServer clusters only with that module on
-> its class path, which its `-clustered` image (`mockserver/mockserver:clustered-9.2.0`) bundles, and asks for at least
-> 768 MiB of container memory per clustered node. The nodes speak the JGroups and Infinispan wire protocols
-> MockServer's nodes do; [the divergences](../divergences.md) list the JGroups protocols `clusterTransportConfig` may
-> name ("`clusterTransportConfig` naming a JGroups protocol other than TCP, …").
-
-It is enabled with three properties:
-
-| Property | Env var | Default | Description |
-| --- | --- | --- | --- |
-| `mockserver.stateBackend` | `MOCKSERVER_STATE_BACKEND` | `memory` | Set to `infinispan` to enable the clustered backend. |
-| `mockserver.clusterEnabled` | `MOCKSERVER_CLUSTER_ENABLED` | `false` | Set to `true` to activate the JGroups transport and state replication across nodes. |
-| `mockserver.clusterName` | `MOCKSERVER_CLUSTER_NAME` | `mockserver-cluster` | Cluster identifier. All nodes that should share state must use the same value. |
-
-**Note:** as with the file-based approach below, the request log and verification ring buffer are **node-local by
-default** — a `verify()` call only checks the node that received it. To make `verify` and retrieval of recorded requests
-aggregate across the whole cluster, enable [cluster verify fan-in](configuration.md): set `clusterVerifyFanIn=true` and
-list the other nodes' base URLs in `clusterVerifyFanInPeers` (for example
-`http://mockserver-1:1080,http://mockserver-2:1080`). Each node then asks its peers for their local records and counts
-matching requests across the whole fleet before evaluating the verification (count-based verifications such as
-`exactly`/`atLeast`/`atMost` only; ordered `verify` sequences and the live dashboard traffic view remain node-local). If
-your control plane is authenticated (bearer token, JWT, or OIDC), also set `clusterFanInPeerAuthToken` (the same value
-on every node) to the credential each node should present to its peers — for example `Bearer <jwt>` — otherwise the
-cross-node queries are rejected and the verify/retrieve fails. The [Centralised deployment](centralised-deployment.md) page covers this constraint
-and the full Docker Compose and Kubernetes/Helm setup.
-
-### Shared filesystem (simpler alternative)
-
-A simpler alternative that needs no transport between the nodes is to have several non-clustered nodes share their
-expectations through a common read-write filesystem and identical persistence configuration. State is reconciled by
-writing to and re-reading the shared file rather than by live replication, so propagation is eventual rather than
-synchronous. This suits modest fleets where a shared volume is already available.
-
-To create a file-based mock-server cluster all instances need to:
-
-- share a read-write file system i.e. same physical / virtual machine,
-  [NFS](https://en.wikipedia.org/wiki/Network_File_System), [AWS EFS](https://aws.amazon.com/efs/), [Azure
-  Files](https://docs.microsoft.com/en-us/azure/storage/files/), etc
-- configure identical [expectation initialiser](#expectation-initializer-json) and [expectation
-  persistence](persisting-expectations.md)
-- bind to a free port i.e. separate ports if on same physical / virtual machine
-
-Each node could be configured as follows (adjusting the port as necessary):
-
-```bash
-MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-MOCKSERVER_INITIALIZATION_JSON_PATH=mockserverInitialization.json \
-MOCKSERVER_PERSIST_EXPECTATIONS=true \
-MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=mockserverInitialization.json \
-mock-server -serverPort 1080 -logLevel INFO
-```
-
-or
-
-```bash
-mock-server \
--Dmockserver.watchInitializationJson=true \
--Dmockserver.initializationJsonPath=mockserverInitialization.json \
--Dmockserver.persistExpectations=true \
--Dmockserver.persistedExpectationsPath=mockserverInitialization.json \
--serverPort 1080 -logLevel INFO
-```
-
-## Maven plugin expectation initializer class
-
-> [!WARNING]
-> **Not in this server.** MockServer's Maven plugin starts Java MockServer, not this server, and a
-> `PluginExpectationInitializer` is a Java class run in Maven's JVM: see
-> [Running the server](running.md#maven-plugin) for what to use instead. A JSON initializer
-> (`initializationJsonPath`) works with every way of starting this server.
-
-If MockServer is started using the [Maven Plugin](running.md#maven-plugin) a **initializationClass** property can be
-specified to initialize expectations, when MockServer starts.
-
-**Note:** the plugin must be started during the **process-test-classes** to ensure that the initialization class has
-been compiled from either **src/main/java** or **src/test/java** locations. In addition the initializer can only be used
-with **start** and **run** goals, it will not work with the **runForked** goal as a JVM is forked with a separate
-classpath. (required: false, default: false)
-
-The following section from a pom.xml shows how the [Maven Plugin](running.md#maven-plugin) can be configured to specify
-an **initializationClass**:
-
-```xml
-<plugin>
-    <groupId>org.mock-server</groupId>
-    <artifactId>mockserver-maven-plugin</artifactId>
-    <version>9.2.0</version>
-    <configuration>
-        <serverPort>1080</serverPort>
-        <logLevel>DEBUG</logLevel>
-        <initializationClass>org.mockserver.maven.ExampleInitializationClass</initializationClass>
-    </configuration>
-    <executions>
-        <execution>
-            <id>process-test-classes</id>
-            <phase>process-test-classes</phase>
-            <goals>
-                <goal>start</goal>
-            </goals>
-        </execution>
-        <execution>
-            <id>verify</id>
-            <phase>verify</phase>
-            <goals>
-                <goal>stop</goal>
-            </goals>
-        </execution>
-    </executions>
-</plugin>
-```
-
-**Note:** the `initializationJson` parameter in the Maven plugin also supports [glob
-patterns](#multiple-files-glob-patterns), allowing you to load expectations from multiple files using
-wildcards. For example:
-
-```xml
-<configuration>
-    <serverPort>1080</serverPort>
-    <initializationJson>src/test/resources/expectations/**/*.json</initializationJson>
-</configuration>
-```
-
-The class must implement the **org.mockserver.client.initialize.PluginExpectationInitializer** interface and have a
-default constructor with zero arguments, for example:
-
-```java
-public class ExampleInitializationClass implements PluginExpectationInitializer {
-
-    @Override
-    public void initializeExpectations(MockServerClient mockServerClient) {
-        mockServerClient
-                .when(
-                        request()
-                                .withPath("/simpleFirst")
-                )
-                .respond(
-                        response()
-                                .withBody("some first response")
-                );
-        mockServerClient
-                .when(
-                        request()
-                                .withPath("/simpleSecond")
-                )
-                .respond(
-                        response()
-                                .withBody("some second response")
-                );
+impl ExpectationInitializer for Inventory {
+    fn initialize_expectations(&self) -> Result<Value, CallbackError> {
+        Ok(json!([
+            {"httpRequest": {"path": "/inventory/42"}, "httpResponse": {"body": "{\"sku\": \"42\", \"inStock\": 3}"}}
+        ]))
     }
 }
-```
-
-## Initialization & persistence configuration
-
-### Expectation initialization class
-
-> [!WARNING]
-> **Differs from MockServer.** `mockserver.initializationClass` names a Java class, which the binary cannot load: here
-> it names an initializer that a [callback plugin](../callback-plugins.md) provides. Without one, the server warns
-> that the setting has no effect. Use `mockserver.initializationJsonPath` for expectations in a JSON file. See
-> [the divergences](../divergences.md) ("Startup with JVM-only input").
-
-The class (and package) used to initialize expectations in mock-server at startup, if set mock-server will load and call
-this class to initialise expectations when is starts.
-
-Type: string Default: null
-
-Java Code:
-
-```java
-ConfigurationProperties.initializationClass(String initializationClass)
-```
-
-System Property:
-
-```text
--Dmockserver.initializationClass=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_INITIALIZATION_CLASS=...
-```
-
-Property File:
-
-```text
-mockserver.initializationClass=...
-```
-
-Spring `@MockServerTest`:
-
-```java
-@MockServerTest("mockserver.initializationClass=org.mockserver.server.initialize.ExpectationInitializerExample")
-```
-
-Example:
-
-```text
--Dmockserver.initializationClass="org.mockserver.server.initialize.ExpectationInitializerExample"
-```
-
-### Expectation initialization JSON file path
-
-The path to the json file used to initialize expectations in mock-server at startup, if set mock-server will load this
-file and initialise expectations for each item in the file when is starts.
-
-The expected format of the file is a JSON array of expectations, as per the [REST API format](api.md)
-
-Type: string Default: null
-
-Java Code:
-
-```java
-ConfigurationProperties.initializationJsonPath(String initializationJsonPath)
-```
-
-System Property:
-
-```text
--Dmockserver.initializationJsonPath=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_INITIALIZATION_JSON_PATH=...
-```
-
-Property File:
-
-```text
-mockserver.initializationJsonPath=...
-```
-
-Example:
-
-```text
--Dmockserver.initializationJsonPath="org/mockserver/server/initialize/initializerJson.json"
-```
-
-### Expectation initialization OpenAPI file path
-
-The path to the OpenAPI spec file used to initialize expectations in mock-server at startup, if set mock-server will
-load this file and create expectations for each operation when it starts.
-
-The file can be a YAML (.yaml, .yml) or JSON (.json) OpenAPI v3 specification. mock-server will generate an expectation
-for each operation defined in the spec, with example responses derived from the schema.
-
-To watch multiple files use file globs as documented here: [glob
-patterns](#multiple-files-glob-patterns)
-
-Type: string Default: null
-
-Java Code:
-
-```java
-ConfigurationProperties.initializationOpenAPIPath(String initializationOpenAPIPath)
-```
-
-System Property:
-
-```text
--Dmockserver.initializationOpenAPIPath=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_INITIALIZATION_OPENAPI_PATH=...
-```
-
-Property File:
-
-```text
-mockserver.initializationOpenAPIPath=...
-```
-
-Example:
-
-```text
--Dmockserver.initializationOpenAPIPath="/config/petstore.yaml"
-```
-
-### Watch expectation initialization files
-
-If enabled the initialization JSON file and OpenAPI file will be watched for changes, any changes found will result in
-expectations being created, removed or updated by matching against their key.
-
-If two expectations have the same `id`, in one file or in several files, the last one is kept and is matched in the
-place of the first one. `mockserver lint` reports each replaced expectation as `DUPLICATE_ID`.
-
-The order of expectations in the file is the order in which they are created if they are new, however, re-ordering
-existing expectations does not change the order they are matched against incoming requests.
-
-Type: boolean Default: false
-
-Java Code:
-
-```java
-ConfigurationProperties.watchInitializationJson(boolean enable)
-```
-
-System Property:
-
-```text
--Dmockserver.watchInitializationJson=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_WATCH_INITIALIZATION_JSON=...
-```
-
-Property File:
-
-```text
-mockserver.watchInitializationJson=...
-```
-
-Example:
-
-```text
--Dmockserver.watchInitializationJson="false"
-```
-
-### Watch expectation initialization files poll period
-
-The interval, in milliseconds, at which a watched initialization JSON / OpenAPI file is polled for changes. Only has an
-effect when `watchInitializationJson` is enabled.
-
-Lower it for faster live reloads at the cost of more frequent file reads; raise it to reduce polling overhead. A
-non-positive value is treated as 1 millisecond.
-
-Type: long Default: 5000 (5 seconds)
-
-Java Code:
-
-```java
-ConfigurationProperties.watchInitializationJsonPollPeriodMillis(long milliseconds)
-```
-
-System Property:
-
-```text
--Dmockserver.watchInitializationJsonPollPeriodMillis=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_WATCH_INITIALIZATION_JSON_POLL_PERIOD_MILLIS=...
-```
-
-Property File:
-
-```text
-mockserver.watchInitializationJsonPollPeriodMillis=...
-```
-
-Example:
-
-```text
--Dmockserver.watchInitializationJsonPollPeriodMillis="1000"
-```
-
-### Fail on initialization error
-
-If enabled a failure to load any expectation initializer (a malformed initialization JSON or OpenAPI file, or a broken
-initialization class) will fail server startup with an exception, instead of logging a warning and continuing with zero
-expectations from that source.
-
-By default (false) a broken initializer is logged once at WARN and mock-server still starts — which can silently leave
-you with missing mocks in CI or Kubernetes. Enable this when a half-initialized server is worse than a crash, so the
-failure is loud and visible.
-
-An invalid expectation inside an otherwise valid initialization JSON file (for example a statusCode outside 100 to 999)
-is skipped with a WARN that names it — its position, id and path — and the rest of the file still loads. With this
-setting enabled, any skipped expectation also fails startup.
-
-For slow (but valid) initializers, use the readiness probe at GET /mockserver/ready instead, which returns 503 until
-initialization completes and 200 thereafter.
-
-Type: boolean Default: false
-
-Java Code:
-
-```java
-ConfigurationProperties.failOnInitializationError(boolean enable)
-```
-
-System Property:
-
-```text
--Dmockserver.failOnInitializationError=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_FAIL_ON_INITIALIZATION_ERROR=...
-```
-
-Property File:
-
-```text
-mockserver.failOnInitializationError=...
-```
-
-Example:
-
-```text
--Dmockserver.failOnInitializationError="true"
-```
 
-### Persist expectations as JSON
+fn classes() -> Vec<(String, CallbackClass)> {
+    vec![("com.example.InventoryInitializer".into(), CallbackClass::new().with_initializer(Inventory))]
+}
 
-Enable the persisting of expectations as json, which is updated whenever the expectation state is updated (i.e. add,
-clear, expires, etc)
-
-When the persisted file is also the file the expectations are loaded from (initializationJsonPath set to the same path,
-or a cloud blob store restoring it), an expectation in it that could not be loaded would disappear the first time
-mock-server saves. So before that first save mock-server copies the original file, once, to
-<file>.invalid-entries-<timestamp>.bak next to it and logs a WARN naming the copy; fix the expectations there and copy
-them back. If the copy cannot be written, mock-server logs an error and does not save over the file, and tries the copy
-again on the next save.
-
-Type: boolean Default: false
-
-Java Code:
-
-```java
-ConfigurationProperties.persistExpectations(boolean persistExpectations)
-```
-
-System Property:
-
-```text
--Dmockserver.persistExpectations=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSIST_EXPECTATIONS=...
-```
-
-Property File:
-
-```text
-mockserver.persistExpectations=...
-```
-
-Example:
-
-```text
--Dmockserver.persistExpectations="true"
-```
-
-### Persisted expectations file path
-
-The file path used to save persisted expectations as json, which is updated whenever the expectation state is updated
-(i.e. add, clear, expires, etc)
-
-This setting is startup-only: set it before mock-server starts (system property, environment variable, property file or
-`Configuration`). A `PUT /mockserver/configuration` request cannot change it (a different value is ignored and a warning
-is logged), so a caller of the control plane cannot redirect where mock-server writes files.
-
-Type: string Default: persistedExpectations.json
-
-Java Code:
-
-```java
-ConfigurationProperties.persistedExpectationsPath(String persistedExpectationsPath)
-```
-
-System Property:
-
-```text
--Dmockserver.persistedExpectationsPath=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=...
-```
-
-Property File:
-
-```text
-mockserver.persistedExpectationsPath=...
-```
-
-Example:
-
-```text
--Dmockserver.persistedExpectationsPath="org/mockserver/server/initialize/initializerJson.json"
-```
-
-### Persist recorded expectations as JSON
-
-Enable the persisting of recorded expectations (proxy traffic) as json, which is updated whenever a new request is
-forwarded through the proxy.
-
-The persisted file can be loaded on restart using
-[initializationJsonPath](#expectation-initialization-json-file-path) to replay recorded traffic as mock
-expectations.
-
-Type: boolean Default: false
-
-Java Code:
-
-```java
-ConfigurationProperties.persistRecordedExpectations(boolean enable)
-```
-
-System Property:
-
-```text
--Dmockserver.persistRecordedExpectations=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSIST_RECORDED_EXPECTATIONS=...
-```
-
-Property File:
-
-```text
-mockserver.persistRecordedExpectations=...
-```
-
-Example:
-
-```text
--Dmockserver.persistRecordedExpectations="true"
-```
-
-### Persisted recorded expectations file path
-
-The file path used to save persisted recorded expectations as json, which is updated whenever a new request is forwarded
-through the proxy.
-
-This setting is startup-only: set it before mock-server starts (system property, environment variable, property file or
-`Configuration`). A `PUT /mockserver/configuration` request cannot change it (a different value is ignored and a warning
-is logged), so a caller of the control plane cannot redirect where mock-server writes files.
-
-Type: string Default: persistedRecordedExpectations.json
-
-Java Code:
-
-```java
-ConfigurationProperties.persistedRecordedExpectationsPath(String persistedRecordedExpectationsPath)
+mock_server_callback_sdk::export_callback_classes!(classes());
 ```
 
-System Property:
+There is no Maven plugin to start this server, and so no Maven initializer class: start the image or the binary
+before the tests ([Running the server](running.md)), with a JSON initializer, or send the expectations from the tests.
 
-```text
--Dmockserver.persistedRecordedExpectationsPath=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSISTED_RECORDED_EXPECTATIONS_PATH=...
-```
-
-Property File:
-
-```text
-mockserver.persistedRecordedExpectationsPath=...
-```
-
-Example:
-
-```text
--Dmockserver.persistedRecordedExpectationsPath="recordedExpectations.json"
-```
-
-### Persist recorded requests to disk (NDJSON)
-
-When enabled, every recorded exchange — both proxied (`FORWARDED_REQUEST` log event) and mocked (`EXPECTATION_RESPONSE`
-log event) — is appended to an NDJSON file as it completes — one compact JSON object per line (request + response).
-Lines reach the disk in small batches: as soon as mock-server has caught up with recording, before an import from disk
-reads the file, and on shutdown. A hard kill loses at most the last few KB of recent lines. The file is opened in append
-mode, so it survives process restarts and captures the complete session history even as the in-memory event log window
-evicts old entries under a byte budget.
-
-This is the recommended pairing with
-[maxEventLogSizeInBytes](configuration.md) for
-proxying LLM traffic or any workload with large bodies: disk holds everything durably; memory stays bounded. See
-Proxying LLM / Large-Body Traffic Without OOM ([Performance](performance.md)) for the full worked example.
-
-**Note:** disk capture writes the *full* body before any in-memory truncation (`maxLoggedBodyBytes`) is applied, so the
-archive is always complete even when the dashboard shows truncated bodies.
-
-Type: boolean Default: false
-
-Java Code:
-
-```java
-ConfigurationProperties.persistRecordedRequestsToDisk(boolean enable)
-```
-
-```java
-Configuration.persistRecordedRequestsToDisk(Boolean enable)
-```
-
-System Property:
-
-```text
--Dmockserver.persistRecordedRequestsToDisk=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSIST_RECORDED_REQUESTS_TO_DISK=...
-```
-
-Property File:
-
-```text
-mockserver.persistRecordedRequestsToDisk=...
-```
-
-Example:
-
-```text
--Dmockserver.persistRecordedRequestsToDisk="true"
-```
-
-### Persisted recorded requests file path
-
-The file path for the NDJSON archive written when
-[persistRecordedRequestsToDisk](#persist-recorded-requests-to-disk-ndjson) is enabled. The file is
-opened in append mode on startup, so a fresh session extends the same file. Truncate it between sessions to start
-fresh. (MockServer's repository has a `launch-with-llm-capture.sh` script that does this unless `--keep-log` is passed;
-this project does not ship it.)
-
-This setting is startup-only: set it before mock-server starts (system property, environment variable, property file or
-`Configuration`). A `PUT /mockserver/configuration` request cannot change it (a different value is ignored and a warning
-is logged), so a caller of the control plane cannot redirect where mock-server writes files.
-
-Type: string Default: recordedRequests.ndjson
-
-Java Code:
-
-```java
-ConfigurationProperties.persistedRecordedRequestsPath(String path)
-```
-
-```java
-Configuration.persistedRecordedRequestsPath(String path)
-```
-
-System Property:
-
-```text
--Dmockserver.persistedRecordedRequestsPath=...
-```
-
-Environment Variable:
-
-```text
-MOCKSERVER_PERSISTED_RECORDED_REQUESTS_PATH=...
-```
-
-Property File:
-
-```text
-mockserver.persistedRecordedRequestsPath=...
-```
-
-Example:
-
-```text
--Dmockserver.persistedRecordedRequestsPath="recordedRequests.ndjson"
-```
-
-## Verification configuration
+## Keep expectations across restarts
 
-### Maximum number of requests to return in verification failure
+Loading is half of a round trip: with `persistExpectations=true`, the server writes its expectations to
+`persistedExpectationsPath` whenever they change. Point both settings at the same file, and expectations created
+through the API survive a restart ([Persisting expectations](persisting-expectations.md)).
 
-The maximum number of requests to return in verification failure result, if more expectations are found the failure
-result does not list them separately
+When that file is also the one loaded at start-up, an expectation in it that could not be loaded would be lost at the
+first save. So before that save the server copies the file, once, to `<file>.invalid-entries-<timestamp>.bak` beside
+it, and logs a `WARN` naming the copy. If the copy cannot be written, the server does not save over the file.
 
-Type: int Default: 10
+Recorded traffic can be kept the same way: `persistRecordedExpectations` writes the expectations recorded while
+proxying to `persistedRecordedExpectationsPath`, a file you can load later with `initializationJsonPath`, and
+`persistRecordedRequestsToDisk` appends every exchange to `persistedRecordedRequestsPath` as NDJSON.
 
-Java Code:
+## Share expectations between servers
 
-```java
-ConfigurationProperties.maximumNumberOfRequestToReturnInVerificationFailure(Integer maximumNumberOfRequestToReturnInVerificationFailure)
-```
-
-System Property:
-
-```text
--Dmockserver.maximumNumberOfRequestToReturnInVerificationFailure=...
-```
+Several servers can share one set of expectations:
 
-Environment Variable:
+- **A cluster.** With `stateBackend=infinispan` and `clusterEnabled=true`, the nodes of one `clusterName` replicate
+  expectations, scenario states and match counts as they change; each node keeps its own recorded requests unless
+  `clusterVerifyFanIn` is on. Clustering is built into the binary and every image.
+- **A shared file.** Nodes that watch and persist the same file on a shared volume (NFS, EFS, Azure Files) pick up
+  each other's changes at the next poll:
 
-```text
-MOCKSERVER_MAXIMUM_NUMBER_OF_REQUESTS_TO_RETURN_IN_VERIFICATION_FAILURE=...
+```sh
+MOCKSERVER_INITIALIZATION_JSON_PATH=/shared/expectations.json \
+MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
+MOCKSERVER_PERSIST_EXPECTATIONS=true \
+MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/shared/expectations.json \
+mock-server run -p 1080
 ```
 
-Property File:
+[Centralised deployment](centralised-deployment.md) covers both, with Compose and Helm examples.
 
-```text
-mockserver.maximumNumberOfRequestToReturnInVerificationFailure=...
-```
-
-Example:
-
-```text
--Dmockserver.maximumNumberOfRequestToReturnInVerificationFailure="20"
-```
+## Reference
 
-## Related pages
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `initializationJsonPath` | none | JSON files of expectations to load at start-up, a glob |
+| `initializationOpenAPIPath` | none | OpenAPI specifications to load at start-up, a glob |
+| `initializationClass` | none | an initializer a callback plugin exports |
+| `watchInitializationJson` | `false` | reload the JSON and OpenAPI files when they change |
+| `watchInitializationJsonPollPeriodMillis` | `5000` | how often watched files are read; below `1` counts as `1` |
+| `failOnInitializationError` | `false` | stop the server when a file or expectation cannot be loaded |
+| `persistExpectations` | `false` | write the expectations to a file on every change |
+| `persistedExpectationsPath` | `persistedExpectations.json` | where |
+| `persistRecordedExpectations` | `false` | write the expectations recorded while proxying |
+| `persistedRecordedExpectationsPath` | `persistedRecordedExpectations.json` | where |
+| `persistRecordedRequestsToDisk` | `false` | append every recorded exchange as NDJSON |
+| `persistedRecordedRequestsPath` | `recordedRequests.ndjson` | where |
 
-- [Creating Expectations](creating-expectations.md) — the full reference for the expectations you load at startup:
-  request matchers and response, forward, callback, and error actions
-- [Persisting Expectations](persisting-expectations.md) — write expectations back out so they survive a restart and can
-  be reloaded
-- [File Storage](file-storage.md) — manage the files on disk that initializers and persisted expectations read from and
-  write to
+Each is set as a system property (`-Dmockserver.initializationJsonPath=...`), an environment variable
+(`MOCKSERVER_INITIALIZATION_JSON_PATH`) or in a properties file ([Configuration](configuration.md)). The persisted
+paths are read at start-up only: `PUT /mockserver/configuration` cannot change where the server writes.
 
----
+## Where to go next
 
-*Derived from MockServer's documentation, [Expectation Initializers](https://www.mock-server.com/mock_server/initializing_expectations.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| write the expectations in the files | [Creating expectations](creating-expectations.md) |
+| create expectations from HAR, Postman, Pact or WireMock files | [Importing expectations](importing-expectations.md) |
+| keep expectations made through the API | [Persisting expectations](persisting-expectations.md) |
+| find out why a loaded expectation does not match | [Troubleshooting matching](troubleshooting-matching.md) |
