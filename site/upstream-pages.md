@@ -227,7 +227,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/debugging-proxied-traffic.md`
 - `docs/guide/network-latency.md`
 - `docs/guide/isolating-single-service.md`
-- `docs/guide/debugging.md`
 - `docs/guide/installation.md`
 - `docs/guide/kubernetes.md`
 - `docs/guide/api-collections.md`
