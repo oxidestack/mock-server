@@ -20,6 +20,7 @@ def exchange(port, method, path, body):
         raw += f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n".encode()
     raw += b"\r\n" + payload
     context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     with socket.create_connection(("127.0.0.1", port), timeout=10) as tcp:
