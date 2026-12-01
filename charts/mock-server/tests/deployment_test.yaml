@@ -1,0 +1,227 @@
+# The Deployment: the image reference, the security context, the probes, and the environment each value sets, as
+# MockServer's chart sets it.
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret-tls.yaml
+tests:
+  - it: runs the chart's appVersion from quay.io by default
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: quay.io/oxidestack/mock-server:9.2.0
+      - equal: {path: "spec.replicas", value: 1}
+
+  - it: takes a tag, a digest over the tag, and MockServer's chart's whole reference over both
+    template: templates/deployment.yaml
+    set:
+      image:
+        tag: 9.2.0-rc.2
+        digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: quay.io/oxidestack/mock-server@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  - it: takes image.repositoryNameAndTag as MockServer's chart does
+    template: templates/deployment.yaml
+    set:
+      image: {repositoryNameAndTag: "registry.example/mock-server:custom", tag: ignored}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "registry.example/mock-server:custom"}
+
+  - it: runs non-root, read-only, without capabilities or a service-account token
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            runAsUser: 65532
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.enableServiceLinks", value: false}
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+
+  - it: merges podSecurityContext with the defaults, and the container keeps its own
+    template: templates/deployment.yaml
+    set:
+      podSecurityContext: {fsGroup: 2000}
+      app: {runAsUser: 65534, readOnlyRootFilesystem: false}
+    asserts:
+      - equal: {path: "spec.template.spec.securityContext.fsGroup", value: 2000}
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 65534}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+
+  - it: probes readiness on /mockserver/ready and liveness on the path it sets
+    template: templates/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /mockserver/ready}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /liveness/probe}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_LIVENESS_HTTP_GET_PATH, value: /liveness/probe}
+      - notExists: {path: "spec.template.spec.containers[0].startupProbe"}
+
+  - it: listens on app.serverPort and names it serviceport
+    template: templates/deployment.yaml
+    set:
+      app: {serverPort: 1081}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value: [{name: serviceport, containerPort: 1081, protocol: TCP}]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SERVER_PORT, value: "1081"}
+
+  - it: refuses more than one server port
+    template: templates/deployment.yaml
+    set:
+      app: {serverPort: "1080,1081"}
+    asserts:
+      - failedTemplate: {}
+
+  - it: sleeps 5 s before SIGTERM, within a grace of 45 s
+    template: templates/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds", value: 5}
+      - equal: {path: "spec.template.spec.terminationGracePeriodSeconds", value: 45}
+
+  - it: leaves out the preStop sleep at 0
+    template: templates/deployment.yaml
+    set:
+      app: {preStopSleepSeconds: 0}
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].lifecycle"}
+
+  - it: mounts the config ConfigMap optionally at /config, under MockServer's chart's name
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: config, configMap: {name: mockserver-config, optional: true}}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_PROPERTY_FILE, value: /config/mockserver.properties}
+          any: true
+
+  - it: creates the properties and initialiser, points at them, and rolls the pods when they change
+    set:
+      app:
+        mountedConfigMapName: ""
+        config: {enabled: true, properties: "mockserver.logLevel=WARN", initializerJson: "[]"}
+    asserts:
+      - template: templates/configmap.yaml
+        equal: {path: "metadata.name", value: RELEASE-NAME-mock-server-config}
+      - template: templates/configmap.yaml
+        equal: {path: 'data["mockserver.properties"]', value: "mockserver.logLevel=WARN\n"}
+      - template: templates/configmap.yaml
+        equal: {path: 'data["initializerJson.json"]', value: "[]\n"}
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_PROPERTY_FILE, value: /config/mockserver.properties}
+      - template: templates/deployment.yaml
+        exists: {path: 'spec.template.metadata.annotations["checksum/config"]'}
+
+  - it: persists expectations to the claim and loads them at start-up
+    template: templates/deployment.yaml
+    set:
+      app: {persistence: {enabled: true}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_PERSIST_EXPECTATIONS, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_INITIALIZATION_JSON_PATH, value: /persistence/persistedExpectations.json}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: persistence, persistentVolumeClaim: {claimName: RELEASE-NAME-mock-server}}
+
+  - it: clusters through the headless Service's DNS name
+    template: templates/deployment.yaml
+    release: {name: ms, namespace: tests}
+    set:
+      replicaCount: 3
+      clustering: {enabled: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_CLUSTER_ENABLED, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_CLUSTER_TRANSPORT_CONFIG, value: jgroups-kubernetes.xml}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: JGROUPS_DNS_QUERY, value: ms-mock-server-headless.tests.svc.cluster.local}
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: jgroups, containerPort: 7800, protocol: TCP}
+
+  - it: mounts one CA for every replica and turns dynamic CA creation off
+    set:
+      app:
+        tls: {enabled: true, certificateAuthorityCertificate: CERT, certificateAuthorityPrivateKey: KEY}
+    asserts:
+      - template: templates/secret-tls.yaml
+        equal: {path: 'stringData["CertificateAuthorityCertificate.pem"]', value: "CERT\n"}
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_DYNAMICALLY_CREATE_CERTIFICATE_AUTHORITY_CERTIFICATE, value: "false"}
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content: {name: tls, secret: {secretName: RELEASE-NAME-mock-server-tls}}
+
+  - it: mounts an existing TLS Secret
+    template: templates/deployment.yaml
+    set:
+      app: {tls: {enabled: true, create: false, existingSecretName: mine}}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: tls, secret: {secretName: mine}}
+
+  - it: appends app.extraEnv after the chart's own variables
+    template: templates/deployment.yaml
+    set:
+      app:
+        extraEnv:
+          - {name: MOCKSERVER_MAX_EXPECTATIONS, value: "5000"}
+          - name: FROM_SECRET
+            valueFrom: {secretKeyRef: {name: s, key: k}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOCKSERVER_MAX_EXPECTATIONS, value: "5000"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: FROM_SECRET, valueFrom: {secretKeyRef: {name: s, key: k}}}
+
+  - it: mounts callback plugins read-only at /extensions
+    template: templates/deployment.yaml
+    set:
+      extensions: {volume: {configMap: {name: plugins}}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: extensions, mountPath: /extensions, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: extensions, configMap: {name: plugins}}
+
+  - it: takes releasenameOverride as MockServer's chart does
+    template: templates/deployment.yaml
+    set: {releasenameOverride: mockserver}
+    asserts:
+      - equal: {path: "metadata.name", value: mockserver}

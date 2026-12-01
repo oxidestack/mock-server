@@ -1,0 +1,63 @@
+{{- /*
+The pods' NetworkPolicy (values.yaml, networkPolicy): ingress to the server port, and between the release's own pods
+to the JGroups port when clustered; with restrictEgress, egress to DNS, the JGroups peers and networkPolicy.egress.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "mock-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mock-server.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "mock-server.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if $np.restrictEgress }}
+    - Egress
+    {{- end }}
+  ingress:
+    # The server port: the Service, the kubelet's probes and a scrape of /mockserver/metrics.
+    - ports:
+        - {protocol: TCP, port: {{ include "mock-server.serverPort" . }}}
+      {{- with $np.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- if .Values.clustering.enabled }}
+    # JGroups, from the release's other pods.
+    - ports:
+        - {protocol: TCP, port: {{ int .Values.clustering.jgroupsPort }}}
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "mock-server.selectorLabels" . | nindent 14 }}
+    {{- end }}
+  {{- if $np.restrictEgress }}
+  egress:
+    # DNS.
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+      {{- with $np.dnsTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- if .Values.clustering.enabled }}
+    # JGroups, to the release's other pods.
+    - ports:
+        - {protocol: TCP, port: {{ int .Values.clustering.jgroupsPort }}}
+      to:
+        - podSelector:
+            matchLabels:
+              {{- include "mock-server.selectorLabels" . | nindent 14 }}
+    {{- end }}
+    {{- with $np.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

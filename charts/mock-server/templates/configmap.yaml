@@ -1,0 +1,22 @@
+{{- if .Values.app.config.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mock-server.configMapName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mock-server.labels" . | nindent 4 }}
+data:
+  {{- with .Values.app.config.properties }}
+  {{ $.Values.app.propertiesFileName }}: |
+    {{- . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.app.config.initializerJson }}
+  initializerJson.json: |
+    {{- . | nindent 4 }}
+  {{- end }}
+  {{- range $name, $text := .Values.app.config.extraFiles }}
+  {{ $name }}: |
+    {{- $text | nindent 4 }}
+  {{- end }}
+{{- end }}

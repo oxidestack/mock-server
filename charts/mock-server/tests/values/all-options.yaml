@@ -1,0 +1,155 @@
+# Every option of the chart on at once, for the gates that render it (tools/chart/lint.sh: helm lint, kubeconform,
+# kube-linter) and for the helm-unittest suites that start from it. The PEM values are placeholders: nothing parses
+# them before the server starts.
+replicaCount: 3
+image:
+  digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  pullPolicy: Always
+imagePullSecrets:
+  - name: registry
+app:
+  logLevel: DEBUG
+  serverPort: 1081
+  proxyRemoteHost: upstream.example.svc
+  proxyRemotePort: "8080"
+  mountedConfigMapName: ""
+  mountedLibsConfigMapName: mock-server-plugins
+  mountConfigMap: true
+  jvmOptions: -Xmx512m
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 60
+  extraEnv:
+    - name: MOCKSERVER_MAX_EXPECTATIONS
+      value: "5000"
+    - name: MOCKSERVER_METRICS_ENABLED
+      value: "true"
+  tls:
+    enabled: true
+    certificateAuthorityCertificate: |
+      -----BEGIN CERTIFICATE-----
+      placeholder
+      -----END CERTIFICATE-----
+    certificateAuthorityPrivateKey: |
+      -----BEGIN PRIVATE KEY-----
+      placeholder
+      -----END PRIVATE KEY-----
+    certificate: |
+      -----BEGIN CERTIFICATE-----
+      placeholder
+      -----END CERTIFICATE-----
+    privateKey: |
+      -----BEGIN PRIVATE KEY-----
+      placeholder
+      -----END PRIVATE KEY-----
+  dynamicCertificateDir:
+    enabled: true
+  config:
+    enabled: true
+    properties: |
+      mockserver.initializationJsonPath=/config/initializerJson.json
+    initializerJson: |
+      [{"httpRequest": {"path": "/example"}, "httpResponse": {"body": "response"}}]
+    extraFiles:
+      openapi.yaml: |
+        openapi: 3.0.0
+  persistence:
+    enabled: true
+    storageClass: standard
+    accessModes: [ReadWriteMany]
+    size: 1Gi
+    annotations:
+      helm.sh/resource-policy: keep
+service:
+  type: NodePort
+  nodePort: 30080
+  annotations:
+    example.com/owner: tests
+  loadBalancerSourceRanges: [10.0.0.0/8]
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 10m
+  hosts:
+    - host: mockserver.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts: [mockserver.example.com]
+      secretName: mockserver-tls
+serviceMonitor:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+  scrapeTimeout: 10s
+  honorLabels: true
+  relabelings:
+    - action: replace
+      targetLabel: service
+      replacement: mock-server
+  metricRelabelings:
+    - action: drop
+      sourceLabels: [__name__]
+      regex: tokio_.*
+clustering:
+  enabled: true
+  clusterName: tests
+extensions:
+  volume:
+    configMap:
+      name: mock-server-extensions
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tests
+  restrictEgress: true
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.0.0.0/8}
+      ports:
+        - {protocol: TCP, port: 443}
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+startupProbe:
+  httpGet: {path: /mockserver/ready, port: serviceport}
+  periodSeconds: 1
+  failureThreshold: 60
+podAnnotations:
+  example.com/scrape: "false"
+podLabels:
+  team: tests
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: tests
+    effect: NoSchedule
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mock-server
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: mock-server

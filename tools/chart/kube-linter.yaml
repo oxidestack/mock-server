@@ -1,0 +1,27 @@
+# kube-linter's checks for the `kube-linter` gate of tools/chart/lint.sh: every built-in check, on the chart rendered
+# with its defaults and with every option on (charts/mock-server/tests/values/all-options.yaml). A finding is fixed in
+# the chart; a check that judges a choice the chart leaves to its operator is excluded here, with its reason, and a
+# finding about one object only is an `ignore-check.kube-linter.io/<check>` annotation on it.
+checks:
+  addAllBuiltIn: true
+  exclude:
+    # Key order is Helm's conventional order (name, labels; spec as the API documents it), not alphabetical.
+    - sorted-keys
+    # An organisation's ownership conventions; the chart takes any via podLabels and podAnnotations.
+    - required-annotation-email
+    - required-label-owner
+    # How many replicas, and on which nodes, is the operator's sizing (replicaCount, affinity, nodeSelector). One pod
+    # is the smallest working install, and its PodDisruptionBudget still lets a node drain.
+    - minimum-three-replicas
+    - no-node-affinity
+    # The cluster's DNS defaults serve the pod.
+    - dnsconfig-options
+    # A mock server forwards, proxies and calls back to whatever its expectations name, so the chart's NetworkPolicy
+    # is off by default (networkPolicy.enabled); all-options renders it.
+    - non-isolated-pod
+    # The Service's type is the operator's choice (service.type); MockServer's chart defaults to NodePort, this one to
+    # ClusterIP, and all-options renders NodePort.
+    - exposed-services
+    # The default ServiceAccount, as MockServer's chart has it (app.serviceAccountName); no token is mounted
+    # (automountServiceAccountToken: false), so the pod holds no API credential whichever account it runs as.
+    - default-service-account

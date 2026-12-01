@@ -1,0 +1,65 @@
+{{- /*
+`helm test` (and chart-testing's `ct install`): a pod that creates an expectation through the release's Service, asks
+for it, and fails unless the expectation's response comes back; then clears it.
+*/ -}}
+{{- $url := printf "http://%s.%s.svc:%d" (include "mock-server.fullname" .) .Release.Namespace (int .Values.service.port) }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "mock-server.fullname" . }}-test
+  namespace: {{ .Release.Namespace }}
+  # Not the selector labels: neither the Service nor the NetworkPolicy selects the test pod.
+  labels:
+    helm.sh/chart: {{ include "mock-server.chart" . }}
+    app.kubernetes.io/part-of: {{ include "mock-server.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: test
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    ignore-check.kube-linter.io/no-liveness-probe: "A test pod sends three requests and exits"
+    ignore-check.kube-linter.io/no-readiness-probe: "A test pod serves nothing"
+    ignore-check.kube-linter.io/restart-policy: "A test that fails must stay failed, not restart"
+    ignore-check.kube-linter.io/non-isolated-pod: "A test pod serves nothing and lives for three requests under helm test"
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ int .Values.app.runAsUser }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: test
+      image: {{ .Values.service.test.image | quote }}
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      command:
+        - sh
+        - -c
+        - |
+          set -eu
+          url={{ $url }}
+          path=/helm-test-$(date +%s)
+          curl -fsS --max-time 30 -X PUT "$url/mockserver/expectation" -d '{"httpRequest": {"path": "'"$path"'"},
+            "httpResponse": {"statusCode": 200, "body": "helm test"}, "times": {"remainingTimes": 1}}' > /dev/null
+          body=$(curl -fsS --max-time 30 "$url$path")
+          [ "$body" = "helm test" ] || { echo "GET $url$path answered: $body"; exit 1; }
+          curl -fsS --max-time 30 -X PUT "$url/mockserver/clear" -d '{"path": "'"$path"'"}' > /dev/null
+          echo "GET $url$path: the expectation's response"
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 32Mi

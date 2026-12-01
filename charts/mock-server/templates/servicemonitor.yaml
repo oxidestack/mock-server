@@ -1,0 +1,48 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- $sm := .Values.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "mock-server.fullname" . }}
+  namespace: {{ default .Release.Namespace $sm.namespace }}
+  labels:
+    {{- /* The user's labels win over the chart's, so `release: <prometheus>` can be set. */}}
+    {{- $labels := include "mock-server.labels" . | fromYaml }}
+    {{- range $key, $value := $sm.labels }}
+    {{- $_ := set $labels $key $value }}
+    {{- end }}
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "mock-server.selectorLabels" . | nindent 6 }}
+  {{- if $sm.namespaceSelector }}
+  namespaceSelector:
+    {{- toYaml $sm.namespaceSelector | nindent 4 }}
+  {{- else if $sm.namespace }}
+  # In another namespace than the Service's: its own.
+  namespaceSelector:
+    matchNames: [{{ .Release.Namespace }}]
+  {{- end }}
+  endpoints:
+    - port: serviceport
+      path: {{ $sm.path | quote }}
+      scheme: {{ $sm.scheme }}
+      {{- with $sm.interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with $sm.scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      {{- if $sm.honorLabels }}
+      honorLabels: true
+      {{- end }}
+      {{- with $sm.relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $sm.metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

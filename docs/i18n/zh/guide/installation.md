@@ -65,8 +65,27 @@ services:
 
 ## Kubernetes
 
-项目不提供自己的 Helm chart；用户使用的是 MockServer 的 chart，通过 `image.repositoryNameAndTag` 配合本镜像运行，
-容器测试用例（`make container-tests`）也是这样运行它的：
+chart `charts/mock-server` 随每个版本以同版本的 OCI chart 发布，与镜像一样签名，并镜像到
+`oci://ghcr.io/oxidestack/charts/mock-server`：
+
+```sh
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
+  --namespace mock-server --create-namespace
+cosign verify quay.io/oxidestack/charts/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Pod 以用户 65532 运行，根文件系统只读，不带任何 capability，使用运行时默认的 seccomp 配置，内存上限 512 MiB，
+就绪探针为 `/mockserver/ready`，存活探针为 `/liveness/probe`。`clustering.enabled` 通过 headless Service
+（JGroups 的 DNS_PING）将副本组成集群，`app.persistence` 将期望保存在卷上，`app.tls` 让所有副本使用同一个 CA，
+`networkPolicy` 默认关闭（mock 服务器会转发到其期望指定的任何地方），开启后只放行你指定的对端。chart 的 README
+（`charts/mock-server/README.md`）列出了所有值。
+
+其值的命名与 MockServer 的 chart 相同，因此为那个 chart 编写的 values 文件也能安装本 chart；README 的
+“Coming from MockServer's chart” 一节列出了差异（Service 为 `ClusterIP` 而非 `NodePort`；sidecar 和准入 webhook
+尚未包含）。MockServer 自己的 chart 仍可通过 `image.repositoryNameAndTag` 配合本镜像运行，容器测试用例
+（`make container-tests`）也是这样运行它的：
 
 ```sh
 helm repo add mockserver https://www.mock-server.com
@@ -75,7 +94,8 @@ helm upgrade --install --namespace mockserver --create-namespace \
   mockserver mockserver/mockserver
 ```
 
-准入 webhook 有自己的 crate 和镜像，由 `make webhook-image` 构建（`k8s-webhook/`）；它尚未发布。
+`make chart-lint` 运行 chart 的检查，`make chart-kind KIND_IMAGE=<镜像>` 将其安装到一个临时 kind 集群。准入 webhook
+有自己的 crate 和镜像，由 `make webhook-image` 构建（`k8s-webhook/`）；它尚未发布。
 
 ## 构建二进制文件
 

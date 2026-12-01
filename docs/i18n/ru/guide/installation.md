@@ -67,8 +67,28 @@ services:
 
 ## Kubernetes
 
-У проекта нет собственного Helm-чарта: пользователи берут чарт MockServer и запускают его с этим образом через
-`image.repositoryNameAndTag`; контейнерные сценарии (`make container-tests`) запускают его именно так:
+Чарт `charts/mock-server` публикуется с каждым релизом как OCI-чарт той же версии, подписан так же, как образ, и
+зеркалируется в `oci://ghcr.io/oxidestack/charts/mock-server`:
+
+```sh
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
+  --namespace mock-server --create-namespace
+cosign verify quay.io/oxidestack/charts/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Под работает от пользователя 65532 с корневой файловой системой только для чтения, без capabilities и с профилем
+seccomp среды выполнения по умолчанию, с лимитом памяти 512 MiB, готовностью по `/mockserver/ready` и живостью по
+`/liveness/probe`. `clustering.enabled` объединяет реплики в кластер через headless Service (DNS_PING JGroups),
+`app.persistence` хранит ожидания на томе, `app.tls` даёт всем репликам один CA, а `networkPolicy`, выключенная по
+умолчанию, потому что mock-сервер ходит туда, куда велят его ожидания, пропускает только указанных вами соседей. Все
+значения перечислены в README чарта (`charts/mock-server/README.md`).
+
+Значения названы так же, как в чарте MockServer, поэтому файл значений, написанный для того чарта, устанавливает и
+этот; раздел README «Coming from MockServer's chart» перечисляет отличия (Service типа `ClusterIP`, а не `NodePort`;
+sidecar и admission webhook в него пока не входят). Собственный чарт MockServer по-прежнему работает с этим образом
+через `image.repositoryNameAndTag`, и контейнерные сценарии (`make container-tests`) запускают его именно так:
 
 ```sh
 helm repo add mockserver https://www.mock-server.com
@@ -77,8 +97,9 @@ helm upgrade --install --namespace mockserver --create-namespace \
   mockserver mockserver/mockserver
 ```
 
-У admission webhook есть свой крейт и образ, его собирает `make webhook-image` (`k8s-webhook/`); он пока не
-публикуется.
+`make chart-lint` запускает проверки чарта, а `make chart-kind KIND_IMAGE=<образ>` устанавливает его во временный
+кластер kind. У admission webhook есть свой крейт и образ, его собирает `make webhook-image` (`k8s-webhook/`); он пока
+не публикуется.
 
 ## Сборка бинарного файла
 

@@ -1,0 +1,98 @@
+# The objects besides the Deployment: on or off as their values say, and shaped as MockServer's chart shapes them.
+suite: optional objects
+templates:
+  - templates/service.yaml
+  - templates/headless-service.yaml
+  - templates/pvc.yaml
+  - templates/ingress.yaml
+  - templates/servicemonitor.yaml
+  - templates/poddisruptionbudget.yaml
+  - templates/networkpolicy.yaml
+  - templates/test-expectation.yaml
+tests:
+  - it: has by default the Service, the PodDisruptionBudget and the test pod, nothing else
+    asserts:
+      - template: templates/service.yaml
+        equal: {path: "spec.type", value: ClusterIP}
+      - template: templates/service.yaml
+        equal:
+          path: spec.ports
+          value: [{name: serviceport, protocol: TCP, port: 1080, targetPort: serviceport}]
+      - template: templates/poddisruptionbudget.yaml
+        equal: {path: "spec.maxUnavailable", value: 1}
+      - template: templates/test-expectation.yaml
+        equal: {path: 'metadata.annotations["helm.sh/hook"]', value: test}
+      - template: templates/headless-service.yaml
+        hasDocuments: {count: 0}
+      - template: templates/pvc.yaml
+        hasDocuments: {count: 0}
+      - template: templates/ingress.yaml
+        hasDocuments: {count: 0}
+      - template: templates/servicemonitor.yaml
+        hasDocuments: {count: 0}
+      - template: templates/networkpolicy.yaml
+        hasDocuments: {count: 0}
+
+  - it: gives a NodePort Service its node port
+    template: templates/service.yaml
+    set: {service: {type: NodePort, nodePort: 30080}}
+    asserts:
+      - equal: {path: "spec.ports[0].nodePort", value: 30080}
+
+  - it: takes minAvailable in place of maxUnavailable
+    template: templates/poddisruptionbudget.yaml
+    set: {podDisruptionBudget: {minAvailable: 2}}
+    asserts:
+      - equal: {path: "spec.minAvailable", value: 2}
+      - notExists: {path: "spec.maxUnavailable"}
+
+  - it: lists the pods before they are ready on the headless Service, for the cluster to form
+    template: templates/headless-service.yaml
+    set: {clustering: {enabled: true}}
+    asserts:
+      - equal: {path: "spec.clusterIP", value: None}
+      - equal: {path: "spec.publishNotReadyAddresses", value: true}
+
+  - it: creates no claim when an existing one is named
+    template: templates/pvc.yaml
+    set: {app: {persistence: {enabled: true, existingClaimName: mine}}}
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: routes the Ingress to the Service's port
+    template: templates/ingress.yaml
+    set: {ingress: {enabled: true}}
+    asserts:
+      - equal: {path: "spec.rules[0].http.paths[0].backend.service.port.number", value: 1080}
+      - equal: {path: "spec.rules[0].host", value: mockserver.example.com}
+
+  - it: scrapes /mockserver/metrics, the user's labels over the chart's
+    template: templates/servicemonitor.yaml
+    set: {serviceMonitor: {enabled: true, labels: {release: kube-prometheus-stack}}}
+    asserts:
+      - equal: {path: "spec.endpoints[0].path", value: /mockserver/metrics}
+      - equal: {path: "spec.endpoints[0].port", value: serviceport}
+      - equal: {path: "metadata.labels.release", value: kube-prometheus-stack}
+
+  - it: admits ingress to the server port and leaves egress open by default
+    template: templates/networkpolicy.yaml
+    set: {networkPolicy: {enabled: true}}
+    asserts:
+      - equal: {path: "spec.policyTypes", value: [Ingress]}
+      - equal: {path: "spec.ingress", value: [{ports: [{protocol: TCP, port: 1080}]}]}
+      - notExists: {path: "spec.egress"}
+
+  - it: restricts egress to DNS, the JGroups peers and the rules given
+    template: templates/networkpolicy.yaml
+    set:
+      clustering: {enabled: true}
+      networkPolicy:
+        enabled: true
+        restrictEgress: true
+        egress: [{ports: [{protocol: TCP, port: 443}]}]
+    asserts:
+      - equal: {path: "spec.policyTypes", value: [Ingress, Egress]}
+      - lengthEqual: {path: "spec.egress", count: 3}
+      - equal: {path: "spec.egress[1].ports[0].port", value: 7800}
+      - equal: {path: "spec.egress[2]", value: {ports: [{protocol: TCP, port: 443}]}}
+      - lengthEqual: {path: "spec.ingress", count: 2}

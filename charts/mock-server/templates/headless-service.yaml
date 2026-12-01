@@ -1,0 +1,22 @@
+{{- /* The pods' own addresses for JGroups' DNS_PING (JGROUPS_DNS_QUERY): a pod is listed before it is ready, since
+the cluster forms before any pod is. */ -}}
+{{- if .Values.clustering.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mock-server.fullname" . }}-headless
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mock-server.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: jgroups
+      protocol: TCP
+      port: {{ int .Values.clustering.jgroupsPort }}
+      targetPort: jgroups
+  selector:
+    {{- include "mock-server.selectorLabels" . | nindent 4 }}
+{{- end }}

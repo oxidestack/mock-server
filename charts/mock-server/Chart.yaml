@@ -1,0 +1,42 @@
+apiVersion: v2
+name: mock-server
+description: >-
+  A drop-in for MockServer, written in Rust: MockServer's REST API, command line, environment variables and
+  properties, so its clients and Testcontainers modules work unchanged; one static binary in a FROM-scratch image,
+  no JVM.
+type: application
+# The chart's own version and appVersion, the image tag it installs by default: both are the MockServer release the
+# image matches, and the release stamps both from its tag (tools/ci/release.sh chart).
+version: 9.2.0
+appVersion: "9.2.0"
+# 1.30: the preStop sleep action (app.preStopSleepSeconds), which needs no shell in the image.
+kubeVersion: ">=1.30.0-0"
+keywords: [mockserver, mock-server, mocking, http-mock, proxy, testing, rust]
+home: https://github.com/oxidestack/mock-server
+sources:
+  - https://github.com/oxidestack/mock-server
+maintainers:
+  # `name` is a GitHub account: chart-testing checks it (tools/chart/ct.yaml).
+  - name: kustov-vitalik
+    email: kustov.vitalik@gmail.com
+# Artifact Hub's annotations. The release adds the three that name its version to the packaged copy
+# (tools/ci/release.sh chart): `artifacthub.io/images` (the image at that tag, which Artifact Hub scans),
+# `artifacthub.io/prerelease`, and `artifacthub.io/changes`, written from the version's section of CHANGELOG.md.
+annotations:
+  # The chart's licence, the code's: Artifact Hub shows it.
+  artifacthub.io/license: Apache-2.0
+  # `support` is the name Artifact Hub highlights as the place to report an issue.
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://oxidestack.github.io/mock-server/
+    - name: Benchmarks
+      url: https://oxidestack.github.io/mock-server/benchmarks/
+    - name: support
+      url: https://github.com/oxidestack/mock-server/issues
+    - name: Image
+      url: https://quay.io/repository/oxidestack/mock-server
+    - name: Verifying a release
+      url: https://github.com/oxidestack/mock-server/blob/main/docs/guide/installation.md#verifying-an-image
+  # The Prometheus operator, for the ServiceMonitor (serviceMonitor.enabled).
+  artifacthub.io/recommendations: |
+    - url: https://artifacthub.io/packages/helm/prometheus-community/kube-prometheus-stack

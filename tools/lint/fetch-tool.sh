@@ -86,8 +86,9 @@ case "$url" in
 *.tar.gz | *.tgz)
 	tar -xzf "$asset" -C "$tmp"
 	rm "$asset"
-	# An archive holds the binary under its tool's name, at its top or in a directory of its own.
-	found=$(find "$tmp" -type f -name "$tool" | head -1)
+	# An archive holds the binary under its tool's name, at its top or in a directory of its own (helm's,
+	# linux-<arch>/helm); helm-unittest's is untt-linux-<arch>, beside its plugin.yaml.
+	found=$(find "$tmp" -type f \( -name "$tool" -o -name "untt-linux-$arch" \) | head -1)
 	[ -n "$found" ] || {
 		echo "fetch-tool: no $tool in $url" >&2
 		exit 1

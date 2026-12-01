@@ -1,0 +1,234 @@
+{{- include "mock-server.refusals" . }}
+{{- $port := include "mock-server.serverPort" . }}
+{{- $fullname := include "mock-server.fullname" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mock-server.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- with .Values.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "mock-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- if or .Values.app.config.enabled (and .Values.app.tls.enabled .Values.app.tls.create) .Values.podAnnotations }}
+      annotations:
+        {{- if .Values.app.config.enabled }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if and .Values.app.tls.enabled .Values.app.tls.create }}
+        checksum/tls: {{ include (print $.Template.BasePath "/secret-tls.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      labels:
+        {{- include "mock-server.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ .Values.app.serviceAccountName }}
+      automountServiceAccountToken: false
+      restartPolicy: Always
+      # A Service named e.g. `proxy-remote` or `server` makes Kubernetes inject PROXY_REMOTE_PORT or
+      # SERVER_PORT=tcp://<ip>:<port> into every pod of the namespace, which the server would read as its settings.
+      enableServiceLinks: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ int .Values.app.terminationGracePeriodSeconds }}
+      containers:
+        - name: mock-server
+          image: {{ include "mock-server.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsUser: {{ int .Values.app.runAsUser }}
+            runAsNonRoot: true
+            readOnlyRootFilesystem: {{ .Values.app.readOnlyRootFilesystem }}
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: serviceport
+              containerPort: {{ $port }}
+              protocol: TCP
+            {{- if .Values.clustering.enabled }}
+            - name: jgroups
+              containerPort: {{ int .Values.clustering.jgroupsPort }}
+              protocol: TCP
+            {{- end }}
+          env:
+            - name: SERVER_PORT
+              value: {{ $port | quote }}
+            - name: MOCKSERVER_LOG_LEVEL
+              value: {{ .Values.app.logLevel | quote }}
+            - name: MOCKSERVER_LIVENESS_HTTP_GET_PATH
+              value: /liveness/probe
+            - name: MOCKSERVER_DASHBOARD_ANALYTICS_DISTRIBUTION
+              value: helm
+            {{- with .Values.app.proxyRemoteHost }}
+            - name: PROXY_REMOTE_HOST
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.app.proxyRemotePort }}
+            - name: PROXY_REMOTE_PORT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if or .Values.app.config.enabled .Values.app.mountConfigMap }}
+            - name: MOCKSERVER_PROPERTY_FILE
+              value: /config/{{ .Values.app.propertiesFileName }}
+            {{- end }}
+            {{- if .Values.app.persistence.enabled }}
+            - name: MOCKSERVER_PERSIST_EXPECTATIONS
+              value: "true"
+            - name: MOCKSERVER_PERSISTED_EXPECTATIONS_PATH
+              value: {{ .Values.app.persistence.mountPath }}/persistedExpectations.json
+            - name: MOCKSERVER_INITIALIZATION_JSON_PATH
+              value: {{ .Values.app.persistence.mountPath }}/persistedExpectations.json
+            {{- end }}
+            {{- if .Values.clustering.enabled }}
+            - name: MOCKSERVER_STATE_BACKEND
+              value: infinispan
+            - name: MOCKSERVER_CLUSTER_ENABLED
+              value: "true"
+            - name: MOCKSERVER_CLUSTER_NAME
+              value: {{ .Values.clustering.clusterName | quote }}
+            - name: MOCKSERVER_CLUSTER_TRANSPORT_CONFIG
+              value: {{ .Values.clustering.transportConfig | quote }}
+            - name: JGROUPS_DNS_QUERY
+              value: {{ printf "%s-headless.%s.svc.cluster.local" $fullname .Release.Namespace | quote }}
+            {{- end }}
+            {{- if .Values.app.tls.enabled }}
+            # One CA for every replica, from the mounted Secret.
+            - name: MOCKSERVER_DYNAMICALLY_CREATE_CERTIFICATE_AUTHORITY_CERTIFICATE
+              value: "false"
+            - name: MOCKSERVER_CERTIFICATE_AUTHORITY_X509_CERTIFICATE
+              value: {{ .Values.app.tls.mountPath }}/CertificateAuthorityCertificate.pem
+            - name: MOCKSERVER_CERTIFICATE_AUTHORITY_PRIVATE_KEY
+              value: {{ .Values.app.tls.mountPath }}/CertificateAuthorityPrivateKey.pem
+            {{- if and .Values.app.tls.create .Values.app.tls.certificate }}
+            - name: MOCKSERVER_TLS_X509_CERTIFICATE_PATH
+              value: {{ .Values.app.tls.mountPath }}/Certificate.pem
+            {{- end }}
+            {{- if and .Values.app.tls.create .Values.app.tls.privateKey }}
+            - name: MOCKSERVER_TLS_PRIVATE_KEY_PATH
+              value: {{ .Values.app.tls.mountPath }}/PrivateKey.pem
+            {{- end }}
+            {{- end }}
+            {{- if .Values.app.dynamicCertificateDir.enabled }}
+            - name: MOCKSERVER_CERTIFICATE_DIRECTORY_TO_SAVE_DYNAMIC_SSL_CERTIFICATE
+              value: {{ .Values.app.dynamicCertificateDir.path | quote }}
+            {{- end }}
+            {{- with .Values.app.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if gt (int .Values.app.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ int .Values.app.preStopSleepSeconds }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            {{- if .Values.app.mountedLibsConfigMapName }}
+            - name: libs
+              mountPath: /libs
+              readOnly: true
+            {{- end }}
+            {{- if .Values.app.tls.enabled }}
+            - name: tls
+              mountPath: {{ .Values.app.tls.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.app.dynamicCertificateDir.enabled }}
+            - name: dynamic-certificates
+              mountPath: {{ .Values.app.dynamicCertificateDir.path }}
+            {{- end }}
+            {{- if .Values.app.persistence.enabled }}
+            - name: persistence
+              mountPath: {{ .Values.app.persistence.mountPath }}
+            {{- end }}
+            {{- if .Values.extensions.volume }}
+            - name: extensions
+              mountPath: /extensions
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "mock-server.configMapName" . }}
+            optional: true
+        {{- with .Values.app.mountedLibsConfigMapName }}
+        - name: libs
+          configMap:
+            name: {{ . }}
+            optional: true
+        {{- end }}
+        {{- if .Values.app.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ ternary (printf "%s-tls" $fullname) .Values.app.tls.existingSecretName .Values.app.tls.create }}
+        {{- end }}
+        {{- if .Values.app.dynamicCertificateDir.enabled }}
+        - name: dynamic-certificates
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.app.persistence.enabled }}
+        - name: persistence
+          persistentVolumeClaim:
+            claimName: {{ default $fullname .Values.app.persistence.existingClaimName }}
+        {{- end }}
+        {{- with .Values.extensions.volume }}
+        - name: extensions
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

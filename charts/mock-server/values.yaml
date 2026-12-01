@@ -1,0 +1,318 @@
+# Values for charts/mock-server. The names are those of MockServer's own chart (helm/mockserver in MockServer's
+# repository) wherever the two do the same thing, so a values file written for that chart installs this one; the
+# README's "Coming from MockServer's chart" lists what differs. values.schema.json holds every value to its type, and a
+# misspelt one fails the install. A `# --` comment is that value's row in README.md, which helm-docs writes
+# (`make chart-docs`).
+
+# -- Pods. More than one serve the same expectations only with `clustering.enabled`.
+replicaCount: 1
+
+# -- Replaces the chart's name in the resources' names and the `app.kubernetes.io/name` label.
+nameOverride: ""
+# -- Replaces the resources' whole name.
+fullnameOverride: ""
+# -- MockServer's chart's name for `fullnameOverride`; it wins when both are set.
+releasenameOverride: ""
+
+image:
+  # -- The image to run.
+  repository: quay.io/oxidestack/mock-server
+  # -- The image tag. Empty: the chart's appVersion.
+  tag: ""
+  # -- `sha256:…`: the image is pulled by digest, and `tag` is ignored.
+  digest: ""
+  # -- A whole image reference, `<repository>:<tag>`, which replaces `repository`, `tag` and `digest` (MockServer's
+  # chart's way to name another image).
+  repositoryNameAndTag: ""
+  # -- The container's imagePullPolicy.
+  pullPolicy: IfNotPresent
+  # -- MockServer's chart's image variant. `""` and `http3` are the same image here (HTTP/3 is in every image);
+  # `graaljs` is refused: there is no GraalJS, so JavaScript templates fail as on MockServer's standard image.
+  variant: ""
+  # -- MockServer's chart's snapshot image. There is none: `true` is refused.
+  snapshot: false
+
+# -- Secrets to pull the image with, `[{name: …}]`.
+imagePullSecrets: []
+
+# -- The pod's securityContext: a non-root user, the runtime's default seccomp profile. What you set is merged in (a
+# key set to null is dropped); the container keeps its own (`app.runAsUser`, `app.readOnlyRootFilesystem`, no
+# capability, no privilege escalation).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+app:
+  # -- MOCKSERVER_LOG_LEVEL: TRACE, DEBUG, INFO, WARN, ERROR or OFF.
+  logLevel: INFO
+  # -- The port the server listens on (SERVER_PORT), for HTTP, HTTPS, HTTP/2 and the control plane alike.
+  serverPort: "1080"
+  # -- MockServer's chart's proxy target: PROXY_REMOTE_HOST, every unmatched request forwarded there.
+  proxyRemoteHost: ""
+  # -- PROXY_REMOTE_PORT, with `proxyRemoteHost`.
+  proxyRemotePort: ""
+  # -- The ConfigMap mounted at /config, where the image reads `mockserver.properties` from (optional: a missing
+  # ConfigMap mounts nothing). `app.config.enabled` creates it under this name; MockServer's chart and its
+  # mockserver-config chart use the same default. Empty: `<release>-config`.
+  mountedConfigMapName: mockserver-config
+  # -- A ConfigMap of callback plugins (`.wasm`, `binaryData`) mounted at /libs. Empty: none. MockServer's chart
+  # mounts its config ConfigMap there by default, for jars, which this image does not load.
+  mountedLibsConfigMapName: ""
+  # -- The properties file's name in the ConfigMap.
+  propertiesFileName: mockserver.properties
+  # -- Set MOCKSERVER_PROPERTY_FILE to /config/<propertiesFileName> although `app.config.enabled` is false: for a
+  # ConfigMap you create yourself.
+  mountConfigMap: false
+  # -- The container's root filesystem is read-only. Nothing is written there: persisted expectations go to
+  # `app.persistence`, dynamically created certificates to `app.dynamicCertificateDir`.
+  readOnlyRootFilesystem: true
+  # -- The container's user. The image's own is 65532, which owns /config.
+  runAsUser: 65532
+  # -- MockServer's chart's JVM options. There is no JVM: the value is accepted and ignored, and the install's notes
+  # say so.
+  jvmOptions: ""
+  # -- The pod's ServiceAccount. The server never calls the Kubernetes API, and no token is mounted.
+  serviceAccountName: default
+  # -- Seconds from the pod's deletion to SIGKILL: the preStop sleep, then SIGTERM. The server does not drain on
+  # SIGTERM (docs/guide/operations.md, "Stopping").
+  terminationGracePeriodSeconds: 45
+  # -- Before SIGTERM the pod sleeps this long, so endpoints and load balancers stop sending to it first: the image
+  # has no shell, so this is the kubelet's own sleep action. 0: none.
+  preStopSleepSeconds: 5
+  # -- Further environment entries, appended as they are (`valueFrom` allowed), e.g.
+  # `{name: MOCKSERVER_MAX_EXPECTATIONS, value: "5000"}`: any `mockserver.*` property is `MOCKSERVER_<NAME>`.
+  extraEnv: []
+
+  # One CA for every replica, from a Secret. Without it each pod creates its own, and behind a Service a client that
+  # trusts one pod's CA fails on the next pod.
+  tls:
+    # -- Mount the Secret at `mountPath` and point the server at it; dynamic CA creation is turned off.
+    enabled: false
+    # -- Create the Secret from the PEM values below (true), or mount `existingSecretName` (false).
+    create: true
+    # -- A Secret of your own with CertificateAuthorityCertificate.pem and CertificateAuthorityPrivateKey.pem.
+    existingSecretName: ""
+    # -- Where the Secret is mounted, read-only.
+    mountPath: /tls
+    # -- The CA certificate, PEM (`--set-file`).
+    certificateAuthorityCertificate: ""
+    # -- The CA private key, PEM, PKCS#8 or PKCS#1 (`--set-file`; never commit it).
+    certificateAuthorityPrivateKey: ""
+    # -- The server's certificate, PEM; empty: leaf certificates are minted from the CA.
+    certificate: ""
+    # -- The server certificate's private key, PEM.
+    privateKey: ""
+
+  dynamicCertificateDir:
+    # -- A writable emptyDir for a dynamically created CA and leaf certificates
+    # (MOCKSERVER_CERTIFICATE_DIRECTORY_TO_SAVE_DYNAMIC_SSL_CERTIFICATE): needed when
+    # `dynamicallyCreateCertificateAuthorityCertificate` is on, since the root filesystem is read-only.
+    enabled: false
+    # -- Its mount path.
+    path: /dynamic-certificates
+
+  config:
+    # -- Create the ConfigMap `mountedConfigMapName` from the values below and point MOCKSERVER_PROPERTY_FILE at it.
+    enabled: false
+    # -- `mockserver.properties`' text, e.g. `mockserver.initializationJsonPath=/config/initializerJson.json`.
+    properties: ""
+    # -- `initializerJson.json`: expectations loaded at start-up (with `mockserver.initializationJsonPath`).
+    initializerJson: ""
+    # -- Further files of the ConfigMap, `{<name>: <text>}`, each at /config/<name>.
+    extraFiles: {}
+
+  persistence:
+    # -- Persist expectations to a PersistentVolumeClaim and load them at start-up
+    # (MOCKSERVER_PERSIST_EXPECTATIONS, MOCKSERVER_PERSISTED_EXPECTATIONS_PATH, MOCKSERVER_INITIALIZATION_JSON_PATH).
+    enabled: false
+    # -- A claim of your own; empty: the chart creates one.
+    existingClaimName: ""
+    # -- The created claim's StorageClass; empty: the cluster's default.
+    storageClass: ""
+    # -- The created claim's access modes; ReadWriteMany for several replicas.
+    accessModes:
+      - ReadWriteOnce
+    # -- The created claim's size.
+    size: 256Mi
+    # -- Where the volume is mounted.
+    mountPath: /persistence
+    # -- The created claim's annotations, e.g. `helm.sh/resource-policy: keep`.
+    annotations: {}
+
+service:
+  # -- The Service's type. MockServer's chart's default is NodePort; set it for the same.
+  type: ClusterIP
+  # -- The Service's port, to the container's `app.serverPort`.
+  port: 1080
+  # -- The node port, for type NodePort; empty: one is assigned.
+  nodePort: ""
+  # -- The Service's annotations.
+  annotations: {}
+  # -- A fixed cluster IP; empty: one is assigned.
+  clusterIP: ""
+  # -- The Service's externalIPs.
+  externalIPs: []
+  # -- The load balancer's IP, for type LoadBalancer.
+  loadBalancerIP: ""
+  # -- The load balancer's source ranges.
+  loadBalancerSourceRanges: []
+  test:
+    # -- The `helm test` pod's image: any image with curl, run as `app.runAsUser`.
+    image: curlimages/curl:8.16.0@sha256:463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6
+
+ingress:
+  # -- An Ingress to the Service.
+  enabled: false
+  # -- Its ingressClassName.
+  className: ""
+  # -- Its annotations.
+  annotations: {}
+  # -- Its rules: hosts, each with paths.
+  hosts:
+    - host: mockserver.example.com
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  # -- Its TLS: `[{hosts: […], secretName: …}]`.
+  tls: []
+
+# A prometheus-operator ServiceMonitor for /mockserver/metrics, which answers only with MOCKSERVER_METRICS_ENABLED=true
+# (`app.extraEnv` or `app.config.properties`).
+serviceMonitor:
+  # -- Create the ServiceMonitor (needs the prometheus-operator CRDs).
+  enabled: false
+  # -- Its namespace; empty: the release's.
+  namespace: ""
+  # -- Its labels, e.g. the one your Prometheus selects (`release: kube-prometheus-stack`).
+  labels: {}
+  # -- The scrape interval; empty: Prometheus' own.
+  interval: 30s
+  # -- The scrape timeout; empty: Prometheus' own.
+  scrapeTimeout: ""
+  # -- The metrics path.
+  path: /mockserver/metrics
+  # -- http or https.
+  scheme: http
+  # -- Keep the target's labels on a collision.
+  honorLabels: false
+  # -- Which namespaces to look for the Service in.
+  namespaceSelector: {}
+  # -- relabel_configs.
+  relabelings: []
+  # -- metric_relabel_configs.
+  metricRelabelings: []
+
+# Clustering: replicas share their expectations, logs and verifications over JGroups and Infinispan's wire protocols,
+# as MockServer's clustered nodes do; every image of this project can cluster. The chart adds a headless Service that
+# the pods find each other through (JGroups' DNS_PING) and sets the server's clustering variables.
+clustering:
+  # -- Cluster the replicas.
+  enabled: false
+  # -- MOCKSERVER_CLUSTER_NAME: pods with the same name form one cluster.
+  clusterName: mockserver-cluster
+  # -- MOCKSERVER_CLUSTER_TRANSPORT_CONFIG: the built-in `jgroups-kubernetes.xml` is TCP with DNS_PING through the
+  # headless Service.
+  transportConfig: jgroups-kubernetes.xml
+  # -- The JGroups port between pods.
+  jgroupsPort: 7800
+
+# Extensions as MockServer's chart has them: a volume mounted read-only at /extensions. The image loads callback
+# plugins (`.wasm`) from there, not Java classes.
+extensions:
+  # -- MOCKSERVER_EXTENSIONS: Java extension classes, which this image does not load; a value is refused.
+  classes: ""
+  # -- MOCKSERVER_EXTENSION_SCANNING; refused for the same reason.
+  scanning: false
+  # -- Any volume source holding callback plugins, mounted read-only at /extensions, e.g.
+  # `{configMap: {name: mock-server-plugins}}`.
+  volume: {}
+
+# -- MockServer's chart's transparent-proxy sidecar. Not in this chart yet: `enabled: true` is refused.
+sidecar:
+  enabled: false
+# -- MockServer's chart's admission webhook. Not in this chart yet (its image is not published): `enabled: true` is
+# refused.
+webhook:
+  enabled: false
+
+# The pods' NetworkPolicy, off by default: a mock server forwards, proxies and calls back to whatever its expectations
+# name, so only you know where it may connect. Enabled, it admits ingress to the server port (and between the release's
+# pods on the JGroups port when clustered), and with `restrictEgress` limits egress to DNS, the JGroups peers and the
+# rules of `egress`. It takes effect where the cluster's network plugin enforces NetworkPolicy.
+networkPolicy:
+  # -- Create the NetworkPolicy.
+  enabled: false
+  # -- Who may connect to the server port: NetworkPolicy peers (`podSelector`, `namespaceSelector`, `ipBlock`).
+  # Empty: any pod or address.
+  ingressFrom: []
+  # -- Police egress too. Off: the pod may connect anywhere.
+  restrictEgress: false
+  # -- Where DNS may be asked, on UDP and TCP 53, when egress is restricted. The default is the cluster DNS pods
+  # (`k8s-app: kube-dns` in kube-system).
+  dnsTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  # -- Further egress rules, NetworkPolicy egress rules as they are (`to`, `ports`): the systems expectations forward
+  # or proxy to.
+  egress: []
+
+podDisruptionBudget:
+  # -- A PodDisruptionBudget for the pods.
+  enabled: true
+  # -- One of the two; with replicaCount 1, maxUnavailable 1 lets a node drain.
+  maxUnavailable: 1
+  # -- Takes the place of maxUnavailable when set.
+  minAvailable: ""
+
+# -- The Deployment's update strategy: a new pod is ready before an old one stops. With a ReadWriteOnce
+# `app.persistence` volume, `{type: Recreate}`.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# -- The container's requests and limits. Memory grows with the retained log entries, about 4.6 KiB each, and their
+# default count follows the limit (docs/guide/operations.md, "Memory"); without a limit it follows the node's memory.
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+
+# -- The readiness probe: /mockserver/ready answers 503 until the initialisers have loaded, then 200.
+readinessProbe:
+  httpGet: {path: /mockserver/ready, port: serviceport}
+  periodSeconds: 1
+  failureThreshold: 20
+# -- The liveness probe: `/liveness/probe` (MOCKSERVER_LIVENESS_HTTP_GET_PATH, which the chart sets) answers 200
+# whenever the server serves.
+livenessProbe:
+  httpGet: {path: /liveness/probe, port: serviceport}
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  failureThreshold: 10
+# -- A startup probe; none by default.
+startupProbe: {}
+
+# -- The pod's annotations.
+podAnnotations: {}
+# -- The pod's extra labels.
+podLabels: {}
+# -- The pod's nodeSelector.
+nodeSelector: {}
+# -- The pod's tolerations.
+tolerations: []
+# -- The pod's affinity.
+affinity: {}
+# -- The pod's topologySpreadConstraints.
+topologySpreadConstraints: []

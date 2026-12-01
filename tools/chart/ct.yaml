@@ -1,0 +1,14 @@
+# chart-testing's configuration for the `lint` gate of tools/chart/lint.sh: `ct lint` checks Chart.yaml against its
+# schema, yamllint on Chart.yaml and values.yaml, the maintainers, and helm lint. The lint config and Chart.yaml schema
+# are the image's own (/etc/ct/).
+chart-dirs: [charts]
+charts: [charts/mock-server]
+target-branch: main
+# Off: the version-bump check. The release stamps `version` and `appVersion` from the release tag, so the version in
+# the tree is not the published one, and a bump per change would gate a number nobody ships. ct needs the target
+# branch's history for it besides, which a depth-1 clone does not have.
+check-version-increment: false
+# Each maintainer's `name` must be an account: ct asks `https://<host>/<name>` for a 200, the host being the one in
+# `remote`'s URL. `remote` is the repository's URL and not a remote's name, so the host is GitHub's in every clone.
+remote: https://github.com/oxidestack/mock-server.git
+validate-maintainers: true

@@ -67,8 +67,29 @@ Cualquier propiedad `mockserver.*` es la variable de entorno `MOCKSERVER_<NAME>`
 
 ## Kubernetes
 
-El proyecto no distribuye un chart de Helm propio: el chart de MockServer es el que usan los usuarios, ejecutado con
-esta imagen mediante `image.repositoryNameAndTag`, y los casos de contenedor (`make container-tests`) lo ejecutan así:
+El chart, `charts/mock-server`, se publica con cada versión como chart OCI de la misma versión, firmado como la
+imagen, y replicado en `oci://ghcr.io/oxidestack/charts/mock-server`:
+
+```sh
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
+  --namespace mock-server --create-namespace
+cosign verify quay.io/oxidestack/charts/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+El pod se ejecuta como el usuario 65532 con el sistema de archivos raíz de solo lectura, sin capabilities y con el
+perfil seccomp por defecto del runtime, un límite de memoria de 512 MiB, readiness en `/mockserver/ready` y liveness
+en `/liveness/probe`. `clustering.enabled` agrupa las réplicas en un clúster mediante un Service headless (DNS_PING de
+JGroups), `app.persistence` guarda las expectativas en un volumen, `app.tls` da a todas las réplicas una misma CA, y
+`networkPolicy`, desactivada por defecto porque un servidor mock reenvía a donde digan sus expectativas, admite solo a
+los pares que indiques. El README del chart (`charts/mock-server/README.md`) enumera todos los valores.
+
+Sus valores se llaman como en el chart de MockServer, de modo que un archivo de valores escrito para ese chart instala
+este; la sección «Coming from MockServer's chart» del README enumera las diferencias (el Service es `ClusterIP`, no
+`NodePort`; el sidecar y el admission webhook aún no están incluidos). El chart propio de MockServer sigue funcionando
+con esta imagen mediante `image.repositoryNameAndTag`, y los casos de contenedor (`make container-tests`) lo ejecutan
+así:
 
 ```sh
 helm repo add mockserver https://www.mock-server.com
@@ -77,8 +98,9 @@ helm upgrade --install --namespace mockserver --create-namespace \
   mockserver mockserver/mockserver
 ```
 
-El admission webhook tiene su propio crate e imagen, que construye `make webhook-image` (`k8s-webhook/`); aún no se
-publica.
+`make chart-lint` ejecuta las comprobaciones del chart y `make chart-kind KIND_IMAGE=<imagen>` lo instala en un clúster
+kind desechable. El admission webhook tiene su propio crate e imagen, que construye `make webhook-image`
+(`k8s-webhook/`); aún no se publica.
 
 ## Compilar el binario
 

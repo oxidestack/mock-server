@@ -1,0 +1,45 @@
+# Values of MockServer's chart that name what this image does not have fail the install with a message, rather than
+# deploying something that silently behaves otherwise.
+suite: refusals
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: refuses the graaljs variant
+    set: {image: {variant: graaljs}}
+    asserts:
+      - failedTemplate: {errorPattern: "image.variant graaljs: there is no GraalJS image"}
+
+  - it: takes the http3 variant, the same image
+    set: {image: {variant: http3}}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "quay.io/oxidestack/mock-server:9.2.0"}
+
+  - it: refuses a snapshot image
+    set: {image: {snapshot: true}}
+    asserts:
+      - failedTemplate: {errorPattern: "image.snapshot: there is no snapshot image"}
+
+  - it: refuses Java extension classes
+    set: {extensions: {classes: com.example.Extension}}
+    asserts:
+      - failedTemplate: {errorPattern: "extensions.classes: Java extension classes do not load"}
+
+  - it: refuses the sidecar
+    set: {sidecar: {enabled: true, transparentProxy: true}}
+    asserts:
+      - failedTemplate: {errorPattern: "sidecar.enabled: the transparent-proxy sidecar is not in this chart yet"}
+
+  - it: refuses the webhook
+    set: {webhook: {enabled: true}}
+    asserts:
+      - failedTemplate: {errorPattern: "webhook.enabled: the admission webhook is not in this chart yet"}
+
+  - it: refuses TLS without an existing Secret when it does not create one
+    set: {app: {tls: {enabled: true, create: false}}}
+    asserts:
+      - failedTemplate: {errorPattern: "app.tls.existingSecretName is required"}
+
+  - it: refuses to create a TLS Secret without the CA
+    set: {app: {tls: {enabled: true}}}
+    asserts:
+      - failedTemplate: {errorPattern: "app.tls.create needs app.tls.certificateAuthorityCertificate"}

@@ -1,0 +1,20 @@
+mock-server {{ .Chart.AppVersion }} ({{ include "mock-server.image" . }}): {{ .Values.replicaCount }} pod(s){{ if .Values.clustering.enabled }}, clustered{{ end }}.
+
+From inside the cluster:
+
+  curl -X PUT http://{{ include "mock-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/mockserver/status
+
+or from here:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mock-server.fullname" . }} 1080:{{ .Values.service.port }}
+  curl -X PUT http://localhost:1080/mockserver/status
+
+The dashboard is at /mockserver/dashboard.
+{{- if .Values.app.persistence.enabled }}
+
+Expectations are persisted to {{ .Values.app.persistence.mountPath }}/persistedExpectations.json, on the claim {{ default (include "mock-server.fullname" .) .Values.app.persistence.existingClaimName }}.
+{{- end }}
+{{- if .Values.app.jvmOptions }}
+
+app.jvmOptions is set and ignored: mock-server has no JVM.
+{{- end }}

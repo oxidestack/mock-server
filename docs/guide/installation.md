@@ -65,7 +65,27 @@ Any `mockserver.*` property is the environment variable `MOCKSERVER_<NAME>` ([Co
 
 ## Kubernetes
 
-The project ships no Helm chart of its own: MockServer's chart is the one users have, run with this image through
+The chart, `charts/mock-server`, is published with each release as an OCI chart of the same version, signed as the
+image is, and mirrored to `oci://ghcr.io/oxidestack/charts/mock-server`:
+
+```sh
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
+  --namespace mock-server --create-namespace
+cosign verify quay.io/oxidestack/charts/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The pod runs as user 65532 with a read-only root filesystem, no capability and the runtime's default seccomp profile,
+a 512 MiB memory limit, readiness on `/mockserver/ready` and liveness on `/liveness/probe`. `clustering.enabled`
+clusters the replicas through a headless Service (JGroups' DNS_PING), `app.persistence` keeps expectations on a
+volume, `app.tls` gives every replica one CA, and `networkPolicy`, off by default because a mock server forwards
+wherever its expectations say, admits only the peers you name. The chart's README (`charts/mock-server/README.md`)
+lists every value.
+
+Its values are named as in MockServer's chart, so a values file written for that chart installs this one; the README's
+"Coming from MockServer's chart" lists what differs (the Service is `ClusterIP`, not `NodePort`; the sidecar and the
+admission webhook are not in it yet). MockServer's own chart keeps working with this image through
 `image.repositoryNameAndTag`, and the container cases (`make container-tests`) run it that way:
 
 ```sh
@@ -75,7 +95,8 @@ helm upgrade --install --namespace mockserver --create-namespace \
   mockserver mockserver/mockserver
 ```
 
-The admission webhook has its own crate and image, built by `make webhook-image` (`k8s-webhook/`); it is not
+`make chart-lint` runs the chart's gates and `make chart-kind KIND_IMAGE=<image>` installs it into a throwaway kind
+cluster. The admission webhook has its own crate and image, built by `make webhook-image` (`k8s-webhook/`); it is not
 published yet.
 
 ## Build the binary

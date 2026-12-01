@@ -7,7 +7,8 @@
 # - A failed job keeps its diagnostics as the run's artifacts (`if: failure()` steps).
 # - `image` builds and tests the image natively on amd64 (`ubuntu-24.04`) and arm64 (`ubuntu-24.04-arm`), never
 #   emulated (tools/ci/image-job.sh: a request answered, MockServer's Testcontainers tests against it, the SBOMs),
-#   then its end-to-end suites (tools/ci/e2e-job.sh: the mixed cluster, upstream's docker-compose and helm cases);
+#   then the Helm chart on kind with that image (tools/chart/kind-test.sh) and its end-to-end suites
+#   (tools/ci/e2e-job.sh: the mixed cluster, upstream's docker-compose and helm cases); `chart` is the chart's gates;
 #   `lint-commits` is the commit-message gate over a pull request's commits; `lint-actions` is this directory's own
 #   gate. `tools-test` and `docker-tests` run on the runner itself, where Docker is. `perf-gate` fails a change that
 #   raises the instructions or allocations a request beyond bench/gate-baseline.json's tolerance.
@@ -206,6 +207,9 @@ jobs:
       - run: sh tools/ci/image-job.sh
         env:
           IMAGE_KEEP: "1"
+      # The chart installed with this image into a kind cluster (`make chart-kind`): an expectation through the
+      # Service, `helm test`, two clustered pods sharing an expectation, the NetworkPolicy enforced, the shutdown.
+      - run: sh tools/chart/kind-test.sh "mock-server-ci:${{ matrix.arch }}"
       - run: bash tools/ci/e2e-job.sh
       - if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -464,6 +468,23 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: make commits-check
+
+  chart:
+    # The Helm chart's gates (tools/chart/lint.sh, `make chart-lint`): helm lint --strict and ct lint, kubeconform
+    # against the oldest and newest Kubernetes, kube-linter, helm-unittest, the README as helm-docs writes it, and
+    # MockServer's own chart's values.yaml rendering this chart (from the submodule). The image is mk/chart.mk's.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    container: quay.io/helmpack/chart-testing:v3.15.0@sha256:54317f2d93730ea9ca1236e3d79cd95d74110b8d733b6ab124e5829209b5f4e4
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 upstream/mockserver
+      - run: sh tools/chart/lint.sh
 
   lint-actions:
     # actionlint and zizmor on .github/ (tools/ci/lint-actions.sh); the rust image for zizmor's glibc.
