@@ -93,7 +93,7 @@ docs-check:
 	@if [ -z "$(MOCK_SERVER_BIN)" ]; then cargo build --locked --release --bin mock-server; fi
 	$(PY) tools/docs/examples.py --bin "$(or $(MOCK_SERVER_BIN),$(or $(CARGO_TARGET_DIR),target)/release/mock-server)"
 
-SITE_NODE_IMAGE ?=node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+SITE_NODE_IMAGE ?= node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 .PHONY: site
 site:
 	docker run --rm --name mock-server-site-$$$$ --user "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$(CURDIR):/src" -w /src \

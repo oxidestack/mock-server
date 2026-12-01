@@ -194,10 +194,11 @@ def tool_dir(tmp: Path) -> Path:
     """A PATH holding only the tools a shell block may use."""
     bin_dir = tmp / "bin"
     bin_dir.mkdir()
+    missing = [tool for tool in TOOLS if not shutil.which(tool)]
+    if missing:
+        sys.exit(f"docs examples: not on PATH: {', '.join(missing)} (the pages' shell blocks use them)")
     for tool in TOOLS:
-        found = shutil.which(tool)
-        if found:
-            (bin_dir / tool).symlink_to(found)
+        (bin_dir / tool).symlink_to(shutil.which(tool))
     return bin_dir
 
 
