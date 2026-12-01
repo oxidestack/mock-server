@@ -1,179 +1,113 @@
 # Transparent proxy
 
-How mock-server intercepts outbound HTTP(S) traffic transparently, with no application or proxy-configuration change:
-the transparent proxy mode, the strategies that recover a connection's original destination, and deploying it as a
-sidecar.
+In transparent proxy mode, mock-server receives connections that were redirected to it on their way somewhere else,
+by a firewall rule, a load balancer or a DNS answer, and works out where each was going. It answers the requests an
+expectation matches, and forwards the others to that original destination. The application needs no proxy setting
+and no change. This page is about the mode itself: how it finds the destination, and how to run it beside an
+application in Kubernetes. [Transparent interception](transparent-interception.md) has a recipe for each way of
+sending the traffic to it.
 
-mock-server can run as a **transparent proxy** that intercepts outbound HTTP(S) traffic with **no application code or
-proxy-configuration changes**. It works on any Linux host — containers, VMs, or bare metal — using `iptables`/eBPF
-interception; running it as a **Kubernetes sidecar** is the most common deployment, but not the only one (it also fronts
-traffic behind an AWS NLB / HAProxy or as an OS-level proxy on a host — see [Deployment
-contexts](#deployment-contexts)).
+The examples follow a checkout application whose pod calls `payments.svc` on port 80 and `api.stripe.com` on port
+443; mock-server runs beside it, answers some of the payment calls and passes the rest through.
 
-**This page is about the interception mechanism** — *how* traffic transparently reaches mock-server — independent of
-what mock-server then does with it (mock, record, or inject faults). If you instead want to inject faults into real
-upstream calls using **explicit** Kubernetes routing (swapping a Service, setting `HTTP_PROXY`, or a sidecar with a
-fixed remote host), see [Chaos proxy in Kubernetes](chaos-kubernetes.md).
+```mermaid
+flowchart LR
+    accTitle: A redirected connection reaches mock-server, which answers it or forwards it to its original destination
+    A[Checkout app] -->|connect payments.svc:80| R[iptables REDIRECT]
+    R -->|to port 1080| M[mock-server]
+    M -->|expectation matches| A
+    M -->|no match: forward| P[payments.svc:80]
+```
 
-## Transparent proxy mode
+## Turn it on
 
-When `transparentProxyEnabled` is set to `true`, mock-server treats all incoming HTTP connections as proxy requests.
-Instead of requiring clients to send explicit HTTP CONNECT requests or configure proxy settings, it uses the `Host`
-header from each request to determine the forwarding target.
+Set `transparentProxyEnabled` to `true`, with the environment variable `MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true` or
+the system property `-Dmockserver.transparentProxyEnabled=true`. Every connection is then treated as one on its way
+to another server: its original destination is resolved as [below](#how-the-destination-is-found), and a request that
+matches no expectation is forwarded there.
 
-This works with Linux `iptables` REDIRECT rules that redirect outbound traffic to mock-server's port, making the
-interception completely transparent to the application.
+Expectations are written as for any other request. One that should answer only the payment service's requests names
+its host:
 
-### How it works
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/charges",
+    "headers": { "Host": ["payments.svc"] }
+  },
+  "httpResponse": {
+    "statusCode": 201,
+    "body": "{\"id\": \"ch_1\", \"status\": \"succeeded\"}"
+  }
+}'
+```
 
-1.  An init container sets up iptables rules to redirect outbound HTTP/HTTPS traffic to mock-server's port
-2.  mock-server resolves the original destination using a multi-strategy chain (first match wins), in this priority
-    order:
-    1.  **TPROXY (IP_TRANSPARENT)**: on Linux, the TPROXY iptables target preserves the original destination as the
-        socket's local address. Enabled with `transparentProxyTproxy=true`.
-    2.  **eBPF socket metadata**: reads the pre-NAT destination from a pinned BPF map keyed by socket cookie (populated
-        by an external BPF program). Enabled with `transparentProxyEbpf=true`.
-    3.  **SO_ORIGINAL_DST**: on Linux, reads the pre-REDIRECT destination via a socket option — an O(1) alternative to
-        the conntrack table scan.
-    4.  **Linux conntrack**: MockServer reads the original destination from the kernel conntrack table
-        (`/proc/net/nf_conntrack`); this server does not (below).
-    5.  **DNS-intent**: if the client resolved a hostname via mock-server's own DNS server and then connected to the
-        returned IP, mock-server recovers the intended hostname from the DNS answer it handed out — so matching and
-        forwarding work by name. Active only when the DNS server is enabled.
-    6.  **Host header fallback**: if no other strategy resolves the destination, mock-server reads the `Host` header
-        from the HTTP request.
+The checkout application's `POST http://payments.svc/charges` is then answered by mock-server, and its other calls to
+`payments.svc` reach the real service. What the server can do with the traffic is the same as for any proxied
+request: [record it](record-and-replay.md), [verify it](proxy-verification.md), or
+[break it on purpose](chaos-testing.md).
 
-    (A PROXY protocol v1 / v2 header, when sent by a fronting load balancer such as AWS NLB, HAProxy, or nginx, is
-    detected and consumed earlier in the pipeline — before this chain runs.)
-3.  If an expectation matches, mock-server returns the mock response
-4.  Otherwise, mock-server forwards the request to the original target
+HTTPS works the same way once the application trusts mock-server's certificate authority: mock-server terminates the
+TLS connection, with a certificate for the name the client asked for, and reads the requests inside it
+([Transparent interception](transparent-interception.md#trust-the-certificate-authority)).
 
-> [!WARNING]
-> **Differs from MockServer.** This server does not read the kernel conntrack table: after TPROXY, eBPF and
-> `SO_ORIGINAL_DST` it goes on to DNS-intent and the `Host` header. On Linux `SO_ORIGINAL_DST` answers for every
-> connection an iptables `REDIRECT` rule delivers, which is the case conntrack covers. See [the
-> divergences](../divergences.md) ("Transparent proxy: conntrack resolver").
+## Run it beside an application in Kubernetes
 
-A client that sends a `CONNECT` or SOCKS request on an intercepted connection (for example because `HTTPS_PROXY` points
-at the redirected port) is handled as on any other connection: mock-server opens the tunnel to itself, matches the
-requests inside it against expectations, and forwards those that match none to the host and port the `CONNECT` or SOCKS
-request names. The original destination is used only for requests that are not tunnelled. The same applies with
-`proxyRemoteHost` set.
-
-### Configuration
-
-| Property | Default | Description |
-|----|----|----|
-| `transparentProxyEnabled` | `false` | Enable transparent proxy mode |
-| `transparentProxyTproxy` | `false` | Enable TPROXY (IP_TRANSPARENT) original-destination resolution. Requires Linux and `CAP_NET_ADMIN`. Used together with `transparentProxyEnabled`. |
-| `transparentProxyEbpf` | `false` | Enable eBPF socket-metadata original-destination resolution. Requires Linux and `CAP_BPF`. mock-server reads the pinned BPF map only — an external BPF program must populate it. Used together with `transparentProxyEnabled`. |
-| `transparentProxyEbpfMapPath` | `/sys/fs/bpf/mockserver_orig_dst` | Path to the pinned BPF map read by the eBPF resolver (a hash map keyed by socket cookie). Only used when `transparentProxyEbpf` is `true`. |
-
-Environment variables: `MOCKSERVER_TRANSPARENT_PROXY_ENABLED`, `MOCKSERVER_TRANSPARENT_PROXY_TPROXY`,
-`MOCKSERVER_TRANSPARENT_PROXY_EBPF`, `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH`
-
-### Iptables init container example
-
-Add an init container to your Pod spec to redirect outbound traffic to mock-server:
+In a pod, an init container sets up `iptables` rules that send the pod's outgoing HTTP and HTTPS connections to
+mock-server's port, and mock-server runs as a second container of the pod. The init container needs the `NET_ADMIN`
+capability; mock-server does not.
 
 ```yaml
-initContainers:
-  - name: iptables-init
-    image: alpine:3.19
-    securityContext:
-      capabilities:
-        add: ["NET_ADMIN"]
-    command:
-      - sh
-      - -c
-      - |
-        # RETURN first -- exclude mock-server's own egress (UID 65532) to prevent redirect loop.
-        # The UID must match the user mock-server runs as (65532 in this image and this project's chart).
-        iptables -t nat -I OUTPUT -m owner --uid-owner 65532 -j RETURN
-        # Then REDIRECT HTTP and HTTPS to mock-server
-        iptables -t nat -A OUTPUT -p tcp --dport 80 -j REDIRECT --to-port 1080
-        iptables -t nat -A OUTPUT -p tcp --dport 443 -j REDIRECT --to-port 1080
+spec:
+  initContainers:
+    - name: redirect-to-mock-server
+      image: alpine:3.19
+      securityContext:
+        capabilities:
+          add: ["NET_ADMIN"]
+      command:
+        - sh
+        - -c
+        - |
+          apk add --no-cache iptables
+          # first: let mock-server's own connections (user 65532) out, or they come back to it
+          iptables -t nat -I OUTPUT -m owner --uid-owner 65532 -j RETURN
+          # then: send HTTP and HTTPS to mock-server
+          iptables -t nat -A OUTPUT -p tcp --dport 80 -j REDIRECT --to-port 1080
+          iptables -t nat -A OUTPUT -p tcp --dport 443 -j REDIRECT --to-port 1080
+  containers:
+    - name: checkout
+      image: checkout:1.4.0
+    - name: mock-server
+      image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+      env:
+        - name: MOCKSERVER_TRANSPARENT_PROXY_ENABLED
+          value: "true"
 ```
 
-## Helm chart
+The `RETURN` rule for mock-server's own user must come before the `REDIRECT` rules. Without it, the connection
+mock-server opens to forward a request is redirected back to mock-server, and the request loops. The image runs as
+user 65532, and so does this project's Helm chart (`app.runAsUser`); use the user your mock-server container runs as.
 
-> [!WARNING]
-> **Not in this server.** This project's chart (`charts/mock-server`) has no sidecar or webhook yet: it refuses
-> `sidecar.enabled` and `webhook.enabled`. MockServer's own chart runs this image
-> ([Installation](installation.md#kubernetes)), and its sidecar values below work with it; the excluded UID is then the
-> chart's `app.runAsUser`, 65534 by default.
+This project's Helm chart does not add the sidecar or the init container: it refuses `sidecar.enabled`. Write them
+into the application's pod spec as above, or let the admission webhook add them.
 
-MockServer's Helm chart includes sidecar configuration values:
+### Add the sidecar with the admission webhook
 
-```yaml
-sidecar:
-  enabled: false
-  transparentProxy: false
-  iptables:
-    enabled: false
-    excludeUid: 65534   # must match app.runAsUser to prevent redirect loop
-```
+The repository's admission webhook, `k8s-webhook/`, is a mutating admission webhook: when a pod that asks for it is
+created, it adds the init container and the mock-server container to the pod. Its image is not published yet: build it
+with `make webhook-image`, push it to your registry, and deploy it with a Service and a
+`MutatingWebhookConfiguration` that sends pod creations to its `/inject` path over HTTPS. This project's chart does
+not deploy it (it refuses `webhook.enabled`).
 
-When `sidecar.transparentProxy` is `true`, the chart sets `MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true` in the deployment.
-
-When `sidecar.iptables.enabled` is `true`, the chart renders an init container that adds a UID-based RETURN rule (to
-exclude the server's own egress) before any REDIRECT rules, preventing an infinite redirect loop. The `excludeUid` must
-match `app.runAsUser` (both default to 65534).
-
-## Automatic sidecar injection (admission webhook)
-
-Instead of manually adding the sidecar container and iptables init container to every Deployment, you can enable
-MockServer's **admission webhook**. The webhook is a `MutatingAdmissionWebhook` that automatically injects the
-MockServer transparent-proxy sidecar and iptables init container into pods that opt in.
-
-### How it works
-
-1.  Enable the webhook in the Helm chart: `--set webhook.enabled=true`
-2.  Label the target namespace: `kubectl label namespace my-namespace mockserver.org/sidecar-injection=enabled`
-3.  Annotate pods that should receive the sidecar: `mockserver.org/inject: "true"`
-4.  When a pod is created in a labelled namespace with the opt-in annotation, the webhook injects:
-    - An iptables init container (with UID-exclusion loop avoidance)
-    - A mock-server sidecar container (with `MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true`)
-    - An idempotency marker annotation (`mockserver.org/injected: "true"`) to prevent double-injection
-
-### Enabling the webhook
-
-> [!WARNING]
-> **Not in this server** (yet). This project has its own webhook (`k8s-webhook/`, built by `make webhook-image`), which
-> answers as MockServer's does, but its image is not published and this project's chart has no `webhook` values. Until
-> it is, use MockServer's chart and webhook image as below; the webhook injects the sidecar image its chart passes it
-> (`MOCKSERVER_IMAGE`).
-
-MockServer's webhook image (`mockserver/mockserver-webhook`) is published to Docker Hub, GHCR
-(`ghcr.io/mock-server/mockserver-webhook`) and ECR Public by MockServer's release pipeline. Install MockServer's chart
-with the webhook enabled:
-
-```bash nocheck
-# Install with the admission webhook enabled
-helm install mockserver oci://ghcr.io/mock-server/charts/mockserver \
-  --set webhook.enabled=true
-
-# Or with cert-manager for TLS (if cert-manager is installed)
-helm install mockserver oci://ghcr.io/mock-server/charts/mockserver \
-  --set webhook.enabled=true \
-  --set webhook.certManager.enabled=true
-```
-
-To build this project's webhook image from this repository:
-
-```sh
-make webhook-image
-```
-
-### Annotating pods
-
-Add the `mockserver.org/inject: "true"` annotation to your pod template:
+A pod asks for the sidecar with an annotation on its template:
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: my-app
+  name: checkout
 spec:
   template:
     metadata:
@@ -181,174 +115,162 @@ spec:
         mockserver.org/inject: "true"
     spec:
       containers:
-        - name: my-app
-          image: my-app:latest
+        - name: checkout
+          image: checkout:1.4.0
 ```
 
-### Webhook values
+The webhook then adds:
 
-```yaml
-webhook:
-  enabled: false              # enable the admission webhook
-  failurePolicy: Ignore       # Ignore = pods created even if webhook is down
-  sidecar:
-    iptablesImage: "alpine:3.19"
-    serverPort: 1080
-    redirectPorts: "80,443"
-    runAsUser: 65534           # must match the UID exclusion for loop avoidance
-    logLevel: "INFO"
-  certManager:
-    enabled: false             # use cert-manager instead of self-signed TLS
-  namespaceSelector: {}        # default: mockserver.org/sidecar-injection=enabled
+- an init container, `mockserver-iptables-init`, in the image `IPTABLES_IMAGE`, with the `RETURN` rule for the user `EXCLUDE_UID` and a
+  `REDIRECT` rule for each port of `REDIRECT_PORTS`;
+- a container `mockserver-sidecar`, in the image `MOCKSERVER_IMAGE`, running as the user `EXCLUDE_UID`, with
+  `MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true` and readiness and liveness probes;
+- the annotation `mockserver.org/injected: "true"`, so a pod is never changed twice.
+
+It is configured by its environment:
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `MOCKSERVER_IMAGE` | none useful: always set it | the sidecar's image, `quay.io/oxidestack/mock-server:9.2.0-rc.1` |
+| `IPTABLES_IMAGE` | `alpine:3.19` | the init container's image |
+| `MOCKSERVER_PORT` | `1080` | the sidecar's port, and the redirect target |
+| `REDIRECT_PORTS` | `80,443` | the ports redirected to the sidecar |
+| `EXCLUDE_UID` | `65534` | the sidecar's user, and the user the `RETURN` rule lets out |
+| `LOG_LEVEL` | `INFO` | the sidecar's log level |
+| `WEBHOOK_PORT` | `8443` | the webhook's own HTTPS port |
+| `WEBHOOK_TLS_CERT_FILE`, `WEBHOOK_TLS_KEY_FILE` | `/etc/webhook/tls/tls.crt`, `/etc/webhook/tls/tls.key` | the webhook's certificate and key, which the API server must trust |
+
+Give the `MutatingWebhookConfiguration` `failurePolicy: Ignore` if pods should still start while the webhook is
+down, and a `namespaceSelector` (for example the label `mockserver.org/sidecar-injection=enabled`) to limit it to the
+namespaces you test in.
+
+## How the destination is found
+
+A redirected connection arrives addressed to mock-server, so the address the client wanted is no longer on it. The
+server needs it twice: to match an expectation by host, and to forward the request. A PROXY protocol header, when the
+connection carries one, always decides; otherwise the server asks a chain of sources in order and takes the first
+answer:
+
+```mermaid
+flowchart TD
+    accTitle: The order in which mock-server looks for a connection's original destination
+    C[A connection arrives] --> H{Starts with a PROXY protocol header?}
+    H -->|yes| U[Use the header's destination]
+    H -->|no| T{transparentProxyTproxy on?}
+    T -->|yes| U2[Use the socket's local address]
+    T -->|no| E{eBPF on, and the map has the socket?}
+    E -->|yes| U3[Use the map's entry]
+    E -->|no| O{SO_ORIGINAL_DST answers?}
+    O -->|yes| U4[Use the pre-redirect address]
+    O -->|no| D{The address is one the DNS server handed out?}
+    D -->|yes| U5[Use the name it was asked for]
+    D -->|no| HH[Use the Host header]
 ```
 
-The webhook uses `failurePolicy: Ignore` by default so pods are created normally if the webhook is unavailable. TLS is
-bootstrapped automatically via a self-signed CA (Helm post-install hook that generates a CA, creates a TLS Secret, and
-patches the caBundle into the MutatingWebhookConfiguration) or via cert-manager if `webhook.certManager.enabled=true`.
+### A PROXY protocol header
 
-## Original destination resolution
-
-**What "the original destination" is, and why it must be recovered:** it is the host and port the client was actually
-trying to reach (for example `api.stripe.com:443`). Because transparent interception redirects the connection to
-mock-server's own address, the original destination is overwritten — so by the time the request arrives, mock-server no
-longer knows where the client meant to go. It must **recover** the original destination to do two things: match an
-expectation by host, and forward the request on to the real upstream.
-
-mock-server uses a pluggable, ordered chain of strategies to resolve the original destination of transparently
-intercepted connections. The first strategy that returns a result wins; if none do, mock-server falls back to the `Host`
-header. The strategies below are listed in the real priority order mock-server applies them: TPROXY, then eBPF, then
-SO_ORIGINAL_DST, then conntrack (MockServer only), then DNS-intent, then the Host header. A PROXY protocol header, when
-present, is detected and consumed earlier in the pipeline — before this resolver chain runs.
-
-### PROXY protocol (v1 and v2) — resolved before the chain
-
-When mock-server is deployed behind a load balancer that prepends PROXY protocol headers (e.g., AWS Network Load
-Balancer with `proxy_protocol_v2.enabled`, HAProxy with `send-proxy` / `send-proxy-v2`, nginx with `proxy_protocol on`),
-mock-server automatically detects and parses the header to extract the original destination address. Both the v1 (text)
-and v2 (binary) formats are recognised on the same listener -- mock-server dispatches on the first byte.
-
-The PROXY protocol v1 header is a single ASCII line prepended to the TCP connection:
+A load balancer in front of mock-server, such as an AWS Network Load Balancer with `proxy_protocol_v2.enabled`,
+HAProxy with `send-proxy` or `send-proxy-v2`, or nginx with `proxy_protocol on`, can prepend a header to each
+connection that names the client's address and the address it connected to. With transparent proxy mode on,
+mock-server reads such a header, in either version, on the same port (version 1 is a line of text, version 2 binary),
+and its destination takes precedence over every other source.
 
 ```text
-PROXY TCP4 192.168.1.1 93.184.216.34 56324 80\r\n
-PROXY TCP6 2001:db8::1 2001:db8::2 56324 443\r\n
+PROXY TCP4 10.0.3.17 10.0.8.40 51744 80\r\n
+PROXY TCP6 2001:db8::17 2001:db8::40 51744 443\r\n
 PROXY UNKNOWN\r\n
 ```
 
-The PROXY protocol v2 header is a 12-byte binary signature followed by the version/command byte, the
-address-family/transport byte, a 2-byte address-block length, and the address block. mock-server extracts the
-destination for the PROXY command on the INET (IPv4) and INET6 families; LOCAL (health-check) headers and UNIX-socket
-families are consumed and resolution falls through to the next strategy.
-
-**Key points:**
-
-- **No configuration needed** -- detection is automatic when `transparentProxyEnabled` is `true`
-- **Fail-safe** -- if the first bytes are not a PROXY header, they pass through unchanged
-- **The rest of the connection is handled as usual** -- once the header is read, what follows it is detected as on any
-  other connection: HTTP/1.1 and HTTP/2 requests are matched against expectations (and forwarded to the header's
-  destination when none matches), TLS is terminated, and anything else is forwarded as binary (a binary message that
-  matches a binary expectation is answered by mock-server instead; see
-  [matchBinaryExpectationsWhenProxying](configuration.md)). A `CONNECT` request opens a tunnel to mock-server itself, as
-  on any other connection, so the requests inside it are matched against expectations and, when none matches, forwarded
-  to the host the `CONNECT` names, not to the header's destination
-- **The client address is the header's source** -- the remote address of each request on the connection (as callbacks
-  and response templates see it, as `request.remoteAddress`) is the source address and port the header names, not the
-  load balancer's address, and a binary proxy listener is given that address as the client's
-- **Trust** -- a client that can reach mock-server directly can send its own PROXY header and name any source and
-  destination, choosing where its traffic is forwarded and which source address its requests carry, including the source
-  recorded in the control-plane audit log, so only enable `transparentProxyEnabled` where the connections come through a
-  load balancer you trust
-
-### Strategy 1: TPROXY (IP_TRANSPARENT)
-
-The highest-priority strategy. On Linux, the TPROXY iptables target (enabled with `transparentProxyTproxy=true`)
-preserves the original destination as the socket's local address, so mock-server reads it directly with no table lookup.
-Requires the `CAP_NET_ADMIN` capability.
-
-### Strategy 2: eBPF socket metadata
-
-An **eBPF socket-metadata** strategy (enable with `transparentProxyEbpf=true`): an external BPF program records the
-original destination in a pinned BPF map keyed by socket cookie, which mock-server reads (Linux, `CAP_BPF`; mock-server
-reads the map only — it does not load the BPF program). Automatic init-container injection is available via the
-Kubernetes [admission webhook](#automatic-sidecar-injection-admission-webhook).
-
-### Strategy 3: SO_ORIGINAL_DST getsockopt
-
-On Linux, mock-server reads the pre-REDIRECT destination via the `SO_ORIGINAL_DST` socket option — an O(1) alternative
-to the conntrack table scan. It works in this server's image and its Linux binary. `CAP_NET_ADMIN` is needed by whatever
-installs the iptables rule (for example the init container), not by the mock-server container itself.
-
-### Strategy 4: Linux conntrack
+- The destination is taken for IPv4 and IPv6 connections. A version 2 `LOCAL` header (a health check), a Unix-socket
+  address or `PROXY UNKNOWN` gives none, and the chain goes on.
+- A connection that does not start with a header is read as it is: nothing needs configuring.
+- After the header, the connection is handled as any other: HTTP/1.1 and HTTP/2 requests are matched and, when none
+  matches, forwarded to the header's destination; TLS is terminated; anything else is forwarded as binary, unless a
+  binary expectation matches it ([Configuration](configuration.md), `matchBinaryExpectationsWhenProxying`).
+- Each request's client address, `remoteAddress` in callbacks and response templates, is the header's source address
+  and port, not the load balancer's.
 
 > [!WARNING]
-> **Differs from MockServer.** This server does not read the kernel conntrack table: after TPROXY, eBPF and
-> `SO_ORIGINAL_DST` it goes on to DNS-intent and the `Host` header. On Linux `SO_ORIGINAL_DST` answers for every
-> connection an iptables `REDIRECT` rule delivers, which is the case conntrack covers. See [the
-> divergences](../divergences.md) ("Transparent proxy: conntrack resolver").
+> Anyone who can reach mock-server directly can send a header of their own, and so choose where their requests are
+> forwarded and which client address they carry, the control-plane audit log's included. Turn transparent proxy mode
+> on only where every connection comes through a load balancer you trust.
 
-On Linux with the `nf_conntrack` kernel module loaded, MockServer reads the original destination of intercepted
-connections from `/proc/net/nf_conntrack`. This provides accurate target resolution even when the Host header is absent
-or incorrect.
+### TPROXY
 
-**Requirements:**
+The `iptables` `TPROXY` target delivers a connection without changing its destination, so the socket's local address
+is the original destination and nothing has to be looked up. Turn it on with `transparentProxyTproxy=true`, beside
+`transparentProxyEnabled`. mock-server then binds its listening socket with `IP_TRANSPARENT`, which needs Linux and
+`CAP_NET_ADMIN` in the mock-server container. [Transparent interception](transparent-interception.md#tproxy-instead-of-redirect)
+has the rules.
 
-- **Linux only** -- on other OSes, mock-server gracefully falls back to the next strategy
-- **nf_conntrack module** -- must be loaded and `/proc/net/nf_conntrack` must be readable
-- **iptables REDIRECT** -- the rule must use `-j REDIRECT`
-- **NET_ADMIN capability** -- required for the iptables init container
+### eBPF socket metadata
 
-### Strategy 5: DNS-intent
+A BPF program of yours can record each connection's destination before it is rewritten, in a pinned BPF hash map keyed
+by socket cookie, its value the IPv4 address and port (six bytes, network order). With `transparentProxyEbpf=true`, mock-server reads that map, at `transparentProxyEbpfMapPath`
+(`/sys/fs/bpf/mockserver_orig_dst` by default). It reads the map only: loading and attaching the program is yours.
+It needs Linux and `CAP_BPF`.
 
-When mock-server's own DNS server is enabled and answers a query (an A/AAAA record mapping a hostname to an IP), it
-records that `answered IP → hostname` mapping. If a client then connects to that IP (DNS-steering: the name was pointed
-at mock-server), this strategy recovers the intended hostname so expectation matching and forwarding work by name even
-though the client connected by IP.
+### SO_ORIGINAL_DST
 
-It runs after SO_ORIGINAL_DST (and, in MockServer, conntrack), so a real iptables-REDIRECT original destination always
-wins; DNS-intent only fills the gap when they return nothing. The recovered hostname is resolved by the downstream
-forwarding logic, and the server's existing loop-prevention header guards against a DNS-to-self loop.
+On Linux, a connection that an `iptables` or `nftables` `REDIRECT` rule delivered keeps its address from before the
+rule, and mock-server reads it with the socket option `SO_ORIGINAL_DST`. This is what answers in the pod
+above, on any Linux host with such rules, in the image and in the Linux binary, with no option to set and no
+capability in mock-server's container. The server does not read the kernel's connection-tracking table: for a
+redirected connection, `SO_ORIGINAL_DST` gives the same address.
 
-### Strategy 6: Host header fallback
+### A DNS answer
 
-If no other strategy resolves the destination, mock-server reads the `Host` header from the HTTP request. This always
-works but requires a valid Host header.
+When mock-server's own [DNS server](dns.md) is on (`dnsEnabled=true`) and answers a query for a name with an
+address, it remembers which name it gave that address for. A client that then connects to that address is taken to
+want that name, so matching and forwarding work by name although the client connected by address. Every source above
+comes first, so a real redirected destination always wins; the name is resolved again when the request is forwarded.
 
-## Deployment contexts
+### The Host header
 
-The resolver chain supports multiple deployment patterns. For a full catalogue of every mechanism that can deliver
-traffic to mock-server for transparent interception — including OS firewall rules, DNS steering, cloud route tables,
-browser proxy, and CI networks — see [Transparent interception](transparent-interception.md).
+When nothing else answers, the destination is the request's `Host` header; for HTTPS, the `Host` header of the
+request inside the TLS connection. HTTP clients always send it.
 
-| Context | Resolution Strategy | Notes |
-|----|----|----|
-| Kubernetes sidecar with iptables REDIRECT | SO_ORIGINAL_DST, then Host header | Standard sidecar pattern |
-| Behind AWS NLB / HAProxy (PROXY protocol) | PROXY protocol v1 / v2 | Automatic detection, no config needed |
-| OS-level transparent proxy | SO_ORIGINAL_DST, then Host header | iptables on host |
-| Cloud route-based interception | Host header fallback | When original-dst is not available |
+### Tunnels inside a redirected connection
 
-## Limitations
+A client that sends `CONNECT`, or a SOCKS request, on a redirected connection (because `HTTPS_PROXY` also points at
+the redirected port, for example) is handled as on any other connection: mock-server opens the tunnel to itself,
+matches the requests inside it, and forwards the ones nothing matches to the host and port the `CONNECT` or SOCKS
+request named, not to the original destination. The same holds when `proxyRemoteHost` is set.
 
-- **Linux only for the kernel strategies** -- TPROXY, eBPF and SO_ORIGINAL_DST need Linux. On other OSes, the
-  transparent proxy falls back to DNS-intent and Host-header resolution.
-- **iptables not automatic without the webhook** -- without the [admission
-  webhook](#automatic-sidecar-injection-admission-webhook), an init container or external mechanism must configure
-  traffic redirection manually. With the webhook enabled, iptables rules are injected automatically.
-- **SO_ORIGINAL_DST and TPROXY need Linux** -- these kernel-level strategies require Linux, and `CAP_NET_ADMIN` for the
-  iptables rules. TPROXY also needs `CAP_NET_ADMIN` in the mock-server container itself, because mock-server binds its
-  listening socket with `IP_TRANSPARENT`; SO_ORIGINAL_DST does not. The eBPF socket-metadata strategy is also available
-  (it reads a pinned BPF map populated by an external BPF program; requires `CAP_BPF`).
+## Where it works
 
-## Related pages
+| Where | What finds the destination | Note |
+| --- | --- | --- |
+| a Kubernetes pod with `iptables` `REDIRECT` | `SO_ORIGINAL_DST`, then the `Host` header | the pattern above |
+| behind AWS NLB, HAProxy or nginx with the PROXY protocol | the PROXY protocol header | detected on its own |
+| a Linux host with `iptables` or `nftables` rules | `SO_ORIGINAL_DST`, then the `Host` header | |
+| a cloud route that sends a subnet's traffic to it | the `Host` header | unless the host also redirects |
+| macOS, BSD, Windows | a DNS answer, then the `Host` header | the kernel sources are Linux's |
 
-- [Transparent interception](transparent-interception.md) — ready-to-use iptables REDIRECT / TPROXY recipes for routing real traffic through
-  mock-server
-- [Chaos testing](chaos-testing.md) — inject latency and errors into the traffic this in-path proxy intercepts
-- [Isolating a single service](isolating-single-service.md) — use mock-server as a reverse proxy to isolate one service
-  for testing or debugging
+[Transparent interception](transparent-interception.md) has these and more, each as a recipe.
 
----
+## Limits
 
-*Derived from MockServer's documentation, [Transparent Proxy (Sidecar & Host-level Interception)](https://www.mock-server.com/mock_server/service_mesh.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+- **The kernel sources need Linux.** TPROXY, eBPF and `SO_ORIGINAL_DST` are Linux's; on other systems the server finds
+  the destination from its DNS answers and the `Host` header.
+- **Something else has to redirect the traffic.** mock-server does not add firewall rules itself: an init container,
+  the admission webhook, or your host's configuration does.
+- **Capabilities.** `NET_ADMIN` for whatever installs the `iptables` rules; `CAP_NET_ADMIN` in mock-server's own
+  container only with TPROXY; `CAP_BPF` with eBPF.
+
+## Reference
+
+| Property | Environment variable | Default | Effect |
+| --- | --- | --- | --- |
+| `transparentProxyEnabled` | `MOCKSERVER_TRANSPARENT_PROXY_ENABLED` | `false` | treat every connection as redirected: resolve its original destination and forward unmatched requests there |
+| `transparentProxyTproxy` | `MOCKSERVER_TRANSPARENT_PROXY_TPROXY` | `false` | bind with `IP_TRANSPARENT` and read the destination from the socket's local address; Linux, `CAP_NET_ADMIN` |
+| `transparentProxyEbpf` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF` | `false` | read the destination from a pinned BPF map; Linux, `CAP_BPF` |
+| `transparentProxyEbpfMapPath` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH` | `/sys/fs/bpf/mockserver_orig_dst` | the map's path |
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| send traffic to mock-server from a host, a network, a cloud or CI | [Transparent interception](transparent-interception.md) |
+| put mock-server in front of a dependency without redirecting anything | [Chaos proxy in Kubernetes](chaos-kubernetes.md), [Isolating a single service](isolating-single-service.md) |
+| add latency and errors to the intercepted traffic | [Chaos testing](chaos-testing.md) |
