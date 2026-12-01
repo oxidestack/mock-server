@@ -7746,7 +7746,7 @@ Example:
 
 ## Async messaging configuration
 
-These properties configure server-wide defaults for AsyncAPI broker mocking (*AsyncAPI*). Per-request `brokerConfig`
+These properties configure server-wide defaults for AsyncAPI broker mocking ([AsyncAPI](asyncapi.md)). Per-request `brokerConfig`
 values in the `PUT /mockserver/asyncapi` request body override these defaults.
 
 ### Default Kafka bootstrap servers
@@ -7936,7 +7936,7 @@ Example:
 
 ## Extension configuration
 
-Extensions are your own Java classes that mock-server loads when it starts. See *Extensions* for how to write and load
+Extensions are your own Java classes that mock-server loads when it starts. See [Extensions](extensions.md) for how to write and load
 one. These properties can only be set before mock-server starts (system property, environment variable, properties file
 or startup configuration); `PUT /mockserver/configuration` ignores them with a warning, so the control plane can never
 load code into mock-server.
@@ -8008,7 +8008,7 @@ Example:
 
 ### Extension admin route limit
 
-The most calls to extension admin routes (*Extensions*) (paths under `/mockserver/extensions/<name>/`) that mock-server
+The most calls to extension admin routes ([Extensions](extensions.md#serving-your-own-control-plane-routes)) (paths under `/mockserver/extensions/<name>/`) that mock-server
 runs at once. A call beyond this is answered `503 Service Unavailable` with a `Retry-After: 1` header; this is logged at
 most every 10 seconds and, when metrics are enabled, counted by `mock_server_overload_rejections` with
 `reason="extension_admin"`. A call keeps its place until the extension's code returns, even after it timed out, so a
@@ -8028,7 +8028,7 @@ Example:
 
 ### Extension admin route timeout
 
-How long mock-server waits, in milliseconds, for an extension admin route (*Extensions*) to answer. If it has not
+How long mock-server waits, in milliseconds, for an extension admin route ([Extensions](extensions.md#serving-your-own-control-plane-routes)) to answer. If it has not
 answered by then, mock-server answers `500` itself, interrupts the extension's code and discards whatever it returns
 later. Not applied when mock-server runs as a WAR, where the extension runs on the servlet container's request thread.
 Values below 1 are treated as 1.
@@ -8087,7 +8087,7 @@ Example:
 
 ### Extension helper timeout
 
-The total time, in milliseconds, that one response or forward template waits for the template helpers (*Extensions*) it
+The total time, in milliseconds, that one response or forward template waits for the template helpers ([Extensions](extensions.md#template-helpers)) it
 calls from extensions. Every helper call in one template shares this budget, so a template that calls a slow helper in a
 loop still finishes in time. A call still running when the budget is used up is interrupted and the template fails.
 Values below 1 are treated as 1.
@@ -8106,7 +8106,7 @@ Example:
 
 ### Extension helper maximum in flight
 
-The most extension template helper (*Extensions*) calls that run at the same time. A template whose helper call would go
+The most extension template helper ([Extensions](extensions.md#template-helpers)) calls that run at the same time. A template whose helper call would go
 over this limit fails at once rather than waiting, so a helper that hangs turns into fast template failures instead of
 piling up threads. Values below 1 are treated as 1.
 
@@ -8124,8 +8124,8 @@ Example:
 
 ### Extension request filter and response transformer timeout
 
-How long, in milliseconds, the request filters (*Extensions*) for one request may take together, and likewise the
-response transformers (*Extensions*) for one response, so a request can wait up to twice this in all. A filter or
+How long, in milliseconds, the request filters ([Extensions](extensions.md#filtering-every-request-and-transforming-every-response)) for one request may take together, and likewise the
+response transformers ([Extensions](extensions.md#filtering-every-request-and-transforming-every-response)) for one response, so a request can wait up to twice this in all. A filter or
 transformer still running when the time is up is interrupted and fails: the request is answered `500`, unless that
 extension and every one after it in the chain fail open, when the request or response carries on as it was before that
 extension ran. A gRPC call's `grpc-timeout` includes this time. Keep twice this value well below
@@ -8146,7 +8146,7 @@ Example:
 
 ### Extension request filter and response transformer maximum in flight
 
-The most request filter and response transformer (*Extensions*) runs that happen at the same time; filters and
+The most request filter and response transformer ([Extensions](extensions.md#filtering-every-request-and-transforming-every-response)) runs that happen at the same time; filters and
 transformers share this limit. A request that would go over it is answered at once with `503 Service Unavailable` and a
 `Retry-After: 1` header, rather than waiting, unless every extension involved fails open, when they are skipped.
 Refusals are counted by `mock_server_overload_rejections` with `reason="extension_dataplane"` when metrics are enabled.

@@ -894,7 +894,7 @@ The flow above covers the common case. The server also handles more specialised 
 | [Interactive breakpoints](interactive-breakpoints.md) | pausing live requests in the dashboard to inspect or change them before they continue |
 | [Drift detection](drift-detection.md) | being warned when a mock no longer matches the real API's contract |
 | [WASM rules](wasm-rules.md) | matching or answering with logic written in any language that compiles to WebAssembly |
-| *AsyncAPI* | publishing or recording Kafka or MQTT messages driven by an AsyncAPI specification |
+| [AsyncAPI](asyncapi.md) | publishing or recording Kafka or MQTT messages driven by an AsyncAPI specification |
 
 ## Next steps
 
