@@ -1,78 +1,123 @@
 # Chaos orchestrators
 
-Driving mock-server's service-scoped chaos from a chaos-engineering orchestrator: the inject, verify, revert pattern,
-and recipes for Chaos Toolkit, AWS FIS, Azure Chaos Studio, LitmusChaos and any scheduler.
+A chaos experiment breaks a dependency on purpose and checks that your application copes. When mock-server sits in the
+path to that dependency ([Chaos proxy in Kubernetes](chaos-kubernetes.md)), one HTTP call breaks it and another heals
+it, so any tool that can send an HTTP request or run a shell step can run the experiment: Chaos Toolkit, AWS Fault
+Injection Service, Azure Chaos Studio, LitmusChaos, a CI pipeline or a cron job. The tool owns the timeline; mock-server
+applies the fault.
 
-mock-server is a controllable fault-injection point: its service-scoped chaos control plane ([Chaos testing](chaos-testing.md)) lets you
-break an upstream host with a single HTTP call and revert it with another. That makes it straightforward to drive from
-any chaos-engineering orchestrator — the orchestrator owns the experiment timeline, mock-server applies the fault.
+The examples on this page break `payments.svc`, the payment service a checkout application calls through mock-server,
+and check that checkout stays healthy.
 
-## The integration pattern
-
-Every orchestrator integration is the same three moves against `PUT /mockserver/serviceChaos`:
-
-1.  **Inject** at the start of the experiment — register a chaos profile for the target host, *with a `ttlMillis`*.
-2.  **Verify** your steady-state hypothesis — does the application degrade gracefully (retries, fallback, circuit
-    breaker) while the dependency is broken?
-3.  **Revert** at the end — clear the chaos (and the TTL guarantees it reverts even if this step never runs).
-
-```bash
-# 1. inject — break payments.svc for the planned 5-minute experiment window
-curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos \
-  -H 'Content-Type: application/json' \
-  -d '{"host":"payments.svc","chaos":{"errorStatus":503,"errorProbability":0.3,"latency":{"timeUnit":"MILLISECONDS","value":500}},"ttlMillis":300000}'
-
-# 2. verify — your orchestrator runs its steady-state probes against the app here
-
-# 3. revert — clear the chaos (TTL already guarantees auto-revert as a backstop)
-curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos \
-  -H 'Content-Type: application/json' \
-  -d '{"host":"payments.svc","remove":true}'
+```mermaid
+sequenceDiagram
+    accTitle: An orchestrator injects a fault, probes the application, and reverts the fault
+    participant O as Orchestrator
+    participant M as mock-server
+    participant A as Checkout app
+    O->>M: PUT /mockserver/serviceChaos (payments.svc, ttlMillis)
+    M-->>O: 200 registered
+    O->>A: steady-state probe
+    A->>M: POST payments.svc/charges
+    M-->>A: 503 for 30% of requests, 500 ms late
+    A-->>O: still 200
+    O->>M: PUT /mockserver/serviceChaos (remove)
+    M-->>O: 200 removed
 ```
 
-**Always set `ttlMillis` when an orchestrator owns the experiment.** Orchestrators crash, time out, get cancelled, and
-sometimes skip their rollback step. The TTL is a **dead-man's switch**: mock-server reverts the fault on its own after
-the window elapses, so a failed experiment can never leave a dependency permanently broken. Match the TTL to (or
-slightly above) the experiment's planned duration. See [Chaos testing](chaos-testing.md#service-scoped-chaos).
+## Inject, check, revert
 
-**Clustered deployments:** when mock-server runs as a clustered HA fleet ([Centralised deployment](centralised-deployment.md)), service-scoped
-HTTP, TCP and gRPC chaos registrations **replicate across all nodes**. A single control-plane call to any node breaks
-the host for the whole fleet, and the clear (or TTL auto-revert) reverts it fleet-wide — so your orchestrator does not
-need to address every node individually. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
+Every experiment is the same three steps against `PUT /mockserver/serviceChaos`.
+
+**Inject.** Register a chaos profile for the dependency's host, with a time to live. This one answers 30% of the
+requests to `payments.svc` with `503` and delays them by 500 ms, for at most five minutes:
+
+```bash
+curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
+  "host": "payments.svc",
+  "chaos": {
+    "errorStatus": 503,
+    "errorProbability": 0.3,
+    "latency": { "timeUnit": "MILLISECONDS", "value": 500 }
+  },
+  "ttlMillis": 300000
+}'
+```
+
+```text
+{
+  "status" : "registered",
+  "host" : "payments.svc",
+  "ttlMillis" : 300000
+}
+```
+
+**Check.** The orchestrator runs its steady-state probes against the application: does checkout still answer, through
+retries, a fallback or a circuit breaker, while payments fail?
+
+**Revert.** Remove the profile:
+
+```bash
+curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "payments.svc", "remove": true }'
+```
+
+`{ "clear": true }` in place of `host` and `remove` removes the profiles of every host.
+
+### Always set a time to live
+
+Orchestrators crash, time out, are cancelled, and skip their rollback. With `ttlMillis`, mock-server removes the profile
+on its own once that many milliseconds have passed since it was registered, so a failed experiment cannot leave the
+dependency broken. Set it to the experiment's planned length, or a little more. Every recipe below sets it.
+
+### One call for a cluster
+
+When mock-server runs as a cluster with replicated state ([Centralised deployment](centralised-deployment.md)), a
+profile registered on any node applies on every node, and removing it, or its time to live running out, removes it
+everywhere. The orchestrator calls one node.
+
+### With control plane authentication
+
+When the control plane requires credentials ([Control plane authentication](control-plane-auth.md)),
+`/mockserver/serviceChaos` requires them too. Send what your other control-plane calls send: a client certificate, or
+`Authorization: Bearer <token>`.
 
 ## Chaos Toolkit
 
-[Chaos Toolkit](https://chaostoolkit.org) experiments map cleanly onto the inject/verify/revert pattern: the `method`
-registers the chaos, the `steady-state-hypothesis` asserts the application copes, and `rollbacks` clears it. The
-built-in `http` provider sends the control-plane call directly — no custom extension needed.
+A [Chaos Toolkit](https://chaostoolkit.org) experiment has the three steps built in: the `method` injects, the
+`steady-state-hypothesis` checks, and the `rollbacks` revert. Its built-in `http` provider makes the calls, and the
+`Content-Type: application/json` header makes it send `arguments` as the JSON body:
 
 ```json
 {
-  "title": "Payments API tolerates a flaky upstream",
-  "description": "Inject 30% 503s + 500ms latency into payments.svc and assert the checkout still succeeds",
+  "title": "Checkout survives a flaky payment service",
+  "description": "30% of payment calls fail with 503 and all are 500 ms late; checkout must stay healthy",
   "steady-state-hypothesis": {
-    "title": "Checkout stays healthy",
+    "title": "Checkout answers 200",
     "probes": [
       {
         "type": "probe",
-        "name": "checkout-returns-2xx",
+        "name": "checkout-health",
         "tolerance": 200,
-        "provider": { "type": "http", "url": "http://app:8080/checkout/health", "method": "GET" }
+        "provider": { "type": "http", "url": "http://checkout:8080/health", "method": "GET" }
       }
     ]
   },
   "method": [
     {
       "type": "action",
-      "name": "break-payments-upstream",
+      "name": "break-payments",
       "provider": {
         "type": "http",
-        "url": "http://mockserver:1080/mockserver/serviceChaos",
+        "url": "http://mock-server:1080/mockserver/serviceChaos",
         "method": "PUT",
         "headers": { "Content-Type": "application/json" },
         "arguments": {
           "host": "payments.svc",
-          "chaos": { "errorStatus": 503, "errorProbability": 0.3, "latency": { "timeUnit": "MILLISECONDS", "value": 500 } },
+          "chaos": {
+            "errorStatus": 503,
+            "errorProbability": 0.3,
+            "latency": { "timeUnit": "MILLISECONDS", "value": 500 }
+          },
           "ttlMillis": 300000
         }
       },
@@ -82,10 +127,10 @@ built-in `http` provider sends the control-plane call directly — no custom ext
   "rollbacks": [
     {
       "type": "action",
-      "name": "heal-payments-upstream",
+      "name": "heal-payments",
       "provider": {
         "type": "http",
-        "url": "http://mockserver:1080/mockserver/serviceChaos",
+        "url": "http://mock-server:1080/mockserver/serviceChaos",
         "method": "PUT",
         "headers": { "Content-Type": "application/json" },
         "arguments": { "host": "payments.svc", "remove": true }
@@ -95,100 +140,89 @@ built-in `http` provider sends the control-plane call directly — no custom ext
 }
 ```
 
-The `Content-Type: application/json` header is what makes the built-in `http` provider send `arguments` as the JSON
-request body (rather than form data) on a `PUT` — so the chaos profile reaches mock-server as the JSON it expects. The
-`ttlMillis` of `300000` means that even if the run is interrupted before `rollbacks` executes, the chaos reverts after
-five minutes.
+## AWS Fault Injection Service
 
-## AWS Fault Injection Service (FIS)
-
-[AWS FIS](https://docs.aws.amazon.com/fis/) has no generic HTTP action, so wrap the control-plane call in an SSM
-`RunShellScript` document run against the host (EC2 instance or container task) that can reach mock-server. FIS stop
-conditions and timeouts halt the experiment but do not roll back an already-executed SSM command, so they will not undo
-a registered fault — the `ttlMillis` (matched to the action `duration`) is the backstop that guarantees recovery.
+[AWS FIS](https://docs.aws.amazon.com/fis/) has no action that sends an HTTP request, so run the call as an SSM
+`AWS-RunShellScript` command on an instance that can reach mock-server. A stop condition or the end of the action's
+`duration` does not undo a command that has already run: the time to live does. Make the two the same length, here
+five minutes (`PT5M`, `300000`):
 
 ```json
 {
-  "description": "Break payments.svc via mock-server for 5 minutes",
+  "description": "Break payments.svc through mock-server for 5 minutes",
   "actions": {
-    "break-payments-upstream": {
+    "break-payments": {
       "actionId": "aws:ssm:send-command",
       "parameters": {
-        "documentArn": "arn:aws:ssm:us-east-1::document/AWS-RunShellScript",
+        "documentArn": "arn:aws:ssm:us-east-2::document/AWS-RunShellScript",
         "duration": "PT5M",
-        "documentParameters": "{\"commands\":[\"curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos -H 'Content-Type: application/json' -d '{\\\"host\\\":\\\"payments.svc\\\",\\\"chaos\\\":{\\\"errorStatus\\\":503,\\\"errorProbability\\\":0.3},\\\"ttlMillis\\\":300000}'\"]}"
+        "documentParameters": "{\"commands\":[\"curl -sf -X PUT http://mock-server:1080/mockserver/serviceChaos -d '{\\\"host\\\":\\\"payments.svc\\\",\\\"chaos\\\":{\\\"errorStatus\\\":503,\\\"errorProbability\\\":0.3},\\\"ttlMillis\\\":300000}'\"]}"
       },
-      "targets": { "Instances": "mockserver-host" }
+      "targets": { "Instances": "chaos-runner" }
     }
   },
   "targets": {
-    "mockserver-host": {
+    "chaos-runner": {
       "resourceType": "aws:ec2:instance",
-      "resourceTags": { "Name": "mockserver" },
+      "resourceTags": { "Role": "chaos-runner" },
       "selectionMode": "ALL"
     }
   },
   "stopConditions": [
-    { "source": "aws:cloudwatch:alarm", "value": "arn:aws:cloudwatch:us-east-1:111122223333:alarm:checkout-error-rate" }
+    { "source": "aws:cloudwatch:alarm", "value": "arn:aws:cloudwatch:us-east-2:111122223333:alarm:checkout-errors" }
   ],
-  "roleArn": "arn:aws:iam::111122223333:role/fis-mockserver-role"
+  "roleArn": "arn:aws:iam::111122223333:role/fis-chaos-runner"
 }
 ```
 
-The `PT5M` action duration and the `ttlMillis` of `300000` are deliberately the same: when the CloudWatch stop condition
-fires (or the duration elapses), the TTL has mock-server revert the fault without needing a second SSM command.
-
 ## Azure Chaos Studio
 
-[Azure Chaos Studio](https://learn.microsoft.com/azure/chaos-studio/) likewise has no generic HTTP fault, so trigger the
-control-plane call from a step it can drive — an Azure Automation runbook, a Logic App, or a pipeline task wrapped
-around the Chaos Studio experiment. As with FIS, set a `ttlMillis` so the fault reverts even if the runbook or pipeline
-does not reach its cleanup step.
+[Azure Chaos Studio](https://learn.microsoft.com/azure/chaos-studio/) has no fault that sends an HTTP request either.
+Make the call from a step around the experiment: an Azure Automation runbook, a Logic App, or a pipeline task. The
+time to live covers a runbook or pipeline that never reaches its clean-up.
 
-An Azure Automation PowerShell runbook step:
+An Azure Automation PowerShell runbook:
 
 ```powershell
 Invoke-RestMethod -Method Put `
-  -Uri "http://mockserver:1080/mockserver/serviceChaos" `
+  -Uri "http://mock-server:1080/mockserver/serviceChaos" `
   -ContentType "application/json" `
   -Body '{"host":"payments.svc","chaos":{"errorStatus":503,"errorProbability":0.3},"ttlMillis":300000}'
 ```
 
-Or an Azure Pipelines / GitHub Actions step around the experiment:
+A pipeline step, in Azure Pipelines or GitHub Actions:
 
 ```yaml
 - script: |
-    curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos \
-      -H 'Content-Type: application/json' \
+    curl -sf -X PUT http://mock-server:1080/mockserver/serviceChaos \
       -d '{"host":"payments.svc","chaos":{"errorStatus":503,"errorProbability":0.3},"ttlMillis":300000}'
-  displayName: "Inject upstream chaos (auto-reverts in 5m)"
+  displayName: Break payments.svc for 5 minutes
 ```
 
-## LitmusChaos (bring your own chaos)
+## LitmusChaos
 
-[LitmusChaos](https://litmuschaos.io) probes can both drive and verify the experiment. A `cmdProbe` in `SOT` (Start Of
-Test) mode registers the chaos, an `httpProbe` verifies the application still serves traffic, and a second `cmdProbe` in
-`EOT` (End Of Test) mode clears it. The `ttlMillis` covers the case where the experiment pod is evicted before the EOT
-probe runs.
+In [LitmusChaos](https://litmuschaos.io), probes can run the whole experiment: a `cmdProbe` in `SOT` mode (start of
+test) injects, an `httpProbe` in `Continuous` mode checks, and a `cmdProbe` in `EOT` mode (end of test) reverts. The
+time to live covers an experiment pod evicted before its `EOT` probe:
 
 ```yaml
 probe:
-  - name: inject-mockserver-chaos
+  - name: break-payments
     type: cmdProbe
     mode: SOT
     cmdProbe/inputs:
-      command: "curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos -H 'Content-Type: application/json' -d '{\"host\":\"payments.svc\",\"chaos\":{\"errorStatus\":503,\"errorProbability\":0.3},\"ttlMillis\":300000}'"
+      command: "curl -sf -X PUT http://mock-server:1080/mockserver/serviceChaos -d '{\"host\":\"payments.svc\",\"chaos\":{\"errorStatus\":503,\"errorProbability\":0.3},\"ttlMillis\":300000}'"
       source:
-        image: "curlimages/curl:latest"
+        image: "curlimages/curl:8.11.1"
       comparator:
         type: "int"
         criteria: "=="
         value: "0"
-  - name: checkout-stays-healthy
+  - name: checkout-health
     type: httpProbe
     mode: Continuous
     httpProbe/inputs:
-      url: "http://app:8080/checkout/health"
+      url: "http://checkout:8080/health"
       method:
         get:
           criteria: "=="
@@ -196,87 +230,85 @@ probe:
     runProperties:
       probeTimeout: 5s
       interval: 5s
-  - name: clear-mockserver-chaos
+  - name: heal-payments
     type: cmdProbe
     mode: EOT
     cmdProbe/inputs:
-      command: "curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos -H 'Content-Type: application/json' -d '{\"clear\":true}'"
+      command: "curl -sf -X PUT http://mock-server:1080/mockserver/serviceChaos -d '{\"host\":\"payments.svc\",\"remove\":true}'"
       source:
-        image: "curlimages/curl:latest"
+        image: "curlimages/curl:8.11.1"
       comparator:
         type: "int"
         criteria: "=="
         value: "0"
 ```
 
-## Any scheduler or pipeline
+## From a pipeline, cron or load test
 
-Because the integration point is a single HTTP call with a built-in safety timer, you do not need a dedicated chaos
-platform at all. A cron job, a CI pipeline, a k6 `setup()`/`teardown()`, an AWS Step Functions state, a Gremlin scenario
-hook, or a load-test harness can each drive a game-day exercise with one `curl`:
-
-```bash
-# a self-contained, self-healing game-day fault: one call, auto-reverts in 10 minutes
-curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos \
-  -H 'Content-Type: application/json' \
-  -d '{"host":"payments.svc","chaos":{"errorStatus":503,"errorProbability":0.5,"latency":{"timeUnit":"MILLISECONDS","value":1000}},"ttlMillis":600000}'
-```
-
-## Observing the experiment
-
-While an experiment runs you can confirm what is active and watch the countdown:
+Because one call injects a fault that heals itself, no chaos platform is needed: a cron job, a CI pipeline, a k6
+`setup()`, an AWS Step Functions state or a load-test harness can run a game day. This one fails half the payments for
+ten minutes, each a second late:
 
 ```bash
-# shows each registered host, its profile, and the remaining TTL countdown
-curl -sf http://mockserver:1080/mockserver/serviceChaos
-# -> { "services": { "payments.svc": { ... } }, "ttlRemainingMillis": { "payments.svc": 248123 } }
+curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
+  "host": "payments.svc",
+  "chaos": {
+    "errorStatus": 503,
+    "errorProbability": 0.5,
+    "latency": { "timeUnit": "MILLISECONDS", "value": 1000 }
+  },
+  "ttlMillis": 600000
+}'
 ```
 
-When [metrics are enabled](configuration.md), the `mock_server_active_service_chaos` Prometheus gauge reports, per fault
-type, how many active service-scoped chaos profiles inject that fault — it is labelled by `fault_type`, so one host
-configured with both error and latency contributes to two series and the per-type counts may sum to more than the number
-of registered hosts. Because every series drops to 0 as profiles are cleared or their TTLs lapse,
-`sum(mock_server_active_service_chaos) > 0` is a natural alert for "a chaos experiment is still live" — a useful guard
-against an orchestrator that forgot to clean up. See [Chaos testing](chaos-testing.md#observability).
+## See what is active
 
-## Related pages
+`GET /mockserver/serviceChaos` lists every host with a profile, and how long each has left:
 
-- [Chaos testing](chaos-testing.md) — chaos profile fields, service-scoped chaos, and the TTL dead-man's switch
-- [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in-path as a reverse, egress, or sidecar proxy
-- [Dashboard](dashboard.md) — the Chaos tab for registering, watching and clearing service-scoped chaos by hand
-- [Configuration](configuration.md) — control-plane authentication and metrics configuration
+```bash
+curl -s http://localhost:1080/mockserver/serviceChaos
+```
 
-## FAQ
+```text
+{
+  "services" : {
+    "payments.svc" : {
+      "errorProbability" : 0.5,
+      "errorStatus" : 503,
+      "latency" : {
+        "timeUnit" : "MILLISECONDS",
+        "value" : 1000
+      }
+    }
+  },
+  "ttlRemainingMillis" : {
+    "payments.svc" : 599955
+  }
+}
+```
 
-### How do I drive mock-server's chaos from an external chaos engineering tool?
+With `metricsEnabled=true`, the gauge `mock_server_active_service_chaos` counts the active profiles by the fault they
+inject, its label `fault_type` one of `error`, `latency`, `drop`, `slow`, `truncate`, `malformed`, `quota` and
+`graphql`. A profile with both an error and a latency counts in two series. Every series returns to 0 as profiles are
+removed or expire, so `sum(mock_server_active_service_chaos) > 0` makes an alert for an experiment that is still
+running. The [dashboard](dashboard.md)'s Chaos tab shows the same profiles, and registers and removes them by hand.
 
-Any orchestrator that can make an HTTP call (or run a shell step) can drive mock-server's service-scoped chaos through
-`PUT /mockserver/serviceChaos`. Register a chaos profile for an upstream host at the start of the experiment, run your
-steady-state checks, then clear it at the end. Always include a `ttlMillis` so the fault auto-reverts even if the
-orchestrator never sends the clear. See [The integration pattern](#the-integration-pattern) above.
+Clean up after the last example:
 
-### What happens if my chaos experiment crashes before it removes the fault?
+```bash
+curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": true }'
+```
 
-Add a `ttlMillis` (time-to-live) to the registration. mock-server auto-reverts the chaos that many milliseconds after it
-is registered, so the injected fault self-heals even if the orchestrator crashes, times out, or its rollback step never
-runs. This dead-man's-switch is the recommended safety net for every orchestrator integration.
+## Reference
 
-### Does AWS FIS or Azure Chaos Studio have a native mock-server fault?
+`PUT /mockserver/serviceChaos` takes one of:
 
-No. Neither has a generic HTTP action, so you wrap a control-plane call in a step they can run — an SSM `RunShellScript`
-document for [AWS FIS](#aws-fault-injection-service-fis), or an Azure Automation runbook / pipeline step for [Azure
-Chaos Studio](#azure-chaos-studio). Because those tools cannot guarantee a rollback step runs, set a `ttlMillis` matched
-to the experiment duration so mock-server reverts the fault on its own.
+| Body | Effect | Answer |
+| --- | --- | --- |
+| `{ "host": "…", "chaos": { … }, "ttlMillis": n }` | registers the profile for the host, replacing any it had; `ttlMillis` is optional | `{ "status": "registered", "host": "…", "ttlMillis": n }` |
+| `{ "host": "…", "remove": true }` | removes the host's profile | `{ "status": "removed", "host": "…" }` |
+| `{ "clear": true }` | removes every profile | `{ "status": "cleared" }` |
 
-### How do I call the chaos control plane when authentication is enabled?
-
-The `/mockserver/serviceChaos` endpoint is protected by control-plane authentication when it is configured (mTLS or a
-JWT). Supply the same credentials your other control-plane calls use — for a JWT, add an `Authorization: Bearer <token>`
-header to the `curl` / HTTP request. See [Control plane authentication](control-plane-auth.md).
-
----
-
-*Derived from MockServer's documentation, [Driving MockServer from Chaos Orchestrators](https://www.mock-server.com/mock_server/chaos_testing_orchestrators.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+`GET /mockserver/serviceChaos` answers `services`, each host's profile, and `ttlRemainingMillis`, each host's time to
+live left. The fields of a profile, and how service-scoped chaos applies to requests, are on
+[Chaos testing](chaos-testing.md).

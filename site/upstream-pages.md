@@ -244,7 +244,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/chaos-kubernetes.md`
 - `docs/guide/transparent-proxy.md`
 - `docs/guide/transparent-interception.md`
-- `docs/guide/chaos-orchestrators.md`
 - `docs/guide/load-injection.md`
 - `docs/guide/tls.md`
 - `docs/guide/control-plane-auth.md`
