@@ -954,8 +954,7 @@ Each diff entry includes a `diffType` of `ADDED` (field only in actual), `REMOVE
 
 ---
 
-*Derived from MockServer's documentation, [Inspect AI Agent Traffic (LLM & MCP Proxy)](https://www.mock-server.com/mock_server/ai_traffic_inspection.html)
-and [Agent Framework Recipes](https://www.mock-server.com/mock_server/ai_agent_frameworks.html), © the MockServer
-authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and changed for
-mock-server; the changes are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See
+*Derived from MockServer's documentation, [Inspect AI Agent Traffic (LLM & MCP Proxy)](https://www.mock-server.com/mock_server/ai_traffic_inspection.html),
+© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
+changed for mock-server; the changes are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See
 [NOTICE](../../NOTICE).*
