@@ -1,0 +1,89 @@
+# OSV-Scanner (and OpenSSF Scorecard's Vulnerabilities check, which runs it) over Cargo.lock: the RustSec advisories
+# that deny.toml's `[advisories] ignore` already lets stand, each for the reason written there. deny.toml is the
+# authority: `cargo deny check advisories` fails CI on any advisory not listed there, and this file only repeats its
+# list for the scanners that do not read deny.toml. An entry leaves both files together. `ignoreUntil` makes each one
+# fail again at the date, to be checked against the advisory and the crate's releases.
+
+# rustls-webpki 0.102.8, only through rumqttc: no certificate is verified by it (our verifier is rustls 0.23 on
+# rustls-webpki 0.103) and no CRL is parsed anywhere.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0049"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it and no CRL is used (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0098"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0099"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0104"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only: no CRL is parsed by it, or anywhere (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0382"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (deny.toml)"
+
+# The same rustls-webpki advisories under their GitHub ids.
+[[IgnoredVulns]]
+id = "GHSA-82j2-j2ch-gfr8"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only (deny.toml, RUSTSEC ids above)"
+
+[[IgnoredVulns]]
+id = "GHSA-965h-392x-2mh5"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only (deny.toml, RUSTSEC ids above)"
+
+[[IgnoredVulns]]
+id = "GHSA-pwjx-qhcg-rvj4"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only (deny.toml, RUSTSEC ids above)"
+
+[[IgnoredVulns]]
+id = "GHSA-xgp8-3hg3-c2mh"
+ignoreUntil = 2027-03-01
+reason = "rustls-webpki 0.102.8 via rumqttc only (deny.toml, RUSTSEC ids above)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0071"
+ignoreUntil = 2027-03-01
+reason = "rsa 0.9 has no fixed release; its private-key operations (decrypt, sign) are never called (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0387"
+ignoreUntil = 2027-03-01
+reason = "crypto-bigint 0.5 via p256/p384/p521 0.13: the fix needs their breaking 0.14 line; mock IdP test keys and one-handshake ECDH shares (deny.toml)"
+
+# Unmaintained crates with no known vulnerability.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-03-01
+reason = "chrono unmaintained, no vulnerability (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0555"
+ignoreUntil = 2027-03-01
+reason = "chrono-tz unmaintained, no vulnerability (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0441"
+ignoreUntil = 2027-03-01
+reason = "pin-utils unmaintained, no vulnerability; only pin_mut! inside the AWS SDK (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0134"
+ignoreUntil = 2027-03-01
+reason = "rustls-pemfile unmaintained, no vulnerability; not called on our TLS path (deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0449"
+ignoreUntil = 2027-03-01
+reason = "unsafe-libyaml unmaintained, no vulnerability; serde_yaml's parser (deny.toml)"
