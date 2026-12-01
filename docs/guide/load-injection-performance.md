@@ -36,8 +36,10 @@ feeders, TLS to the target. Real latency at the target also raises the number of
 ## Measure your own scenario
 
 Run your scenario against a target that is never the bottleneck, read how many requests one instance sent, and check
-that nothing was held back or failed. Here the server is its own target, so the run fits on one machine: a step with
-no `socketAddress` and no `Host` header is sent to the server itself. Start with the expectation the steps will hit:
+that nothing was held back or failed. Here the server is its own target, so the run fits on one machine: a step is
+sent to its `socketAddress` when it has one, else to the host and port of its `Host` header, else to `localhost`
+on port 80; so this step names `localhost:1080`.
+Start with the expectation the steps will hit:
 
 ```bash status=201
 curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
@@ -53,7 +55,9 @@ The server must run with `loadGenerationEnabled=true` (`MOCKSERVER_LOAD_GENERATI
 curl -s -X PUT http://localhost:1080/mockserver/loadScenario -d '{
   "name": "inventory-calibration",
   "profile": { "stages": [ { "type": "RATE", "rate": 20, "durationMillis": 3000 } ] },
-  "steps": [ { "request": { "method": "GET", "path": "/inventory/42" } } ]
+  "steps": [
+    { "request": { "method": "GET", "path": "/inventory/42", "headers": { "Host": ["localhost:1080"] } } }
+  ]
 }'
 curl -s -X PUT http://localhost:1080/mockserver/loadScenario/start -d '{ "name": "inventory-calibration" }'
 sleep 4
@@ -68,9 +72,9 @@ curl -s http://localhost:1080/mockserver/loadScenario/inventory-calibration/repo
 ```text
 {
   "timing": {
-    "startedAtEpochMillis": 1796162417972,
-    "endedAtEpochMillis": 1796162420976,
-    "durationMillis": 3005
+    "startedAtEpochMillis": 1796163368261,
+    "endedAtEpochMillis": 1796163371264,
+    "durationMillis": 3003
   },
   "counts": {
     "requestsSent": 58,
@@ -91,7 +95,7 @@ curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_reque
 ```
 
 ```text
-mock_server_load_requests_total{method="GET",route="/inventory/{id}",run_id="07e54377-9994-4c34-abd5-42f3a494341f",scenario="inventory-calibration",status_class="2xx",step="0"} 58.0
+mock_server_load_requests_total{method="GET",route="/inventory/{id}",run_id="89978e95-a24b-48a1-8fd5-ea96ed8a3613",scenario="inventory-calibration",status_class="2xx",step="0"} 58.0
 ```
 
 `mock_server_load_throttled_total` and `mock_server_load_errors_total` appear once something has been held back or
