@@ -124,7 +124,7 @@ export default defineConfig({
           items: [
             // { ...t('Load injection', 'Генерация нагрузки', '负载注入', 'Inyección de carga'), slug: 'load-injection' },
             // { ...t('Load injection performance', 'Производительность генерации нагрузки', '负载注入性能', 'Rendimiento de la inyección de carga'), slug: 'load-injection-performance' },
-            // { ...t('Performance', 'Производительность', '性能', 'Rendimiento'), slug: 'performance' },
+            { ...t('Performance', 'Производительность', '性能', 'Rendimiento'), slug: 'performance' },
             // Generated from public/benchmarks/results.json by scripts/benchmarks.mjs, in English only.
             { ...t('Benchmarks', 'Бенчмарки', '基准测试', 'Pruebas de rendimiento'), slug: 'benchmarks' },
             { ...t('Start-up time', 'Время запуска', '启动时间', 'Tiempo de arranque'), slug: 'startup-time' },

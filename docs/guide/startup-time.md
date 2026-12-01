@@ -96,6 +96,10 @@ docker rm -f mock-server-startup > /dev/null
 
 (This starts Docker, which the example check does not run; `date +%s%N` needs GNU `date`.)
 
+The repository's `bench/startup.sh <image> [runs]` measures the same thing from Docker's own timestamps — the
+container's start to its `started on port` line, and `docker run` to it — over 11 runs by default, under `--cpus 2`
+as the benchmark runs the servers; [`bench/README.md`](../../bench/README.md) describes it.
+
 - **Take the median** of several cold starts: the first run after pulling an image is often slower (cold page cache).
 - **The numbers are machine-relative.** They depend on the host, the Docker daemon and the storage driver; compare only
   figures produced on the same machine in the same session.
