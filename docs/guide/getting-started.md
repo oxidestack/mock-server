@@ -920,7 +920,7 @@ as a container or a process and use the client alone.
 ## Upgrading
 
 The image and the binary need no Java: a JVM upgrade never comes into it. [Upgrading](upgrading.md) lists, release by
-release, what changes and what to do; *Moving from MockServer* says how to swap MockServer's image for this one and
+release, what changes and what to do; [Moving from MockServer](migrating.md) says how to swap MockServer's image for this one and
 what MockServer's own 9.x changes mean here. Expectation files (`initializationJsonPath`) are read as MockServer
 9.2.0 reads them; run your test suite after any upgrade.
 

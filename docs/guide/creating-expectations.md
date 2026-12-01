@@ -19208,7 +19208,7 @@ A **response action** can be:
   **[delay](#javascript-templated-response-with-delay)** `statusCode` must be an integer between `100` and
   `999` (enforced by JSON schema on every response, templated or not). If a template *renders* a response with a
   `statusCode` outside that range, that counts as a template failure: the response is `500` when
-  `templateFailureAsServerError` (*Moving from MockServer*) is `true` (the 9.1.0+ default), or `404` (as if nothing
+  `templateFailureAsServerError` ([Moving from MockServer](migrating.md#a-response-or-forward-template-that-fails-answers-500-not-404)) is `true` (the 9.1.0+ default), or `404` (as if nothing
   matched) when it is `false`.
 - or a **callback** used to dynamically generate a response based on the request:
   - as a **server side callback**: on MockServer a [java class](#class-callback) that has a default constructor,
