@@ -628,7 +628,7 @@ normally. Set those properties to their real value, or to an empty value to remo
 
 To see the value mock-server is using for every property, and where each value came from (a system property, the
 properties file, an environment variable, a value set in Java code, or the built-in default), run mock-server with
-`--print-config`, call `GET /mockserver/config`, ask an AI assistant to use the MCP `diagnose_config` (*MCP tools*)
+`--print-config`, call `GET /mockserver/config`, ask an AI assistant to use the MCP [`diagnose_config`](mcp-tools.md#diagnose_config)
 tool, or open the dashboard's **Server Info** tab. A property at its built-in default shows that default's value; a
 default worked out from the JVM heap size (such as `maxLogEntries`) or from another property shows the value worked out
 now. A property you have changed also shows the built-in default it replaced: `--print-config` ends its line with
@@ -6079,7 +6079,7 @@ ConfigurationProperties.llmEmbeddingMaxInputCharacters(int maxCharacters)
 ### LLM fixture (VCR) recording and replay
 
 Controls for recording LLM/MCP traffic to committable fixture files and replaying it deterministically (see the
-`record_llm_fixtures` and `load_expectations_from_file` (*MCP tools*) MCP tools).
+[`record_llm_fixtures`](mcp-tools.md#record_llm_fixtures) and [`load_expectations_from_file`](mcp-tools.md#load_expectations_from_file) MCP tools).
 
 **Body field redaction** — comma-separated JSON field names whose values are redacted from recorded request/response
 bodies, in addition to the always-redacted sensitive headers. Empty by default.

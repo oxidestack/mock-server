@@ -33354,7 +33354,7 @@ Attach an `outputSchema` (a JSON Schema) to a completion and mock-server validat
 response is encoded. Validation is **fail-soft**: a mismatch never changes the response body — it adds an
 `x-mockserver-structured-output-invalid` response header and logs a warning, so a malformed structured-output fixture is
 surfaced without breaking the test (a blank or invalid schema, or a missing `text`, is a no-op). To assert schema
-conformance over already-recorded traffic instead, use the `verify_structured_output` (*MCP tools*) tool.
+conformance over already-recorded traffic instead, use the [`verify_structured_output`](mcp-tools.md#verify_structured_output) tool.
 
 For a stricter check, set `enforceOutputSchema` to `true` alongside the schema. This switches mock-server from fail-soft
 to **strict enforcement**: when the configured response does not conform to the schema, the mock **fails loudly** with a
@@ -33607,7 +33607,7 @@ with a `Retry-After` header), mid-stream truncation, malformed SSE, and a **stat
 deterministic fixed-window rate limit — expectations sharing a `quotaName` share one counter, so requests past
 `quotaLimit` within `quotaWindowMillis` are rejected with `quotaErrorStatus` (default 429) and the `retryAfter` header
 (the count resets when the window elapses and on server reset). The `chaos` block is set via the JSON definition (below)
-or the `mock_llm_completion` (*MCP tools*) MCP tool, where the full field reference lives.
+or the [`mock_llm_completion`](mcp-tools.md#mock_llm_completion) MCP tool, where the full field reference lives.
 
 #### Inject LLM faults and a rate-limit quota
 

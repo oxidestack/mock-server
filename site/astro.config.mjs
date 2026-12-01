@@ -98,12 +98,12 @@ export default defineConfig({
         {
           ...t('AI and MCP', 'ИИ и MCP', 'AI 与 MCP', 'IA y MCP'),
           items: [
-            // { ...t('Overview', 'Обзор', '概述', 'Visión general'), slug: 'ai-overview' },
-            // { ...t('MCP setup', 'Настройка MCP', 'MCP 设置', 'Configurar MCP'), slug: 'mcp-setup' },
-            // { ...t('MCP tools', 'Инструменты MCP', 'MCP 工具', 'Herramientas MCP'), slug: 'mcp-tools' },
-            // { ...t('Debugging with AI', 'Отладка с ИИ', '用 AI 调试', 'Depurar con IA'), slug: 'ai-debugging' },
-            // { ...t('Contract verification with AI', 'Проверка контрактов с ИИ', '用 AI 验证契约', 'Verificar contratos con IA'), slug: 'ai-verification' },
-            // { ...t('OpenAPI for AI', 'OpenAPI для ИИ', '面向 AI 的 OpenAPI', 'OpenAPI para IA'), slug: 'ai-openapi' },
+            { ...t('Overview', 'Обзор', '概述', 'Visión general'), slug: 'ai-overview' },
+            { ...t('MCP setup', 'Настройка MCP', 'MCP 设置', 'Configurar MCP'), slug: 'mcp-setup' },
+            { ...t('MCP tools', 'Инструменты MCP', 'MCP 工具', 'Herramientas MCP'), slug: 'mcp-tools' },
+            { ...t('Debugging with AI', 'Отладка с ИИ', '用 AI 调试', 'Depurar con IA'), slug: 'ai-debugging' },
+            { ...t('Contract verification with AI', 'Проверка контрактов с ИИ', '用 AI 验证契约', 'Verificar contratos con IA'), slug: 'ai-verification' },
+            { ...t('OpenAPI for AI', 'OpenAPI для ИИ', '面向 AI 的 OpenAPI', 'OpenAPI para IA'), slug: 'ai-openapi' },
             // { ...t('MCP and A2A mocking', 'Моки MCP и A2A', 'MCP 与 A2A 模拟', 'Simular MCP y A2A'), slug: 'ai-protocol-mocking' },
             // { ...t('Inspecting agent traffic', 'Трафик агентов', '检查智能体流量', 'Inspeccionar tráfico de agentes'), slug: 'ai-traffic-inspection' },
             // { ...t('Agent optimisation', 'Оптимизация агентов', '智能体优化', 'Optimización de agentes'), slug: 'ai-optimisation' },
