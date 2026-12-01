@@ -47,10 +47,10 @@ export default defineConfig({
         {
           ...t('Creating mocks', 'Создание моков', '创建模拟', 'Crear mocks'),
           items: [
-            // { ...t('Creating expectations', 'Создание ожиданий', '创建期望', 'Crear expectativas'), slug: 'creating-expectations' },
-            // { ...t('Stateful scenarios', 'Сценарии с состоянием', '有状态场景', 'Escenarios con estado'), slug: 'stateful-scenarios' },
+            { ...t('Creating expectations', 'Создание ожиданий', '创建期望', 'Crear expectativas'), slug: 'creating-expectations' },
+            { ...t('Stateful scenarios', 'Сценарии с состоянием', '有状态场景', 'Escenarios con estado'), slug: 'stateful-scenarios' },
             // { ...t('Response templates', 'Шаблоны ответов', '响应模板', 'Plantillas de respuesta'), slug: 'response-templates' },
-            // { ...t('Before and after actions', 'Действия до и после', '前置与后置动作', 'Acciones antes y después'), slug: 'before-and-after-actions' },
+            { ...t('Before and after actions', 'Действия до и после', '前置与后置动作', 'Acciones antes y después'), slug: 'before-and-after-actions' },
             // { ...t('OpenAPI and WSDL', 'OpenAPI и WSDL', 'OpenAPI 与 WSDL', 'OpenAPI y WSDL'), slug: 'openapi' },
             // { ...t('Importing expectations', 'Импорт ожиданий', '导入期望', 'Importar expectativas'), slug: 'importing-expectations' },
             // { ...t('Initializing expectations', 'Начальные ожидания', '初始化期望', 'Inicializar expectativas'), slug: 'initializing-expectations' },
@@ -61,10 +61,10 @@ export default defineConfig({
           ...t('Data and state', 'Данные и состояние', '数据与状态', 'Datos y estado'),
           items: [
             // { ...t('Persisting expectations', 'Сохранение ожиданий', '持久化期望', 'Persistir expectativas'), slug: 'persisting-expectations' },
-            // { ...t('CRUD data store', 'Хранилище CRUD', 'CRUD 数据存储', 'Almacén de datos CRUD'), slug: 'crud-data-store' },
-            // { ...t('File storage', 'Файловое хранилище', '文件存储', 'Almacenamiento de archivos'), slug: 'file-storage' },
-            // { ...t('Clearing and resetting', 'Очистка и сброс', '清除与重置', 'Limpiar y restablecer'), slug: 'clearing-and-resetting' },
-            // { ...t('Clock control', 'Управление часами', '时钟控制', 'Control del reloj'), slug: 'clock-control' },
+            { ...t('CRUD data store', 'Хранилище CRUD', 'CRUD 数据存储', 'Almacén de datos CRUD'), slug: 'crud-data-store' },
+            { ...t('File storage', 'Файловое хранилище', '文件存储', 'Almacenamiento de archivos'), slug: 'file-storage' },
+            { ...t('Clearing and resetting', 'Очистка и сброс', '清除与重置', 'Limpiar y restablecer'), slug: 'clearing-and-resetting' },
+            { ...t('Clock control', 'Управление часами', '时钟控制', 'Control del reloj'), slug: 'clock-control' },
           ],
         },
         {

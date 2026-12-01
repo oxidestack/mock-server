@@ -10,7 +10,7 @@ Using mock-server follows four steps:
 Most of the work is in step 1. An expectation **matches** a request (by method, path, query, headers, cookies or
 body, or by an OpenAPI operation), takes an **action** (a response, a forward, a callback or an error), and can be
 **sequenced**: matched in order, a percentage of the time, or as one step of a stateful scenario. This page shows the
-first example of each; *Creating expectations* and *Verification* hold every one.
+first example of each; [Creating expectations](creating-expectations.md) and *Verification* hold every one.
 
 ![Mocking service dependencies with mock-server](../../site/src/assets/upstream/system_under_test_with_mockserver_cropped.png)
 
@@ -81,7 +81,7 @@ memory limits.
 An expectation tells the server what to answer to which request. This one answers a login `POST` with a redirect and
 a session cookie. Every client of MockServer's sets it up the same way, as does the REST API; the
 [API reference](api.md) lists the endpoints. An expectation can also run webhooks or callbacks before or after its
-response: *Before and after actions* covers mirroring, fan-out, shadow and gating.
+response: [Before and after actions](before-and-after-actions.md) covers mirroring, fan-out, shadow and gating.
 
 <!-- tabs -->
 
@@ -444,7 +444,7 @@ An expectation sent with the `id` of an existing one replaces it. An expectation
 
 The request matchers (by method, path, path parameters, query parameters, headers, cookies, body, and their string,
 regex, JSON schema and negated forms), the body matchers (string, JSON, XML, JSON schema, JsonPath, XPath, GraphQL,
-binary), the matchers that combine others, and every action are on *Creating expectations*, each with its example in
+binary), the matchers that combine others, and every action are on [Creating expectations](creating-expectations.md), each with its example in
 every client.
 
 ## 2. Run your test scenarios
@@ -822,7 +822,7 @@ curl -i -X POST "http://localhost:1080/login"
 curl -i "http://localhost:1080/profile"
 ```
 
-*Stateful scenarios* is the full reference, with pagination, correlation across protocols and timed flows.
+[Stateful scenarios](stateful-scenarios.md) is the full reference, with pagination, correlation across protocols and timed flows.
 
 ### Probabilistic matching
 
@@ -879,7 +879,7 @@ curl -i "http://localhost:1080/api/status"
 curl -i "http://localhost:1080/api/status"
 ```
 
-*Stateful scenarios* covers the random mode and the Java client's API for it.
+[Stateful scenarios](stateful-scenarios.md) covers the random mode and the Java client's API for it.
 
 ## What else it can do
 
@@ -898,7 +898,7 @@ The flow above covers the common case. The server also handles more specialised 
 
 ## Next steps
 
-- *Creating expectations*: every request matcher, and the response, forward, callback and error actions.
+- [Creating expectations](creating-expectations.md): every request matcher, and the response, forward, callback and error actions.
 - *Verification*: checking that the code under test sent the requests it should have.
 - *Testcontainers*: a container of this server for your tests, with MockServer's Testcontainers module.
 - *Importing expectations*: expectations in bulk from JSON or an OpenAPI specification, not one at a time.
