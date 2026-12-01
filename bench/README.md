@@ -210,7 +210,8 @@ about 15 minutes, most of it the release build.
 ### Spread and tolerance
 
 Counted inside task polls, the same binary on two GitHub runners differs by 0.26 % at most (`headers`-1, with the two
-workers the gate had then; 0.14 % on `json`-1, whose whole-process count differed by 2.6 %). With one worker, on
+workers the gate had then; 0.14 % on `json`-1, whose whole-process count differed by 2.6 %). With one worker, four
+CI runs on x86_64 agree within 0.23 % on every row (`unmatched`), 0.11 % on `json`-1000 for the same code. With one worker, on
 aarch64 (a native container, eight runs of every row, five on an idle machine and three with every CPU busy under
 `stress-ng`), every row varies by at most 0.12 %, `json`-1 by 0.35 %: there its 4 KiB body arrives in one read or
 two. On the runners it always came in one. Allocations a request do not vary at all (each row allocates a whole
@@ -220,11 +221,13 @@ read from the dump's call records, not from its `summary:` line: on aarch64 that
 11.5 million instructions that no function in the dump accounts for (+15-20 % a request, one run in ten). Hence
 the tolerance in `gate-baseline.json`:
 
-- instructions: **+2 %** over the baseline fails the row, more than five times the widest spread;
+- instructions: **+1 %** over the baseline fails the row, nearly three times the widest spread (0.35 %, `json`-1 on
+  aarch64) and four times the widest on the x86_64 runners;
 - allocations: **+0.5** a request fails it, so a single new allocation on the path fails the gate.
 
 A `std::hint::black_box(Box::new(0u64))` at the top of `dataplane::handle_inline` fails every row on allocations
-(+1.000) and raises instructions by 0.5-1.1 % (aarch64), each above the spread but under the instructions' tolerance.
+(+1.000) and raises instructions by 0.5-1.1 % (aarch64): above the spread everywhere, over the instructions'
+tolerance on the rows where one allocation weighs most.
 
 Each row's lowest figures over its runs count (noise only adds). A row over its tolerance is measured twice more
 before the gate fails, so a rare outlier does not fail a change and a regression, there in every run, still does. A
