@@ -84,7 +84,7 @@ export default defineConfig({
           items: [
             { ...t('gRPC', 'gRPC', 'gRPC', 'gRPC'), slug: 'grpc' },
             // { ...t('AsyncAPI', 'AsyncAPI', 'AsyncAPI', 'AsyncAPI'), slug: 'asyncapi' },
-            // { ...t('HTTP/3', 'HTTP/3', 'HTTP/3', 'HTTP/3'), slug: 'http3' },
+            { ...t('HTTP/3', 'HTTP/3', 'HTTP/3', 'HTTP/3'), slug: 'http3' },
             // { ...t('GraphQL', 'GraphQL', 'GraphQL', 'GraphQL'), slug: 'graphql' },
             { ...t('DNS', 'DNS', 'DNS', 'DNS'), slug: 'dns' },
             // { ...t('OIDC provider', 'Провайдер OIDC', 'OIDC 提供方', 'Proveedor OIDC'), slug: 'oidc-provider' },

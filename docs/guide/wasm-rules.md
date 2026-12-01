@@ -44,7 +44,7 @@ mockserver.wasmEnabled=true
 
 The module must export a function called `match` with this signature:
 
-```wat
+```text
 ;; WAT (WebAssembly Text Format)
 (module
   (memory (export "memory") 1)

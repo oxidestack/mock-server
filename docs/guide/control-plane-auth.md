@@ -732,7 +732,7 @@ The body-size limits `mockserver.maxRequestBodySize` and `mockserver.maxResponse
 
 - [HTTPS and TLS](tls.md#control-plane-mtls-securing-the-management-api-only): generate and trust the client certificates used for
   control-plane mutual TLS.
-- [OAuth2](oauth2.md): mock the OAuth2 and OpenID Connect token and JWKS endpoints that issue the JWTs used for
+- *OAuth2*: mock the OAuth2 and OpenID Connect token and JWKS endpoints that issue the JWTs used for
   authentication.
 - [CORS](cors.md): harden cross-origin access to the control plane (see also
   [the CORS hardening note above](#control-plane-and-cors)).

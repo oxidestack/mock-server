@@ -72,7 +72,7 @@ is:
 - served by the same server, at the same host and port, such as the dashboard, when you reach the server by
   `localhost`, an IP address, a single-word name such as a Docker, Compose or Kubernetes short service name
   (`http://mockserver:1080`), a Kubernetes service name ending in `.svc` or `.svc.cluster.local`, or a name ending in
-  `.internal` (such as `host.docker.internal` or an AWS `ec2.internal` name).
+  `.internal` (such as `host.docker.internal` or an AWS EC2 private DNS name).
 
 A page the server serves at any other name, for example `https://mockserver.example.com`, is not trusted unless you
 list it in `controlPlaneCorsAllowOrigin`, or its name ends in a suffix listed in
@@ -693,7 +693,7 @@ curl -i -X OPTIONS "http://localhost:1080/some/other/path" \
 - [Control plane authentication](control-plane-auth.md#control-plane-and-cors): restrict cross-origin access to
   the server's own API in shared or exposed environments.
 - [HTTPS and TLS](tls.md): serve cross-origin requests securely over HTTPS.
-- [OAuth2](oauth2.md): mock OAuth2 endpoints for browser-based clients that rely on CORS.
+- *OAuth2*: mock OAuth2 endpoints for browser-based clients that rely on CORS.
 
 ---
 

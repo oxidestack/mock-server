@@ -1762,7 +1762,7 @@ gRPC all work over HTTP/3 with the correct trailing-HEADERS `grpc-status` framin
 streaming requires the `grpcBidiStreamingEnabled=true` flag. Expectations are matched identically regardless of whether
 the call arrives over HTTP/2 or HTTP/3 — no separate or HTTP/3-specific expectations are needed.
 
-*HTTP/3* has the details of enabling and tuning the HTTP/3 listener.
+[HTTP/3](http3.md) has the details of enabling and tuning the HTTP/3 listener.
 
 ## gRPC configuration
 
