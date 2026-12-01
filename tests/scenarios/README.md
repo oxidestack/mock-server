@@ -197,6 +197,18 @@ Raw bytes to the server's port, e.g. a SOCKS handshake.
 - `"settleMillis": n`: see "Replay" below.
 - `"socketConnectionTimeoutInMillis": "120000"`: see "Recording" below.
 
+## Binary files
+
+A test module written by hand is checked in as text: `tests/files/wasm/units/<name>.wat`. A step names it as
+`<name>.wasm` (`bodyFile`, `{{base64:…}}`), and the harness assembles the module from the `.wat` beside it. Only
+these binary files are checked in, each because it cannot be built from text in this repository:
+
+- `tests/files/wasm/match.wasm`, `match-request.wasm`, `match-request-v2.wasm` and `shape-response.wasm`: MockServer's
+  own example modules, byte for byte as its repository holds them, so the oracle and the replay run the same module.
+  Their Rust sources are MockServer's (`examples/wasm/`), not ours.
+- `tests/files/classpath/resources.jar` and `schemas.jar`: zip archives holding only text resources (`jarred/…`,
+  no class files), for the scenarios that read a file from a jar on the class path.
+
 ## Replay
 
 Replay runs scenarios concurrently: `MOCK_SERVER_REPLAY_WORKERS` servers (default the available parallelism, at

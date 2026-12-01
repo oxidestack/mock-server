@@ -1373,11 +1373,23 @@ fn substitute(s: &str, t: &Target) -> String {
     // `{{base64:<path under tests/files>}}`: that file's bytes, base64-encoded.
     while let Some(start) = s.find("{{base64:") {
         let end = s[start..].find("}}").map(|e| start + e).expect("unterminated {{base64:…}}");
-        let bytes = fs::read(files.join(&s[start + 9..end])).unwrap_or_else(|e| panic!("{}: {e}", &s[start + 9..end]));
+        let bytes = fixture(&s[start + 9..end]);
         use base64::Engine;
         s.replace_range(start..end + 2, &base64::engine::general_purpose::STANDARD.encode(bytes));
     }
     s
+}
+
+/// The bytes of `name`, a file under `tests/files`. A `.wasm` file that is not checked in is assembled from the
+/// `.wat` beside it, so a hand-written test module lives in the repository as text only.
+fn fixture(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(name);
+    match fs::read(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && path.extension().is_some_and(|x| x == "wasm") => {
+            wat::parse_file(path.with_extension("wat")).unwrap_or_else(|e| panic!("{name}: {e}"))
+        }
+        read => read.unwrap_or_else(|e| panic!("{name}: {e}")),
+    }
 }
 
 /// A step's body: `bodyFile` (a file under `tests/files`), `bodyBase64`, a JSON `body` (string sent as-is, any
@@ -1386,7 +1398,7 @@ fn step_body(step: &Value, t: &Target) -> Vec<u8> {
     match &step["body"] {
         // `bodyFile`: a file under tests/files, sent as its bytes.
         Value::Null if step.get("bodyFile").is_some() => {
-            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files").join(step["bodyFile"].as_str().unwrap())).expect("bodyFile")
+            fixture(step["bodyFile"].as_str().unwrap())
         }
         Value::Null if step.get("bodyBase64").is_some() => {
             use base64::Engine;
