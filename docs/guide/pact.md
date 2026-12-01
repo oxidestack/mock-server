@@ -472,7 +472,7 @@ A typical workflow using the server with Pact:
 4. **Publish to Pact Broker** — publish the exported JSON to your Pact Broker or PactFlow instance so the provider team
    can verify against it.
 
-Recordings made through the server's proxy (*Record and replay*) can be exported too: once real traffic recorded
+Recordings made through the server's proxy ([Record and replay](record-and-replay.md)) can be exported too: once real traffic recorded
 through the proxy is turned into response expectations, they are active expectations like any other and are exported
 directly.
 

@@ -28,7 +28,7 @@ To use mock-server to verify requests:
 
 ![Verifying requests with the mock-server proxy](../../site/src/assets/upstream/system_under_test_with_mockserver_proxy_different_numbering.png)
 
-For example code see *Examples*.
+For example code see [Examples](examples.md).
 
 **Inspecting AI agent traffic?** If you want to see the HTTPS calls that Claude Code, OpenCode, or Python AI libraries
 send to LLM APIs and MCP servers, see *Inspecting agent traffic*. It covers proxy setup, CA trust, and per-tool
@@ -40,7 +40,7 @@ the real upstream WebSocket server (over `ws` or `wss`), relays the handshake, a
 directions until either side closes. The client receives the headers the upstream sent with its handshake response, such
 as `Set-Cookie` and the agreed subprotocol, except connection-level headers such as `Keep-Alive` and `Proxy-*`;
 WebSocket extensions such as compression are not negotiated through the relay. The relayed frames (text, binary, ping,
-pong, close) are recorded alongside the connection so you can inspect them with recorded requests (*Verification*) and
+pong, close) are recorded alongside the connection so you can inspect them with recorded requests ([Verification](verification.md)) and
 in the dashboard. The number of frames recorded per connection is capped by the `webSocketProxyMaxRecordedFrames`
 [configuration property](configuration.md) (default 1000; set to 0 to record only the handshake). This covers HTTP/1.1
 WebSocket upgrades over plain and TLS upstreams.
@@ -255,7 +255,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
 <!-- /tabs -->
 
 [Verifying proxied requests](proxy-verification.md) explains how verification works and verifies proxied responses by
-status, headers and body; *Verification* holds every example.
+status, headers and body; [Verification](verification.md) holds every example.
 
 ## Next steps and related
 

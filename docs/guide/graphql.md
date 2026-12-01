@@ -1008,7 +1008,7 @@ GraphQL APIs return HTTP 200 even for errors — error details live in an `error
 HTTP error injection (which changes the status code) does not reproduce this pattern. Use the `graphqlErrors` chaos
 profile field to inject a spec-compliant GraphQL error envelope.
 
-See *GraphQL error injection* on the *Chaos testing* page for the full reference including `graphqlErrorMessage`,
+See *GraphQL error injection* on the [Chaos testing](chaos-testing.md) page for the full reference including `graphqlErrorMessage`,
 `graphqlErrorCode`, `graphqlNullifyData`, and how to apply it via service-scoped chaos (`PUT /mockserver/serviceChaos`).
 
 ## GraphQL subscriptions
@@ -1226,7 +1226,7 @@ expectations for the `httpWebSocketResponse` reference (per-message delays, bina
   GraphQL
 - [gRPC](grpc.md) — import a proto descriptor to generate gRPC mock expectations with response synthesis
 - [AsyncAPI](asyncapi.md) — mock message-broker interactions from an AsyncAPI spec
-- *Chaos testing* (its GraphQL error injection section) — inject spec-compliant GraphQL error envelopes via chaos
+- [Chaos testing](chaos-testing.md) (its GraphQL error injection section) — inject spec-compliant GraphQL error envelopes via chaos
   profiles
 - [Creating expectations](creating-expectations.md) — full reference for the expectation model, body matchers, and
   response actions; the [API reference](api.md) has the JSON schema

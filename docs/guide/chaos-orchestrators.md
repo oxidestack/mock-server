@@ -35,7 +35,7 @@ sometimes skip their rollback step. The TTL is a **dead-man's switch**: mock-ser
 the window elapses, so a failed experiment can never leave a dependency permanently broken. Match the TTL to (or
 slightly above) the experiment's planned duration. See [Chaos testing](chaos-testing.md#service-scoped-chaos).
 
-**Clustered deployments:** when mock-server runs as a clustered HA fleet (*Centralised deployment*), service-scoped
+**Clustered deployments:** when mock-server runs as a clustered HA fleet ([Centralised deployment](centralised-deployment.md)), service-scoped
 HTTP, TCP and gRPC chaos registrations **replicate across all nodes**. A single control-plane call to any node breaks
 the host for the whole fleet, and the clear (or TTL auto-revert) reverts it fleet-wide — so your orchestrator does not
 need to address every node individually. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
@@ -243,7 +243,7 @@ against an orchestrator that forgot to clean up. See [Chaos testing](chaos-testi
 
 - [Chaos testing](chaos-testing.md) — chaos profile fields, service-scoped chaos, and the TTL dead-man's switch
 - [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in-path as a reverse, egress, or sidecar proxy
-- *Dashboard* — the Chaos tab for registering, watching and clearing service-scoped chaos by hand
+- [Dashboard](dashboard.md) — the Chaos tab for registering, watching and clearing service-scoped chaos by hand
 - [Configuration](configuration.md) — control-plane authentication and metrics configuration
 
 ## FAQ
@@ -272,7 +272,7 @@ to the experiment duration so mock-server reverts the fault on its own.
 
 The `/mockserver/serviceChaos` endpoint is protected by control-plane authentication when it is configured (mTLS or a
 JWT). Supply the same credentials your other control-plane calls use — for a JWT, add an `Authorization: Bearer <token>`
-header to the `curl` / HTTP request. See *Control plane authentication*.
+header to the `curl` / HTTP request. See [Control plane authentication](control-plane-auth.md).
 
 ---
 

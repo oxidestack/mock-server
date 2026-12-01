@@ -111,7 +111,7 @@ each only changes the expectations returned; the recorded traffic itself is not 
   headers such as `Connection`. When you combine it with `repeatsAsScenarios`, only the headers you name are used to
   tell requests apart.
 - **extractBodiesLargerThan=1024** — writes each recorded response body larger than this many bytes to a file and
-  returns a file body (*Creating expectations*) that points at it, so a recording with large payloads stays small and
+  returns a file body ([Creating expectations](creating-expectations.md)) that points at it, so a recording with large payloads stays small and
   readable. Files are written only to the directory set by the [`recordedBodyFilesDirectory`](configuration.md)
   configuration property; the retrieve call cannot choose the directory, and it is rejected with a 400 when the property
   is not set. Each file is named after a hash of its contents (for example `3f2a…9c.json`), so the same body is stored

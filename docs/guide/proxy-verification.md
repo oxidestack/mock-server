@@ -27,11 +27,11 @@ requests that have matched an expectation.
 
 Verification can be specified as follows:
 
-- a **request matcher** (*Creating expectations*) and a condition indicating the number of times the request should be
+- a **request matcher** ([Creating expectations](creating-expectations.md)) and a condition indicating the number of times the request should be
   matched
 - a **response matcher** (optionally combined with a request matcher) and a condition indicating the number of times a
   matching response should have been recorded
-- a sequence of **request matchers** (*Creating expectations*) that is matched in order
+- a sequence of **request matchers** ([Creating expectations](creating-expectations.md)) that is matched in order
 - a sequence of **request and response matcher pairs** that is matched in order
 
 ## How verification works

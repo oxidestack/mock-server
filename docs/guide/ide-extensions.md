@@ -77,7 +77,7 @@ Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and type **MockServer*
 | **MockServer: List WASM Modules** | Lists the WASM rule modules currently loaded on the server |
 
 The server's side of each is this server's: the dashboard ([Dashboard](dashboard.md)), recorded expectations
-(*Record and replay*), OpenAPI ([OpenAPI and WSDL](openapi.md)), the drift report ([Drift detection](drift-detection.md)) and WASM modules
+([Record and replay](record-and-replay.md)), OpenAPI ([OpenAPI and WSDL](openapi.md)), the drift report ([Drift detection](drift-detection.md)) and WASM modules
 ([WASM rules](wasm-rules.md)).
 
 > [!NOTE]

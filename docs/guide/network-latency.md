@@ -102,8 +102,8 @@ through hundreds of timing entries.
 Set the [`slowRequestThresholdMillis`](configuration.md) property to a value greater than 0. Any forwarded request whose
 total time exceeds this threshold will:
 
-1.  Emit a **WARN-level log entry** in the server's event log, visible in the dashboard UI (*Dashboard*) and retrievable
-    via the log retrieval API (*Logging and debugging*).
+1.  Emit a **WARN-level log entry** in the server's event log, visible in the dashboard UI ([Dashboard](dashboard.md)) and retrievable
+    via the log retrieval API ([Logging and debugging](debugging.md)).
 2.  Increment the `mock_server_slow_requests_total` **Prometheus counter** (when [metrics are
     enabled](configuration.md)), so you can alert on slow-request rates.
 
@@ -138,7 +138,7 @@ only.)
 
 That histogram stops when mock-server hands the response over to be written. To include writing the response to the
 client as well, use `mock_server_request_transport_duration_seconds`, which runs from reading the request's headers to
-the last byte of the response being written; see *Observability*.
+the last byte of the response being written; see [Observability](observability.md).
 
 For more granular analysis, enable the [`metricsRequestDurationRouteLabels`](configuration.md) property. This adds a
 per-HTTP-method histogram (`mock_server_request_duration_by_method_seconds`) with a `method` label (GET, POST, PUT,
@@ -218,7 +218,7 @@ tools to get both the application-layer and transport-layer views.
 
 - [Debugging proxied traffic](debugging-proxied-traffic.md) — inspect and export the content of recorded proxy traffic
   (requests, responses, headers, bodies)
-- *Logging and debugging* — retrieve logs, metrics, and configuration
+- [Logging and debugging](debugging.md) — retrieve logs, metrics, and configuration
 - [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in Kubernetes for fault injection and latency capture
 - [Configuration](configuration.md) — all properties including `slowRequestThresholdMillis` and
   `metricsRequestDurationRouteLabels`

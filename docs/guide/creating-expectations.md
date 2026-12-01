@@ -24969,7 +24969,7 @@ use and the expectation keeps matching across the whole failure window.
 
 **Note:** `recoverAfter` applies to **response actions only**. To simulate a **forwarded or proxied** dependency that
 fails N times then recovers, use the `succeedFirst` and `failRequestCount` fields on a chaos profile attached to a
-forward action — see Chaos Testing: Stateful / Count-Based Faults (*Chaos testing*).
+forward action — see Chaos Testing: Stateful / Count-Based Faults ([Chaos testing](chaos-testing.md)).
 
 <!-- tabs -->
 

@@ -415,7 +415,7 @@ value for a setting that must not be negative), it answers `400` and leaves the 
 before the request. A setting that is read only at start (such as `ringBufferSize`) is not changed by a `PUT`; the
 server logs a warning saying so.
 
-**See also:** *Chaos testing* for injecting errors, latency, and outages into mocked and proxied responses using
+**See also:** [Chaos testing](chaos-testing.md) for injecting errors, latency, and outages into mocked and proxied responses using
 declarative chaos profiles.
 
 For an ordinary property, the value comes from the first of these that sets it (blank counts as unset):
@@ -1091,7 +1091,7 @@ this value, mock-server emits a WARN-level log entry and increments the `mock_se
 counter (when [metrics are enabled](#enable-metrics)). This is useful for detecting intermittently slow upstream
 services without scanning every recorded request manually.
 
-Set to `0` to disable slow-request detection. See Network Latency Debugging (*Network latency*) for usage examples.
+Set to `0` to disable slow-request detection. See Network Latency Debugging ([Network latency](network-latency.md)) for usage examples.
 
 - **Type:** `long` · **Default:** `0` (disabled)
 - **Java:** `ConfigurationProperties.slowRequestThresholdMillis(long milliseconds)`
@@ -1111,7 +1111,7 @@ When enabled, mock-server registers an additional Prometheus histogram `mock_ser
 with a `method` label for the HTTP method (GET, POST, PUT, etc.). This lets you compute per-method latency percentiles
 in your monitoring system. Cardinality is bounded to the set of standard HTTP methods.
 
-Requires [metricsEnabled](#enable-metrics) to be `true`. See Network Latency Debugging (*Network latency*) for
+Requires [metricsEnabled](#enable-metrics) to be `true`. See Network Latency Debugging ([Network latency](network-latency.md)) for
 Prometheus query examples.
 
 - **Type:** `boolean` · **Default:** `false`
@@ -8380,7 +8380,7 @@ hide the mistake.
 ## Service mesh / sidecar configuration
 
 These properties configure mock-server for running as a Kubernetes sidecar with transparent proxy interception. See
-Transparent Proxy / Sidecar Mode (*Transparent proxy*) for a full usage guide.
+Transparent Proxy / Sidecar Mode ([Transparent proxy](transparent-proxy.md)) for a full usage guide.
 
 ### Transparent proxy enabled
 

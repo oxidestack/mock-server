@@ -322,7 +322,7 @@ one expectation per entry. Add `consolidate=true` (and optionally `parameterize=
 /mockserver/import?format=har&consolidate=true` to collapse those into a compact set of unlimited-use mocks — grouping
 by request shape, inferring `/users/{id}` path parameters from varying id segments, stripping volatile request headers,
 and sequencing differing responses for the same request. This is the same consolidation used by the proxy record &
-replay (*Record and replay*) flow.
+replay ([Record and replay](record-and-replay.md)) flow.
 
 ### Base64 response bodies
 

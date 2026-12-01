@@ -59,7 +59,7 @@ To run the Port Forwarding Proxy the following values need to be provided to moc
   is an empty value (`""`), so a host **must** be provided alongside **proxyRemotePort** — without an explicit host
   nothing is forwarded.
 
-*Running the server* says how to start mock-server with these values; each is also a [configuration
+[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
 property](configuration.md).
 
 ## Web proxy and secure web proxy
@@ -94,7 +94,7 @@ To run the Web Proxy or Secure Web Proxy the following values need to be provide
 
 - **serverPort** - specifies the HTTP and HTTPS port for mock-server.
 
-*Running the server* says how to start mock-server with these values; each is also a [configuration
+[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
 property](configuration.md).
 
 ### Java JDK HttpURLConnection (HTTP)
@@ -321,7 +321,7 @@ To run the SOCKS Proxy the following values need to be provided to mock-server:
 
 - **serverPort** - specifies the SOCKS port for mock-server.
 
-*Running the server* says how to start mock-server with these values; each is also a [configuration
+[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
 property](configuration.md).
 
 ### Apache HttpClient (SOCKS)

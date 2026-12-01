@@ -393,7 +393,7 @@ chaos profile. When you are done testing, point your application back to the rea
 
 **Scaling beyond one replica:** the manifests above run a single replica, so the in-line expectation chaos and any `PUT
 /mockserver/serviceChaos` registration apply to that one pod. If you scale the mock-server Deployment to multiple
-replicas behind a Service, run the clustered HA variant (*Centralised deployment*) so that service-scoped HTTP, TCP and
+replicas behind a Service, run the clustered HA variant ([Centralised deployment](centralised-deployment.md)) so that service-scoped HTTP, TCP and
 gRPC chaos registrations **replicate across every replica** — otherwise a control-plane registration only affects the
 single pod that received it. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
 
@@ -1096,7 +1096,7 @@ keytool -import -trustcacerts -keystore $JAVA_HOME/lib/security/cacerts \
 **For non-JVM applications**, mount the CA PEM file and configure the application or OS trust store (e.g.
 `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, or `NODE_EXTRA_CA_CERTS`).
 
-See *HTTPS and TLS* for full details on the server's TLS architecture, including mTLS and custom certificate chains.
+See [HTTPS and TLS](tls.md) for full details on the server's TLS architecture, including mTLS and custom certificate chains.
 
 **Important:** mock-server proxies and mocks at L7 (HTTP/HTTPS), but it **can** be placed in-path transparently via
 Linux iptables `REDIRECT` / `TPROXY` (set `transparentProxyEnabled` to `true` — see [Transparent
@@ -1147,7 +1147,7 @@ environment variables, a Kubernetes Service, or the `proxyRemoteHost` / `proxyRe
 Clients must trust mock-server's Certificate Authority (CA). mock-server dynamically generates TLS certificates signed
 by its CA. You can use the default CA certificate bundled with mock-server, generate a unique one with
 `dynamicallyCreateCertificateAuthorityCertificate`, or provide your own CA. Add the CA certificate to your application's
-trust store. See [HTTPS interception](#https-interception) above and *HTTPS and TLS*.
+trust store. See [HTTPS interception](#https-interception) above and [HTTPS and TLS](tls.md).
 
 ## Related pages
 
@@ -1156,7 +1156,7 @@ trust store. See [HTTPS interception](#https-interception) above and *HTTPS and 
   against the control plane
 - [Network latency](network-latency.md) — use the same in-path deployment to capture per-request timing, export HAR with
   breakdowns, and track latency percentiles
-- *HTTPS and TLS* — CA certificates, mTLS, and TLS trust chains
+- [HTTPS and TLS](tls.md) — CA certificates, mTLS, and TLS trust chains
 - [Configuration](configuration.md) — all properties including `proxyRemoteHost`, `proxyRemotePort`, and
   `attemptToProxyIfNoMatchingExpectation`
 - [Isolating a single service](isolating-single-service.md) — using mock-server as a reverse proxy to isolate a service

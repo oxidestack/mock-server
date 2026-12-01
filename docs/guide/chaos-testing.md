@@ -37,7 +37,7 @@ optional — omit any you don't need.
 | `errorProbability` | number | The probability (0.0 to 1.0) that a matched request will receive the error instead of the normal response. `0.0` or omitted means errors are never injected; `1.0` means every request gets the error (deterministic). Fractional values (e.g. `0.3`) inject errors on approximately 30% of requests. | 0.0 – 1.0 |
 | `dropConnectionProbability` | number | The probability (0.0 to 1.0) that a matched request will have its TCP connection dropped without any response being sent, simulating a hard connection failure or network blip. When a connection drop fires it takes priority over error and latency injection. Uses a derived seed for independent but reproducible draws. | 0.0 – 1.0 |
 | `retryAfter` | string | Value for the `Retry-After` HTTP header on injected error responses. Typically a number of seconds (e.g. `"30"`) or an HTTP-date. Only included when an error is actually injected. | any string (max 100 chars) |
-| `latency` | object | Artificial delay added to every matched response (both normal and error responses). Specified as a Delay (*Creating expectations*) object with `timeUnit` (e.g. `MILLISECONDS`, `SECONDS`) and `value`. Latency is applied in addition to any delay on the action itself and the global response delay. | valid Delay object |
+| `latency` | object | Artificial delay added to every matched response (both normal and error responses). Specified as a Delay ([Creating expectations](creating-expectations.md)) object with `timeUnit` (e.g. `MILLISECONDS`, `SECONDS`) and `value`. Latency is applied in addition to any delay on the action itself and the global response delay. | valid Delay object |
 | `seed` | integer | A fixed seed for the random number generator used by `errorProbability`. When set, the same seed + probability always yields the same inject/skip outcome, making tests reproducible. Note: a fixed seed produces the *same* decision on every request (always inject or always skip for a given probability), so it is most useful for making a known-fractional probability deterministic in a specific test. | any long integer |
 | `succeedFirst` | integer | The first N matching requests bypass chaos (normal response). Requests 1..N succeed; chaos becomes eligible from request N+1. Combine with `failRequestCount` for a finite fault window. | ≥ 0 (default: omitted = 0) |
 | `failRequestCount` | integer | After the `succeedFirst` window, the next M matching requests receive chaos; after `succeedFirst` + M matches the expectation recovers (normal responses). Omit for unlimited faults after the succeed window. | ≥ 1 (default: omitted = unlimited) |
@@ -67,7 +67,7 @@ transient downstream outage. The time window composes with the count window and 
 only when the request falls inside the time window *and* the count window *and* the probability draw passes.
 
 Outage windows are measured with mock-server's controllable clock, so tests do not have to wait in real time. Freeze and
-advance the clock with the `PUT /mockserver/clock` (*Clock control*) control-plane endpoint to step deterministically
+advance the clock with the `PUT /mockserver/clock` ([Clock control](clock-control.md)) control-plane endpoint to step deterministically
 from "before the outage" to "during the outage" to "recovered" without any `sleep` calls.
 
 ### Simulate a complete outage (deterministic)
@@ -786,7 +786,7 @@ injected. It is added on top of any delay configured on the action itself and an
   application copes with a sluggish dependency
 
 For more complex latency patterns (uniform distribution, log-normal, gaussian), use the `delay` field on the response
-action itself. See *Creating expectations* and Scalability & Latency (*Performance*) for details.
+action itself. See [Creating expectations](creating-expectations.md) and Scalability & Latency ([Performance](performance.md)) for details.
 
 ### Inject latency into responses
 
@@ -1856,7 +1856,7 @@ Python (`set_service_chaos` / `remove_service_chaos` / `clear_service_chaos` / `
 same snake-case names) — and via the `manage_service_chaos` MCP tool (`action` of `register` / `remove` / `clear`) for
 AI assistants.
 
-The dashboard UI (*Dashboard*) also has a **Chaos** tab for managing service-scoped chaos interactively: register a host
+The dashboard UI ([Dashboard](dashboard.md)) also has a **Chaos** tab for managing service-scoped chaos interactively: register a host
 with an error status / error probability / drop probability / latency (and an optional TTL), see every active
 registration with a summary of its faults, watch the live TTL auto-revert countdown, and remove a single host or clear
 them all.
@@ -3254,7 +3254,7 @@ every fault injected, and a gauge for the number of hosts with currently-active 
 | `mock_server_http_chaos_injected_total` | Counter | `fault_type` = `drop` \| `error` \| `latency` \| `truncate` \| `malformed` \| `slow` \| `quota` \| `graphql` | Cumulative count of HTTP chaos faults injected, split by fault type |
 | `mock_server_active_service_chaos` | Gauge | `fault_type` = `drop` \| `error` \| `latency` \| `truncate` \| `malformed` \| `slow` \| `quota` \| `graphql` | Number of currently-active service-scoped chaos profiles configured with each fault type (a profile with several faults counts under each); drops to 0 as profiles are cleared or their TTLs lapse |
 
-Both metrics are also surfaced in the dashboard UI (*Dashboard*) Metrics view as an "HTTP Chaos Faults" section — a stat
+Both metrics are also surfaced in the dashboard UI ([Dashboard](dashboard.md)) Metrics view as an "HTTP Chaos Faults" section — a stat
 per fault type the server emits (`drop`, `error`, `latency`, `truncate`, `malformed`, `slow`, `quota`, `graphql`), a
 per-fault-type chart of cumulative injections, and a per-fault-type chart of the active service-scoped chaos gauge
 (visible only when a chaos metric has non-zero data).
@@ -3376,7 +3376,7 @@ See also *Load injection* for driving synthetic traffic that feeds the SLO sampl
 
 ## Dashboard UI
 
-Chaos profiles can be configured directly from the *Dashboard* (MockServer's UI, embedded in this server) when composing
+Chaos profiles can be configured directly from the [Dashboard](dashboard.md) (MockServer's UI, embedded in this server) when composing
 a standard HTTP expectation. Toggle the **Inject fault / chaos** switch in the expectation composer to reveal fields for
 the chaos profile. The dashboard generates the correct JSON payload (with `chaos` as a top-level expectation field) and
 the equivalent Java client and curl snippets. Active expectations that have a chaos profile display a **Chaos** summary
@@ -4043,7 +4043,7 @@ For AI assistants, the same profile is supplied as the optional `chaos` object o
 ## Fleet-wide chaos in a clustered deployment
 
 In a single-node deployment, chaos registrations live in memory on that node. When mock-server runs as a clustered HA
-fleet (*Centralised deployment*) (a shared, replicated state backend across several nodes), the control-plane chaos
+fleet ([Centralised deployment](centralised-deployment.md)) (a shared, replicated state backend across several nodes), the control-plane chaos
 registrations — **service-scoped HTTP chaos** (`PUT /mockserver/serviceChaos`), **TCP chaos** (`PUT
 /mockserver/tcpChaos`) and **gRPC chaos** (`PUT /mockserver/grpcChaos`) — **replicate across all nodes**. Register a
 fault once on any node and every node enforces it; remove or clear it on any node and it is reverted fleet-wide. TTL
@@ -4112,7 +4112,7 @@ String result = mockServerClient.startChaosExperiment(experimentJson);
 
 It returns the server's `{"status":"started",...}` JSON as a `String`. A malformed or rejected experiment definition
 (invalid stage, unhealthy baseline, etc. — always `400`) throws an `IllegalArgumentException` carrying the server's
-error body; a `403` (denied by control plane authorisation (*Control plane authentication*), when enabled) throws a
+error body; a `403` (denied by control plane authorisation ([Control plane authentication](control-plane-auth.md)), when enabled) throws a
 `ClientException`. There is no `chaosEnabled` property — chaos profiles and experiments are always available; only
 control-plane authorisation can gate them.
 
@@ -4340,7 +4340,7 @@ curl -sf -X DELETE http://mockserver:1080/mockserver/chaosExperiment/profiles/pr
 ```
 
 Saved profiles are stored in mock-server's state backend, so they **survive a server reset** (unlike active chaos, which
-a reset clears) and **replicate across all nodes** in a clustered deployment (*Centralised deployment*). Applying a
+a reset clears) and **replicate across all nodes** in a clustered deployment ([Centralised deployment](centralised-deployment.md)). Applying a
 profile that does not exist returns `404 Not Found` with a clear error message. The dashboard Chaos panel exposes the
 same library as a *Saved Profiles* list with a "Save as Profile" button and one-click apply / delete.
 
@@ -4469,7 +4469,7 @@ See the [Stateful / Count-Based Faults](#stateful--count-based-faults) section a
 
 If you are mocking a **response directly** (not forwarding to a real upstream), the simpler `recoverAfter` clause on the
 response action does the same thing without a chaos profile — see Response Actions: response that fails N times then
-succeeds (*Creating expectations*).
+succeeds ([Creating expectations](creating-expectations.md)).
 
 ### How do I simulate a GraphQL partial error (data present alongside errors)?
 

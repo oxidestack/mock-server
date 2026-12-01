@@ -467,7 +467,7 @@ Transparent HTTPS interception requires the client to trust mock-server's Certif
 dynamically generates leaf certificates signed by its CA. The CA's public certificate must be added to the client's
 trust store before any HTTPS connection is intercepted.
 
-Obtain mock-server's CA certificate one of these ways (*HTTPS and TLS* has the full story):
+Obtain mock-server's CA certificate one of these ways ([HTTPS and TLS](tls.md) has the full story):
 
 - **Default CA** — the bundled CA public certificate, the same as MockServer's, is built into the server; in this
   repository it is `src/tls/CertificateAuthorityCertificate.pem` (in MockServer's jar,

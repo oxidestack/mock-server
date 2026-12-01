@@ -218,13 +218,13 @@ recorded as `unknown`.
 
 #### Chaos metrics
 
-When chaos testing (*Chaos testing*) is active, additional metrics track fault injection:
+When chaos testing ([Chaos testing](chaos-testing.md)) is active, additional metrics track fault injection:
 
 - `mock_server_http_chaos_injected_total` — counter with a `fault_type` label (drop, error, latency, truncate,
   malformed, slow, quota, rateLimit, graphql)
 - `mock_server_active_service_chaos` — gauge per `fault_type` of currently active chaos profiles
 - `mock_server_chaos_auto_halt_total` — counter that increments each time the chaos auto-halt
-  circuit-breaker (*Chaos testing*) triggers
+  circuit-breaker ([Chaos testing](chaos-testing.md)) triggers
 
 #### Cluster metrics
 
@@ -372,7 +372,7 @@ enables distributed tracing correlation when mock-server sits in a service mesh 
 
 - [Configuration](configuration.md) — full reference for all observability properties
 - [LLM response mocking](llm-response-mocking.md) — LLM mocking and cost budget
-- *Chaos testing* — chaos metrics and auto-halt
+- [Chaos testing](chaos-testing.md) — chaos metrics and auto-halt
 - [Performance](performance.md) — performance benchmarks and tuning
 
 ---

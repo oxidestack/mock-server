@@ -1176,7 +1176,7 @@ Add a `chaos` object to the `httpLlmResponse` to test how your application handl
 | `contentFilterBlockProbability` | Probability (0.0 – 1.0) of emitting a provider-correct content-filter block (see [Moderation, Content Filter & Refusal](#moderation-content-filter--refusal) ): OpenAI → 400 `content_filter`; Azure → 400 with a filtered `innererror`; Anthropic → 200 `refusal`; Gemini and Vertex AI → 200 with a blocked output: one candidate whose `finishReason` is `SAFETY` and whose `safetyRatings` mark hate speech as blocked, with no `promptFeedback` (the real API sets `promptFeedback.blockReason` only when it blocks the prompt itself and returns no candidates). On a streaming completion the Anthropic, Bedrock and Gemini blocks arrive as the provider's normal event stream ending with the filtered stop reason, so a streaming SDK sees a refusal rather than a parse error; the 400 errors stay JSON because those providers reject the prompt before streaming. Seeded-deterministic and takes priority over `errorStatus`. |
 | `seed` | PRNG seed for reproducible probabilistic faults |
 
-See Chaos Testing & Fault Injection (*Chaos testing*) for more about chaos profiles.
+See Chaos Testing & Fault Injection ([Chaos testing](chaos-testing.md)) for more about chaos profiles.
 
 ### Provider-correct error bodies
 
@@ -2070,7 +2070,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 ## Related pages
 
 - [Creating Expectations](creating-expectations.md) — full request matcher and action reference
-- Chaos Testing & Fault Injection (*Chaos testing*) — HTTP and LLM chaos profiles
+- Chaos Testing & Fault Injection ([Chaos testing](chaos-testing.md)) — HTTP and LLM chaos profiles
 - MCP Tools Reference (*MCP tools*) — `mock_llm_completion` and `create_llm_conversation` tools for AI agents
 - Inspect AI Agent Traffic (*Inspecting agent traffic*) — proxy and inspect real LLM API traffic
 - [Observability](observability.md) — LLM token/cost Prometheus metrics and OpenTelemetry GenAI spans

@@ -246,7 +246,7 @@ pages explain the underlying feature in full:
 | Explain Unmatched Requests | Show why a request did not match any expectation (closest-match diff); **Preview Fix** shows the smallest change that would make an expectation match, and **Apply Fix** makes it only when you select it | *Troubleshooting matching* |
 | Matcher Test Playground | Try a request against a candidate expectation and see whether, and why, it matches | *Troubleshooting matching* |
 | Server Configuration | View and edit configuration properties at runtime. Its **Server Info** tab shows the bound ports (with a control to bind another), the server version, a ready-to-copy proxy setup snippet (HTTPS proxy URL and shell / PowerShell environment variables, with a button to download the proxy's CA certificate), and the full effective configuration grouped by where each value came from (runtime, system property, environment variable, properties file, or default — plus an unrecognised-and-ignored group for any property name the server did not recognise) | [Configuration Properties](configuration.md) |
-| Operating Mode (SIMULATE / SPY / CAPTURE) | Controls how unmatched requests are handled — return 404, or forward to the real upstream and record | Operating Mode (*Isolating a single service*) |
+| Operating Mode (SIMULATE / SPY / CAPTURE) | Controls how unmatched requests are handled — return 404, or forward to the real upstream and record | Operating Mode ([Isolating a single service](isolating-single-service.md)) |
 | Follow New Entries | Turn **Follow** on or off for every live panel at once (see [Following New Entries](#following-new-entries)) | — |
 
 ### Tools menu

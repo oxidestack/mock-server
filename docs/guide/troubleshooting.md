@@ -97,7 +97,7 @@ error.
 
 Read the 502 body first; it tells you which of the above you're dealing with. For slow or intermittently slow
 upstreams rather than outright failures, see the `timing` fields on retrieved request-response pairs in
-[Request forwarding timings](debugging.md#request-forwarding-timings) and *Network latency*.
+[Request forwarding timings](debugging.md#request-forwarding-timings) and [Network latency](network-latency.md).
 
 ## TLS handshake fails
 

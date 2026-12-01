@@ -13,7 +13,7 @@ expectations; here you inspect it to debug and understand a system.
 
 ## Inspecting in the dashboard UI
 
-The *Dashboard* (MockServer's UI, embedded in this server, served at `http://localhost:1080/mockserver/dashboard`)
+The [Dashboard](dashboard.md) (MockServer's UI, embedded in this server, served at `http://localhost:1080/mockserver/dashboard`)
 updates in real time as traffic flows through the proxy, so you can watch a system as it runs:
 
 - **Received & proxied requests** — every forwarded request and its response appear live. Expand any entry to see the
@@ -60,7 +60,7 @@ Get one `curl` command per recorded request to replay a call:
 curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS&format=CURL"
 ```
 
-Any retrieval can be narrowed to the traffic you care about by sending a request matcher (*Creating expectations*) in
+Any retrieval can be narrowed to the traffic you care about by sending a request matcher ([Creating expectations](creating-expectations.md)) in
 the body — for example, only the calls to a particular path or host:
 
 ```bash
@@ -79,7 +79,7 @@ Recorded proxy traffic answers the questions that are hardest to reason about fr
   including error and edge-case responses that are hard to reproduce on demand.
 - **In what order do calls happen?** Follow the sequence of requests to spot redundant calls, missing retries, or
   unexpected fan-out.
-- **Why is a request not matching?** Compare a recorded request against your expectations (*Creating expectations*) to
+- **Why is a request not matching?** Compare a recorded request against your expectations ([Creating expectations](creating-expectations.md)) to
   see exactly which field differs (see also AI-assisted debugging (*Debugging with AI*)).
 - **Share a reproduction.** A HAR file or the JSON recording is a precise, self-contained capture you can attach to a
   bug report or hand to a teammate.

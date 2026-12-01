@@ -1581,7 +1581,7 @@ The server can inject gRPC-level faults — `UNAVAILABLE`, `DEADLINE_EXCEEDED`, 
 codes — into matched RPC calls, with optional latency and request-quota controls. Faults are registered per gRPC service
 name via a dedicated control-plane endpoint and apply before the request is converted.
 
-This is separate from the health-check serving-status feature described below. *Chaos testing* has the full profile
+This is separate from the health-check serving-status feature described below. [Chaos testing](chaos-testing.md) has the full profile
 reference and REST API examples.
 
 ## gRPC health checking protocol

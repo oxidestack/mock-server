@@ -2220,7 +2220,7 @@ The recorded request-response pairs (`type=REQUEST_RESPONSES`) carry no `timing`
 into each entry's `timings`.
 
 For a detailed guide on using these timing fields to diagnose slow or intermittently slow upstream services, including
-HAR export with timing breakdowns, slow-request flagging, and Prometheus latency percentiles, see *Network latency*.
+HAR export with timing breakdowns, slow-request flagging, and Prometheus latency percentiles, see [Network latency](network-latency.md).
 
 ## Why a forward failed (502 bad gateway)
 
