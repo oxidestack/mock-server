@@ -72,7 +72,8 @@ HTTPS 以及到服务器的 TLS 所用的叶子证书由服务器内置的 CA �
 ## 停止
 
 `PUT /mockserver/stop` 停止监听器，并让处理中的请求最多排空 `stopDrainMillis`。`SIGTERM`
-（`docker stop`）按其默认动作结束进程，在排队的控制台日志行写完之后（`src/main.rs`）；它不排空请求。
+（`docker stop`）和 `SIGINT` 立即结束进程，在排队的控制台日志行写完之后（`src/main.rs`），退出码与 MockServer 相同（143、130），
+作为容器的 PID 1 时也是如此；它不排空请求。
 
 ## 升级
 

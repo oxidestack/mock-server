@@ -78,8 +78,7 @@ fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
     }
     let runtime = builder.enable_all().build().expect("tokio runtime");
     let code = runtime.block_on(async move {
-        #[cfg(unix)]
-        flush_on_terminate();
+        let mut stop_signals = StopSignals::install();
         #[cfg(feature = "alloc-count")]
         alloc_count::report_on_sigusr1();
         cli::startup_notices(&config);
@@ -158,10 +157,9 @@ fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
         // server channel's `closeFuture`, so the drain (`stopDrainMillis`) runs on a daemon thread the exit cuts
         // short, and in-flight requests lose their connections. Only an in-process `Server` drains.
         tokio::select! {
-            _ = server.closing() => {}
-            _ = tokio::signal::ctrl_c() => {}
+            _ = server.closing() => ExitCode::SUCCESS,
+            code = stop_signals.recv() => code,
         }
-        ExitCode::SUCCESS
     });
     // like the JVM's daemon threads, nothing still running (the drain, a delayed response, a blocking task) holds the exit
     runtime.shutdown_background();
@@ -169,22 +167,56 @@ fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
     code
 }
 
-/// `SIGTERM` (`docker stop`, `kill`) still ends the process as its default action does, but only once the queued
-/// console lines are written: the handler flushes them, restores the default disposition and raises the signal again.
-/// Where the default action ignores it (PID 1 of a container without an init), the process runs on, as before.
+/// `SIGTERM` (`docker stop`, `kill`) and `SIGINT` (Ctrl-C) end the process with the JVM's status for them,
+/// 128 + the signal (143, 130), after the queued console lines are written: `run_server` returns that status and
+/// flushes the console on its way out. The process exits itself rather than re-raising the signal, because a
+/// re-raised `SIGTERM` is ignored by PID 1 (a container without an init), which would then wait out its grace
+/// (`docker stop`, a pod's `terminationGracePeriodSeconds`) and be killed. Installed when the runtime starts, so a
+/// signal during startup is held until the server is up instead of killing it half-built.
 #[cfg(unix)]
-fn flush_on_terminate() {
-    let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else { return };
-    tokio::spawn(async move {
-        if terminate.recv().await.is_some() {
-            cli::flush_console();
-            // SAFETY: restoring the default action of a signal and raising it have no memory-safety preconditions
-            unsafe {
-                libc::signal(libc::SIGTERM, libc::SIG_DFL);
-                libc::raise(libc::SIGTERM);
+struct StopSignals {
+    terminate: Option<tokio::signal::unix::Signal>,
+    interrupt: Option<tokio::signal::unix::Signal>,
+}
+
+#[cfg(unix)]
+impl StopSignals {
+    fn install() -> Self {
+        use tokio::signal::unix::{signal, SignalKind};
+        Self { terminate: signal(SignalKind::terminate()).ok(), interrupt: signal(SignalKind::interrupt()).ok() }
+    }
+
+    /// The exit status of the first stop signal to arrive.
+    async fn recv(&mut self) -> ExitCode {
+        async fn next(signal: &mut Option<tokio::signal::unix::Signal>) {
+            match signal {
+                Some(signal) => {
+                    signal.recv().await;
+                }
+                None => std::future::pending().await,
             }
         }
-    });
+        tokio::select! {
+            () = next(&mut self.terminate) => ExitCode::from(128 + libc::SIGTERM as u8),
+            () = next(&mut self.interrupt) => ExitCode::from(128 + libc::SIGINT as u8),
+        }
+    }
+}
+
+/// Elsewhere, Ctrl-C ends the server with status 0.
+#[cfg(not(unix))]
+struct StopSignals;
+
+#[cfg(not(unix))]
+impl StopSignals {
+    fn install() -> Self {
+        Self
+    }
+
+    async fn recv(&mut self) -> ExitCode {
+        let _ = tokio::signal::ctrl_c().await;
+        ExitCode::SUCCESS
+    }
 }
 
 /// Docker `HEALTHCHECK`: `PUT /mockserver/status` on the first configured port, like `org.mockserver.cli.HealthCheck`.

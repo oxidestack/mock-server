@@ -4,8 +4,10 @@
 #
 # 1. builds the image from the Dockerfile, with the OCI labels and the commit `mock_server_native_build_info` reports;
 # 2. starts it as a user would (`docker run -p 1080:1080`), waits for its health check, creates an expectation through
-#    the control plane and gets its answer back from the data plane; then replays README.md's quick start against it
-#    as a reader types it (tools/ci/quickstart.sh: its `docker run` and its curls, the answer its last line names);
+#    the control plane and gets its answer back from the data plane; stops it with `docker stop`, which it obeys at
+#    once as PID 1 (well inside the 10 s grace, exit status 143 as MockServer's image); then replays README.md's
+#    quick start against it as a reader types it (tools/ci/quickstart.sh: its `docker run` and its curls, the answer
+#    its last line names);
 # 3. runs MockServer's own Testcontainers module tests against it (conformance/java, `make conformance` without its
 #    rebuild): the image under the MockServer tag those tests pin, so a test written for MockServer's image passes
 #    unchanged with this one;
@@ -90,6 +92,16 @@ ca=$(curl -fsS "http://127.0.0.1:$port/mockserver/proxyConfiguration" | sed -n '
 [ "$ca" = /home/nonroot/mockserver-ca.pem ] || {
 	docker logs "$name" >&2
 	say "GET /mockserver/proxyConfiguration named the CA certificate '$ca'"
+	exit 1
+}
+# As PID 1 the server sees SIGTERM's default action ignored: it must exit itself, not wait for the SIGKILL.
+started=$(date +%s)
+docker stop "$name" > /dev/null
+took=$(($(date +%s) - started))
+status=$(docker inspect -f '{{.State.ExitCode}}' "$name")
+[ "$took" -le 3 ] && [ "$status" = 143 ] || {
+	docker logs "$name" >&2
+	say "docker stop took ${took}s, exit status $status (want at most 3 s and 143)"
 	exit 1
 }
 docker rm -f -v "$name" > /dev/null

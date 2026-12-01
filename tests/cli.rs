@@ -160,13 +160,26 @@ fn startup_dump_orders_entries_like_a_java_hash_map() {
     );
 }
 
-/// The binary writes console lines from a thread of its own, and a `SIGTERM` still ends it by that signal
-/// only after every line logged so far is on stdout: two lines per unmatched request, in their order.
+/// The binary writes console lines from a thread of its own, and a `SIGTERM` ends it only after every line
+/// logged so far is on stdout: two lines per unmatched request, in their order. It exits itself with the JVM's
+/// status, 143, rather than dying of the signal: as PID 1 of a container a re-raised `SIGTERM` is ignored, and
+/// `docker stop` would wait out its grace and kill it.
 #[cfg(unix)]
 #[test]
 fn sigterm_ends_the_binary_after_the_queued_console_lines_are_written() {
+    stop_signal_ends_the_binary_after_the_queued_console_lines(libc::SIGTERM, 143);
+}
+
+/// `SIGINT` (Ctrl-C) the same way, with the JVM's status for it, 130.
+#[cfg(unix)]
+#[test]
+fn sigint_ends_the_binary_after_the_queued_console_lines_are_written() {
+    stop_signal_ends_the_binary_after_the_queued_console_lines(libc::SIGINT, 130);
+}
+
+#[cfg(unix)]
+fn stop_signal_ends_the_binary_after_the_queued_console_lines(signal: i32, code: i32) {
     use std::io::BufRead;
-    use std::os::unix::process::ExitStatusExt;
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_mock-server"))
         .args(["-serverPort", "0", "-Dmockserver.proxySetupLogging=false"])
         .stdout(std::process::Stdio::piped())
@@ -185,7 +198,7 @@ fn sigterm_ends_the_binary_after_the_queued_console_lines_are_written() {
     for i in 0..requests {
         write!(s, "GET /r{i} HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Length: 0\r\n\r\n").unwrap();
     }
-    // the 200 answers (404s), then SIGTERM at once
+    // the 200 answers (404s), then the signal at once
     let mut seen = Vec::new();
     let mut buffer = [0u8; 65536];
     while seen.windows(15).filter(|w| w == b"HTTP/1.1 404 No").count() < requests {
@@ -193,10 +206,10 @@ fn sigterm_ends_the_binary_after_the_queued_console_lines_are_written() {
         assert!(n > 0, "connection closed early");
         seen.extend_from_slice(&buffer[..n]);
     }
-    assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGTERM) }, 0);
+    assert_eq!(unsafe { libc::kill(child.id() as i32, signal) }, 0);
     let rest: Vec<String> = lines.map(Result::unwrap).collect();
     let status = child.wait().unwrap();
-    assert_eq!(status.signal(), Some(libc::SIGTERM), "{status:?}");
+    assert_eq!(status.code(), Some(code), "{status:?}");
     let order: Vec<&str> = rest.iter().filter_map(|l| ["received request:", "no expectation for:"].into_iter().find(|t| l.contains(&format!(" port={port} {t}")))).collect();
     assert_eq!(order, ["received request:", "no expectation for:"].repeat(requests));
     for (i, path) in (0..requests).map(|i| format!("\"path\" : \"/r{i}\"")).enumerate() {

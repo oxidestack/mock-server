@@ -230,12 +230,8 @@ kubectl -n "$NS" wait --for delete pod -l app.kubernetes.io/instance="$RELEASE" 
 TOOK=$(($(date +%s) - START))
 if [ "$TOOK" -lt "$GRACE" ]; then
 	ok "the pods stopped in ${TOOK}s (grace ${GRACE}s)"
-elif [ "$TOOK" -le $((GRACE + 15)) ]; then
-	# The server is PID 1 in its container, where SIGTERM's default action is ignored, and it keeps that action
-	# (src/main.rs, flush_on_terminate): the kubelet kills it at the end of the grace. Known; the chart cannot change it.
-	echo "note    the pods were killed at the end of their grace (${TOOK}s, grace ${GRACE}s): PID 1 ignores SIGTERM"
 else
-	fail "the pods took ${TOOK}s (grace ${GRACE}s)"
+	fail "the pods took ${TOOK}s (grace ${GRACE}s): killed at the end of their grace, not stopped by SIGTERM"
 fi
 
 [ "$FAILED" = 0 ] && echo "PASS" || echo "FAILED"
