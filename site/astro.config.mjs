@@ -71,7 +71,7 @@ export default defineConfig({
           ...t('Verifying and testing', 'Проверка и тестирование', '验证与测试', 'Verificación y pruebas'),
           items: [
             { ...t('Verification', 'Проверка запросов', '验证', 'Verificación'), slug: 'verification' },
-            // { ...t('Troubleshooting matching', 'Отладка сопоставления', '匹配故障排除', 'Diagnosticar coincidencias'), slug: 'troubleshooting-matching' },
+            { ...t('Troubleshooting matching', 'Отладка сопоставления', '匹配故障排除', 'Diagnosticar coincidencias'), slug: 'troubleshooting-matching' },
             { ...t('Running tests in parallel', 'Параллельные тесты', '并行运行测试', 'Pruebas en paralelo'), slug: 'running-tests-in-parallel' },
             { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
             { ...t('Contract testing', 'Контрактное тестирование', '契约测试', 'Pruebas de contrato'), slug: 'contract-testing' },
@@ -122,8 +122,8 @@ export default defineConfig({
         {
           ...t('Performance testing', 'Нагрузочное тестирование', '性能测试', 'Pruebas de carga'),
           items: [
-            // { ...t('Load injection', 'Генерация нагрузки', '负载注入', 'Inyección de carga'), slug: 'load-injection' },
-            // { ...t('Load injection performance', 'Производительность генерации нагрузки', '负载注入性能', 'Rendimiento de la inyección de carga'), slug: 'load-injection-performance' },
+            { ...t('Load injection', 'Генерация нагрузки', '负载注入', 'Inyección de carga'), slug: 'load-injection' },
+            { ...t('Load injection performance', 'Производительность генерации нагрузки', '负载注入性能', 'Rendimiento de la inyección de carga'), slug: 'load-injection-performance' },
             { ...t('Performance', 'Производительность', '性能', 'Rendimiento'), slug: 'performance' },
             // Generated from public/benchmarks/results.json by scripts/benchmarks.mjs, in English only.
             { ...t('Benchmarks', 'Бенчмарки', '基准测试', 'Pruebas de rendimiento'), slug: 'benchmarks' },
