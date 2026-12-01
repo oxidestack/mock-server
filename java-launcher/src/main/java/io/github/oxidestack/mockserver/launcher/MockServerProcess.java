@@ -480,9 +480,13 @@ public final class MockServerProcess {
         return Integer.parseInt(m.group(1));
     }
 
-    private static List<Integer> parsePorts(String json) {
+    /**
+     * The numbers of the answer's {@code ports} list. The list holds only digits, commas and spaces, so the pattern
+     * stops at the first other character: an answer with many unterminated lists is read in linear time.
+     */
+    static List<Integer> parsePorts(String json) {
         List<Integer> result = new ArrayList<>();
-        Matcher list = Pattern.compile("\"ports\"\\s*:\\s*\\[([^\\]]*)]").matcher(json);
+        Matcher list = Pattern.compile("\"ports\"\\s*:\\s*\\[([\\d,\\s]*)]").matcher(json);
         if (list.find()) {
             Matcher number = Pattern.compile("\\d+").matcher(list.group(1));
             while (number.find()) {

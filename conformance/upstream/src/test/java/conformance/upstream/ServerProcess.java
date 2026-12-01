@@ -327,7 +327,7 @@ public final class ServerProcess {
 
     private static List<Integer> parsePorts(String json) {
         List<Integer> result = new ArrayList<>();
-        Matcher list = Pattern.compile("\"ports\"\\s*:\\s*\\[([^\\]]*)]").matcher(json);
+        Matcher list = Pattern.compile("\"ports\"\\s*:\\s*\\[([\\d,\\s]*)]").matcher(json);
         if (list.find()) {
             Matcher number = Pattern.compile("\\d+").matcher(list.group(1));
             while (number.find()) {
