@@ -197,7 +197,6 @@ README's licence section stop describing derived documentation, the images under
 gone, and `pages.py --strict` passes.
 
 - `docs/guide/openapi.md`
-- `docs/guide/importing-expectations.md`
 - `docs/guide/llm-response-mocking.md`
 - `docs/guide/persisting-expectations.md`
 - `docs/guide/crud-data-store.md`
