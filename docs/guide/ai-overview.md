@@ -15,7 +15,7 @@ mock-server helps with AI in three distinct ways. Pick the mode that matches you
 | Stand up a fake MCP server or A2A agent for my application to connect to | *MCP and A2A mocking* |
 | **Mode 3 — mock-server observing and optimising AI traffic** (proxy real API calls) | |
 | Proxy and record my AI agent's real LLM calls (prompts, tokens, tool calls, streamed responses) | *Inspecting agent traffic* |
-| Analyse captured LLM traffic for both spend and agent design: detect repeated tokens, deterministic tool calls, bloated tool surfaces, and retry patterns | *Agent optimisation* |
+| Analyse captured LLM traffic for both spend and agent design: detect repeated tokens, deterministic tool calls, bloated tool surfaces, and retry patterns | [Agent optimisation](ai-optimisation.md) |
 
 ![Three ways mock-server works with AI: an AI assistant controls the server over MCP; the server mocks AI services (fake LLM, MCP and A2A); and the server observes AI traffic as a transparent proxy](../../site/src/assets/upstream/mockserver_ai_overview.png)
 
@@ -37,7 +37,7 @@ create the mock expectations for you.
 - *MCP and A2A mocking* — mock MCP servers and A2A agents your AI application depends on
 - *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
   with provider-correct formatting, streaming, conversations, and chaos
-- *Agent optimisation* — export a structured optimisation brief from captured LLM traffic covering
+- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
   both spend reduction and agent design: detect repeated tokens, deterministic tool calls that could bypass the model,
   bloated tool surfaces, and retry patterns
 

@@ -447,7 +447,7 @@ MCP run_contract_test sending requests to external target:http://localhost:3000
 - *MCP and A2A mocking* — mock MCP servers and A2A agents your AI application depends on
 - *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
   with provider-correct formatting, streaming, conversations, and chaos
-- *Agent optimisation* — export a structured optimisation brief from captured LLM traffic covering
+- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
   both spend reduction and agent design
 
 ---

@@ -2053,7 +2053,7 @@ both spend and agent design: either a copy-paste Markdown *optimisation brief* (
 advice) or the structured JSON report bundle. It surfaces deterministic optimisation signals — repeated system prompts,
 large static context resent every turn, deterministic tool calls that could bypass the model, oversized tool results,
 output bloat, and duplicate retries — each with token and cost estimates. Export-only, deterministic, and read-only:
-mock-server never calls an LLM, and secrets are redacted. This is the same report described in full on the *Agent optimisation*
+mock-server never calls an LLM, and secrets are redacted. This is the same report described in full on the [Agent optimisation](ai-optimisation.md)
 page, which also exposes it as a REST endpoint and a dashboard view.
 
 | Parameter | Type | Required | Description |
@@ -2082,7 +2082,7 @@ page, which also exposes it as a REST endpoint and a dashboard view.
 
 With `format: "markdown"` the result text carries a `brief` field (the Markdown document); with `format: "json"` it
 carries a structured `report` object; with `format: "csv"` it carries a `csv` field (per-call table plus totals/verdict
-summary). See *Agent optimisation* for the full signal catalogue and worked examples.
+summary). See [Agent optimisation](ai-optimisation.md) for the full signal catalogue and worked examples.
 
 ### diff_agent_runs
 
@@ -2445,7 +2445,7 @@ are already configured before creating a new one.
 - *MCP and A2A mocking* — mock MCP servers and A2A agents your AI application depends on
 - *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
   with provider-correct formatting, streaming, conversations, and chaos
-- *Agent optimisation* — export a structured optimisation brief from captured LLM traffic covering
+- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
   both spend reduction and agent design
 
 ---
