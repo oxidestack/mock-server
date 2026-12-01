@@ -40,7 +40,7 @@ The server can be run:
 - through a **Helm chart**, in any Kubernetes cluster ([Helm chart](#helm-chart));
 - from the **command line**, as a stand-alone process ([command line](#running-from-the-command-line));
 - as a throwaway **Testcontainers** container, started and stopped by your test run ([Testcontainers](#testcontainers));
-- as a shared, **centralised deployment**, used by several teams or CI pipelines (*Centralised deployment*).
+- as a shared, **centralised deployment**, used by several teams or CI pipelines ([Centralised deployment](centralised-deployment.md)).
 
 Each serves the control plane (the REST API under `/mockserver/`) and the data plane (the requests your code sends)
 on one port, over HTTP, HTTPS or SOCKS.

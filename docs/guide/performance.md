@@ -174,7 +174,7 @@ connection ceilings; the limits above are the operating system's, and apply to t
 
 One node serves a high request rate ([Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/)). When you
 need high availability, more than one node, or rolling updates without downtime, the server runs as a cluster whose
-nodes share state. *Centralised deployment* is the full deployment guide: architecture, Docker Compose and Helm
+nodes share state. [Centralised deployment](centralised-deployment.md) is the full deployment guide: architecture, Docker Compose and Helm
 examples, and when to choose which.
 
 ### Infinispan state backend (recommended)
@@ -218,7 +218,7 @@ For a file-based cluster, all instances need to:
 - share a read-write file system, i.e. the same physical or virtual machine,
   [NFS](https://en.wikipedia.org/wiki/Network_File_System), [AWS EFS](https://aws.amazon.com/efs/),
   [Azure Files](https://docs.microsoft.com/en-us/azure/storage/files/), etc.
-- use identical expectation initialisation (*Initializing expectations*) and persistence (*Persisting expectations*)
+- use identical expectation initialisation ([Initializing expectations](initializing-expectations.md)) and persistence ([Persisting expectations](persisting-expectations.md))
 - bind to a free port, i.e. separate ports on the same machine
 
 Each node can be started like this (adjusting the port):

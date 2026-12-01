@@ -17,8 +17,8 @@ This is the inverse of the export endpoint below: rather than producing a contra
 *creates* expectations from the contract, turning a published contract into a ready-to-use stub provider.
 
 The same operation is also available at the generic import endpoint, `PUT /mockserver/import`, with the `?format=pact`
-query parameter or by auto-detection (a body with a top-level `interactions` array is taken for Pact). *Importing
-expectations* covers the generic endpoint and its redaction options.
+query parameter or by auto-detection (a body with a top-level `interactions` array is taken for Pact). [Importing
+expectations](importing-expectations.md) covers the generic endpoint and its redaction options.
 
 ### How interactions become expectations
 
@@ -61,7 +61,7 @@ the rule replaces.
 
 The redaction rules of HAR and Postman imports apply: credential-bearing headers (`Authorization`, for one) and common
 secret body fields (`password`, for one) are replaced by `***REDACTED***` by default. Pass `?redactSensitiveData=false`
-to import the values as they are. *Importing expectations* lists the query parameters in full.
+to import the values as they are. [Importing expectations](importing-expectations.md) lists the query parameters in full.
 
 Each of MockServer's language clients has a typed `pactImport` helper (`pact_import` / `PactImport`) that wraps
 `PUT /mockserver/pact/import` and returns the created expectations. Pass the Pact v3 contract as a JSON string. The

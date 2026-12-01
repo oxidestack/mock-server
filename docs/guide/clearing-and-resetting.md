@@ -30,7 +30,7 @@ accumulated log entries, use log or all, or perform a full [reset](#reset-everyt
 ignores any matcher. An empty request matcher (`request()` or `{}`) narrows nothing: it clears everything of the chosen
 type, including DNS, binary and `not(...)` expectations, just like an empty body.
 
-**How clearing works:** when logLevel (*Logging and debugging*) is INFO or lower (the default), cleared log entries are
+**How clearing works:** when logLevel ([Logging and debugging](debugging.md)) is INFO or lower (the default), cleared log entries are
 *soft-deleted* rather than physically removed. This means:
 
 - **Verification works correctly** — the verify ([Verification](verification.md)) endpoint ignores cleared entries, so verifying a

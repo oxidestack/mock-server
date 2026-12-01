@@ -2073,7 +2073,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 - Chaos Testing & Fault Injection (*Chaos testing*) — HTTP and LLM chaos profiles
 - MCP Tools Reference (*MCP tools*) — `mock_llm_completion` and `create_llm_conversation` tools for AI agents
 - Inspect AI Agent Traffic (*Inspecting agent traffic*) — proxy and inspect real LLM API traffic
-- *Observability* — LLM token/cost Prometheus metrics and OpenTelemetry GenAI spans
+- [Observability](observability.md) — LLM token/cost Prometheus metrics and OpenTelemetry GenAI spans
 - AI Agent Optimisation (*Agent optimisation*) — export a structured optimisation brief from captured LLM traffic
   covering spend reduction and agent design
 

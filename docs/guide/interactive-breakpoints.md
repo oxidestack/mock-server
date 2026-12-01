@@ -622,7 +622,7 @@ Additional safety behaviours:
   `breakpointTimeoutMillis` and `breakpointMaxHeld`
 - [Dashboard](dashboard.md) — includes the Breakpoints panel
 - [Creating expectations](creating-expectations.md) — request matcher field reference
-- *Clients* — MockServer's clients — client library overview
+- [Clients](clients.md) — MockServer's clients — client library overview
 
 ---
 

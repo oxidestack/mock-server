@@ -214,7 +214,7 @@ to cache in a native binary, so this server has no counterpart.
 
 MockServer does not ship a native image because it loads user-supplied Java classes at run time: class callbacks,
 expectation initializers and custom matchers. This server is native and loads no Java classes: a class callback runs as
-a [callback plugin](../callback-plugins.md), and an initializer is a JSON file (*Initializing expectations*).
+a [callback plugin](../callback-plugins.md), and an initializer is a JSON file ([Initializing expectations](initializing-expectations.md)).
 
 ## The bottom line
 
@@ -227,7 +227,7 @@ network isolation, the [Java launcher](../java-launcher.md) removes the containe
 - [Testcontainers](testcontainers.md) — MockServer's Testcontainers modules for Java, .NET, Node.js, Python, Rust and Go, with this image
 - [Start-up time](startup-time.md) — what happens at start, the built-in warm-up and how to measure it
 - [Running the server](running.md) — every way to run it: the image, the binary, Helm, the Java launcher and Testcontainers
-- *Clients* — MockServer's typed client libraries for every supported language
+- [Clients](clients.md) — MockServer's typed client libraries for every supported language
 
 ---
 

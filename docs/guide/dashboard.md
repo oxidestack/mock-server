@@ -90,7 +90,7 @@ ensures logs are visible even if the server is shutdown quickly by a test shutdo
 AfterAll, etc.). The pause period can be configured using `openUI(TimeUnit timeUnit, long pause)`.
 
 To simplify debugging when multiple servers are created, if the
-logLevel (*Logging and debugging*) is set to DEBUG and the
+logLevel ([Logging and debugging](debugging.md)) is set to DEBUG and the
 **[launchUIForLogLevelDebug](configuration.md)**
 configuration property is enabled (default: false), the `ClientAndServer` constructor will automatically launch the UI.
 
@@ -255,14 +255,14 @@ The tools (wrench) icon in the title bar opens a menu of import, mocking, and in
 
 | Tool | Description | Documentation |
 | --- | --- | --- |
-| Import OpenAPI | Generate expectations from an OpenAPI / Swagger specification | Using OpenAPI (*OpenAPI and WSDL*) |
-| Import WSDL | Generate expectations from a WSDL (SOAP) document | Generate Expectations From WSDL (*OpenAPI and WSDL*) |
-| Import GraphQL Schema | Generate expectations from a GraphQL SDL schema document; an optional endpoint path defaults to `/graphql` | GraphQL Mocking (*GraphQL*) |
+| Import OpenAPI | Generate expectations from an OpenAPI / Swagger specification | Using OpenAPI ([OpenAPI and WSDL](openapi.md)) |
+| Import WSDL | Generate expectations from a WSDL (SOAP) document | Generate Expectations From WSDL ([OpenAPI and WSDL](openapi.md)) |
+| Import GraphQL Schema | Generate expectations from a GraphQL SDL schema document; an optional endpoint path defaults to `/graphql` | GraphQL Mocking ([GraphQL](graphql.md)) |
 | Pact Contract (export / verify) | Export expectations as a Pact contract, or verify against one | [Pact Export](pact.md) |
 | Mock OIDC Provider | Mock an OpenID Connect / OAuth2 provider | Mocking OAuth2 / OIDC ([OAuth2](oauth2.md)) |
-| Mock SAML Provider | Mock a SAML 2.0 identity provider; every field is optional and the server fills in a fully functional IdP when the form is left blank | Mocking SAML (*SAML*) |
-| Mock SCIM Provider | Mock a SCIM 2.0 provider serving `/scim/v2/Users` and `/scim/v2/Groups`: base path, ID strategy (UUID / auto-increment), filter and PATCH enforcement toggles, and optional bearer-token enforcement; every field is optional | Mocking SCIM (*SCIM*) |
-| AsyncAPI Broker Mock | Mock a Kafka / MQTT / AMQP message broker from an AsyncAPI spec — load the spec, or tick **Generate HTTP expectations** to instead create plain HTTP expectations from its channels; a **Verify Messages** section below checks observed broker messages against a channel/count (and optional payload) assertion | AsyncAPI Messaging (*AsyncAPI*) |
+| Mock SAML Provider | Mock a SAML 2.0 identity provider; every field is optional and the server fills in a fully functional IdP when the form is left blank | Mocking SAML ([SAML](saml.md)) |
+| Mock SCIM Provider | Mock a SCIM 2.0 provider serving `/scim/v2/Users` and `/scim/v2/Groups`: base path, ID strategy (UUID / auto-increment), filter and PATCH enforcement toggles, and optional bearer-token enforcement; every field is optional | Mocking SCIM ([SCIM](scim.md)) |
+| AsyncAPI Broker Mock | Mock a Kafka / MQTT / AMQP message broker from an AsyncAPI spec — load the spec, or tick **Generate HTTP expectations** to instead create plain HTTP expectations from its channels; a **Verify Messages** section below checks observed broker messages against a channel/count (and optional payload) assertion | AsyncAPI Messaging ([AsyncAPI](asyncapi.md)) |
 | Register CRUD Resource | Create a CRUD data store backed by mock expectations | [CRUD data store](crud-data-store.md) |
 | Mock File Store | Serve files from a mock file store | [File storage](file-storage.md) |
 | Diff Two Requests | Compare two recorded requests side by side (dashboard-only tool) | — |
@@ -521,7 +521,7 @@ blocked, the dialog shows the SSRF-policy error returned by the server.
 **Size limit:** response bodies exceeding 10 MB are not returned via the control plane. If the upstream response is
 larger, the server returns an error message explaining the cap; the upstream call was still made.
 
-Replay is distinct from cassette replay (*Persisting expectations*) (which loads saved expectations
+Replay is distinct from cassette replay ([Persisting expectations](persisting-expectations.md)) (which loads saved expectations
 from a file) — it re-issues a single captured request to a live upstream and shows the live response.
 
 ### Repeat request
@@ -750,7 +750,7 @@ and an example rendered value. Click any snippet to insert it at the cursor posi
 
 The **Response template** and **Forward template** steps have a **Test Template** button next to **Insert snippet**. It
 renders the template you are writing against a sample request, without registering anything, using the server's
-template dry run (*Response templates*). Choose the sample request from your
+template dry run ([Response templates](response-templates.md)). Choose the sample request from your
 recently received requests, or edit it as JSON (it starts as `GET /`), then click **Run Test**. The dialog shows:
 
 - whether the template produced a valid response (or, for a forward template, a valid request), and the rendered result
@@ -775,7 +775,7 @@ Five import formats are supported:
 | Format | How to supply | What the server creates |
 | --- | --- | --- |
 | **Expectation JSON** | Paste JSON or enter a URL pointing to a raw JSON file | Expectations loaded directly from MockServer's own format — a lossless round-trip for previously exported expectations |
-| **OpenAPI** | Paste an OpenAPI v3 spec (JSON or YAML) or enter a URL | One mock expectation per operation (method + path combination), with example responses where defined; when the spec loads but breaks the OpenAPI rules, its problems (*OpenAPI and WSDL*) are listed below the import, each with its location in the spec, and a spec that produced no expectations is reported as an error rather than a successful import |
+| **OpenAPI** | Paste an OpenAPI v3 spec (JSON or YAML) or enter a URL | One mock expectation per operation (method + path combination), with example responses where defined; when the spec loads but breaks the OpenAPI rules, its problems ([OpenAPI and WSDL](openapi.md)) are listed below the import, each with its location in the spec, and a spec that produced no expectations is reported as an error rather than a successful import |
 | **WSDL / SOAP** | Paste a WSDL 1.1 document | One mock expectation per SOAP operation, with a templated XML response body |
 | **HAR (HTTP Archive)** | Paste a HAR JSON file captured from browser DevTools or a proxy | One mock expectation per request/response pair in the archive |
 | **Postman collection** | Paste a Postman collection v2.x JSON export | One mock expectation per request, with the example response where available |
@@ -783,7 +783,7 @@ Five import formats are supported:
 All import operations call the relevant control-plane endpoint (`PUT /mockserver/expectation`, `PUT
 /mockserver/openapi`, `PUT /mockserver/wsdl`, or `PUT /mockserver/import?format=har|postman`) and report how many
 expectations were created. Import is additive — it does not clear existing expectations. See Importing
-Expectations (*Importing expectations*) for details on each format.
+Expectations ([Importing expectations](importing-expectations.md)) for details on each format.
 
 ## Scenarios
 
@@ -1000,7 +1000,7 @@ Tools (*MCP tools*) for MockServer's MCP support.
 
 ## Async
 
-The Async view shows the live status of the AsyncAPI broker mock (*AsyncAPI*) —
+The Async view shows the live status of the AsyncAPI broker mock ([AsyncAPI](asyncapi.md)) —
 MockServer's message-broker mocking for Kafka, AMQP, MQTT, and other async transports. Switch to it using the **Async**
 button in the navigation bar. The view polls the server every few seconds and refreshes automatically; you can also
 refresh on demand.
@@ -1177,7 +1177,7 @@ document.
 
 Set the **Target base URL** of the service to exercise, and optionally narrow the run to a single **operationId**. Click
 **Run contract test** and the server calls each operation of the live service and checks the responses (status, headers,
-and body schema) against the contract, reporting any violations. See Using OpenAPI (*OpenAPI and WSDL*)
+and body schema) against the contract, reporting any violations. See Using OpenAPI ([OpenAPI and WSDL](openapi.md))
 for how the server works with OpenAPI specifications.
 
 ### Validate recorded traffic

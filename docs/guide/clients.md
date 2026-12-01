@@ -140,7 +140,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/import?format=wiremock" -d '{
 }'
 ```
 
-*Importing expectations* covers every format.
+[Importing expectations](importing-expectations.md) covers every format.
 
 ### Operating mode and load scenarios
 

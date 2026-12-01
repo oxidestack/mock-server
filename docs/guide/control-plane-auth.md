@@ -29,7 +29,7 @@ binary, the image, the Helm chart, the Java launcher, Testcontainers), but not t
 
 **A common confusion.** The `MockServerClient.withProxyConfiguration()` method of MockServer's Java client configures
 how the *client* connects to the server through an upstream proxy; it adds no authentication to the server. See
-*Clients*.
+[Clients](clients.md).
 
 ## Control plane authentication
 
@@ -635,7 +635,7 @@ network reach:
 - **Upstream and proxy destinations**: the forward and proxy series carry an `upstream_host` label (the host only,
   never the full URL or path), exposing which backends the server forwards to. At most 500 distinct hosts get their
   own label; any further hosts are grouped under `_other`.
-- **LLM cost and token metadata**: when LLM response mocking (*LLM response mocking*) is used,
+- **LLM cost and token metadata**: when LLM response mocking ([LLM response mocking](llm-response-mocking.md)) is used,
   `mock_server_llm_input_tokens`, `mock_server_llm_output_tokens` and `mock_server_llm_cost_usd` are labelled by
   `provider` and `model`.
 
@@ -648,7 +648,7 @@ To secure it, choose whichever fits your deployment (they combine):
   Kubernetes `NetworkPolicy` that admits only your Prometheus scraper.
 - **Prefer push-based export**: both OpenTelemetry OTLP metrics export (`mockserver.otelMetricsEnabled`) and
   Prometheus Remote-Write (`mockserver.prometheusRemoteWriteEnabled`) **push** the same metrics to your backend and
-  expose no scrape endpoint at all (*Observability*). With metrics pushed and `metricsEnabled=false`,
+  expose no scrape endpoint at all ([Observability](observability.md)). With metrics pushed and `metricsEnabled=false`,
   there is nothing to lock down on the server.
 
 With metrics off (the default), the endpoint is not there:
@@ -686,7 +686,7 @@ curl -i "http://localhost:1080/mockserver/metrics"
 
 ### Response template execution
 
-If you use response templates (*Response templates*), templates cannot reach outside the template engine by default,
+If you use response templates ([Response templates](response-templates.md)), templates cannot reach outside the template engine by default,
 so this hardening is already in place and nothing needs configuring (templates you do not use carry no risk):
 
 - `mockserver.velocityDisallowClassLoading` defaults to `true`: Velocity templates cannot load classes. Setting it to

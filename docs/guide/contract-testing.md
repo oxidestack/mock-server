@@ -963,7 +963,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/trafficValidate" \
 ### OpenAPI traffic validation (request-time)
 
 The server can also validate incoming requests against an OpenAPI spec as each request arrives, with an **OpenAPI
-request matcher** in an expectation (*OpenAPI and WSDL*). This is distinct from the `/contractTest` and
+request matcher** in an expectation ([OpenAPI and WSDL](openapi.md)). This is distinct from the `/contractTest` and
 `/trafficValidate` endpoints — it validates live traffic in-band rather than running a batch test.
 
 The [API reference](api.md) lists every endpoint on this page.

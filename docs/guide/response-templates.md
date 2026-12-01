@@ -619,10 +619,10 @@ stopped after [javascriptTemplateExecutionTimeout](configuration.md) and a Veloc
 [velocityTemplateExecutionTimeout](configuration.md), each after 5 seconds even when it is `0`. A Mustache template, or
 a Velocity template busy inside one long Java call, cannot be stopped, so mock-server answers once the time limit plus 5
 seconds has passed and the template keeps running. At most two dry runs run at once: a third gets a `429` until one
-finishes. When control plane authorisation (*Control plane authentication*) is on, a dry run needs the **mutate** role,
+finishes. When control plane authorisation ([Control plane authentication](control-plane-auth.md)) is on, a dry run needs the **mutate** role,
 because it runs the template you send.
 
-In the dashboard, the **Mocks** view's response template and forward template steps have a Test Template (*Dashboard*)
+In the dashboard, the **Mocks** view's response template and forward template steps have a Test Template ([Dashboard](dashboard.md))
 button that runs a dry run of the template you are writing against a recently received request.
 
 An AI assistant connected to mock-server's MCP server can run the same dry run with the `test_template` (*MCP tools*)
@@ -3640,7 +3640,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 > **Not in this server.** The helpers come from MockServer extensions, which are Java classes; this server loads none,
 > so `ext` is never defined here. See [the divergences](../divergences.md) ("Where extension classes come from").
 
-An extension (*Extensions*) can add its own helpers, under `ext.<extension name>`. They can be called from a response
+An extension ([Extensions](extensions.md)) can add its own helpers, under `ext.<extension name>`. They can be called from a response
 template (`httpResponseTemplate`) or a forward template (`httpForwardTemplate`) only; any other template that calls one
 (a webhook, a secondary action, a delay, a templated file body, a stream, a load scenario or the dry run) fails with an
 error that says so. Without such an extension, `ext` is not defined and templates behave exactly as before.
@@ -4922,7 +4922,7 @@ never readable.
 
 See the [configuration properties](configuration.md) page for the full list of equivalent system-property,
 environment-variable, and Java API forms of these settings. To stop untrusted callers from registering templated
-expectations in the first place, also enable control plane authorisation (*Control plane authentication*).
+expectations in the first place, also enable control plane authorisation ([Control plane authentication](control-plane-auth.md)).
 
 ---
 

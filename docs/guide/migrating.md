@@ -188,7 +188,7 @@ curl -i "http://localhost:1080/broken-template"
 MOCKSERVER_TEMPLATE_FAILURE_AS_SERVER_ERROR=false
 ```
 
-or, on the command line, `-Dmockserver.templateFailureAsServerError=false`. *Configuration* ("Answer a failed template
+or, on the command line, `-Dmockserver.templateFailureAsServerError=false`. [Configuration](configuration.md) ("Answer a failed template
 with a 500") describes the property.
 
 ### maxLoggedMatchFailures defaults to 50
@@ -326,7 +326,7 @@ well as the configured chain. They trust **only** the chain:
   own CA with `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`, and put that CA in the chain
   instead.
 
-Without control-plane mTLS, nothing changes. See *Control plane authorisation* and *HTTPS and TLS*.
+Without control-plane mTLS, nothing changes. See *Control plane authorisation* and [HTTPS and TLS](tls.md).
 
 ### mTLS never trusts the bundled default CA
 
@@ -351,7 +351,7 @@ To fix it, do one of these:
 For a throwaway local test only, `tlsMutualAuthenticationAllowBundledCa=true` brings the old behaviour back. Because
 anyone can then create a client certificate the server accepts, a warning is logged whenever the bundled CA becomes
 trusted (at start, when a configuration change makes it trusted, and each time the TLS context is rebuilt to trust
-it). It can only be set at startup. See *HTTPS and TLS*.
+it). It can only be set at startup. See [HTTPS and TLS](tls.md).
 
 ## Docker and Helm
 
@@ -525,7 +525,7 @@ Token and cost metrics are not affected, as they are labelled by provider and mo
 
 **To migrate:** if a trace query, dashboard or alert finds completions by `gen_ai.operation.name == "chat"` (or a `chat`
 span-name prefix), also match `generate_content` and `text_completion`, and update any query or alert that selects
-embeddings or rerank spans by name or operation. See *Observability*.
+embeddings or rerank spans by name or operation. See [Observability](observability.md).
 
 ## Java client
 
@@ -878,7 +878,7 @@ it, and with mTLS authentication they present their client certificate on it, so
 cannot send a token, so the Node client's browser build and the dashboard need mTLS for callbacks and breakpoints when
 JWT or OIDC authentication is on. A second connection that registers with a client id already in use takes over at once
 from the same authenticated caller, and otherwise only from a connection that no longer answers a ping within 2 seconds;
-while the old connection answers, it is refused with `403` (a different authenticated caller) or `409`. See *CORS*.
+while the old connection answers, it is refused with `403` (a different authenticated caller) or `409`. See [CORS](cors.md).
 
 ### forwardProxyBlockPrivateNetworks can only be set at startup
 

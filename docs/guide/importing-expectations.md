@@ -210,7 +210,7 @@ you ran WireMock with global templating turned on, add the transformer to each s
 /mockserver/import?format=wiremock&filesDirectory=/wiremock/__files`. The path is on the machine (or container) running
 mock-server, so mount the directory there first. A file that is missing, or a name (or symbolic link) that points
 outside the directory, gives a warning. The import can serve any file the server process can read from the directory you
-name, so protect the control plane (see API security (*Control plane authentication*)) wherever untrusted callers can
+name, so protect the control plane (see API security ([Control plane authentication](control-plane-auth.md))) wherever untrusted callers can
 reach it. Without `filesDirectory`, each `bodyFileName` gives a warning and the stub has no body.
 
 **Serving `__files` directly.** WireMock also serves files from `__files` when no stub matches a request. To do the
@@ -228,7 +228,7 @@ a warning.
 `matchesJsonPath` object, `equalToXml` placeholders, the lognormal `maxValue` cap, custom transformers and
 `transformerParameters`, serve-event listeners other than `webhook`, stub `metadata`, and the per-stub `persistent` flag
 (use the `persistExpectations` configuration property instead). A WireMock custom transformer or request filter can be
-rewritten as a mock-server response transformer or request filter extension (*Extensions*), which applies to every
+rewritten as a mock-server response transformer or request filter extension ([Extensions](extensions.md)), which applies to every
 request or response rather than to chosen stubs.
 
 ### Mountebank imposters
@@ -645,7 +645,7 @@ mock-server returns `201 Created` with the generated expectations as JSON.
 ## Importing from a Pact v3 contract
 
 mock-server accepts a [Pact v3](https://docs.pact.io/) consumer contract and generates one expectation per interaction.
-This is the inverse of the Pact export (*Pact*) endpoint: rather than producing a contract from active expectations, it
+This is the inverse of the Pact export ([Pact](pact.md)) endpoint: rather than producing a contract from active expectations, it
 *creates* expectations directly from the contract, turning a published contract into a ready-to-use stub provider.
 
 For each interaction, the importer builds:
@@ -860,7 +860,7 @@ endpoint.
 - [Initializing Expectations](initializing-expectations.md) — load expectations automatically at startup from a JSON
   file or initializer class
 - [Persisting Expectations](persisting-expectations.md) — save expectations so they survive a restart
-- Pact Export & Verification (*Pact*) — export active expectations as a Pact v3 contract, or verify that expectations
+- Pact Export & Verification ([Pact](pact.md)) — export active expectations as a Pact v3 contract, or verify that expectations
   satisfy a contract
 
 ---

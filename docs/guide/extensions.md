@@ -66,7 +66,7 @@ name, and stop in the reverse order.
 ### Seeding expectations
 
 An extension that also implements `org.mockserver.server.initialize.ExpectationInitializer` has its expectations loaded
-when the server starts, after the configured initialisers (*Initializing expectations*):
+when the server starts, after the configured initialisers ([Initializing expectations](initializing-expectations.md)):
 
 ```java
 public class SeedExtension implements Extension, ExpectationInitializer {
@@ -193,7 +193,7 @@ expectation in a change is the server's own, not a copy, so read it but do not c
 ### Template helpers
 
 An extension that also implements `org.mockserver.extension.TemplateHelperProvider` adds its own helpers to response and
-forward templates (*Response templates*), under `ext.<extension name>`. Velocity and JavaScript templates call the
+forward templates ([Response templates](response-templates.md)), under `ext.<extension name>`. Velocity and JavaScript templates call the
 methods of a public interface you choose; Mustache templates use a section helper, which receives the section after it
 has been rendered:
 
@@ -258,7 +258,7 @@ Two more interfaces apply one rule to all the traffic the server serves, like Wi
 | `ResponseTransformer` | each response just before the server sends it: mocked, forwarded and proxied responses, and the responses the server makes itself, such as its "no expectation matched" `404` | return a changed response | add a header to every response; give the server's own errors the error format your API uses; rewrite something in every forwarded response |
 
 Use them when one rule has to apply to nearly all the traffic the server serves. For behaviour that belongs to one
-endpoint, an expectation (with a template, see *Response templates*, or a callback where needed) is simpler. With no
+endpoint, an expectation (with a template, see [Response templates](response-templates.md), or a callback where needed) is simpler. With no
 filter or transformer loaded, request handling is exactly as it is without them.
 
 #### Writing a request filter

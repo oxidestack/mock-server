@@ -305,7 +305,7 @@ expectations with `clearByNamespace(...)`.
 ### Metadata
 
 An expectation can carry **metadata**: any labels you want to attach to it, such as an owner, a ticket number or a list
-of tags. Metadata is returned when you retrieve the expectation, and you can retrieve (*Logging and debugging*) or
+of tags. Metadata is returned when you retrieve the expectation, and you can retrieve ([Logging and debugging](debugging.md)) or
 [clear](clearing-and-resetting.md#clearing-by-metadata-or-unused-expectations) expectations by it. It never
 changes which requests an expectation matches.
 
@@ -2997,7 +2997,7 @@ conditional, or another `anyOf`. Add `"not": true` beside `anyOf` to match reque
 
 This expectation matches a GET to either `/pets` or `/animals`, and nothing else. The same matcher works for
 [Verification](verification.md) and for retrieving recorded requests. When a request matches none of the entries, explain and
-debugMismatch (*Logging and debugging*) report which entry came closest (`anyOf.closestBranch`, counted from 0) and show
+debugMismatch ([Logging and debugging](debugging.md)) report which entry came closest (`anyOf.closestBranch`, counted from 0) and show
 that entry's differences.
 
 #### Match request using any of several request matchers (logical OR)
@@ -16879,7 +16879,7 @@ An **open api request matcher** can contain any of the following fields:
 
 mock-server creates a set of **[request properties matchers](#request-properties-matchers)** for each **open api
 request matcher**, so that control-plane logic such as [clearing expectations](clearing-and-resetting.md) or
-retrieving expectations (*Logging and debugging*) works the same for both types of request matcher; the [Dashboard](dashboard.md)
+retrieving expectations ([Logging and debugging](debugging.md)) works the same for both types of request matcher; the [Dashboard](dashboard.md)
 shows them in its active expectations section.
 
 ### OpenAPI request matcher code examples

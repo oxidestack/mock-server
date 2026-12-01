@@ -14,10 +14,10 @@ OpenAPI specifications can be used in [**request
 matchers**](creating-expectations.md#openapi-request-matchers) for:
 
 - expectation [**request matchers**](creating-expectations.md#openapi-request-matchers)
-- **verifying requests** (*Verification*) and **verifying request sequences** (*Verification*)
+- **verifying requests** ([Verification](verification.md)) and **verifying request sequences** ([Verification](verification.md))
 - [**clearing logs**](clearing-and-resetting.md)
-- retrieving **logs** (*Logging and debugging*), **recorded requests** (*Logging and debugging*) and **expectations**
-  (*Logging and debugging*)
+- retrieving **logs** ([Logging and debugging](debugging.md)), **recorded requests** ([Logging and debugging](debugging.md)) and **expectations**
+  ([Logging and debugging](debugging.md))
 
 OpenAPI specifications can also be used to [**generate expectations**](#generate-expectations-from-openapi) with
 example responses. For SOAP services, see [**Generate Expectations From WSDL
@@ -41,7 +41,7 @@ set; WSDL is limited to generating mock expectations.
 | --- | --- | --- |
 | Generate mock expectations | [Yes](#generate-expectations-from-openapi) | [Yes](#generate-expectations-from-wsdl-soap) |
 | Use as a request matcher | [Yes](creating-expectations.md#openapi-request-matchers) | No |
-| Verify received requests | Yes (*Verification*) | No |
+| Verify received requests | Yes ([Verification](verification.md)) | No |
 | Clear / filter the request log | [Yes](clearing-and-resetting.md) | No |
 | Contract testing against a live service | [Yes](#contract-testing-against-a-live-service) | No |
 | Idempotent incremental re-import | [Yes](#incremental--idempotent-re-import) | No |
@@ -2417,7 +2417,7 @@ Pass the full WSDL XML as the request body with `Content-Type: text/xml`.
   file](initializing-expectations.md#expectation-initializer-openapi) — load a spec
   automatically when mock-server starts
 - [Importing Expectations](importing-expectations.md) — import expectations from HAR, Postman, and Pact files
-- Verify Requests (*Verification*) — use an OpenAPI spec as a request matcher to verify requests and request sequences
+- Verify Requests ([Verification](verification.md)) — use an OpenAPI spec as a request matcher to verify requests and request sequences
 
 ---
 

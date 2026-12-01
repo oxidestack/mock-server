@@ -1222,7 +1222,7 @@ expectations for the `httpWebSocketResponse` reference (per-message delays, bina
 
 ## Related pages
 
-- *OpenAPI and WSDL* — import an OpenAPI 3.x spec to generate REST mock expectations; the same schema-import pattern as
+- [OpenAPI and WSDL](openapi.md) — import an OpenAPI 3.x spec to generate REST mock expectations; the same schema-import pattern as
   GraphQL
 - [gRPC](grpc.md) — import a proto descriptor to generate gRPC mock expectations with response synthesis
 - [AsyncAPI](asyncapi.md) — mock message-broker interactions from an AsyncAPI spec

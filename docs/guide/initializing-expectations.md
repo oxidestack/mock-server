@@ -246,12 +246,12 @@ The file watcher (**watchInitializationJson**) also monitors OpenAPI files for c
 
 ## Clustering mock-server
 
-mock-server supports a very high request throughput (*Performance*) from a single node. When you need high availability,
+mock-server supports a very high request throughput ([Performance](performance.md)) from a single node. When you need high availability,
 horizontal scale beyond one node, or zero-downtime rolling updates, mock-server can run as a cluster so that all nodes
 share state.
 
 There are two ways to cluster mock-server. For the full deployment guide — architecture diagrams, Docker Compose and
-Helm examples, and a decision table — see *Centralised deployment*.
+Helm examples, and a decision table — see [Centralised deployment](centralised-deployment.md).
 
 ### Infinispan state backend (recommended)
 
@@ -286,7 +286,7 @@ matching requests across the whole fleet before evaluating the verification (cou
 `exactly`/`atLeast`/`atMost` only; ordered `verify` sequences and the live dashboard traffic view remain node-local). If
 your control plane is authenticated (bearer token, JWT, or OIDC), also set `clusterFanInPeerAuthToken` (the same value
 on every node) to the credential each node should present to its peers — for example `Bearer <jwt>` — otherwise the
-cross-node queries are rejected and the verify/retrieve fails. The *Centralised deployment* page covers this constraint
+cross-node queries are rejected and the verify/retrieve fails. The [Centralised deployment](centralised-deployment.md) page covers this constraint
 and the full Docker Compose and Kubernetes/Helm setup.
 
 ### Shared filesystem (simpler alternative)
@@ -859,7 +859,7 @@ evicts old entries under a byte budget.
 This is the recommended pairing with
 [maxEventLogSizeInBytes](configuration.md) for
 proxying LLM traffic or any workload with large bodies: disk holds everything durably; memory stays bounded. See
-Proxying LLM / Large-Body Traffic Without OOM (*Performance*) for the full worked example.
+Proxying LLM / Large-Body Traffic Without OOM ([Performance](performance.md)) for the full worked example.
 
 **Note:** disk capture writes the *full* body before any in-memory truncation (`maxLoggedBodyBytes`) is applied, so the
 archive is always complete even when the dashboard shows truncated bodies.

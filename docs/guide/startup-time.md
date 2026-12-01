@@ -111,7 +111,7 @@ as the benchmark runs the servers; [`bench/README.md`](../../bench/README.md) de
 MockServer's page closes with the JVM's start-up technologies (Project Leyden, CRaC, GraalVM `native-image`) and why
 MockServer does not ship a native image: its class callbacks, expectation initializers and custom matchers load Java
 classes at run time. This server is native already, and does not load Java classes: a class callback runs as a
-[callback plugin](../callback-plugins.md), an initializer is a JSON file, and *Extensions* says what it loads in place
+[callback plugin](../callback-plugins.md), an initializer is a JSON file, and [Extensions](extensions.md) says what it loads in place
 of MockServer's class-path extensions.
 
 ## See also
