@@ -1,129 +1,104 @@
 # Chaos proxy in Kubernetes
 
-Deploying mock-server in a Kubernetes cluster as a chaos proxy — a reverse proxy, an egress proxy or a sidecar — so its
-chaos profiles apply to real service-to-service and external API calls. The [API reference](api.md) lists the REST
-endpoints its examples call.
+To see how a service copes when a dependency fails, put mock-server between the two in the cluster: it forwards each
+request to the real dependency and, for the requests you choose, answers with an error, adds latency or fails a run of
+calls instead. Nothing is mocked; the traffic is real. This page shows three places to put it, a Service in front of
+the dependency, a proxy for outgoing calls, and a sidecar, and how to set the faults. The faults themselves are on
+[Chaos testing](chaos-testing.md).
 
-mock-server can be deployed as a **chaos proxy** in Kubernetes to inject faults (errors, latency, stateful failures)
-into real service-to-service calls and external API calls. Instead of mocking a dependency, you route traffic through
-mock-server and let it forward requests to the real upstream while probabilistically injecting failures into the
-responses.
+The examples follow an order service in the cluster that calls an internal `payment-service`, an internal
+`inventory-service`, and the external `api.stripe.com`.
 
-This is useful for:
-
-- Testing how your service handles an unreliable internal dependency (e.g. a payment service returning 503s)
-- Simulating external API rate limiting (e.g. a third-party API returning 429 with `Retry-After`)
-- Verifying timeout handling when an upstream becomes slow
-- Testing circuit breakers, retries, and fallback behaviour under realistic conditions
-
-This page builds on the [Chaos testing](chaos-testing.md) page, which covers the `chaos` profile fields in detail. Here we focus on
-**deployment patterns in Kubernetes** that put mock-server in the request path so chaos profiles apply to real upstream
-traffic.
-
-**These patterns use explicit routing** — you point your application at mock-server by swapping a Kubernetes Service,
-setting `HTTP_PROXY`, or configuring a sidecar's remote host. If you instead want mock-server to intercept outbound
-traffic **transparently, with no application or routing changes** (and on any Linux host, not only Kubernetes), see
-[Transparent proxy](transparent-proxy.md) — that page covers the *interception mechanism*, which you can combine with the chaos profiles
-described here.
+```mermaid
+flowchart LR
+    accTitle: mock-server in the request path forwards to the real dependency and injects faults into chosen requests
+    O[order-service] -->|POST /payments/charge| M[mock-server]
+    M -->|forward| P[payment-service]
+    P -->|200| M
+    M -->|30% become 503, all 200 ms later| O
+```
 
 ## How it works
 
-1.  **Deploy mock-server** in your Kubernetes cluster (standalone Deployment, sidecar container, or with [its Helm
-    chart](installation.md#kubernetes))
-2.  **Route your application's traffic** through mock-server — using a Kubernetes Service, `HTTP_PROXY`/`HTTPS_PROXY`
-    environment variables, or `proxyRemoteHost`/`proxyRemotePort` configuration
-3.  **Create forward expectations with chaos profiles** — mock-server forwards matched requests to the real upstream and
-    injects faults according to the chaos profile
-4.  Unmatched requests pass through normally (when `attemptToProxyIfNoMatchingExpectation` is `true`, which is the
-    default)
+1. **Deploy mock-server** in the cluster: as a Deployment with a Service, as a container in the application's pod, or
+   with this project's Helm chart ([Kubernetes](kubernetes.md)).
+2. **Route the application's traffic through it**: point the application at a mock-server Service, set its
+   `HTTP_PROXY` and `HTTPS_PROXY`, or give a sidecar a fixed upstream with `proxyRemoteHost` and `proxyRemotePort`.
+3. **Create forward expectations with a chaos profile.** mock-server forwards the requests they match to the real
+   service and applies the profile to what comes back.
+4. **Everything else passes through.** A request that matches no expectation is forwarded to the host it names,
+   unchanged, as long as `attemptToProxyIfNoMatchingExpectation` is `true`, its default. With `false`, it gets `404`.
 
-mock-server operates at the **HTTP layer (L7)**. Traffic can reach it either through explicit routing (a Kubernetes
-Service, `HTTP_PROXY` / `HTTPS_PROXY` environment variables, or `proxyRemoteHost` / `proxyRemotePort`) or via
-transparent interception — when `transparentProxyEnabled` is set, mock-server accepts traffic redirected to it by
-iptables REDIRECT / TPROXY rules and uses the original destination (or the `Host` header) to choose the forwarding
-target. See [Transparent proxy](transparent-proxy.md) for transparent-interception setup.
+mock-server works on HTTP requests. When the application cannot be pointed at it at all, the traffic can be redirected
+to it instead ([Transparent proxy](transparent-proxy.md)); the expectations stay the same.
 
-Chaos profiles apply to forward action types: `httpForward`, forward template, forward class callback, forward with
-override (`httpOverrideForwardedRequest`), and forward with validation. They do **not** apply to forward object
-callbacks or the unmatched proxy pass-through path. See the compatibility table on the [Chaos testing](chaos-testing.md) page.
+An expectation's `chaos` applies to its forwarding actions: `httpForward`, a forward template, a forward class
+callback, `httpOverrideForwardedRequest`, and a forward with validation. It does not apply to a forward object callback
+or to requests that match nothing. The same profile on an `httpResponse` breaks a mocked answer instead.
 
-## Pattern 1: reverse proxy in front of a dependency
+## In front of a dependency
 
-Route a Kubernetes Service through mock-server so that calls to a dependency go via mock-server, which forwards them to
-the real backend with chaos injection.
-
-### Kubernetes manifests
-
-Deploy mock-server as a standalone Deployment with a Service. Your application calls the mock-server Service instead of
-the real dependency.
+Run mock-server as its own Deployment with a Service, and have the application call that Service where it called the
+dependency.
 
 ```yaml
----
-# mock-server Deployment — acts as a reverse proxy for the payment service
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: payment-chaos-proxy
+  name: payment-chaos
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: payment-chaos-proxy
+      app: payment-chaos
   template:
     metadata:
       labels:
-        app: payment-chaos-proxy
+        app: payment-chaos
     spec:
       containers:
-        - name: mockserver
+        - name: mock-server
           image: quay.io/oxidestack/mock-server:9.2.0-rc.1
           ports:
             - containerPort: 1080
-          env:
-            - name: MOCKSERVER_LOG_LEVEL
-              value: "INFO"
 ---
-# Service that your application calls instead of the real payment-service
 apiVersion: v1
 kind: Service
 metadata:
   name: payment-service-chaos
 spec:
   selector:
-    app: payment-chaos-proxy
+    app: payment-chaos
   ports:
     - port: 8080
       targetPort: 1080
 ```
 
-### Forward expectation with chaos
-
-Create an expectation that matches requests to the payment service and forwards them to the real backend, injecting 503
-errors on 30% of requests with 200ms of added latency:
-
-#### Forward expectation with chaos: code examples
+Then tell it where the real service is and what to break: forward every payment request, answer 30% of them with
+`503`, and delay all of them by 200 ms.
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-import static org.mockserver.model.HttpRequest.request;
-import static org.mockserver.model.HttpForward.forward;
 import static org.mockserver.model.HttpChaosProfile.httpChaosProfile;
-import org.mockserver.model.Delay;
-import java.util.concurrent.TimeUnit;
+import static org.mockserver.model.HttpForward.forward;
+import static org.mockserver.model.HttpRequest.request;
 
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withPath("/payments/.*")
-    )
+import org.mockserver.client.MockServerClient;
+import org.mockserver.model.Delay;
+import org.mockserver.model.HttpForward;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer
+    .when(request().withPath("/payments/.*"))
     .withChaos(
         httpChaosProfile()
             .withErrorStatus(503)
             .withErrorProbability(0.3)
-            .withLatency(new Delay(TimeUnit.MILLISECONDS, 200))
+            .withLatency(Delay.milliseconds(200))
     )
     .forward(
         forward()
@@ -136,597 +111,83 @@ new MockServerClient("localhost", 1080)
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "path": "/payments/.*"
-    },
-    "httpForward": {
-        "host": "payment-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 503,
-        "errorProbability": 0.3,
-        "latency": {
-            "timeUnit": "MILLISECONDS",
-            "value": 200
-        }
-    },
-    "times": {
-        "unlimited": true
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+await mockServer.mockAnyResponse({
+  httpRequest: { path: '/payments/.*' },
+  httpForward: {
+    host: 'payment-service.production.svc.cluster.local',
+    port: 8080,
+    scheme: 'HTTP',
+  },
+  chaos: {
+    errorStatus: 503,
+    errorProbability: 0.3,
+    latency: { timeUnit: 'MILLISECONDS', value: 200 },
+  },
+});
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation, HttpRequest, HttpForward, HttpChaosProfile, Delay, Times
+from mockserver import MockServerClient, HttpRequest, HttpForward, HttpChaosProfile, Delay
 
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation(
-    http_request=HttpRequest(path="/payments/.*"),
-    http_forward=HttpForward(
-        host="payment-service.production.svc.cluster.local",
-        port=8080,
-        scheme="HTTP"
-    ),
-    chaos=HttpChaosProfile(
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.when(
+    HttpRequest(path="/payments/.*")
+).with_chaos(
+    HttpChaosProfile(
         error_status=503,
         error_probability=0.3,
-        latency=Delay(time_unit="MILLISECONDS", value=200)
-    ),
-    times=Times(unlimited=True)
-))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-    MockServer::HttpRequest.new(path: '/payments/.*')
-).with_chaos(
-    MockServer::HttpChaosProfile.new(
-        error_status: 503,
-        error_probability: 0.3,
-        latency: MockServer::Delay.new(time_unit: 'MILLISECONDS', value: 200)
+        latency=Delay(time_unit="MILLISECONDS", value=200),
     )
 ).forward(
-    MockServer::HttpForward.new(
-        host: 'payment-service.production.svc.cluster.local',
-        port: 8080,
-        scheme: 'HTTP'
+    HttpForward(
+        host="payment-service.production.svc.cluster.local",
+        port=8080,
+        scheme="HTTP",
     )
 )
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "httpRequest": {
-        "path": "/payments/.*"
-    },
-    "httpForward": {
-        "host": "payment-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 503,
-        "errorProbability": 0.3,
-        "latency": {
-            "timeUnit": "MILLISECONDS",
-            "value": 200
-        }
-    },
-    "times": {
-        "unlimited": true
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""path"": ""/payments/.*""
-    },
-    ""httpForward"": {
-        ""host"": ""payment-service.production.svc.cluster.local"",
-        ""port"": 8080,
-        ""scheme"": ""HTTP""
-    },
-    ""chaos"": {
-        ""errorStatus"": 503,
-        ""errorProbability"": 0.3,
-        ""latency"": {
-            ""timeUnit"": ""MILLISECONDS"",
-            ""value"": 200
-        }
-    },
-    ""times"": {
-        ""unlimited"": true
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "path": "/payments/.*"
-    },
-    "httpForward": {
-        "host": "payment-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 503,
-        "errorProbability": 0.3,
-        "latency": {
-            "timeUnit": "MILLISECONDS",
-            "value": 200
-        }
-    },
-    "times": {
-        "unlimited": true
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "path": "/payments/.*"
-    },
-    "httpForward": {
-        "host": "payment-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 503,
-        "errorProbability": 0.3,
-        "latency": {
-            "timeUnit": "MILLISECONDS",
-            "value": 200
-        }
-    },
-    "times": {
-        "unlimited": true
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "path": "/payments/.*"
-    },
-    "httpForward": {
-        "host": "payment-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 503,
-        "errorProbability": 0.3,
-        "latency": {
-            "timeUnit": "MILLISECONDS",
-            "value": 200
-        }
-    },
-    "times": {
-        "unlimited": true
-    }
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "path": "/payments/.*" },
+  "httpForward": {
+    "host": "payment-service.production.svc.cluster.local",
+    "port": 8080,
+    "scheme": "HTTP"
+  },
+  "chaos": {
+    "errorStatus": 503,
+    "errorProbability": 0.3,
+    "latency": { "timeUnit": "MILLISECONDS", "value": 200 }
+  }
 }'
 ```
 
 <!-- /tabs -->
 
-Your application connects to `payment-service-chaos:8080` instead of `payment-service:8080`. mock-server forwards every
-request to the real `payment-service.production.svc.cluster.local:8080` and injects errors and latency according to the
-chaos profile. When you are done testing, point your application back to the real service.
+The order service now calls `payment-service-chaos:8080`; when the test is over, point it back at
+`payment-service:8080`.
 
-**Scaling beyond one replica:** the manifests above run a single replica, so the in-line expectation chaos and any `PUT
-/mockserver/serviceChaos` registration apply to that one pod. If you scale the mock-server Deployment to multiple
-replicas behind a Service, run the clustered HA variant ([Centralised deployment](centralised-deployment.md)) so that service-scoped HTTP, TCP and
-gRPC chaos registrations **replicate across every replica** — otherwise a control-plane registration only affects the
-single pod that received it. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
+### More than one replica
 
-## Pattern 2: egress or forward proxy
+Expectations and service profiles live in the pod that received them. With one replica, that is the only pod. To run
+several replicas behind the Service, run them as a cluster with replicated state
+([Centralised deployment](centralised-deployment.md)): expectations and host profiles registered on any replica then
+apply on all of them.
 
-Configure your application to use mock-server as its HTTP(S) proxy by setting `HTTP_PROXY` and `HTTPS_PROXY` environment
-variables. This lets you inject chaos into calls to external APIs without changing hostnames or Services.
+## A proxy for outgoing calls
 
-### Application Deployment with proxy env vars
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: my-app
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: my-app
-  template:
-    metadata:
-      labels:
-        app: my-app
-    spec:
-      containers:
-        - name: app
-          image: my-app:latest
-          env:
-            - name: HTTP_PROXY
-              value: "http://mockserver.chaos.svc.cluster.local:1080"
-            - name: HTTPS_PROXY
-              value: "http://mockserver.chaos.svc.cluster.local:1080"
-            - name: NO_PROXY
-              value: "localhost,127.0.0.1,*.svc.cluster.local"
-```
-
-With these environment variables, your application's HTTP client sends outbound requests via mock-server. Use `NO_PROXY`
-to exclude internal cluster traffic you do not want to route through mock-server.
-
-### Forward expectation for an external API
-
-Inject 429 rate-limit errors on 50% of requests to `api.stripe.com`:
-
-#### Forward expectation with chaos: code examples
-
-<!-- tabs -->
-
-**Java**
-
-```java
-import static org.mockserver.model.HttpRequest.request;
-import static org.mockserver.model.HttpForward.forward;
-import static org.mockserver.model.HttpChaosProfile.httpChaosProfile;
-
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withHeader("Host", "api.stripe.com")
-    )
-    .withChaos(
-        httpChaosProfile()
-            .withErrorStatus(429)
-            .withErrorProbability(0.5)
-            .withRetryAfter("30")
-    )
-    .forward(
-        forward()
-            .withHost("api.stripe.com")
-            .withPort(443)
-            .withScheme(HttpForward.Scheme.HTTPS)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "headers": {
-            "Host": ["api.stripe.com"]
-        }
-    },
-    "httpForward": {
-        "host": "api.stripe.com",
-        "port": 443,
-        "scheme": "HTTPS"
-    },
-    "chaos": {
-        "errorStatus": 429,
-        "errorProbability": 0.5,
-        "retryAfter": "30"
-    },
-    "times": {
-        "unlimited": true
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation, HttpRequest, HttpForward, HttpChaosProfile, KeyToMultiValue, Times
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation(
-    http_request=HttpRequest(
-        headers=[KeyToMultiValue(name="Host", values=["api.stripe.com"])]
-    ),
-    http_forward=HttpForward(
-        host="api.stripe.com",
-        port=443,
-        scheme="HTTPS"
-    ),
-    chaos=HttpChaosProfile(
-        error_status=429,
-        error_probability=0.5,
-        retry_after="30"
-    ),
-    times=Times(unlimited=True)
-))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-    MockServer::HttpRequest.new(
-        headers: [MockServer::KeyToMultiValue.new(name: 'Host', values: ['api.stripe.com'])]
-    )
-).with_chaos(
-    MockServer::HttpChaosProfile.new(
-        error_status: 429,
-        error_probability: 0.5,
-        retry_after: '30'
-    )
-).forward(
-    MockServer::HttpForward.new(
-        host: 'api.stripe.com',
-        port: 443,
-        scheme: 'HTTPS'
-    )
-)
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "httpRequest": {
-        "headers": {
-            "Host": ["api.stripe.com"]
-        }
-    },
-    "httpForward": {
-        "host": "api.stripe.com",
-        "port": 443,
-        "scheme": "HTTPS"
-    },
-    "chaos": {
-        "errorStatus": 429,
-        "errorProbability": 0.5,
-        "retryAfter": "30"
-    },
-    "times": {
-        "unlimited": true
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""headers"": {
-            ""Host"": [""api.stripe.com""]
-        }
-    },
-    ""httpForward"": {
-        ""host"": ""api.stripe.com"",
-        ""port"": 443,
-        ""scheme"": ""HTTPS""
-    },
-    ""chaos"": {
-        ""errorStatus"": 429,
-        ""errorProbability"": 0.5,
-        ""retryAfter"": ""30""
-    },
-    ""times"": {
-        ""unlimited"": true
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "headers": {
-            "Host": ["api.stripe.com"]
-        }
-    },
-    "httpForward": {
-        "host": "api.stripe.com",
-        "port": 443,
-        "scheme": "HTTPS"
-    },
-    "chaos": {
-        "errorStatus": 429,
-        "errorProbability": 0.5,
-        "retryAfter": "30"
-    },
-    "times": {
-        "unlimited": true
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "headers": {
-            "Host": ["api.stripe.com"]
-        }
-    },
-    "httpForward": {
-        "host": "api.stripe.com",
-        "port": 443,
-        "scheme": "HTTPS"
-    },
-    "chaos": {
-        "errorStatus": 429,
-        "errorProbability": 0.5,
-        "retryAfter": "30"
-    },
-    "times": {
-        "unlimited": true
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "headers": {
-            "Host": ["api.stripe.com"]
-        }
-    },
-    "httpForward": {
-        "host": "api.stripe.com",
-        "port": 443,
-        "scheme": "HTTPS"
-    },
-    "chaos": {
-        "errorStatus": 429,
-        "errorProbability": 0.5,
-        "retryAfter": "30"
-    },
-    "times": {
-        "unlimited": true
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Requests to other hosts pass through normally (the default `attemptToProxyIfNoMatchingExpectation` is `true`). Only
-requests matching the expectation receive chaos injection.
-
-## Pattern 3: sidecar proxy
-
-Run mock-server as a sidecar container in the same pod as your application. This keeps the proxy co-located with the
-application and avoids a separate Deployment.
+To break an external API without touching any host name, make mock-server the application's HTTP proxy. Keep the
+cluster's own traffic away from it with `NO_PROXY`:
 
 ```yaml
 apiVersion: apps/v1
@@ -744,46 +205,136 @@ spec:
         app: order-service
     spec:
       containers:
-        # Your application
         - name: order-service
-          image: order-service:latest
+          image: order-service:2.3.0
           env:
-            - name: INVENTORY_SERVICE_URL
-              value: "http://localhost:1080"
-        # mock-server sidecar — forwards to the real inventory service
-        - name: mockserver-sidecar
-          image: quay.io/oxidestack/mock-server:9.2.0-rc.1
-          ports:
-            - containerPort: 1080
-          env:
-            - name: MOCKSERVER_LOG_LEVEL
-              value: "INFO"
-            # Forward all unmatched requests to the real inventory service
-            - name: MOCKSERVER_PROXY_REMOTE_HOST
-              value: "inventory-service.production.svc.cluster.local"
-            - name: MOCKSERVER_PROXY_REMOTE_PORT
-              value: "8080"
+            - name: HTTP_PROXY
+              value: "http://mock-server.chaos.svc.cluster.local:1080"
+            - name: HTTPS_PROXY
+              value: "http://mock-server.chaos.svc.cluster.local:1080"
+            - name: NO_PROXY
+              value: "localhost,127.0.0.1,.svc.cluster.local"
 ```
 
-With `MOCKSERVER_PROXY_REMOTE_HOST` and `MOCKSERVER_PROXY_REMOTE_PORT` set, mock-server forwards all unmatched requests
-to the real inventory service. Add expectations with chaos profiles for specific paths to inject faults:
-
-#### Forward expectation with chaos: code examples
+Then rate-limit half the calls to Stripe: they get `429 Too Many Requests` with `Retry-After: 30`, and the rest reach
+Stripe. Calls to every other host pass through untouched. HTTPS needs the application to
+[trust mock-server's certificate authority](#https).
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-import static org.mockserver.model.HttpRequest.request;
-import static org.mockserver.model.HttpForward.forward;
-import static org.mockserver.model.HttpChaosProfile.httpChaosProfile;
-
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withPath("/inventory/check")
+mockServer
+    .when(request().withHeader("Host", "api.stripe.com"))
+    .withChaos(
+        httpChaosProfile()
+            .withErrorStatus(429)
+            .withErrorProbability(0.5)
+            .withRetryAfter("30")
     )
+    .forward(
+        forward()
+            .withHost("api.stripe.com")
+            .withPort(443)
+            .withScheme(HttpForward.Scheme.HTTPS)
+    );
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.mockAnyResponse({
+  httpRequest: { headers: { Host: ['api.stripe.com'] } },
+  httpForward: { host: 'api.stripe.com', port: 443, scheme: 'HTTPS' },
+  chaos: { errorStatus: 429, errorProbability: 0.5, retryAfter: '30' },
+});
+```
+
+**Python**
+
+```python
+mock_server.when(
+    HttpRequest(headers={"Host": ["api.stripe.com"]})
+).with_chaos(
+    HttpChaosProfile(error_status=429, error_probability=0.5, retry_after="30")
+).forward(
+    HttpForward(host="api.stripe.com", port=443, scheme="HTTPS")
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "headers": { "Host": ["api.stripe.com"] } },
+  "httpForward": { "host": "api.stripe.com", "port": 443, "scheme": "HTTPS" },
+  "chaos": { "errorStatus": 429, "errorProbability": 0.5, "retryAfter": "30" }
+}'
+```
+
+<!-- /tabs -->
+
+An injected error carries a JSON body that says it was injected:
+
+```text
+HTTP/1.1 429 Too Many Requests
+content-type: application/json
+Retry-After: 30
+content-length: 73
+
+{"error":{"type":"chaos_injected","message":"injected HTTP chaos error"}}
+```
+
+## A sidecar in the application's pod
+
+A mock-server container in the application's own pod needs no Deployment of its own. Give it the real service as its
+fixed upstream, with `MOCKSERVER_PROXY_REMOTE_HOST` and `MOCKSERVER_PROXY_REMOTE_PORT`, and point the application at
+`localhost:1080`. Every request that no expectation matches then goes to that upstream:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: order-service:2.3.0
+          env:
+            - name: INVENTORY_SERVICE_URL
+              value: "http://localhost:1080"
+        - name: mock-server
+          image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+          ports:
+            - containerPort: 1080
+          env:
+            - name: MOCKSERVER_PROXY_REMOTE_HOST
+              value: "inventory-service.production.svc.cluster.local"
+            - name: MOCKSERVER_PROXY_REMOTE_PORT
+              value: "8080"
+```
+
+Then break one path on a schedule. This profile lets the first 3 stock checks through, fails the next 5 with `500`,
+and lets every one after them through again, which shows whether the order service's retries and circuit breaker
+open and close as intended:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+mockServer
+    .when(request().withPath("/inventory/check"))
     .withChaos(
         httpChaosProfile()
             .withErrorStatus(500)
@@ -802,369 +353,109 @@ new MockServerClient("localhost", 1080)
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "path": "/inventory/check"
-    },
-    "httpForward": {
-        "host": "inventory-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 500,
-        "errorProbability": 1.0,
-        "succeedFirst": 3,
-        "failRequestCount": 5
-    },
-    "times": {
-        "unlimited": true
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
+await mockServer.mockAnyResponse({
+  httpRequest: { path: '/inventory/check' },
+  httpForward: {
+    host: 'inventory-service.production.svc.cluster.local',
+    port: 8080,
+    scheme: 'HTTP',
+  },
+  chaos: { errorStatus: 500, errorProbability: 1.0, succeedFirst: 3, failRequestCount: 5 },
+});
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation, HttpRequest, HttpForward, HttpChaosProfile, Times
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation(
-    http_request=HttpRequest(path="/inventory/check"),
-    http_forward=HttpForward(
-        host="inventory-service.production.svc.cluster.local",
-        port=8080,
-        scheme="HTTP"
-    ),
-    chaos=HttpChaosProfile(
-        error_status=500,
-        error_probability=1.0,
-        succeed_first=3,
-        fail_request_count=5
-    ),
-    times=Times(unlimited=True)
-))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-    MockServer::HttpRequest.new(path: '/inventory/check')
+mock_server.when(
+    HttpRequest(path="/inventory/check")
 ).with_chaos(
-    MockServer::HttpChaosProfile.new(
-        error_status: 500,
-        error_probability: 1.0,
-        succeed_first: 3,
-        fail_request_count: 5
-    )
+    HttpChaosProfile(error_status=500, error_probability=1.0, succeed_first=3, fail_request_count=5)
 ).forward(
-    MockServer::HttpForward.new(
-        host: 'inventory-service.production.svc.cluster.local',
-        port: 8080,
-        scheme: 'HTTP'
-    )
+    HttpForward(host="inventory-service.production.svc.cluster.local", port=8080, scheme="HTTP")
 )
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "httpRequest": {
-        "path": "/inventory/check"
-    },
-    "httpForward": {
-        "host": "inventory-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 500,
-        "errorProbability": 1.0,
-        "succeedFirst": 3,
-        "failRequestCount": 5
-    },
-    "times": {
-        "unlimited": true
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""path"": ""/inventory/check""
-    },
-    ""httpForward"": {
-        ""host"": ""inventory-service.production.svc.cluster.local"",
-        ""port"": 8080,
-        ""scheme"": ""HTTP""
-    },
-    ""chaos"": {
-        ""errorStatus"": 500,
-        ""errorProbability"": 1.0,
-        ""succeedFirst"": 3,
-        ""failRequestCount"": 5
-    },
-    ""times"": {
-        ""unlimited"": true
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "path": "/inventory/check"
-    },
-    "httpForward": {
-        "host": "inventory-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 500,
-        "errorProbability": 1.0,
-        "succeedFirst": 3,
-        "failRequestCount": 5
-    },
-    "times": {
-        "unlimited": true
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "path": "/inventory/check"
-    },
-    "httpForward": {
-        "host": "inventory-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 500,
-        "errorProbability": 1.0,
-        "succeedFirst": 3,
-        "failRequestCount": 5
-    },
-    "times": {
-        "unlimited": true
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "path": "/inventory/check"
-    },
-    "httpForward": {
-        "host": "inventory-service.production.svc.cluster.local",
-        "port": 8080,
-        "scheme": "HTTP"
-    },
-    "chaos": {
-        "errorStatus": 500,
-        "errorProbability": 1.0,
-        "succeedFirst": 3,
-        "failRequestCount": 5
-    },
-    "times": {
-        "unlimited": true
-    }
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "path": "/inventory/check" },
+  "httpForward": {
+    "host": "inventory-service.production.svc.cluster.local",
+    "port": 8080,
+    "scheme": "HTTP"
+  },
+  "chaos": { "errorStatus": 500, "errorProbability": 1.0, "succeedFirst": 3, "failRequestCount": 5 }
 }'
 ```
 
 <!-- /tabs -->
 
-This example lets the first 3 requests to `/inventory/check` succeed, then injects 500 errors on requests 4 through 8,
-and recovers to normal responses after that. This is useful for testing retry logic and circuit breakers. See [Chaos testing](chaos-testing.md#stateful--count-based-faults) for more on `succeedFirst` and `failRequestCount`.
+Eight stock checks in a row then get `200 200 200 500 500 500 500 500`, and the ninth `200`.
 
-## Deploying with Helm
+## With the Helm chart
 
-[This project's Helm chart](installation.md#kubernetes) deploys a standalone mock-server instance; its values are named
-as MockServer's chart names them. You can configure it as a reverse proxy using `app.proxyRemoteHost` and
-`app.proxyRemotePort` (which map to the `PROXY_REMOTE_HOST` and `PROXY_REMOTE_PORT` environment variables in the
-Deployment template), and inject a `mockserver.properties` file via the chart's `app.config` values for additional
-settings.
+This project's chart deploys mock-server as its own Deployment and Service, which is the first pattern.
+`app.proxyRemoteHost` and `app.proxyRemotePort` set its fixed upstream, and `app.config.properties` takes further
+settings as the text of a `mockserver.properties` file:
 
-```bash nocheck
-# Install mock-server as a reverse proxy for the inventory service
-helm install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
-  --set app.proxyRemoteHost="inventory-service.production.svc.cluster.local" \
-  --set app.proxyRemotePort="8080" \
+```sh
+helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.2.0-rc.1 \
+  --set app.proxyRemoteHost=inventory-service.production.svc.cluster.local \
+  --set-string app.proxyRemotePort=8080 \
   --set service.type=ClusterIP
 ```
 
-Then create forward expectations with chaos profiles via the mock-server API (using `curl`, a client library, or the
-dashboard UI).
+Then create the forward expectations with a client, `curl` or the [dashboard](dashboard.md). The chart has no sidecar:
+for the third pattern, add the container to the application's Deployment as shown.
 
-The Helm chart does **not** have a built-in sidecar template. For sidecar deployments, add mock-server as a container
-directly in your application's Deployment manifest as shown in [Pattern 3](#pattern-3-sidecar-proxy) above.
+## HTTPS
 
-## HTTPS interception
+mock-server answers HTTPS with certificates it makes for each host, signed by its certificate authority, so the
+application must trust that authority or its TLS handshakes fail. Three ways to have one:
 
-mock-server can intercept and forward HTTPS traffic, but clients must **trust mock-server's Certificate Authority (CA)**
-for this to work. mock-server dynamically generates TLS certificates for upstream hosts, signed by its CA. Without
-trust, clients will reject mock-server's certificates with TLS handshake errors.
+- **The built-in authority**, by default. Fetch its certificate from the server, and add it to the application's trust
+  store:
 
-**How to establish trust:**
+  ```bash
+  curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
+  ```
 
-- **Default CA:** mock-server ships with a default CA certificate (`CertificateAuthorityCertificate.pem`, the same as
-  MockServer's) built into the server. Add this certificate to your application's trust store.
-- **Dynamic CA:** Set `MOCKSERVER_DYNAMICALLY_CREATE_CERTIFICATE_AUTHORITY_CERTIFICATE=true` and
-  `MOCKSERVER_DIRECTORY_TO_SAVE_DYNAMIC_SSL_CERTIFICATE=/certs` to generate a unique CA on startup. Mount the output
-  directory as a shared volume between the mock-server container and your application container, then add the generated
-  CA PEM to your application's trust store.
-- **Custom CA:** Provide your own CA certificate and private key via `mockserver.certificateAuthorityCertificate` and
-  `mockserver.certificateAuthorityPrivateKey`.
+- **One the server generates at start**, unique to it: set
+  `MOCKSERVER_DYNAMICALLY_CREATE_CERTIFICATE_AUTHORITY_CERTIFICATE=true` and
+  `MOCKSERVER_CERTIFICATE_DIRECTORY_TO_SAVE_DYNAMIC_SSL_CERTIFICATE=/certs`, and share `/certs` between the mock-server
+  container and the application's as a volume. The chart's `app.dynamicCertificateDir.enabled=true` mounts a writable
+  directory for it.
+- **Your own**, with `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`.
 
-**For JVM applications**, add the CA certificate to the JVM trust store:
+A JVM trusts it once it is in the JVM's trust store:
 
 ```sh
-keytool -import -trustcacerts -keystore $JAVA_HOME/lib/security/cacerts \
-  -storepass changeit -noprompt -alias mockserver-ca \
-  -file /certs/CertificateAuthorityCertificate.pem
+keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -storepass changeit -noprompt
 ```
 
-**For non-JVM applications**, mount the CA PEM file and configure the application or OS trust store (e.g.
-`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, or `NODE_EXTRA_CA_CERTS`).
+Other runtimes read a file named by `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` (Python's `requests`) or
+`NODE_EXTRA_CA_CERTS` (Node.js). [HTTPS and TLS](tls.md) has the rest, mutual TLS included.
 
-See [HTTPS and TLS](tls.md) for full details on the server's TLS architecture, including mTLS and custom certificate chains.
+mock-server breaks HTTP requests and responses, and TCP connections with [TCP-layer chaos](chaos-testing.md); it does
+not change packets of other protocols.
 
-**Important:** mock-server proxies and mocks at L7 (HTTP/HTTPS), but it **can** be placed in-path transparently via
-Linux iptables `REDIRECT` / `TPROXY` (set `transparentProxyEnabled` to `true` — see [Transparent
-proxy](transparent-proxy.md)), and it can inject transport-layer faults via TCP-Layer Chaos. It does not rewrite or
-manipulate arbitrary raw (non-HTTP) packets.
+## Only the requests you choose
 
-## Selective chaos scope
+Faults reach only the requests an expectation with a chaos profile matches. Choose them by host, path, method or
+header as with any expectation: latency on `/api/search` and nothing on `/api/orders`, errors for one tenant's header
+and none for the others. Everything else is answered by other expectations or forwarded unchanged.
 
-Chaos is injected only for requests that match an expectation with a chaos profile. All other requests are either
-handled by other expectations or, if `attemptToProxyIfNoMatchingExpectation` is `true` (the default), forwarded to the
-original destination unchanged.
+To break every forward to a host at once, without a `chaos` on each expectation, register a profile for the host with
+`PUT /mockserver/serviceChaos` ([Chaos orchestrators](chaos-orchestrators.md)).
 
-This means you can inject chaos into specific hosts, paths, or header combinations while leaving everything else
-untouched. For example, you could inject latency into calls to `/api/slow-endpoint` while leaving `/api/fast-endpoint`
-and all other paths operating normally.
+## Where to go next
 
-The `attemptToProxyIfNoMatchingExpectation` property (environment variable:
-`MOCKSERVER_ATTEMPT_TO_PROXY_IF_NO_MATCHING_EXPECTATION`) controls what happens to unmatched requests. When `true`
-(default), unmatched requests are forwarded to their original destination based on the Host header. When `false`,
-unmatched requests receive a 404. See [Configuration](configuration.md) for details.
-
-## FAQ
-
-### How do I inject faults into a service's external API calls in Kubernetes?
-
-Deploy mock-server as a sidecar or standalone proxy in your Kubernetes cluster, set your application's `HTTP_PROXY` /
-`HTTPS_PROXY` environment variables to point at mock-server, and create forward expectations with chaos profiles for the
-target hosts. mock-server forwards requests to the real upstream and probabilistically injects errors or latency into
-the responses it relays back. See [Pattern 2: egress or forward proxy](#pattern-2-egress-or-forward-proxy) above.
-
-### How do I make a dependency intermittently fail in a cluster?
-
-Place mock-server between your application and the dependency using a Kubernetes Service that routes to mock-server
-instead of the real backend. Create a forward expectation that sends requests to the real upstream host and attach a
-chaos profile with an `errorStatus` (e.g. 503), an `errorProbability` (e.g. 0.3 for 30% failures), and optionally a
-`latency` delay. Only matched requests get chaos; other traffic passes through normally. See [Pattern 1: reverse
-proxy](#pattern-1-reverse-proxy-in-front-of-a-dependency) above.
-
-### Does mock-server support transparent traffic interception in Kubernetes?
-
-Yes. Set `transparentProxyEnabled` to `true` and mock-server intercepts traffic redirected to it by iptables REDIRECT /
-TPROXY rules, using the original destination (or the `Host` header) to choose the forwarding target — see [Transparent
-proxy](transparent-proxy.md) for setup. Alternatively, route traffic explicitly via `HTTP_PROXY` / `HTTPS_PROXY`
-environment variables, a Kubernetes Service, or the `proxyRemoteHost` / `proxyRemotePort` configuration.
-
-### How do I intercept HTTPS traffic through mock-server in Kubernetes?
-
-Clients must trust mock-server's Certificate Authority (CA). mock-server dynamically generates TLS certificates signed
-by its CA. You can use the default CA certificate bundled with mock-server, generate a unique one with
-`dynamicallyCreateCertificateAuthorityCertificate`, or provide your own CA. Add the CA certificate to your application's
-trust store. See [HTTPS interception](#https-interception) above and [HTTPS and TLS](tls.md).
-
-## Related pages
-
-- [Chaos testing](chaos-testing.md) — chaos profile fields, examples, and compatibility table
-- [Chaos orchestrators](chaos-orchestrators.md) — Chaos Toolkit, AWS FIS, Azure Chaos Studio and LitmusChaos recipes
-  against the control plane
-- [Network latency](network-latency.md) — use the same in-path deployment to capture per-request timing, export HAR with
-  breakdowns, and track latency percentiles
-- [HTTPS and TLS](tls.md) — CA certificates, mTLS, and TLS trust chains
-- [Configuration](configuration.md) — all properties including `proxyRemoteHost`, `proxyRemotePort`, and
-  `attemptToProxyIfNoMatchingExpectation`
-- [Isolating a single service](isolating-single-service.md) — using mock-server as a reverse proxy to isolate a service
-  for debugging
-
----
-
-*Derived from MockServer's documentation, [Chaos Proxy in Kubernetes](https://www.mock-server.com/mock_server/chaos_testing_kubernetes.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| choose and combine faults: errors, latency, drops, slow bodies, quotas, outages | [Chaos testing](chaos-testing.md) |
+| run an experiment from Chaos Toolkit, AWS FIS, Azure Chaos Studio or LitmusChaos | [Chaos orchestrators](chaos-orchestrators.md) |
+| redirect traffic to mock-server without changing the application | [Transparent proxy](transparent-proxy.md) |
+| measure each request's timing through the same proxy | [Network latency](network-latency.md) |
+| put mock-server in front of one service to debug it | [Isolating a single service](isolating-single-service.md) |
