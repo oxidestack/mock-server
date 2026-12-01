@@ -142,13 +142,13 @@ export default defineConfig({
         {
           ...t('Proxying', 'Проксирование', '代理', 'Proxy'),
           items: [
-            // { ...t('Getting started proxying', 'Первые шаги с прокси', '代理入门', 'Primeros pasos con el proxy'), slug: 'proxy' },
-            // { ...t('Configuring the system under test', 'Настройка тестируемой системы', '配置被测系统', 'Configurar el sistema bajo prueba'), slug: 'configuring-sut' },
-            // { ...t('Record and replay', 'Запись и воспроизведение', '录制与回放', 'Grabar y reproducir'), slug: 'record-and-replay' },
-            // { ...t('Verifying proxied requests', 'Проверка проксированных запросов', '验证代理请求', 'Verificar peticiones proxificadas'), slug: 'proxy-verification' },
-            // { ...t('Debugging proxied traffic', 'Отладка проксированного трафика', '调试代理流量', 'Depurar tráfico proxificado'), slug: 'debugging-proxied-traffic' },
-            // { ...t('Network latency', 'Сетевые задержки', '网络延迟', 'Latencia de red'), slug: 'network-latency' },
-            // { ...t('Isolating a single service', 'Изоляция одного сервиса', '隔离单个服务', 'Aislar un servicio'), slug: 'isolating-single-service' },
+            { ...t('Getting started proxying', 'Первые шаги с прокси', '代理入门', 'Primeros pasos con el proxy'), slug: 'proxy' },
+            { ...t('Configuring the system under test', 'Настройка тестируемой системы', '配置被测系统', 'Configurar el sistema bajo prueba'), slug: 'configuring-sut' },
+            { ...t('Record and replay', 'Запись и воспроизведение', '录制与回放', 'Grabar y reproducir'), slug: 'record-and-replay' },
+            { ...t('Verifying proxied requests', 'Проверка проксированных запросов', '验证代理请求', 'Verificar peticiones proxificadas'), slug: 'proxy-verification' },
+            { ...t('Debugging proxied traffic', 'Отладка проксированного трафика', '调试代理流量', 'Depurar tráfico proxificado'), slug: 'debugging-proxied-traffic' },
+            { ...t('Network latency', 'Сетевые задержки', '网络延迟', 'Latencia de red'), slug: 'network-latency' },
+            { ...t('Isolating a single service', 'Изоляция одного сервиса', '隔离单个服务', 'Aislar un servicio'), slug: 'isolating-single-service' },
           ],
         },
         {
