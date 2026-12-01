@@ -723,7 +723,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // gRPC stream responses are not supported in the PHP client;
@@ -756,7 +755,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1081,7 +1079,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // gRPC bidi responses are not supported in the PHP client;
@@ -1122,7 +1119,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 

@@ -719,7 +719,6 @@ client.put("http://localhost:1080/mockserver/verify")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // OpenAPI matchers are not supported in the PHP client;
@@ -740,7 +739,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -920,7 +918,6 @@ client.put("http://localhost:1080/mockserver/verify")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // OpenAPI matchers are not supported in the PHP client;
@@ -942,7 +939,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1091,7 +1087,6 @@ client.put("http://localhost:1080/mockserver/verify")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // verify by expectation ID is not supported in the PHP client;
@@ -1107,7 +1102,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2290,7 +2284,6 @@ client.put("http://localhost:1080/mockserver/verifySequence")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // OpenAPI matchers in verification sequences are not supported in the
@@ -2318,7 +2311,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2509,7 +2501,6 @@ client.put("http://localhost:1080/mockserver/verifySequence")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // verify sequence by expectation IDs is not supported in the PHP
@@ -2531,7 +2522,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2706,7 +2696,6 @@ client.verify_sequence_with_responses(
 
 **PHP**
 
-{% raw %}
 
 ```php
 use MockServer\MockServerClient;
@@ -2726,7 +2715,6 @@ $client->verifySequenceWithResponses(
 );
 ```
 
-{% endraw %}
 
 **REST API**
 

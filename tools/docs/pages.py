@@ -127,6 +127,10 @@ def check(rows: list[Row], site: Path | None, strict: bool) -> tuple[list[str], 
                 errors.append(f"{page}: derived from {', '.join(sorted(want))}; not written yet, or without the attribution notice (site/WRITING.md)")
             continue
         ported += 1
+        # Upstream's Jekyll tags have no meaning here and would show on the page as text.
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "{%" in line:
+                errors.append(f"{page}:{n}: a Liquid tag from upstream's site, which this site shows as text")
         if set(got) != want:
             errors.append(
                 f"{page}: its attribution notice names {', '.join(sorted(set(got))) or 'nothing'}; "

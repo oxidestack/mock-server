@@ -240,7 +240,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -264,7 +263,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -489,7 +487,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -511,7 +508,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -720,7 +716,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -744,7 +739,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -962,7 +956,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -984,7 +977,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1203,7 +1195,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -1226,7 +1217,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1517,7 +1507,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -1540,7 +1529,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1756,7 +1744,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -1780,7 +1767,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2086,7 +2072,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -2110,7 +2095,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2355,7 +2339,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -2381,7 +2364,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2637,7 +2619,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -2666,7 +2647,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -2900,7 +2880,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -2928,7 +2907,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -3187,7 +3165,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 // chaos profiles are not supported in the PHP client;
@@ -3211,7 +3188,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -3966,7 +3942,6 @@ client.put("http://localhost:1080/mockserver/expectation")
 
 **PHP**
 
-{% raw %}
 
 ```php
 <?php
@@ -4003,7 +3978,6 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 

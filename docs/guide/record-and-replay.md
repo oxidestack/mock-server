@@ -1476,7 +1476,6 @@ let recorded = client.retrieve_request_responses(Some(&filter)).unwrap();
 
 **PHP**
 
-{% raw %}
 
 ```php
 // no built-in request/response pair retrieve method; use curl
@@ -1491,7 +1490,6 @@ $recorded = json_decode(curl_exec($ch), true);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
@@ -1735,7 +1733,6 @@ let har = response.text().unwrap();
 
 **PHP**
 
-{% raw %}
 
 ```php
 // no built-in HAR retrieve method; use curl
@@ -1750,7 +1747,6 @@ $har = json_decode(curl_exec($ch), true);
 curl_close($ch);
 ```
 
-{% endraw %}
 
 **REST API**
 
