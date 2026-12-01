@@ -211,7 +211,7 @@ export function page(results) {
     '  window ends are logged without being counted as completed, so a server that drops none shows none.',
     '- Memory is mostly the retained event log. Its size is `maxLogEntries` (`MOCKSERVER_MAX_LOG_ENTRIES`), derived from',
     '  the available memory as MockServer derives it; a column with a smaller value shows what lowering it does',
-    `  ([Configuration](${BASE}/configuration/#memory-bounding-properties)).`,
+    `  ([Configuration](${BASE}/configuration/#memory-usage-configuration)).`,
     '- One run on one machine: another machine, another CPU limit or another load gives other figures. The',
     '  comparison between the two servers in the same run holds better than either absolute figure.',
     '',
