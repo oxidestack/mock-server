@@ -211,7 +211,7 @@ Add the rule's module, without its `mockserver-netty`, and the launcher:
 ```
 
 Any test method can then use the `mockServerClient` field to
-[create expectations](getting-started.md#1-set-up-expectations) or verify requests ([Verification](verification.md)).
+[create expectations](getting-started.md#tell-it-what-to-answer) or verify requests ([Verification](verification.md)).
 
 The rule's constructors:
 
@@ -1135,7 +1135,7 @@ This builds the executable `target/release/mock-server`. Run it as in
 [Installation](installation.md#build-the-binary) says what the build needs for the embedded dashboard, and how to
 build the container image (`make image`).
 
-**Next:** once the server is running, [set up expectations](getting-started.md#1-set-up-expectations) to create your
+**Next:** once the server is running, [set up expectations](getting-started.md#tell-it-what-to-answer) to create your
 first mock. Running it in a test suite? [Fast tests](fast-tests.md) gives the patterns that keep the cost per test down to
 milliseconds.
 

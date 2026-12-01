@@ -240,8 +240,7 @@ function freshness(source, from, locale) {
 /** The translations whose original changed since, for the build's log. */
 const outdated = []
 
-/** A GitHub alert's type → the Starlight aside it becomes (site/WRITING.md, "Saying what this server does
- * differently"). */
+/** A GitHub alert's type → the Starlight aside it becomes (site/WRITING.md, "Asides"). */
 const ASIDES = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'note', WARNING: 'caution', CAUTION: 'danger' }
 
 /** `> [!WARNING]` and the quoted lines after it as a Starlight aside, `:::caution` … `:::`. */

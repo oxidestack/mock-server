@@ -38,9 +38,9 @@ Nothing is copied into this directory by hand. Every build runs [`scripts/stage.
 
 `src/content/docs/`, `dist/`, `.astro/` and `node_modules/` are build output, ignored by git: edit `README.md` or
 `docs/guide/…`, never a staged page. A new guide page is staged by being there; it appears in the navigation once
-[`astro.config.mjs`](astro.config.mjs)'s `sidebar` names it. How a page is written, its examples checked and a page
-ported from MockServer's website attributed: [`WRITING.md`](WRITING.md); which page of that website becomes which
-page here: [`upstream-pages.md`](upstream-pages.md).
+[`astro.config.mjs`](astro.config.mjs)'s `sidebar` names it. How a page is written, its examples checked and its diagrams
+drawn: [`WRITING.md`](WRITING.md); which topics the guide covers, and which pages are still to rewrite:
+[`upstream-pages.md`](upstream-pages.md).
 
 ## Versions
 
@@ -117,9 +117,17 @@ make site
 to a page that does not exist or to an anchor that is not a heading of its page, and the staging fails on a link to a
 file that is not in the repository. Before `npm ci` fetches anything, [`scripts/licences.mjs`](scripts/licences.mjs)
 holds every package of the lockfile to `deny.toml`'s licence allowlist (the CNCF's allowed third-party licences); the
-few build tools outside it (libvips, lightningcss, three BlueOak-licensed helpers, CSS syntax data) are listed there
-by name with the licence they were reviewed under: each runs only during the build, and nothing of theirs is in
-`dist/`, which the CNCF policy treats as internal tooling needing no exception.
+few build tools outside it (libvips, lightningcss, three BlueOak-licensed helpers, CSS syntax data, the diagrams' graph
+layout) are listed there by name with the licence they were reviewed under: each runs only during the build, and
+nothing of theirs is in `dist/`, which the CNCF policy treats as internal tooling needing no exception.
+
+A diagram is a ` ```mermaid ` block of its page ([`WRITING.md`](WRITING.md), "Diagrams"), which GitHub draws itself.
+On the site, [`scripts/diagrams.mjs`](scripts/diagrams.mjs), a plugin of Astro's Markdown processor, draws it at build
+time as an inline SVG with [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid): no browser in the build
+and no script on the page. Its colours are CSS variables that [`src/styles/diagrams.css`](src/styles/diagrams.css)
+binds to Starlight's, so a diagram follows the light and dark themes and the theme switcher. A diagram that does not
+parse, or has no `accTitle:`, fails the build, naming its page and line. Its tests:
+`node --test site/scripts/diagrams.test.mjs`, which `build.sh` runs.
 
 ## Where it is served from
 

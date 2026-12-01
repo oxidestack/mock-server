@@ -135,8 +135,8 @@ forgot to sign off is signed off again with `git commit --amend -s --no-edit`, o
 - One change per pull request, with the tests that show it: a bug fix comes with the scenario that failed before it.
 - A change to what a client sends or gets back, a property, an environment variable or a flag updates the guide that
   documents it (`docs/guide/`) in the same pull request, and its translations or says which it leaves behind. A guide
-  page is written as [`site/WRITING.md`](site/WRITING.md) says: its examples are run against the server
-  (`make docs-check`), and a page ported from MockServer's website keeps that site's attribution.
+  page is written as [`site/WRITING.md`](site/WRITING.md) says: its own words, examples and diagrams, the
+  examples run against the server (`make docs-check`).
 - A new difference from MockServer is never merged as accepted: it is a row in `docs/divergences.md` with the reason
   it is not yet matched.
 - For a larger change, start with an issue or a discussion, so that the approach is agreed before the code is written.

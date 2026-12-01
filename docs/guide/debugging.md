@@ -778,7 +778,7 @@ It is possible to retrieve the recorded requests and responses as expectations s
 expectations to simulation a system.
 
 Expectations are returned in the order they have been recorded. The expectations are returned can be filter using a
-[request matcher](getting-started.md#request-matchers-and-actions).
+[request matcher](creating-expectations.md#request-matchers).
 
 ### Retrieve all recorded expectations
 
@@ -1337,7 +1337,7 @@ expectation.
 It is possible to retrieve the recorded requests, as show below in the code examples.
 
 Requests are returned in the order they have been recorded. Which requests are returned can be filter using a [request
-matcher](getting-started.md#request-matchers-and-actions).
+matcher](creating-expectations.md#request-matchers).
 
 ### Retrieve all recorded requests
 
@@ -1693,7 +1693,7 @@ expectation.
 It is possible to retrieve the recorded requests and their responses, as show below in the code examples.
 
 Requests and responses are returned in the order they have been recorded. Which requests are returned can be filter
-using a [request matcher](getting-started.md#request-matchers-and-actions).
+using a [request matcher](creating-expectations.md#request-matchers).
 
 ### Retrieve all recorded requests and responses
 

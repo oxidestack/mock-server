@@ -84,7 +84,7 @@ process.on('SIGTERM', function () {
 
 > [!WARNING]
 > **Not in this server.** `mockserver-node` downloads and starts Java MockServer, not this server. Start mock-server
-> with its image or binary ([Getting started](getting-started.md#0-start-the-server)) and leave out `mockserver-node`;
+> with its image or binary ([Getting started](getting-started.md#start-the-server)) and leave out `mockserver-node`;
 > the forwarding rules below are created the same way against it.
 
 The forwarding rules themselves — two `httpForward` expectations — are just regular expectations, so they can be created

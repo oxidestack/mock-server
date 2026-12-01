@@ -1,93 +1,143 @@
 # Writing a guide page
 
-How a page of `docs/guide/` is written, above all one ported from MockServer's website: every page there has its
-counterpart here ([`upstream-pages.md`](upstream-pages.md) maps them), written out in full for this server — the same
-depth and the same examples, each example run against this server, and what this server does differently said where
-it applies. [`docs/guide/getting-started.md`](../docs/guide/getting-started.md) is a page written to these rules;
-read it beside this file. [`README.md`](README.md) says how the site is built from these pages; CONTRIBUTING's
+The guide, `docs/guide/`, is this project's own documentation: every page is written for mock-server, in its own
+words, with its own structure, examples and diagrams, and says what this server does as a plain fact about it.
+[`docs/guide/getting-started.md`](../docs/guide/getting-started.md) is a page written to these rules; read it beside
+this file. [`README.md`](README.md) says how the site is built from the pages, and CONTRIBUTING's
 [pull request](../CONTRIBUTING.md#pull-requests) and [translation](../CONTRIBUTING.md#translating-the-documentation)
-rules apply as they do to every page.
+rules apply to every page.
 
-## Where a page lives
+Most pages were first ported from MockServer's website and are being written anew, one by one: they are the list
+*Still to rewrite* of [`upstream-pages.md`](upstream-pages.md), and [Rewriting a page](#rewriting-a-page) says how
+one leaves it. Everything else in this file applies to every page, new or rewritten.
 
-- A page is one file, `docs/guide/<name>.md`, its name the one the map gives it (lower case, words joined by `-`). It
-  is served at `/mock-server/<name>/`. The directory is flat: the sidebar, not the path, groups the pages.
-- The sidebar is `sidebar` in [`astro.config.mjs`](astro.config.mjs): a page appears there once it is named in its
-  group, in the map's order, with its label in the four languages (`t('Stateful scenarios', 'Сценарии с состоянием',
-  '有状态场景', 'Escenarios con estado')`). A group's entries are listed for every page of the map; the ones not
-  written yet are commented out, and writing a page uncomments its line.
-- A page upstream merges into another (a map row with `#section`) is a `##` section of that page, under the heading
-  the anchor is the slug of.
+## Planning a page
 
-## The shape of a page
+Decide three things before writing a sentence:
+
+1. **Who arrives, and from where.** Someone writing their first test, someone moving a suite from another server,
+   someone running the server for a team. What do they already know, and what did the page that linked here promise?
+2. **What they came to do.** The page opens with that task and the shortest path that works, as commands they can
+   paste. A reader who stops after the first section should have something running.
+3. **What they will look up later.** Every option, field and default goes into reference sections after the tasks,
+   as tables, or onto a page of its own when it is long ([Configuration](../docs/guide/configuration.md) for
+   properties, [API reference](../docs/guide/api.md) for endpoints). A task section links to the reference; it does
+   not repeat it.
+
+The topics a page owes its reader are its rows of [`upstream-pages.md`](upstream-pages.md): a topic is covered when a
+reader can do that thing from our page. Learn how the server behaves from the server itself (send the request, run
+the example check), its code and tests, and [`docs/divergences.md`](../docs/divergences.md); never from another
+site's prose. A sentence is never translated or paraphrased from another text: close it, and write what you found.
+
+### The shape of a page
 
 ```markdown
 # Stateful scenarios
 
-One or two sentences: what the page covers and when a reader needs it.
+What the page lets you do, and when you need it: two or three sentences.
 
-## A section per upstream section, in upstream's order
+(A diagram, when the flow or the shape of the thing is the point.)
 
-...
+## A task, as the reader would name it
 
----
+The shortest path that works, then what each part means.
 
-*Derived from ... (the attribution notice, below)*
+## How it works
+
+The model behind the tasks: what the server keeps, in what order it decides.
+
+## Reference
+
+Every field or option, with its default, in a table.
+
+## Where to go next (optional)
 ```
 
-- **No frontmatter.** The staging writes it: the title is the first `# ` heading, the edit link the file. The title
-  is upstream's, made plain: *Stateful Scenarios* is `# Stateful scenarios`, sentence case, no `<br/>`, no
-  "MockServer" unless the page is about MockServer itself.
-- **No languages line** on a new page. The line (`<!-- languages:begin -->` … `<!-- languages:end -->`) links the
-  page's translations and only those, so it is added with the first translation.
-- **Sections follow upstream's**, in its order, each upstream `<h2>` a `##`, each `<h3>` a `###`. Upstream's
-  collapsible example buttons ("match request by path", "respond with a delay") are each a `###` (or `####` under a
-  `###`) in sentence case, the button's text as written, followed by the example's prose and its code tabs. The
-  right-hand table of contents lists `##` and `###`, so the catalogue of examples is navigable as upstream's is.
-- **Anchors are ours.** A heading's anchor is its slug (`## Request matchers` is `#request-matchers`); upstream's
-  `id`s (`#request_matchers`, `#button_match_request_by_path`) are not kept. A link to a section of another page uses
-  our slug, and the build fails on one that does not exist.
-- **Markdown only.** No HTML elements: upstream's `<span class="inline_code">` is `` `code` ``, its tables Markdown
-  tables, its `<ul>`/`<ol>` lists, `&mdash;` a `—`, `-&gt;` in code `->`. The only HTML is the comments this file
-  names (tabs, example check). An image is copied, unchanged, from upstream's `images/` into
-  `site/src/assets/upstream/` and linked from there (`![…](../../site/src/assets/upstream/<file>)`); there is no other
-  kind. A table of contents upstream writes by hand ("On this page") is left out: Starlight draws one.
-- **Ends with the attribution notice** when the page is derived from upstream's ([Attribution](#attribution)).
+- **No frontmatter.** The staging writes it: the title is the first `# ` heading, sentence case, naming the thing or
+  the task (*Stateful scenarios*, *Verifying requests*).
+- **One running example.** A page follows one small, believable scenario through its sections (*Getting started*
+  mocks an inventory service; its item 42 appears in every example), so each example builds on the one before and
+  the reader never re-reads a setup.
+- **Headings are the reader's words.** *Reset between tests*, not *The reset endpoint*. The right-hand table of
+  contents lists `##` and `###`; a catalogue of variants (every body matcher) gives each its `###`, so it is
+  navigable.
+- **Anchors are slugs** of the headings (`## Reset between tests` is `#reset-between-tests`); the build fails on a
+  link to one that does not exist. Renaming a heading means fixing the links to it: `rg 'page.md#old-slug' docs`.
+- **No languages line** on a new page: the line (`<!-- languages:begin -->` … `<!-- languages:end -->`) links the
+  page's translations, and is added with the first one.
 
-## Wording
+## Voice
 
-- **Ours and theirs.** This server is *mock-server* or *this server*; Java MockServer, upstream's server, is
-  *MockServer*. Where upstream writes "MockServer does X" and this server does X, write "mock-server does X" or just
-  "the server does X". The clients, the dashboard and the Testcontainers modules are MockServer's, used unchanged:
-  say so (*MockServer's Java client*), never present them as this project's. The Helm chart is this project's own
-  (`charts/mock-server`, its values named as MockServer's chart names them); MockServer's chart runs this image too.
-- **Only what this server does.** Every behaviour a page states is this server's, as you can see it by running the
-  example check or by sending the request. Upstream's text is the starting point, never the evidence: a sentence that
-  holds only for Java MockServer (a JVM option, an in-JVM API, a log line's exact text) is rewritten for this server
-  or marked ([Saying what this server does differently](#saying-what-this-server-does-differently)). Where you
-  cannot tell, ask the server, then the code; [`docs/divergences.md`](../docs/divergences.md) lists what is known to
-  differ.
-- **The version is the pinned one.** Upstream's `{{ site.mockserver_version }}` is the MockServer release
-  `oracle.env` pins (`ORACLE_VERSION`, `9.2.0`), for upstream's artifacts (a client's Maven coordinates, an npm
-  package). This server's image is written as [Installation](../docs/guide/installation.md) writes it
-  (`quay.io/oxidestack/mock-server:<tag>`, the same tag). A feature upstream's site describes that the pinned release
-  does not have is not described as present.
-- **No internal references.** No ticket, ADR, decision record or worklog number, no internal host and no local path:
-  the repository is public, and `make public-check` fails on them.
-- **Plain and exact.** Present tense, the reader as *you*, no marketing ("powerful", "over 100 examples"). A number
-  (a default, a limit, a status) is one the server gives. Prose lines wrap at 120 columns, as the other pages do.
-- **Links** are relative between files: `[Verification](verification.md#verifying-sequences)`,
-  `[divergences](../divergences.md)`, `[NOTICE](../../NOTICE)`. A link to a page not written yet would break the
-  build, so the page is named by its title in italics, `*Stateful scenarios*`; the change that writes that page turns
-  every such mention into a link (`rg -F '*Stateful scenarios*' docs/guide`). Upstream's site is linked only from the attribution notice and
-  where a reader needs Java MockServer itself.
+- **Plain and exact.** Present tense, active voice, the reader as *you*, one idea per sentence. A term is bold where
+  it is defined (an **expectation**), and the same word means the same thing everywhere: *expectation*, *request
+  matcher*, *action*, *verification*, *recorded requests*, *control plane* (the REST API under `/mockserver/`),
+  *data plane* (the requests your code sends).
+- **The product is mock-server**, in lower case, as the binary, the image and the repository name it; *the server*
+  where it is clear. The client libraries are *the Java client*, *the Node client* (`mockserver-client`).
+- **Only what this server does, as a fact about it.** "The clock is one per server", never "unlike …" or "the same
+  as …". A number (a default, a limit, a status) is one the server gives; an output shown on a page is copied from a
+  run.
+- **No marketing**: no "powerful", "simply", "just", "seamless", no counts of features.
+- **The versions are the pinned ones.** The image is written as [Installation](../docs/guide/installation.md) writes
+  it (`quay.io/oxidestack/mock-server:<tag>`); a client's artifact carries the release `oracle.env` pins
+  (`ORACLE_VERSION`, `9.2.0`).
+- **No internal references**: no ticket, decision record or worklog number, internal host or local path. The
+  repository is public, and `make public-check` fails on them.
+- **Links** are relative between files (`[Verification](verification.md#verifying-sequences)`,
+  `[divergences](../divergences.md)`). Prose lines wrap at 120 columns.
 
-## Code examples
+## Where MockServer is named
+
+mock-server is a drop-in replacement for MockServer, and five places are about exactly that; only they name it:
+
+| Where | What it says |
+| --- | --- |
+| [`README.md`](../README.md) and the lead of [`getting-started.md`](../docs/guide/getting-started.md) (one paragraph) | that this server is a drop-in replacement |
+| [`client-compatibility.md`](../docs/guide/client-compatibility.md) | the client versions tested against this server |
+| [`migrating.md`](../docs/guide/migrating.md) | moving a suite from MockServer to this server |
+| [`comparison.md`](../docs/guide/comparison.md) | what moving gains and costs |
+| [`docs/divergences.md`](../docs/divergences.md) | every known difference in behaviour, with its reason |
+
+Everywhere else:
+
+- A behaviour is stated as this server's, with no comparison. Where it differs from MockServer, the difference is a
+  row of `docs/divergences.md` (CONTRIBUTING: "A new difference from MockServer is never merged as accepted"), and
+  the page says only what this server does.
+- Something this server does not do is said as a fact with what to use instead: "There is no Maven plugin: start
+  the image or the binary before the tests."
+- A link to one of the pages above may carry its title (`[Moving from MockServer](migrating.md)`).
+- Names in code are code, written in backticks: `MockServerClient`, `X-MockServer-Namespace`, `org.mockserver`.
+
+## What a page never carries
+
+`python3 tools/docs/pages.py` fails a page (one not on the list *Still to rewrite*), and any translation of it, on:
+
+- an attribution notice ("Derived from …") or any other text saying the page comes from elsewhere;
+- `mock-server.com`, in a link, in prose or in an example: an example's outside host is `example.com`;
+- an image from `site/src/assets/upstream/`;
+- "MockServer" in prose outside the places above (code, inline code and HTML comments are not prose);
+- a Liquid tag (`{%`), which the site would show as text.
+
+Neither is there any HTML on a page but the comments this file names (tabs, example check): a table is a Markdown
+table, a note an [aside](#asides).
+
+## Examples
+
+### Writing them
+
+- **Ours, small and real.** A scenario a reader recognises (an inventory service, a payment that fails once, a
+  login that sets a cookie), with the fewest fields that show the point. Paths, bodies and headers are the
+  scenario's, not placeholders like `/some/path`.
+- **Runnable as shown.** A reader pastes a block into a terminal with the server from
+  [Getting started](../docs/guide/getting-started.md) running on `localhost:1080`, in the page's order, and gets what
+  the page says.
+- **Output where it teaches**: the response or the message a reader should expect, in a ` ```text ` block copied
+  from a run.
 
 ### Tabs, one per client
 
-Upstream shows most examples in nine languages, one tab each. A group of tabs is written so that it reads on GitHub as
-a list of labelled blocks, and the staging turns it into Starlight's tabs:
+Where test code is what the reader writes, an example is a group of tabs, one per client, which reads on GitHub as a
+list of labelled blocks and becomes Starlight's tabs on the site:
 
 ````markdown
 <!-- tabs -->
@@ -95,60 +145,39 @@ a list of labelled blocks, and the staging turns it into Starlight's tabs:
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withPath("/some/path")
-    )
-    .respond(
-        response()
-            .withBody("some_response_body")
-    );
+mockServer.reset();
 ```
 
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "path" : "/some/path"
-  },
-  "httpResponse" : {
-    "body" : "some_response_body"
-  }
-}'
+curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
 <!-- /tabs -->
 ````
 
 - `<!-- tabs -->` and `<!-- /tabs -->` each on a line of their own; each tab starts with a line that is only its
-  label in bold, and holds everything up to the next label: code, and prose about that client (upstream's
-  "See REST API for full JSON specification" is left out; the [API reference](../docs/guide/api.md) is linked once
-  per page instead). At least two tabs; no group inside another.
-- **The labels and their order are upstream's:** `Java`, `JavaScript`, `Python`, `Ruby`, `Go`, `.NET`, `Rust`, `PHP`,
-  `REST API`, and upstream's own variants where it has them (`Java (lambda)`, `Java: ClientAndServer`,
-  `JavaScript: mockserver-node`). The same label is the same tab on every page: a reader who picks *Python* sees
-  Python everywhere.
+  label in bold, and holds everything up to the next label. At least two tabs; no group inside another.
+- **The labels and their order** are fixed, so that a reader who picks *Python* sees Python on every page: `Java`,
+  `JavaScript`, `Python`, `Ruby`, `Go`, `.NET`, `Rust`, `PHP`, `REST API`. **REST API** is always there (it is the
+  tab the example check runs); the others are the clients the page's readers use, Java, JavaScript and Python at
+  least where a page shows test code.
 - **The fences' languages:** `java`, `javascript`, `python`, `ruby`, `go`, `csharp`, `rust`, `php`, and `bash` for
   the REST API (a `curl` command). JSON that is not a command is `json`.
-- **Every tab upstream shows is ported**, its code as upstream wrote it: the clients are upstream's and their API is
-  the same against this server. HTML entities are decoded (`-&gt;` is `->`, `&lt;` is `<`). The Java static imports
-  upstream asks readers to add are listed once, at the page's first Java example.
-- A tab that only works with Java MockServer (an in-JVM `ClientAndServer` started from MockServer's own jar, a
-  JavaScript callback class) is ported with a note in the tab saying what this server needs instead (the
-  [Java launcher](../docs/java-launcher.md), a callback plugin); a client feature that cannot work against this
-  server is a [difference](#saying-what-this-server-does-differently).
-- An example upstream shows in one language only is written as a single block, no tabs.
+- **A client tab is checked by hand.** The example check does not compile client code: take every method from the
+  client's own source (`upstream/mockserver/mockserver-client-*`, the release `oracle.env` pins), and say in the
+  pull request which tabs you ran.
+- The imports a language needs are shown once, in the page's first example of that language.
 
 ### The example check
 
 `tools/docs/examples.py` runs a page's examples against a release build of this server, a fresh server per page, its
-blocks in the page's order (so one example can build on the one before):
+blocks in the page's order:
 
 ```sh
 python3 tools/docs/examples.py --bin <path to a release mock-server> docs/guide/<name>.md
-make docs-check      # every page, and the map check, with a release build it makes
+make docs-check      # every page, and pages.py, with a release build it makes
 ```
 
 What it runs, and what a page writes to steer it:
@@ -160,73 +189,95 @@ What it runs, and what a page writes to steer it:
 | ` ```json ` | must parse as JSON; a fragment that does not (comments, `...`) is ` ```jsonc ` or ` ```text ` |
 | ` ```json expectation ` | must parse, and `PUT /mockserver/expectation` with it must answer 201 |
 | ` ```<anything> nocheck ` | not run, and counted; the prose says why it cannot run (a certificate, a second host, Docker) |
-| `<!-- example-setup` … `-->` (the closing `-->` on a line of its own) | the lines between run like a shell block, unseen by the reader, their statuses unchecked: a request a verification counts, an expectation the example relies on, a `clear` of one an earlier example made |
+| `<!-- example-setup` … `-->` (the closing `-->` on a line of its own) | the lines between run like a shell block, unseen by the reader, their statuses unchecked: a request a verification counts, a `clear` of an earlier example's expectation |
 | `<!-- example-env: MOCKSERVER_LOG_LEVEL=WARN -->` | the page's server starts with this environment |
 
 - A checked block may run `curl`, `jq` and a few text tools, nothing else: a block that starts Docker or a client is
   not one the check runs, so it calls no `curl` on `localhost:1080`, or it says `nocheck`.
 - The info string's words after the language are invisible on GitHub, and the staging removes them from the site.
-- Every REST API tab is checked. The other languages are upstream's clients' code, copied; the check does not compile
-  them. When you change one, run it if you can and say so in the pull request.
-- An example upstream shows against a server it starts on another port is written for `localhost:1080`, the
-  server a reader starts from [Getting started](../docs/guide/getting-started.md).
+- Prefer a visible example to a hidden setup: a reader who follows the page should end where the check does.
 
-## Saying what this server does differently
+## Diagrams
 
-Where this server and Java MockServer differ, the page says so where the reader meets it, as a GitHub alert (an aside
-on the site), beginning with one of three bold leads:
+A diagram earns its place where a paragraph would be hard to follow: a conversation over time, a decision, a
+topology, a state machine. It is written in the page as a Mermaid block; GitHub draws it, a reviewer reads it as
+text, and the site draws it at build time as an inline SVG in the site's colours, in the light and the dark theme
+([`README.md`](README.md), "The checks"):
+
+````markdown
+```mermaid
+sequenceDiagram
+    accTitle: A test drives mock-server in three steps
+    participant T as Your test
+    participant M as mock-server
+    T->>M: PUT /mockserver/expectation
+    M-->>T: 201 Created
+```
+````
+
+- **`accTitle:` is required**: one line saying what the diagram shows; it is the diagram's accessible name, and the
+  build fails without it. `accDescr:` may add a sentence.
+- **The kinds:** `sequenceDiagram` for requests over time, `flowchart TD` (or `LR`) for decisions and topologies,
+  `stateDiagram-v2` for states, `classDiagram` and `erDiagram` for data shapes.
+- **Small and literal.** About ten boxes at most; labels are the real paths, statuses and names a reader sees
+  (`GET /inventory/42`, `503`), not abstractions. Two simple diagrams beat one dense one.
+- **No styling.** No `style`, `classDef` or `%%{init}%%` lines: the colours are the site's, so that both themes
+  work.
+- **Look at it** in the pull request's rendered view on GitHub and on the site (`make site`, then the dev server,
+  [`README.md`](README.md)) in both themes.
+
+A **screenshot** (the dashboard, an IDE) is of this server, taken for the page, cropped to what the text discusses,
+saved under `site/src/assets/<page>/`, and linked with alt text that says what it shows:
+`![The dashboard listing two active expectations](../../site/src/assets/dashboard/expectations.png)`.
+
+## Asides
+
+GitHub's alerts mark what a reader must not miss, and become Starlight's asides on the site:
 
 ```markdown
 > [!WARNING]
-> **Differs from MockServer.** The clock is one per server, not one per process: two servers started in one test
-> process are frozen and moved apart. See [the divergences](../divergences.md) ("`TimeService` scope").
-
-> [!WARNING]
-> **Not in this server.** A JavaScript template needs a JavaScript engine, which this server never ships (nor does
-> MockServer's own image: only MockServer started from its jar with GraalJS runs one). Write the template in
-> Velocity or Mustache.
+> A reset also clears the recorded requests: verify before you reset.
 ```
 
-| Lead | Alert | When |
-| --- | --- | --- |
-| `**Differs from MockServer.**` | `> [!WARNING]` | the feature is here and answers otherwise; name the row of [`docs/divergences.md`](../docs/divergences.md) by its *Area*, in quotes, with the link |
-| `**Not in this server.**` | `> [!WARNING]` | the feature is not here (a WAR, the Maven plugin, a Java class loaded from the class path): say what to use instead |
-| `**Only in this server.**` | `> [!NOTE]` | something this server adds (a memory-bounding property, a Rust-native setting) |
+`> [!NOTE]` and `> [!IMPORTANT]` become a note, `> [!TIP]` a tip, `> [!WARNING]` a caution and `> [!CAUTION]` a danger
+aside. Use them sparingly: a page with an aside in every section has none.
 
-- A difference with no row in `docs/divergences.md` gets one in the same change ("A new difference from MockServer
-  is never merged as accepted", CONTRIBUTING), and the pull request says so.
-- Behaviour that is the same is not flagged: no "works the same as MockServer" notes.
-- `> [!NOTE]`, `> [!TIP]` and `> [!CAUTION]` are also there for what upstream itself marks so; the staging makes
-  NOTE and IMPORTANT a note, TIP a tip, WARNING a caution and CAUTION a danger aside.
+## Where a page lives
 
-## Attribution
+- A page is one file, `docs/guide/<name>.md` (lower case, words joined by `-`), served at `/mock-server/<name>/`. The
+  directory is flat: the sidebar, not the path, groups the pages.
+- The sidebar is `sidebar` in [`astro.config.mjs`](astro.config.mjs): a page appears there once it is named in its
+  group, with its label in the four languages (`t('Stateful scenarios', 'Сценарии с состоянием', '有状态场景',
+  'Escenarios con estado')`).
+- A new page gets a row in [`upstream-pages.md`](upstream-pages.md), under its sidebar group, with `—` as the website's
+  page when it covers no topic of that site.
 
-MockServer's website is licensed under the Apache License 2.0 (MockServer's `LICENSE.md`), and so is anything taken
-from it; this project's documentation is licensed under CC BY 4.0 (`LICENSE-docs`). A page derived from upstream's
-keeps both: upstream's text stays under Apache-2.0, and the changes made here are licensed under CC BY 4.0, as
-Apache-2.0 §4 allows for one's own modifications. Apache-2.0 asks a derived work to carry a copy of the licence (the
-repository's [`LICENSE`](../LICENSE)), a notice that it was changed, and the original's attribution notices
-([`NOTICE`](../NOTICE) names MockServer's website; upstream ships no NOTICE file of its own). So every derived page
-ends with this paragraph, after a `---` rule, naming each upstream page it is derived from by its title and address:
+## Rewriting a page
 
-```markdown
----
+A page on the list *Still to rewrite* is written anew, start to finish, by these rules:
 
-*Derived from MockServer's documentation, [Getting Started Mocking](https://www.mock-server.com/mock_server/getting_started.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
-```
+1. **List what it owes.** Its rows of [`upstream-pages.md`](upstream-pages.md) name the topics; the current page
+   shows which details readers rely on (a property, a status, a limit). Write the list down, then close both texts.
+2. **Find out what the server does**, for each item: send the requests, read the code and the tests, read
+   `docs/divergences.md`. Where the old page and the server disagree, the server is right.
+3. **Write the page** to [Planning a page](#planning-a-page): its own order, its own running example, its diagrams.
+   Keep the headings other pages link to where they still fit, and fix the links to the ones that change.
+4. **Take its line out of *Still to rewrite*.** The check now holds the page to the rules, with no attribution
+   notice: nothing of the old text is left to attribute.
+5. **Images.** An image of `site/src/assets/upstream/` the page used goes once no page uses it; `pages.py` names it.
+6. **Translations.** The page's translations (`docs/i18n/<lang>/guide/<name>.md`) are held to the same rules from
+   now on: take out of each what the check names. They stay out of date (the site says so) until they are
+   translated anew, and the commit names them ("not yet translated: ru, zh, es").
 
-Several upstream pages: `[Title A](…) and [Title B](…)`, or a comma-separated list. `tools/docs/pages.py` checks that
-every row of the map whose page exists is named in that page's notice, and nothing else is. A translation keeps the
-notice, translated, with the same links.
+When the list is empty, the derived documentation is gone: `NOTICE` and the README's licence section stop describing
+it, `site/src/assets/upstream/` is empty and removed, and CI runs `pages.py --strict`.
 
 ## Before a page is done
 
-- `make site` builds the site with no broken link or anchor.
-- The example check passes on the page, with nothing marked `nocheck` that could run.
-- `python3 tools/docs/pages.py` passes: the page's map rows and its notice agree.
+- `python3 tools/docs/examples.py --bin <release mock-server> docs/guide/<name>.md` passes, with nothing marked
+  `nocheck` that could run.
+- `python3 tools/docs/pages.py` passes, and `make tools-test` with it.
+- `make site` builds with no broken link or anchor, and the page reads right in both themes.
 - The sidebar names the page.
 - `make public-check`, and the commit rules (`tools/lint/commits.py`). The commit names the translations it leaves
-  behind ("not yet translated: ru, zh, es").
+  behind.

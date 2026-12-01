@@ -74,7 +74,7 @@ Confirm it is up; the status endpoint answers `200` once the server is ready:
 curl -i -X PUT http://localhost:1080/mockserver/status
 ```
 
-[Getting started](getting-started.md#0-start-the-server) lists every other way to run it (the binary, Helm, the Java
+[Running the server](running.md) lists every other way to run it (the binary, Helm, the Java
 launcher, Testcontainers, a centralised deployment) and where to get each. Every one serves the control plane and the
 data plane on one port, over HTTP, HTTPS or SOCKS, so the same port is the proxy your clients are pointed at.
 

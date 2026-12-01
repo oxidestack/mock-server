@@ -59,7 +59,7 @@ or log events appear automatically without refreshing the page.
 
 The dashboard is in every image of this server. A binary built from source has it when `make dashboard` (Node 22,
 the `upstream/mockserver` submodule) ran before the build; without it, `/mockserver/dashboard` answers `404`
-([Troubleshooting](troubleshooting.md)). Every way to [start the server](getting-started.md#0-start-the-server)
+([Troubleshooting](troubleshooting.md)). Every way to [start the server](getting-started.md#start-the-server)
 serves it on the server's port.
 
 ## Launch the dashboard
