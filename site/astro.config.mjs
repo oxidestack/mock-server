@@ -76,7 +76,7 @@ export default defineConfig({
             { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
             { ...t('Contract testing', 'Контрактное тестирование', '契约测试', 'Pruebas de contrato'), slug: 'contract-testing' },
             { ...t('Drift detection', 'Обнаружение расхождений', '漂移检测', 'Detección de desviaciones'), slug: 'drift-detection' },
-            // { ...t('Interactive breakpoints', 'Интерактивные точки останова', '交互式断点', 'Puntos de interrupción interactivos'), slug: 'interactive-breakpoints' },
+            { ...t('Interactive breakpoints', 'Интерактивные точки останова', '交互式断点', 'Puntos de interrupción interactivos'), slug: 'interactive-breakpoints' },
           ],
         },
         {
