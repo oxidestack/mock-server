@@ -38,7 +38,7 @@ export default defineConfig({
             { ...t('Client compatibility', 'Совместимость клиентов', '客户端兼容性', 'Compatibilidad de clientes'), slug: 'client-compatibility' },
             { ...t('Testcontainers', 'Testcontainers', 'Testcontainers', 'Testcontainers'), slug: 'testcontainers' },
             // { ...t('Dashboard', 'Панель управления', '控制台', 'Panel'), slug: 'dashboard' },
-            // { ...t('IDE extensions', 'Расширения для IDE', 'IDE 扩展', 'Extensiones de IDE'), slug: 'ide-extensions' },
+            { ...t('IDE extensions', 'Расширения для IDE', 'IDE 扩展', 'Extensiones de IDE'), slug: 'ide-extensions' },
             // { ...t('Examples', 'Примеры', '示例', 'Ejemplos'), slug: 'examples' },
             { ...t('Upgrading', 'Обновление', '升级', 'Actualización'), slug: 'upgrading' },
             // { ...t('Moving from MockServer', 'Переход с MockServer', '从 MockServer 迁移', 'Migrar desde MockServer'), slug: 'migrating' },
@@ -72,10 +72,10 @@ export default defineConfig({
           items: [
             // { ...t('Verification', 'Проверка запросов', '验证', 'Verificación'), slug: 'verification' },
             // { ...t('Troubleshooting matching', 'Отладка сопоставления', '匹配故障排除', 'Diagnosticar coincidencias'), slug: 'troubleshooting-matching' },
-            // { ...t('Running tests in parallel', 'Параллельные тесты', '并行运行测试', 'Pruebas en paralelo'), slug: 'running-tests-in-parallel' },
+            { ...t('Running tests in parallel', 'Параллельные тесты', '并行运行测试', 'Pruebas en paralelo'), slug: 'running-tests-in-parallel' },
             // { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
-            // { ...t('Contract testing', 'Контрактное тестирование', '契约测试', 'Pruebas de contrato'), slug: 'contract-testing' },
-            // { ...t('Drift detection', 'Обнаружение расхождений', '漂移检测', 'Detección de desviaciones'), slug: 'drift-detection' },
+            { ...t('Contract testing', 'Контрактное тестирование', '契约测试', 'Pruebas de contrato'), slug: 'contract-testing' },
+            { ...t('Drift detection', 'Обнаружение расхождений', '漂移检测', 'Detección de desviaciones'), slug: 'drift-detection' },
             // { ...t('Interactive breakpoints', 'Интерактивные точки останова', '交互式断点', 'Puntos de interrupción interactivos'), slug: 'interactive-breakpoints' },
           ],
         },
@@ -127,8 +127,8 @@ export default defineConfig({
             // { ...t('Performance', 'Производительность', '性能', 'Rendimiento'), slug: 'performance' },
             // Generated from public/benchmarks/results.json by scripts/benchmarks.mjs, in English only.
             { ...t('Benchmarks', 'Бенчмарки', '基准测试', 'Pruebas de rendimiento'), slug: 'benchmarks' },
-            // { ...t('Start-up time', 'Время запуска', '启动时间', 'Tiempo de arranque'), slug: 'startup-time' },
-            // { ...t('Fast tests', 'Быстрые тесты', '快速测试', 'Pruebas rápidas'), slug: 'fast-tests' },
+            { ...t('Start-up time', 'Время запуска', '启动时间', 'Tiempo de arranque'), slug: 'startup-time' },
+            { ...t('Fast tests', 'Быстрые тесты', '快速测试', 'Pruebas rápidas'), slug: 'fast-tests' },
           ],
         },
         {
