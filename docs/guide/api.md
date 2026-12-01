@@ -109,7 +109,8 @@ Each of these has its page, and its paths in the OpenAPI document:
 | Scenarios | `/mockserver/scenario` | [Stateful scenarios](stateful-scenarios.md) |
 | MCP | `/mockserver/mcp` | [MCP setup](mcp-setup.md) |
 
-Beyond HTTP/1.1 the same port speaks HTTP/2, TLS and binary protocols; HTTP/3 ([`http3Port`](configuration.md#http3-quic-port))
+Beyond HTTP/1.1 the same port speaks HTTP/2, TLS and binary protocols; HTTP/3
+([`http3Port`](configuration.md#http3-quic-port))
 and DNS ([`dnsEnabled`](configuration.md#enable-dns-mocking)) have ports of their own. The operations the server answers
 are listed in `src/control.rs` (`OPERATIONS`); `docs/coverage.md` and [`docs/divergences.md`](../divergences.md) say
 where a behaviour is still being completed.

@@ -3529,7 +3529,8 @@ browser with the configuration, and can only send events, not read them.
 ### Dashboard analytics distribution
 
 Which build of the server sent an event, as the `distribution` of each `app_open` event: `docker-standard`,
-`docker-graaljs`, `docker-clustered`, `helm` or `binary`; any other value is sent as `unknown`. The image sets
+`docker-graaljs`, `docker-clustered`, `docker-http3`, `helm` or `binary`; any other value is sent as `unknown`. The
+image sets
 `docker-standard` (`docker-clustered` for its clustered build) and the Helm chart `helm`; there is no need to set it.
 
 - **Type** string, **default** empty

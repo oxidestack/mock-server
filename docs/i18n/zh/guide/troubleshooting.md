@@ -5,9 +5,6 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/troubleshooting.md: 157b402a3de1 -->
 
-每一条都是本仓库能够解释的一种症状。如果你看到的行为与 MockServer 不同，那是缺陷或已列出的差异：请查看
-`docs/divergences.md`，并与基准（`oracle.env` 中固定的镜像）对比，二者不一致时以基准为准。
-
 ## 服务器无法启动
 
 **需要 `-p` 或端口。** `mock-server run` 需要来自 `-p`、`MOCKSERVER_SERVER_PORT`、`mockserver.serverPort` 或属性文件的端口
@@ -42,11 +39,6 @@ WASM 插件。静态镜像无法加载原生插件，插件目录中的 `.jar` �
 `docs/callback-plugins.md`）。`initializationClass` 是 Java 类，同样无法加载。JavaScript 模板的失败方式与基准完全
 相同，基准没有 GraalJS。
 
-## 转发到服务器自身永不返回
-
-目标是其自身路径的转发会在 MockServer 内部循环，基准也是如此；`reset` 之后它仍会继续写日志。请重启服务器，并把转发指向
-其他主机或路径。
-
 ## 在 Java 测试中
 
 - **launcher 找不到二进制文件。** 启动失败，消息中列出它查找过的三个位置：系统属性 `mockServer.binary`、
@@ -59,12 +51,6 @@ WASM 插件。静态镜像无法加载原生插件，插件目录中的 `.jar` �
   （`registerListener`、`setLogEventListener`、`getScheduler` 以及 `docs/java-launcher.md` 中的其他方法）。
 - **Testcontainers 不接受该镜像。** 把它声明为替代品：
   `DockerImageName.parse(...).asCompatibleSubstituteFor("mockserver/mockserver")`（`conformance/java/.../Images.java`）。
-
-## 行为与 MockServer 不同
-
-1. 用相同的请求在基准上重现它。如果基准的响应相同，那就不是差异。
-2. 在 `docs/divergences.md` 和 `docs/coverage.md` 中查找已知的条目。
-3. 否则它就是缺陷：项目的测试把基准的响应记录为 golden 场景（`tests/scenarios/`），附有请求和两边响应的缺陷报告会成为这样的场景。
 
 问题请先到 [DeepWiki](https://deepwiki.com/oxidestack/mock-server)，它根据代码和文档作答（两者不一致时以文档为准），再到
 [Discussions](https://github.com/oxidestack/mock-server/discussions)；缺陷请提交到 [issues](https://github.com/oxidestack/mock-server/issues)。

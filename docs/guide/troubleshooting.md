@@ -1,283 +1,262 @@
 # Troubleshooting
 
 <!-- languages:begin -->
-**English** · [Русский](../i18n/ru/guide/troubleshooting.md) · [中文](../i18n/zh/guide/troubleshooting.md) · [Español](../i18n/es/guide/troubleshooting.md)
+**English** · [Русский](../i18n/ru/guide/troubleshooting.md) · [中文](../i18n/zh/guide/troubleshooting.md) ·
+[Español](../i18n/es/guide/troubleshooting.md)
 <!-- languages:end -->
 
-Start here when something is wrong and you don't yet know which page explains it. Find your symptom below, do the one
-diagnostic step listed, then follow the link for the full fix. The sections after the symptoms cover what is particular
-to this server: starting it, its health check, its memory, its dashboard bundle and its Java launcher.
+Something is wrong and you do not yet know which page explains it. Find the symptom, take the one step it names, and
+follow the link for the fix. The examples use the inventory service from [Getting started](getting-started.md): an
+expectation for `GET /inventory/42` on a server at `localhost:1080`.
 
-When the behaviour you see differs from MockServer's, that is a bug or a listed divergence: check
-[`docs/divergences.md`](../divergences.md), and compare against the oracle (the image pinned in `oracle.env`), which is
-right when the two disagree.
+## Find the symptom
 
-## Symptom index
+| Symptom | First step |
+| --- | --- |
+| [A request gets 404](#a-request-gets-404) | read the `x-mockserver-closest-match-hint` header of the response |
+| [The wrong expectation answered](#the-wrong-expectation-answered) | find the `EXPECTATION_MATCHED` entry in the log |
+| [A forward gets 502](#a-forward-gets-502) | read the body of the `502` |
+| [A TLS handshake fails](#a-tls-handshake-fails) | read the server's `WARN` line about the handshake |
+| [The dashboard is empty](#the-dashboard-is-empty) | retrieve the log over the API from the same host and port |
+| [A verification fails](#a-verification-fails) | read the `verification summary:` at the end of the failure |
+| [An LLM mock answers in the wrong shape](#an-llm-mock-answers-in-the-wrong-shape) | check the expectation's `provider` and `completion.streaming` |
+| [The server or container does not start](#the-server-or-container-does-not-start) | `docker logs <container>`, or the server's last line |
+| [A setting seems to be ignored](#a-setting-seems-to-be-ignored) | look for `unrecognised` in the start-up log |
+| [A template fails](#a-template-fails) | read the `500` body with `x-mockserver-template-error: true` |
+| [An OpenAPI specification fails to load](#an-openapi-specification-fails-to-load) | read the response body, or the `WARN` listing its problems |
+| [The health check fails](#the-health-check-fails) | compare the port the check uses with the server's |
+| [Memory keeps growing](#memory-keeps-growing) | compare resident memory with `maxLogEntries` |
+| [`/mockserver/dashboard` answers 404](#mockserverdashboard-answers-404) | check how the binary was built |
+| [A class callback fails](#a-class-callback-fails) | look for the plugin lines on stderr |
+| [A forward answers 508](#a-forward-answers-508-loop-detected) | check the forward's host and port |
+| [Java tests cannot start the server](#java-tests-cannot-start-the-server) | read the launcher's exception |
 
-| Symptom | Likely causes | Diagnostic step |
-| --- | --- | --- |
-| [My request returns 404](#my-request-returns-404) | No expectation matches the request; the expectation expired or was cleared; or an expectation matched but its template or action failed | `x-mockserver-closest-match-hint` response header, or `PUT /mockserver/debugMismatch` |
-| [The expectation matched the wrong one](#the-expectation-matched-the-wrong-one) | Two expectations both match; priority or insertion order picked the other one | `PUT /mockserver/retrieve?type=LOGS`: find the "matched expectation" entry |
-| [Forwarding returns 502 / connection refused](#forwarding-returns-502--connection-refused) | Upstream host unresolvable, refusing or not answering, upstream proxy unreachable, a pooled connection closed, TLS failure to the upstream, HTTP/2 error, or an undecodable upstream response | Read the 502 response body: it names the cause |
-| [TLS handshake fails](#tls-handshake-fails) | Client doesn't trust the server's CA, the client's trust store is empty, protocol mismatch, expired certificate, missing client certificate (mTLS) | The server's WARN log line naming the failed handshake and its probable cause |
-| [The dashboard is empty](#the-dashboard-is-empty) | Dashboard pointed at the wrong port, log cleared or reset, `maxLogEntries` set too low, request filter hiding everything | `PUT /mockserver/retrieve?type=LOGS` against the same host and port the dashboard is pointed at |
-| [A verification fails unexpectedly](#a-verification-fails-unexpectedly) | The request never arrived, arrived with different fields, or arrived a different number of times than expected | The verification failure's closest-request diff (`detailedVerificationFailures`, default `true`) |
-| [LLM mock returns the wrong shape](#llm-mock-returns-the-wrong-shape) | The expectation's `httpLlmResponse.provider` or `completion.streaming` is set to the wrong value: neither is detected from the request | Check the expectation's own `provider` and `completion.streaming` fields |
-| [The container won't start](#the-container-wont-start) | Host port already in use (Docker refuses to start it), missing TLS certificate files, the health check failing | Docker's own error on `docker run` for a port clash; otherwise `docker logs` on the container |
-| [A configuration property seems to be ignored](#a-configuration-property-seems-to-be-ignored) | A typo in the property name, or the wrong form (system property, environment variable or properties file) | The startup WARN log: `unrecognised MockServer configuration ... it is not a known configuration property and will be ignored (check for a typo)` |
-| [A response template errors or produces the wrong output](#a-response-template-errors-or-produces-the-wrong-output) | Template syntax error, missing variable, wrong template engine selected | A 500 with an `x-mockserver-template-error: true` header and the template error as its body, and the log entry "Exception: ... transforming template"; see [Response templates](response-templates.md) |
-| [An OpenAPI specification fails to load](#an-openapi-specification-fails-to-load) | Invalid YAML or JSON, unresolved `$ref`, wrong file path or URL | The parser's messages in the response body, and the WARN log line listing the specification's problems |
+## A request gets 404
 
-## My request returns 404
+A `404` means no active expectation matched. Three tools say why:
 
-The server returns 404 when no active expectation matches the request. Three tools tell you why in one step, before
-you open the full checklist:
+- **The response itself.** Unless [`closestMatchHintEnabled`](configuration.md#closest-match-hint-on-unmatched-response)
+  is off, it carries `x-mockserver-closest-match-hint`, naming the closest expectation and the first field that
+  differed.
+- **`PUT /mockserver/debugMismatch`** compares a request with every active expectation and says, for each, which
+  fields matched.
+- **`PUT /mockserver/explainUnmatched`** ranks the closest expectations for the unmatched requests already in the log,
+  and with `"suggestFixes": true` proposes the smallest change that would make one match; the dashboard can preview and
+  apply it.
 
-- The response carries an `x-mockserver-closest-match-hint` header (enabled by default, `closestMatchHintEnabled`)
-  naming the closest-matching expectation and what differed.
-- `PUT /mockserver/debugMismatch` re-runs the request against every active expectation and returns, per expectation,
-  which fields matched and which didn't; see [Troubleshooting matching](troubleshooting-matching.md).
-- `PUT /mockserver/explainUnmatched` re-evaluates recent unmatched requests already recorded in the log against the
-  current expectations and ranks the closest matches, within a bounded evaluation budget. With `"suggestFixes": true`
-  it also suggests the smallest change to each close expectation that would make it match, which you can preview and
-  apply from the dashboard; see [Troubleshooting matching](troubleshooting-matching.md).
+<!-- example-setup
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "inventory-42", "httpRequest":
+{"method": "GET", "path": "/inventory/42"}, "httpResponse": {"statusCode": 200, "body":
+"{\"sku\":\"42\",\"inStock\":7}"}}'
+-->
 
-For the full step-by-step checklist (is the expectation still active, did the request arrive, common pitfalls like
-trailing slashes or regex metacharacters), see [Troubleshooting matching](troubleshooting-matching.md).
-
-### The request matched, but you still got a 404
-
-A 404 is not always a non-match: if the matched expectation's response action fails while building the response (for
-example a class callback no callback plugin provides, or a template that fails when `templateFailureAsServerError` is
-false; a failed template answers 500 by default), the server answers with a plain 404 with no body, because the
-failure is handled by the same path a non-match uses. In this case **no closest-match hint header appears**, since one
-was matched. The only trace is in the log: an entry whose message contains `Exception:` and, for a template,
-`transforming template`. Retrieve the log and look for that text before assuming the expectation itself did not match:
-
-```bash
-curl -X PUT "http://localhost:1080/mockserver/retrieve?type=LOGS"
+```bash status=404
+curl -s -o /dev/null -D - http://localhost:1080/inventory/41 | grep -i closest-match-hint
 ```
 
-## The expectation matched the wrong one
-
-When more than one expectation matches a request, the server picks one by priority, then insertion order. Retrieve
-the log to see which expectation id actually matched:
-
-```bash
-curl -X PUT "http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES"
+```text
+x-mockserver-closest-match-hint: expectation inventory-42: path did not match (  string or regex match failed expected:     /inventory/42    found:     /inventory/41 )
 ```
 
-The default plain-text log format writes only a timestamp and message per entry, so it never shows the entry's type.
-Add `&format=LOG_ENTRIES` to get structured entries and read the `type` field for `EXPECTATION_MATCHED`, or, without
-that parameter, search the plain-text log for the words "matched expectation". Either way the entry names the
-expectation id and path that won. Compare that expectation's `priority` field and its position among
-`PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` against the one you expected to match: see
-[Creating expectations](creating-expectations.md#matching-order) for how priority and insertion order are used, and
-[Logging and debugging](debugging.md#retrieving-active-expectations) for retrieving active expectations.
+[Troubleshooting matching](troubleshooting-matching.md) has the full checklist: is the expectation still active, did
+the request arrive, and the usual traps (a trailing slash, a regex metacharacter in a path).
 
-## Forwarding returns 502 / connection refused
+**A 404 with no hint header** can mean an expectation did match but its action failed while building the response: a
+class callback no plugin provides, or a template that fails while
+[`templateFailureAsServerError`](configuration.md#answer-a-failed-template-with-a-500) is off. The failure takes the
+non-match path, so the answer is a bare `404`, and the only trace is a log entry containing `Exception:` (and
+`transforming template` for a template):
 
-When the server forwards a request and the upstream call fails, it answers with **502** whose body names the cause
-and, for a connection that could not be made, what to change:
+```bash
+curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=LOGS' | grep -c 'Exception:' || true
+```
 
-- **Connection failure**: "upstream host name could not be resolved: ...", "upstream refused the connection: ...",
-  "connection to the upstream timed out: ...", "upstream address could not be reached (no route to it): ...",
-  "upstream proxy set by forwardHttpProxy could not be reached (...): ...", "upstream closed the pooled keep-alive
-  connection ...", or "MockServer ran out of local ports or open files ..." (a forward that points back at the server
-  itself is the usual cause of the last one). The full list, with what to change for each, is in
-  [Why a forward failed (502 Bad Gateway)](debugging.md#why-a-forward-failed-502-bad-gateway).
-- **Set-up failure**: "connection to the upstream could not be set up: ..." (a configuration problem on the server's
-  side, such as a `forwardProxyPrivateKey` or `forwardProxyCertificateChain` that is not valid PEM)
-- **TLS failure**: "TLS with the upstream failed: ..."
-- **HTTP/2 error**: "HTTP/2 error from the upstream: ..."
-- **Undecodable response**: "response from the upstream could not be decoded: ..."
+## The wrong expectation answered
 
-A 502 with an empty body is a failure the server could not classify; set `logLevel` to `TRACE` to see the underlying
-error.
+When several expectations match, priority decides, then the order they were created in
+([Matching order](creating-expectations.md#matching-order)). The log's `EXPECTATION_MATCHED` entry names the one that
+won; ask for structured entries to see each entry's `type`:
 
-Read the 502 body first; it tells you which of the above you're dealing with. For slow or intermittently slow
-upstreams rather than outright failures, see the `timing` fields on retrieved request-response pairs in
-[Request forwarding timings](debugging.md#request-forwarding-timings) and [Network latency](network-latency.md).
+```bash
+curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES'
+```
 
-## TLS handshake fails
+In the plain-text log, search for `matched expectation`. Compare that expectation's `priority` and its place in
+`PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` with the one you meant ([Debugging](debugging.md)).
 
-The server logs a client's failed TLS handshake as a WARN (once per client address, then DEBUG for repeats) naming the
-reason and a probable cause, for example `the client does not trust MockServer's Certificate Authority`. Set
-`logLevel` to `DEBUG` to see every failed handshake.
+## A forward gets 502
 
-The full troubleshooting table (untrusted CA, an empty trust store on a minimal client image, protocol mismatch,
-expired certificates, mTLS certificate chain problems, 426 Upgrade Required, bad certificate) is on [HTTPS and TLS](tls.md).
+A forward or proxied request whose upstream fails gets `502 Bad Gateway`, and the body says why:
+
+| The body starts | What failed |
+| --- | --- |
+| `upstream host name could not be resolved`, `upstream refused the connection`, `connection to the upstream timed out`, `upstream address could not be reached`, `upstream proxy set by forwardHttpProxy could not be reached`, `upstream closed the pooled keep-alive connection` | the connection; [Why a forward failed](debugging.md#why-a-forward-failed-502-bad-gateway) says what to change for each |
+| a message about running out of local ports or open files | usually a forward that points back at the server itself ([`forwardLoopMaxHops`](configuration.md#forward-loop-limit)) |
+| `connection to the upstream could not be set up` | the server's own configuration, such as a [`forwardProxyPrivateKey`](configuration.md#fixed-outbound-client-private-key) that is not valid PEM |
+| `TLS with the upstream failed` | the upstream's certificate or TLS ([Outbound trusted certificates group](configuration.md#outbound-trusted-certificates-group)) |
+| `HTTP/2 error from the upstream` | the upstream's HTTP/2 |
+| `response from the upstream could not be decoded` | the upstream's answer |
+
+An empty body is a failure the server could not classify: set [`logLevel`](configuration.md#log-level) to `TRACE` to
+see it. For an upstream that is slow rather than failing, read the `timing` of the recorded request and response
+([Request forwarding timings](debugging.md#request-forwarding-timings), [Network latency](network-latency.md)).
+
+## A TLS handshake fails
+
+The server logs a client's failed handshake at `WARN`, once per client address (then at `DEBUG`), with the reason and
+its likely cause, such as a client that does not trust the server's certificate authority. Set `logLevel` to `DEBUG` to
+see every one. [HTTPS and TLS](tls.md) has the table of causes: an untrusted CA, an empty trust store in a minimal
+client image, a protocol mismatch, an expired certificate, an mTLS chain problem, `426 Upgrade Required`.
 
 ## The dashboard is empty
 
-The dashboard reads from the same in-memory log and expectation store as the REST API. If it looks empty, confirm the
-underlying data is actually there before assuming the UI is broken:
+The dashboard reads the same log and expectations as the API. Ask the API, on the host and port the dashboard is
+pointed at:
 
 ```bash
-curl -X PUT "http://localhost:1080/mockserver/retrieve?type=LOGS"
-curl -X PUT "http://localhost:1080/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"
+curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=ACTIVE_EXPECTATIONS'
 ```
 
-If that also returns nothing, the log or expectations were cleared or reset (see
-[Clearing and resetting](clearing-and-resetting.md)), or `maxLogEntries` is set very low and entries were evicted (see
-[Retrieving recorded logs](debugging.md#retrieving-recorded-logs)). If the REST call above returns data but the
-dashboard still shows nothing, the dashboard is most likely pointed at a different host or port, or a request filter in
-the UI is hiding the entries; see [Dashboard](dashboard.md). If `/mockserver/dashboard` itself answers 404, see
-[`/mockserver/dashboard` answers 404](#mockserverdashboard-answers-404).
+-  **The API returns nothing either:** the server was reset or cleared ([Clearing and
+  resetting](clearing-and-resetting.md)),
+  or [`maxLogEntries`](configuration.md#maximum-log-entries-to-hold-in-memory) is so low that entries were evicted.
+- **The API returns data:** the dashboard is pointed at another server, or a filter in it hides everything
+  ([Dashboard](dashboard.md)).
+- **`/mockserver/dashboard` is a 404:** see [below](#mockserverdashboard-answers-404).
 
-## A verification fails unexpectedly
+## A verification fails
 
-Verification failures include the closest recorded request's diff by default (`detailedVerificationFailures`, default
-`true`), showing exactly which field didn't match the expected request, or that no request matching that count arrived
-at all. See [Verification](verification.md) for the verification API, and confirm the request actually reached the server with
-`PUT /mockserver/retrieve?type=REQUESTS` before assuming the verification itself is wrong.
+A failed verification ends with a `verification summary:` that shows the closest recorded requests and every field
+that differed ([`detailedVerificationFailures`](configuration.md#detailed-verification-failures)). First make sure the
+request reached the server at all, with `PUT /mockserver/retrieve?type=REQUESTS`. If entries were evicted, a
+verification
+with an upper bound fails on purpose and says so
+([`failVerificationOnEvictedLog`](configuration.md#fail-verification-when-event-log-has-evicted-entries)).
+[Verification](verification.md) covers the API.
 
-## LLM mock returns the wrong shape
+## An LLM mock answers in the wrong shape
 
-The server does not detect the provider from the request. The **expectation's own `httpLlmResponse.provider` field
-sets it**, and whether the response streams is decided by the **expectation's `completion.streaming` field**: neither
-comes from the request. If the shape is wrong, the expectation itself is most likely configured with the wrong provider
-or streaming flag, not the server guessing wrong:
+The shape comes from the expectation, not the request: `httpLlmResponse.provider` chooses the API's format and
+`completion.streaming` chooses between one JSON body and server-sent events.
 
-- A missing or null `provider` gives a 400 with body `{"error":"unsupported LLM provider: null", ...}` rather than a
-  wrong shape: if you're seeing that, add `provider` to the expectation instead of debugging the shape.
-- A mismatched `provider` produces a response shaped for the wrong API (wrong field names, wrong envelope).
-- A mismatched `completion.streaming` produces a single JSON body when you expected Server-Sent Events, or vice versa.
+- Without `provider`, the answer is `400` with `{"error":"unsupported LLM provider: null", ...}`: add it.
+- With the wrong `provider`, the body has another API's field names and envelope.
+- With the wrong `completion.streaming`, a client expecting events gets one JSON body, or the other way round.
 
-See [LLM response mocking](llm-response-mocking.md) for the full list of `provider` values and for how `completion.streaming` changes the
-response shape.
+[LLM response mocking](llm-response-mocking.md) lists the providers and how streaming changes the answer.
 
-## The container won't start
+## The server or container does not start
 
-This server's image is built `FROM scratch`: it holds the server's executable, its licences and nothing else, so
-there is no shell and no `curl` inside the container, and you cannot `docker exec -it ... sh` into it to poke around.
-Start with:
+The image is built `FROM scratch`: there is no shell and no `curl` inside, and `docker exec -it <container> sh` does not
+work. Start from the log:
 
-```bash
-docker logs <container>
+```bash nocheck
+docker logs inventory-mock
 ```
 
-Common causes: a configured TLS certificate or key file path that does not exist in the container (check your volume
-mounts); this shows up in `docker logs`. A host-port clash on `docker run -p`, by contrast, is reported by Docker
-itself when it refuses to start the container (the container never starts, so there is nothing in `docker logs`). If
-the server itself finds the port already taken (for example by another process when running without Docker's own port
-mapping), it logs `Exception while binding MockServer to port <port>` with `Address already in use` and stops; it does
-not name the other process, so look for it with `lsof -nP -iTCP:<port> -sTCP:LISTEN`. The image's health check is the
-executable's own `healthcheck` subcommand, which sends `PUT /mockserver/status`; see
-[Installation](installation.md#health-checks) for how it works and how to wire it into Compose, Kubernetes or ECS, and
-[The health check fails](#the-health-check-fails) below.
+- **The host port is taken.** Docker refuses to start the container and says so itself; `docker logs` is empty. A
+  server started without Docker's port mapping logs `Exception while binding MockServer to port <port>` with `Address
+  already in use` and stops; find the other process with `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
+- **A certificate or key file is missing** in the container: check the volume mounts.
+- **No port was given.** `mock-server run` needs `-p`, `MOCKSERVER_SERVER_PORT`, `mockserver.serverPort` or the
+  properties file; the image sets `SERVER_PORT=1080`.
+- **A named properties file cannot be read.** A file named by `mockserver.propertyFile` or `MOCKSERVER_PROPERTY_FILE` is
+  reported at start; the default `mockserver.properties` is read only when it is there.
+- **DNS or HTTP/3 is on and its UDP port is taken.** The server stops with one line naming the port and the fixes
+  ([DNS port](configuration.md#dns-port)).
 
-## A configuration property seems to be ignored
+## A setting seems to be ignored
 
-An unrecognised `mockserver.*` system property or `MOCKSERVER_*` environment variable is not rejected: it logs a WARN
-at startup and is otherwise ignored:
+An unknown `mockserver.*` property or `MOCKSERVER_*` variable is ignored, with one `WARN` at start:
 
 ```text
-unrecognised MockServer configuration environment variable [MOCKSERVER_FOO_BAR] - it is not a known configuration property and will be ignored (check for a typo)
+WARN mock_server::server: unrecognised MockServer configuration environment variable [MOCKSERVER_METRICS_ENABLE] - it is not a known configuration property and will be ignored (did you mean MOCKSERVER_METRICS_ENABLED?)
 ```
 
-Check the startup log for this line first. Then confirm you're using the right form for where you're setting it
-(system property, environment variable, or properties file key): see [Configuration](configuration.md) for the full
-reference, and retrieve the currently effective configuration with `GET /mockserver/configuration` (see
-[Retrieving and updating configuration](debugging.md#retrieving-and-updating-configuration)). A JVM setting is
-reported by its own start-up notice instead (see [The server does not start](#the-server-does-not-start)).
+Check its form (system property, environment variable or file key) on [Configuration](configuration.md), and see what
+the server actually uses with `GET /mockserver/config` or `mock-server --print-config`
+([See what the server uses](configuration.md#see-what-the-server-uses)). JVM flags (`-Xmx`, `JAVA_TOOL_OPTIONS`) get
+their own warning, `JVM-only settings have no effect in mock-server: [...]`: memory is bounded by the container's limit
+and [`maxLogEntries`](configuration.md#maximum-log-entries-to-hold-in-memory).
 
-## A response template errors or produces the wrong output
+## A template fails
 
-A template failure answers 500 with an `x-mockserver-template-error: true` header and the template error, with its
-line and column when the engine reports them, as a plain-text body; the log also records it as "Exception: ...
-transforming template". With `templateFailureAsServerError=false` the client gets a plain 404 with no body instead (see
-[My request returns 404](#my-request-returns-404)). Confirm which template engine the expectation uses (Velocity or
-Mustache; JavaScript templates fail here as they do in MockServer's image, which has no JavaScript engine) and check
-the syntax against that engine's own rules; see [Response templates](response-templates.md).
+A failed template answers `500` with `x-mockserver-template-error: true` and the error as a plain-text body, with the
+line and column when the engine gives them; the log has it as `Exception: ... transforming template`. With
+[`templateFailureAsServerError`](configuration.md#answer-a-failed-template-with-a-500) off, the answer is a bare `404`
+instead ([above](#a-request-gets-404)). Check which engine the expectation uses, Velocity or Mustache, and its syntax.
+JavaScript templates fail, as the server has no JavaScript engine. [Response templates](response-templates.md)
+covers both engines.
 
 ## An OpenAPI specification fails to load
 
-Loading an OpenAPI specification returns the parser's own messages in the response body when the specification cannot
-be read at all (bad YAML or JSON, or an unreachable path or URL). A specification that loads with problems (a missing
-required field, an unresolved `$ref`) creates its expectations and logs a WARN that lists every problem
-(`loaded OpenAPI spec with problems that may stop parts of it working as expected`). Read that response body or log
-line first. See [OpenAPI and WSDL](openapi.md) for how specifications are loaded and matched.
-
-## The server does not start
-
-**`-p` or the port is required.** `mock-server run` needs a port from `-p`, `MOCKSERVER_SERVER_PORT`,
-`mockserver.serverPort` or the properties file (`src/cli_usage/run.txt`). The image sets `SERVER_PORT=1080`.
-
-**A properties file is named but cannot be read.** A file named by `mockserver.propertyFile` or
-`MOCKSERVER_PROPERTY_FILE` that cannot be read is reported at start; the default `mockserver.properties` is read only
-when present (`src/config.rs`, `load_property_file`).
-
-**A start-up notice about unknown keys or JVM-only settings.** An unknown `mockserver.*` or `MOCKSERVER_*` key is
-reported as upstream reports it. `JVM-only settings have no effect in mock-server: [...]` names the JVM flags
-(`-Xmx`, `JAVA_TOOL_OPTIONS`, ...) that are accepted and ignored: memory is bound by the container limit and
-`maxLogEntries`.
+A specification that cannot be read at all (YAML or JSON that does not parse, a path or URL that cannot be reached) is
+refused, and the parser's messages are the response body. One that loads with problems (a required field missing, a
+`$ref` that does not resolve) still creates its expectations and logs a `WARN`
+(`loaded OpenAPI spec with problems that may stop parts of it working as expected`) listing them.
+[OpenAPI](openapi.md) explains how specifications become expectations.
 
 ## The health check fails
 
-`mock-server healthcheck` connects to `localhost` on the first port of `MOCKSERVER_SERVER_PORT`, else `SERVER_PORT`,
-else 1080. A server on another port than that one fails the check: set `SERVER_PORT` (or `MOCKSERVER_SERVER_PORT`) to
-the port the server listens on (`src/main.rs`).
+`mock-server healthcheck` sends `PUT /mockserver/status` to `localhost` on the first port of `MOCKSERVER_SERVER_PORT`,
+else `SERVER_PORT`, else 1080. A server listening elsewhere fails it: set `SERVER_PORT` or `MOCKSERVER_SERVER_PORT` to
+the server's port. [Installation](installation.md#health-checks) shows the check in Compose, Kubernetes and ECS.
 
-## Memory grows
+## Memory keeps growing
 
-Resident memory grows by about 4.6 KiB per retained log entry until `maxLogEntries` is reached. Set
-`MOCKSERVER_MAX_LOG_ENTRIES` lower ([Operations](operations.md#memory)). `maxEventLogSizeInBytes` does not bound it.
+Resident memory grows by about 4.6 KiB per kept log entry until
+[`maxLogEntries`](configuration.md#maximum-log-entries-to-hold-in-memory) is reached; lower
+`MOCKSERVER_MAX_LOG_ENTRIES` ([Operations](operations.md#memory), [Memory tuning
+guide](configuration.md#memory-tuning-guide)).
 
 ## `/mockserver/dashboard` answers 404
 
-The binary was built without the UI bundle. `make dashboard` (node 22, the `upstream/mockserver` submodule) builds it
-into `dashboard/`, and the next build embeds it; the image builds it in its own stage (`Makefile`, `Dockerfile`).
+The binary was built without the dashboard. `make dashboard` (Node 22 and the `upstream/mockserver` submodule) builds it
+into `dashboard/`, and the next build embeds it; the image builds it in a stage of its own.
 
 ## A class callback fails
 
-mock-server loads no Java classes. A class callback name is resolved through callback plugins
-(`MOCKSERVER_CALLBACK_PLUGINS`): an in-process registration, a native plugin, or a WASM plugin. The static image cannot
-load native plugins, and a `.jar` named in a plugin directory is reported on stderr and not loaded
-(`Dockerfile`, `docs/callback-plugins.md`). `initializationClass` is a Java class and cannot be loaded either.
-JavaScript templates fail exactly as they do in the oracle, which has no GraalJS.
+The server loads no Java classes: a class callback's name is looked up among the
+[callback plugins](../callback-plugins.md) of [`callbackPlugins`](configuration.md#plugins), registered in process,
+native, or WASM. The image cannot load native plugins, and a `.jar` in a plugin directory is named on stderr and not
+loaded. An [`initializationClass`](configuration.md#expectation-initialization-class) is found the same way.
 
-## A forward to the server itself never returns
+## A forward answers 508 Loop Detected
 
-A forward whose target is its own path loops inside MockServer, and the oracle does too; it keeps writing to its log
-after `reset`. Restart the server and point the forward at another host or path.
+A forward whose host and port lead back to the server, where the request matches the same forward again, is stopped
+after [`forwardLoopMaxHops`](configuration.md#forward-loop-limit) hops (10 by default) with `508` and a body saying why:
 
-## From Java tests
+```text
+MockServer did not forward this request because it has already forwarded it 10 times, so the forward's target leads back to this MockServer, where the request matched a forward again: check the forward's host and port, or raise forwardLoopMaxHops if the repeated forwarding is intended
+```
 
-- **The launcher cannot find the binary.** The start fails with a message naming the three places it looked: the
-  `mockServer.binary` system property, `MOCK_SERVER_BINARY`, `mock-server` on `PATH`
-  (`docs/java-launcher.md`).
-- **A `mockserver-netty-no-dependencies` jar still starts an in-JVM server.** Those shaded jars bundle upstream's
-  `ClientAndServer`; use the unshaded module and exclude `mockserver-netty` (`docs/java-launcher.md`).
-- **A process is left running after the JVM died.** A JVM killed with `SIGKILL` runs no shutdown hook, so the
-  launched process stays (`docs/java-launcher.md`).
-- **`UnsupportedOperationException: in-JVM: ...`.** The method reads an in-JVM server's internals, which a process
-  does not have (`registerListener`, `setLogEventListener`, `getScheduler` and the others in `docs/java-launcher.md`).
-- **Testcontainers does not accept the image.** Declare it a substitute:
-  `DockerImageName.parse(...).asCompatibleSubstituteFor("mockserver/mockserver")` (`conformance/java/.../Images.java`).
+Point the forward at the real upstream, or at a path another expectation answers.
 
-## Behaviour differs from MockServer
+## Java tests cannot start the server
 
-1. Reproduce it against the oracle with the same request. If the oracle answers the same, it is not a divergence.
-2. Check `docs/divergences.md` and `docs/coverage.md` for a known row.
-3. Otherwise it is a bug: the project's tests record the oracle's answer as a golden scenario
-   (`tests/scenarios/`), and a bug report with the request and both answers becomes one.
+With the [Java launcher](../java-launcher.md), `ClientAndServer` and the JUnit and Spring integrations start the server
+as a process.
 
-## Related pages
+- **The binary is not found.** The exception names the three places looked in: the `mockServer.binary` system property,
+  `MOCK_SERVER_BINARY`, and `mock-server` on `PATH`.
+- **An in-JVM server starts instead.** A `mockserver-netty-no-dependencies` jar bundles its own `ClientAndServer`: use
+  the unshaded module and exclude `mockserver-netty`.
+-  **A server outlives its JVM.** A JVM killed with `SIGKILL` runs no shutdown hook, so the process it started stays:
+  stop
+  it yourself.
+- **`UnsupportedOperationException: in-JVM: ...`** The method reads the internals of a server in the same JVM
+  (`registerListener`, `setLogEventListener`, `getScheduler`, …), which a process does not have.
+- **Testcontainers refuses the image.** Declare it a substitute:
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
 
-- [Logging and debugging](debugging.md): retrieving expectations, requests, logs and metrics
-- [Troubleshooting matching](troubleshooting-matching.md): the full 404 debugging checklist and common matching pitfalls
-- [HTTPS and TLS](tls.md): TLS troubleshooting
-- *Debugging with AI*: using the MCP tools to debug mismatches conversationally
+## Still stuck
 
-Questions go to [DeepWiki](https://deepwiki.com/oxidestack/mock-server) first, which answers from the code and
-documentation (where the two disagree, the documentation is right), then to
-[Discussions](https://github.com/oxidestack/mock-server/discussions); bugs go to
-[issues](https://github.com/oxidestack/mock-server/issues).
-
----
-
-*Derived from MockServer's documentation, [Troubleshooting Index](https://www.mock-server.com/mock_server/troubleshooting_index.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+- Behaviour that changed when you moved a suite to this server is covered by [Moving from MockServer](migrating.md)
+  and [`docs/divergences.md`](../divergences.md); one that is not listed there is a bug.
+- [Debugging](debugging.md) shows how to read expectations, requests, logs and metrics;
+  [Troubleshooting matching](troubleshooting-matching.md) goes through mismatches in depth;
+  [AI debugging](ai-debugging.md) does it through the MCP tools.
+- Questions go to [DeepWiki](https://deepwiki.com/oxidestack/mock-server), which answers from the code and documentation
+  (where they disagree, the documentation is right), then to
+  [Discussions](https://github.com/oxidestack/mock-server/discussions); bugs to
+  [issues](https://github.com/oxidestack/mock-server/issues), with the request and the answer you got.

@@ -5,10 +5,6 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/troubleshooting.md: 157b402a3de1 -->
 
-Каждая запись — это симптом, который можно объяснить по этому репозиторию. Если наблюдаемое поведение отличается от
-поведения MockServer, это ошибка или записанное расхождение: загляните в `docs/divergences.md` и сравните с эталоном
-(образом, закреплённым в `oracle.env`), который прав, когда они расходятся.
-
 ## Сервер не запускается
 
 **Требуется `-p` или порт.** `mock-server run` нужен порт из `-p`, `MOCKSERVER_SERVER_PORT`,
@@ -48,11 +44,6 @@ mock-server не загружает классы Java. Имя класса об�
 (`Dockerfile`, `docs/callback-plugins.md`). `initializationClass` — класс Java, и его тоже нельзя загрузить.
 Шаблоны JavaScript падают точно так же, как в эталоне, где нет GraalJS.
 
-## Перенаправление на сам сервер не возвращается
-
-Перенаправление, целью которого служит его собственный путь, зацикливается внутри MockServer, и эталон тоже; он
-продолжает писать в журнал и после `reset`. Перезапустите сервер и направьте перенаправление на другой хост или путь.
-
 ## Из Java-тестов
 
 - **Лаунчер не находит бинарный файл.** Запуск завершается сообщением с тремя местами, где он искал: системное
@@ -67,12 +58,7 @@ mock-server не загружает классы Java. Имя класса об�
 - **Testcontainers не принимает образ.** Объявите его заменой:
   `DockerImageName.parse(...).asCompatibleSubstituteFor("mockserver/mockserver")` (`conformance/java/.../Images.java`).
 
-## Поведение отличается от MockServer
-
-1. Воспроизведите его на эталоне тем же запросом. Если эталон отвечает так же, это не расхождение.
-2. Поищите известную строку в `docs/divergences.md` и `docs/coverage.md`.
-3. Иначе это ошибка: тесты проекта записывают ответ эталона как golden-сценарий (`tests/scenarios/`), а отчёт об
-   ошибке с запросом и обоими ответами становится таким сценарием.
-
-Вопросы — сначала в [DeepWiki](https://deepwiki.com/oxidestack/mock-server), который отвечает по коду и документации (где они расходятся, права
-документация), затем в [Discussions](https://github.com/oxidestack/mock-server/discussions); ошибки — в [issues](https://github.com/oxidestack/mock-server/issues).
+Вопросы — сначала в [DeepWiki](https://deepwiki.com/oxidestack/mock-server), который отвечает по коду и
+документации (где они расходятся, права документация), затем в
+[Discussions](https://github.com/oxidestack/mock-server/discussions); ошибки — в
+[issues](https://github.com/oxidestack/mock-server/issues).

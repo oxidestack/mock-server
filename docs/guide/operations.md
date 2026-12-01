@@ -1,7 +1,8 @@
 # Operations
 
 <!-- languages:begin -->
-**English** · [Русский](../i18n/ru/guide/operations.md) · [中文](../i18n/zh/guide/operations.md) · [Español](../i18n/es/guide/operations.md)
+**English** · [Русский](../i18n/ru/guide/operations.md) · [中文](../i18n/zh/guide/operations.md) ·
+[Español](../i18n/es/guide/operations.md)
 <!-- languages:end -->
 
 What to know when the server runs for a team or in a pipeline rather than on a laptop: the container, its probes,
@@ -73,13 +74,14 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 Resident memory grows by about 4.6 KiB for each entry the event log keeps, so
 [`maxLogEntries`](configuration.md#maximum-log-entries-to-hold-in-memory) is the setting that bounds it. Its default
 is sized from the container's memory limit, at most 250,000 entries: always give the container a limit, and set
-`MOCKSERVER_MAX_LOG_ENTRIES` to what that limit allows. [`maxEventLogSizeInBytes`](configuration.md#maximum-event-log-size-in-bytes)
+`MOCKSERVER_MAX_LOG_ENTRIES` to what that limit allows.
+[`maxEventLogSizeInBytes`](configuration.md#maximum-event-log-size-in-bytes)
 evicts by an estimate of each entry's body and headers, not by the memory the process holds. [Memory tuning
 guide](configuration.md#memory-tuning-guide) has values to start from; the
 [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has the measurements, with their machine and
 load. The binary allocates with mimalloc, as the static musl build's own allocator takes one global lock.
 
-## Logs
+## Logging
 
 Which events are logged is set by [`logLevel`](configuration.md#log-level) (`MOCKSERVER_LOG_LEVEL`, `-l`) and
 [`logLevelOverrides`](configuration.md#log-level-overrides-per-category). Each console line carries a UTC timestamp,
@@ -110,7 +112,7 @@ for anything shared. `mock-server run --proxy-setup` (or `MOCKSERVER_PROXY_SETUP
 prints the lines to make clients trust it; [TLS configuration](configuration.md#tls-configuration) lists the properties
 for certificates of your own, and [HTTPS and TLS](tls.md) walks through them.
 
-## Plugins
+## Callback plugins
 
 Class callbacks come from the callback plugins listed in
 [`callbackPlugins`](configuration.md#plugins) (`MOCKSERVER_CALLBACK_PLUGINS`, `/libs:/extensions` in the image): mount

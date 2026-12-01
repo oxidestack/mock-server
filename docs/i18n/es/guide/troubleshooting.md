@@ -5,10 +5,6 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/troubleshooting.md: 157b402a3de1 -->
 
-Cada entrada es un síntoma que este repositorio puede explicar. Cuando el comportamiento que ves difiere del de
-MockServer, es un error o una divergencia registrada: consulta `docs/divergences.md` y compara con el oráculo (la imagen
-fijada en `oracle.env`), que tiene razón cuando ambos discrepan.
-
 ## El servidor no arranca
 
 **Se requiere `-p` o el puerto.** `mock-server run` necesita un puerto de `-p`, `MOCKSERVER_SERVER_PORT`,
@@ -47,11 +43,6 @@ mock-server no carga clases de Java. El nombre de un callback de clase se resuel
 cargar plugins nativos, y un `.jar` indicado en un directorio de plugins se notifica por stderr y no se carga
 (`Dockerfile`, `docs/callback-plugins.md`). `initializationClass` es una clase de Java y tampoco se puede cargar. Las plantillas de JavaScript fallan exactamente como en el oráculo, que no tiene GraalJS.
 
-## Un reenvío al propio servidor nunca vuelve
-
-Un reenvío cuyo destino es su propia ruta entra en bucle dentro de MockServer, y el oráculo también; sigue escribiendo
-en su registro después de `reset`. Reinicia el servidor y apunta el reenvío a otro host o ruta.
-
 ## Desde pruebas de Java
 
 - **El launcher no encuentra el binario.** El arranque falla con un mensaje que nombra los tres sitios donde buscó: la
@@ -67,13 +58,7 @@ en su registro después de `reset`. Reinicia el servidor y apunta el reenvío a 
 - **Testcontainers no acepta la imagen.** Decláralo sustituta:
   `DockerImageName.parse(...).asCompatibleSubstituteFor("mockserver/mockserver")` (`conformance/java/.../Images.java`).
 
-## El comportamiento difiere del de MockServer
-
-1. Reprodúcelo contra el oráculo con la misma petición. Si el oráculo responde igual, no es una divergencia.
-2. Busca una fila conocida en `docs/divergences.md` y `docs/coverage.md`.
-3. Si no, es un error: las pruebas del proyecto registran la respuesta del oráculo como un escenario golden
-   (`tests/scenarios/`), y un informe de error con la petición y ambas respuestas se convierte en uno.
-
-Las preguntas van primero a [DeepWiki](https://deepwiki.com/oxidestack/mock-server), que responde a partir del código y la documentación (donde
-discrepan, la documentación tiene razón), y después a [Discussions](https://github.com/oxidestack/mock-server/discussions); los errores, a
+Las preguntas van primero a [DeepWiki](https://deepwiki.com/oxidestack/mock-server), que responde a partir del
+código y la documentación (donde discrepan, la documentación tiene razón), y después a
+[Discussions](https://github.com/oxidestack/mock-server/discussions); los errores, a
 [issues](https://github.com/oxidestack/mock-server/issues).
