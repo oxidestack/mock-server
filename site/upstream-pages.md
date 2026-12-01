@@ -240,7 +240,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/ai-protocol-mocking.md`
 - `docs/guide/ai-traffic-inspection.md`
 - `docs/guide/ai-optimisation.md`
-- `docs/guide/chaos-testing.md`
 - `docs/guide/load-injection.md`
 - `docs/guide/tls.md`
 - `docs/guide/control-plane-auth.md`

@@ -85,8 +85,8 @@ What else lowers memory:
 - **Log level `WARN`.** The per-expectation match and no-match entries are kept only at `INFO` and more verbose levels.
   At `WARN` they are neither made nor kept, so a request against many expectations costs fewer entries and less work.
   What `verify` reads is kept at every level.
-- **`maxLoggedBodyBytes`.** Keeps only the first bytes of each logged body. A `verify` that matches on the body then sees
-  the shortened body.
+- **`maxLoggedBodyBytes`.** Keeps only the first bytes of each logged body. A `verify` that matches on the body then
+  sees the shortened body.
 - **`maxExpectations`, or `maxExpectationsSizeInBytes`.** Expectations with large bodies hold memory in proportion to
   them; the second bounds them by size instead of count.
 
