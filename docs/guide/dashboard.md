@@ -259,7 +259,7 @@ The tools (wrench) icon in the title bar opens a menu of import, mocking, and in
 | Import WSDL | Generate expectations from a WSDL (SOAP) document | Generate Expectations From WSDL (*OpenAPI and WSDL*) |
 | Import GraphQL Schema | Generate expectations from a GraphQL SDL schema document; an optional endpoint path defaults to `/graphql` | GraphQL Mocking (*GraphQL*) |
 | Pact Contract (export / verify) | Export expectations as a Pact contract, or verify against one | [Pact Export](pact.md) |
-| Mock OIDC Provider | Mock an OpenID Connect / OAuth2 provider | Mocking OAuth2 / OIDC (*OAuth2*) |
+| Mock OIDC Provider | Mock an OpenID Connect / OAuth2 provider | Mocking OAuth2 / OIDC ([OAuth2](oauth2.md)) |
 | Mock SAML Provider | Mock a SAML 2.0 identity provider; every field is optional and the server fills in a fully functional IdP when the form is left blank | Mocking SAML (*SAML*) |
 | Mock SCIM Provider | Mock a SCIM 2.0 provider serving `/scim/v2/Users` and `/scim/v2/Groups`: base path, ID strategy (UUID / auto-increment), filter and PATCH enforcement toggles, and optional bearer-token enforcement; every field is optional | Mocking SCIM (*SCIM*) |
 | AsyncAPI Broker Mock | Mock a Kafka / MQTT / AMQP message broker from an AsyncAPI spec — load the spec, or tick **Generate HTTP expectations** to instead create plain HTTP expectations from its channels; a **Verify Messages** section below checks observed broker messages against a channel/count (and optional payload) assertion | AsyncAPI Messaging (*AsyncAPI*) |

@@ -4955,9 +4955,9 @@ The discovery document tells OIDC clients where to find all the other endpoints.
 
 > [!TIP]
 > If your application actually verifies JWT signatures, the easiest path is the turnkey OpenID Connect mock provider
-> (*Mock an OIDC / OAuth2 provider*) — it generates a real key pair and signs verifiable tokens for you, so you don't
-> have to hand-roll a matching JWKS and signed tokens. The hand-rolled recipe below is for cases where you only need a
-> static placeholder key.
+> ([Mock an OIDC / OAuth2 provider](oidc-provider.md)) — it generates a real key pair and signs verifiable tokens for
+> you, so you don't have to hand-roll a matching JWKS and signed tokens. The hand-rolled recipe below is for cases where
+> you only need a static placeholder key.
 
 ### Mock JWKS endpoint (JSON Web Key Set)
 
@@ -5500,10 +5500,10 @@ It generates the discovery, JWKS, token, userinfo, introspection, and revocation
 be signed with RSA (`RS256`/`RS384`/`RS512`) or ECDSA (`ES256`/`ES384`/`ES512`), and you can supply your own key
 (`jwkJson` / `keyId`), enforce client authentication, issue opaque access tokens, and script device-code polling.
 
-**Full reference:** the turnkey provider has its own page, *Mock an OIDC / OAuth2 provider*: the complete endpoint
-list, every configuration field (signing algorithms, custom keys, `enforceClientAuthentication`, `opaqueAccessToken`,
-`deviceCodePendingPolls`), the negative-testing flags, and worked examples. The quick start below is just enough to get
-going.
+**Full reference:** the turnkey provider has its own page, [Mock an OIDC / OAuth2 provider](oidc-provider.md): the
+complete endpoint list, every configuration field (signing algorithms, custom keys, `enforceClientAuthentication`,
+`opaqueAccessToken`, `deviceCodePendingPolls`), the negative-testing flags, and worked examples. The quick start below
+is just enough to get going.
 
 ### Create OIDC provider with defaults
 
@@ -5638,8 +5638,8 @@ curl -v -X PUT "http://localhost:1080/mockserver/oidc" \
 <!-- /tabs -->
 
 The server stands up the full provider with default paths and claims. The token endpoint immediately returns valid
-signed JWTs (by default `RS256`) that verify end-to-end against the JWKS endpoint. See *Mock an OIDC / OAuth2 provider*
-for custom claims, alternative signing algorithms, and negative-testing flags.
+signed JWTs (by default `RS256`) that verify end-to-end against the JWKS endpoint. See [Mock an OIDC / OAuth2
+provider](oidc-provider.md) for custom claims, alternative signing algorithms, and negative-testing flags.
 
 The provider's discovery document names its endpoints, and a client credentials request to its token endpoint returns
 an RS256-signed access token and ID token whose `kid` is the one key in its JWKS:

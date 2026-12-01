@@ -1099,7 +1099,7 @@ configuration. For the OAuth2 login (authorization-code) flow, the mock `/author
 
 This page covers the **turnkey** provider — a complete IdP in one call with verifiable tokens. If instead you want to
 **hand-roll individual OAuth2/OIDC expectations** (discovery, JWKS, userinfo, PKCE, bearer-token recipes) for
-fine-grained control, see *OAuth2*.
+fine-grained control, see [OAuth2](oauth2.md).
 
 ---
 
