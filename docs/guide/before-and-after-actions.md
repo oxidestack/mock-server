@@ -735,16 +735,17 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 A webhook's fields can reference values from the request that triggered the expectation using `{$request.…}` runtime
 expressions, which are resolved before the webhook is sent. Supported expressions include `{$url}`, `{$request.method}`,
 `{$request.header.NAME}`, `{$request.query.NAME}`, `{$request.path.NAME}`, and `{$request.body#/json/pointer}`. Unknown
-or missing values resolve to an empty string. These are the same expressions used by OpenAPI callbacks (*OpenAPI and WSDL*).
+or missing values resolve to an empty string. These are the same expressions used by OpenAPI callbacks ([OpenAPI and
+WSDL](openapi.md)).
 
 ## Rendering a webhook with a template
 
 When runtime expressions are not enough, for example to build a JSON body, branch on a value or use template helpers
 such as dates, UUIDs or JWTs, use `httpRequestTemplate` instead of `httpRequest`. It takes the same `templateType`
-(`VELOCITY`, `MUSTACHE` or `JAVASCRIPT`) and `template` or `templateFile` as a response
-template (*Response templates*), and the template sees the triggering request as `request` with the same request
-variables (*Response templates*) and helpers. The template must
-render a whole HTTP request in MockServer's JSON format, including a `Host` header naming where to send it.
+(`VELOCITY`, `MUSTACHE` or `JAVASCRIPT`) and `template` or `templateFile` as a response template ([Response
+templates](response-templates.md)), and the template sees the triggering request as `request` with the same request
+variables ([Response templates](response-templates.md)) and helpers. The template must render a whole HTTP request in
+MockServer's JSON format, including a `Host` header naming where to send it.
 
 > [!WARNING]
 > **Not in this server.** A `JAVASCRIPT` template needs a JavaScript engine, which this server never ships (nor does

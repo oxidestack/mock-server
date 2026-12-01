@@ -5,7 +5,7 @@ duration**, or **reset it to real wall-clock time**. This is useful for determin
 responses, such as:
 
 - Response templates that embed timestamps via `now_iso_8601`, `now_epoch`, `now_rfc_1123`, or the `dates`
-  helper (*Response templates*)
+  helper ([Response templates](response-templates.md))
 - [Expectation TimeToLive](creating-expectations.md) expiry — freezing the clock prevents expectations from expiring
   during a test
 

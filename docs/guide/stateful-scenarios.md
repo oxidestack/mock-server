@@ -21,7 +21,7 @@ in
 | [Timed & Triggered Scenario Flows](#timed--triggered-scenario-flows) | Auto-transition after a delay, or jump to any state from a test harness on demand | [curl](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/curl/scenario) · [Python](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/python/scenario) |
 | [Cross-Protocol Scenario Correlation](#cross-protocol-scenario-correlation) | A DNS query, WebSocket connect, gRPC request, or HTTP request can advance a scenario used by any other expectation | [curl](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/curl/scenario) · [Go](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/go/scenario) |
 | [Scenario REST API & Client Helper](#scenario-rest-api--client-helper) | Inspect, set, and trigger scenario state directly via REST or the typed client helpers | [curl](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/curl/scenario) |
-| Multi-Turn LLM Conversations (*LLM response mocking*) | Scenarios power scripted multi-turn agent loops for AI testing | LLM mocking docs (*LLM response mocking*) |
+| Multi-Turn LLM Conversations ([LLM response mocking](llm-response-mocking.md)) | Scenarios power scripted multi-turn agent loops for AI testing | LLM mocking docs ([LLM response mocking](llm-response-mocking.md)) |
 
 ## State-Machine scenarios
 
@@ -316,8 +316,8 @@ same under `examples/<language>/scenario`).
 
 To **persist a value from one request and reuse it in a later response** — for example an order id sent in the first of
 three calls that must appear in the response body of the third call — add a `capture` rule to the first expectation,
-then read the value back with `scenario.get(...)` in a response template (*Response templates*) on the later
-expectation. The captured value is held in scenario state, so it survives across the separate requests.
+then read the value back with `scenario.get(...)` in a response template ([Response templates](response-templates.md))
+on the later expectation. The captured value is held in scenario state, so it survives across the separate requests.
 
 A `capture` rule extracts a value from the matched request and stores it under a name you choose. The `source` can be
 `jsonPath`, `xpath`, `header`, `queryStringParameter`, `pathParameter` or `cookie`. The captured value can be read back
@@ -1754,16 +1754,16 @@ specify exactly what the mock LLM returns at each step — first call a tool, ne
 `isolateBy` option lets concurrent sessions (identified by a header, query parameter, or cookie) maintain independent
 state.
 
-See *LLM response mocking* for the full conversation builder API and per-provider examples.
+See [LLM response mocking](llm-response-mocking.md) for the full conversation builder API and per-provider examples.
 
 ## Related pages
 
 - The scenarios view of the [Dashboard](dashboard.md) — view and drive a scenario's states and bound mocks from the dashboard,
   without writing any code
-- *Response templates* — read captured scenario state back into a dynamic response with the
+- [Response templates](response-templates.md) — read captured scenario state back into a dynamic response with the
   `scenario` helper (capture → template value reuse)
 - [Verification](verification.md) — assert the requests your code under test sent at each step of a scenario
-- *LLM response mocking* — use scenarios to script multi-turn AI agent conversations
+- [LLM response mocking](llm-response-mocking.md) — use scenarios to script multi-turn AI agent conversations
 
 ---
 

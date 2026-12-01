@@ -38,7 +38,7 @@ behind them are this server's; whether each client drives them against this serv
 | Expectations (create, upsert) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Verify requests | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | OpenAPI expectations | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| LLM mock builder (*LLM response mocking*) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| LLM mock builder ([LLM response mocking](llm-response-mocking.md)) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | MCP mock builder (*Protocol mocking for AI*) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Test fixture, auto-cleanup](#using-the-server-in-tests-per-language-fixtures) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ |
 | `retrieveAsCode` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

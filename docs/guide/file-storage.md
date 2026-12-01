@@ -11,7 +11,7 @@ response templates, and sharing test assets across multiple test classes without
 back through `PUT /mockserver/files/retrieve`, not referenced directly from an expectation. The highest-value pattern is
 to retrieve the stored content and use it as a response body. A static response can serve its body from a file on disk
 (a `FILE` body), optionally rendered as a template — see
-Response templates → Templating a response body file (*Response templates*) for the
+Response templates → Templating a response body file ([Response templates](response-templates.md)) for the
 body-file example, and [Creating expectations](creating-expectations.md#response-with-body-loaded-from-file) for the
 `FILE` body type.
 
@@ -142,7 +142,7 @@ curl -s -X PUT http://localhost:1080/mockserver/files/delete \
 ## Related pages
 
 - [CRUD data store](crud-data-store.md) — a stateful keyed data store for mocking create, read, update, and delete APIs
-- *Persisting expectations* — save and reload expectations using the files managed here
+- [Persisting expectations](persisting-expectations.md) — save and reload expectations using the files managed here
 
 ---
 

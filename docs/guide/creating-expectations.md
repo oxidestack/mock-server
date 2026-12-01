@@ -256,7 +256,7 @@ A **request matcher expectation** may contain:
 
 **OpenAPI expectations** are also supported: an
 [**OpenAPI v3**](https://swagger.io/docs/specification/basic-structure/) specification generates a **request matcher
-expectation** for each of its operations; see *OpenAPI and WSDL*.
+expectation** for each of its operations; see [OpenAPI and WSDL](openapi.md).
 
 ### Matching order
 
@@ -547,7 +547,7 @@ them byte for byte. If the body is valid UTF-8 text (for example JSON or plain t
 regex, JSON and XML matchers work on it as usual. Otherwise (for example an image, a compressed file, or text in another
 character set) it is treated as binary: [binary](#match-request-with-binary-png-body) matchers compare its exact
 bytes, text matchers still see it decoded as UTF-8, and the retrieve API and dashboard show it as a `BINARY` body
-(base64), and *Response templates*, callbacks and WASM rules receive it as base64 text. To have a
+(base64), and [Response templates](response-templates.md), callbacks and WASM rules receive it as base64 text. To have a
 body treated as text in a specific character set, send a `Content-Type` header with a `charset`, for example
 `text/plain; charset=ISO-8859-1`.
 
@@ -19365,9 +19365,10 @@ shared across multiple expectations. The file path can be absolute or relative t
 
 By default the file is served verbatim — its contents are returned exactly as they are on disk, with no processing.
 Binary files (images, PDFs, archives, etc.) are served as raw bytes so they are not corrupted. To process the file as a
-template against the incoming request instead, set a template engine on the body (see *Response templates*); only then are placeholders in the file evaluated. The file path itself can also be a
-template, so the request picks which file is served; see choosing the body file from the
-request (*Response templates*).
+template against the incoming request instead, set a template engine on the body (see [Response
+templates](response-templates.md)); only then are placeholders in the file evaluated. The file path itself can also be a
+template, so the request picks which file is served; see choosing the body file from the request ([Response
+templates](response-templates.md)).
 
 A file body works the same on every response path — a static response, an object or class callback, a response template,
 or a forwarded request's `responseOverride` all read the file and return its contents (verbatim or templated). If the
@@ -23421,7 +23422,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 > MockServer's own image: only MockServer started from its jar with GraalJS on the class path runs one). The
 > expectation is accepted, and every request it matches is answered `500` with `JAVASCRIPT response template failed:
 > JavaScript response templates require the GraalJS engine, which is not on the classpath. …`, as MockServer's image
-> answers it. Write the template in Velocity or Mustache (*Response templates*).
+> answers it. Write the template in Velocity or Mustache ([Response templates](response-templates.md)).
 
 <!-- tabs -->
 
@@ -34725,16 +34726,16 @@ CRUD simulations are independent of regular expectations and are cleared when mo
 - [Verification](verification.md) — assert that your code under test sent the requests you expected, with the right headers, body, and
   call count
 - *Troubleshooting matching* — work out why a request did not match the expectation you configured
-- *Response templates* — build dynamic responses from the incoming request using Velocity or
+- [Response templates](response-templates.md) — build dynamic responses from the incoming request using Velocity or
   Mustache templates
 - [Stateful scenarios](stateful-scenarios.md) — model multi-step, stateful API behaviour with sequential or cycling
   responses and state transitions
-- *OpenAPI and WSDL* — generate expectations automatically from an OpenAPI / Swagger specification
+- [OpenAPI and WSDL](openapi.md) — generate expectations automatically from an OpenAPI / Swagger specification
 - [Before and after actions](before-and-after-actions.md) — fire extra HTTP webhooks or callbacks before or after an
   expectation's response to mirror, shadow, fan-out, or gate live traffic
 - [Clearing and resetting](clearing-and-resetting.md) — remove expectations and recorded requests between tests to
   keep state isolated
-- *Persisting expectations* — save and reload expectations so they survive restarts
+- [Persisting expectations](persisting-expectations.md) — save and reload expectations so they survive restarts
 
 ---
 

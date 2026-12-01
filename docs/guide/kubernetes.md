@@ -240,9 +240,9 @@ the server always runs with the latest.
 ### Option 2: external ConfigMap
 
 A ConfigMap named `mockserver-config` (or the name you give) in the release's namespace is mounted at `/config`; when
-there is none, nothing is mounted. It holds `mockserver.properties` and the files it names, such as an
-expectation initialiser (*Initializing expectations*) or your own TLS CA, certificate or private key, each read from
-`/config`.
+there is none, nothing is mounted. It holds `mockserver.properties` and the files it names, such as an expectation
+initialiser ([Initializing expectations](initializing-expectations.md)) or your own TLS CA, certificate or private key,
+each read from `/config`.
 
 | Value | Default | What it does |
 | --- | --- | --- |
@@ -395,8 +395,8 @@ app:
 ```
 
 `clustering.enabled` clusters the replicas through a headless Service (JGroups' DNS_PING), so they serve the same
-expectations; every image can cluster, and no `clustered` image is needed. *Persisting expectations* covers how
-clustering works.
+expectations; every image can cluster, and no `clustered` image is needed. [Persisting
+expectations](persisting-expectations.md) covers how clustering works.
 
 ## TLS
 

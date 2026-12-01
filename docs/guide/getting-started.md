@@ -352,7 +352,7 @@ An expectation holds:
 - **httpResponses** *(optional)*, responses to cycle through, in order or at random, one per match.
 
 An **OpenAPI** v3 specification can also create the expectations: one request matcher per operation, each answering
-with an example from the specification (*OpenAPI and WSDL*).
+with an example from the specification ([OpenAPI and WSDL](openapi.md)).
 
 ### Matching order
 
@@ -888,7 +888,7 @@ The flow above covers the common case. The server also handles more specialised 
 | Capability | When to use it |
 | --- | --- |
 | [gRPC](grpc.md) | your service talks protobuf over HTTP/2 |
-| *LLM response mocking* | testing an AI application that calls OpenAI, Anthropic, Bedrock or another LLM provider |
+| [LLM response mocking](llm-response-mocking.md) | testing an AI application that calls OpenAI, Anthropic, Bedrock or another LLM provider |
 | *Chaos testing* | checking that your system degrades gracefully when its dependencies misbehave |
 | *Load injection* | driving traffic at a target with multi-stage virtual-user or arrival-rate profiles, and asserting SLOs over the results |
 | [Interactive breakpoints](interactive-breakpoints.md) | pausing live requests in the dashboard to inspect or change them before they continue |
@@ -901,7 +901,8 @@ The flow above covers the common case. The server also handles more specialised 
 - [Creating expectations](creating-expectations.md): every request matcher, and the response, forward, callback and error actions.
 - [Verification](verification.md): checking that the code under test sent the requests it should have.
 - [Testcontainers](testcontainers.md): a container of this server for your tests, with MockServer's Testcontainers module.
-- *Importing expectations*: expectations in bulk from JSON or an OpenAPI specification, not one at a time.
+- [Importing expectations](importing-expectations.md): expectations in bulk from JSON or an OpenAPI specification, not
+  one at a time.
 
 ## Spring Boot compatibility
 

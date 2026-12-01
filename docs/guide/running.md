@@ -81,7 +81,7 @@ You can also [build and run it from source](#build-and-run-from-source).
 >
 > The plugin's `initializationJson` is the server's `-Dmockserver.initializationJsonPath`. Its `initializationClass`
 > is a Java class, which the binary cannot load: set expectations from the test, or use a JSON initialiser
-> (*Initializing expectations*).
+> ([Initializing expectations](initializing-expectations.md)).
 
 What the plugin offers, for reference: the goals `start` (start, do not block, stop when the build ends), `stop`,
 `run` (start and block), `runForked` (a forked JVM that outlives the build) and `stopForked`, configured with
@@ -1093,8 +1093,8 @@ docker run -p 1080:1080 \
     quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-*Initializing expectations*, *Persisting expectations* and [Configuration](configuration.md) (each property with its
-environment variable) have the details.
+[Initializing expectations](initializing-expectations.md), [Persisting expectations](persisting-expectations.md) and
+[Configuration](configuration.md) (each property with its environment variable) have the details.
 
 ## Bootstrap from a browser HAR
 
@@ -1116,8 +1116,8 @@ With a file, `--data-binary @recording.har`. The server answers the recorded req
 curl http://localhost:1080/api/books/1
 ```
 
-The same endpoint imports Postman collections. *Importing expectations* covers how the format is detected, the
-options, and the other formats.
+The same endpoint imports Postman collections. [Importing expectations](importing-expectations.md) covers how the format
+is detected, the options, and the other formats.
 
 ## Build and run from source
 
