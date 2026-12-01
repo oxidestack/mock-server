@@ -5,45 +5,60 @@
 [Español](../i18n/es/guide/upgrading.md)
 <!-- languages:end -->
 
-How to move a deployment from the release it runs to a newer one, or from the MockServer image to mock-server.
-Find the section of every release newer than yours, and apply them oldest first: going from 9.2.0 to a later
-release means the section of each release in between, then the one of the release you want. A release with nothing
-to change says so. Then [upgrade](#how-to-upgrade) to the newest release in one step: a release never needs an
-intermediate one installed first.
+This page takes a deployment of mock-server from the release it runs to a newer one. It has one section per release,
+newest first, saying what that release asks of you; the steps that are the same for every upgrade come first.
+Switching a project from the Java server to this one is [Moving from MockServer](migrating.md).
 
-Each section lists what the release asks of a deployment or of a client: under **Action required**, a change to make
-before or with the upgrade; under **Deprecated**, something that still works and will stop in a later release; under
-**Removed**, something that has stopped. The
-[changelog](https://github.com/oxidestack/mock-server/blob/main/CHANGELOG.md) says everything else each release
-changed. Only releases have a section: a release candidate (`-rc.N`) is described on its GitHub release, and what it
-changes is written here under the release that ships it.
+```mermaid
+flowchart TD
+    accTitle: Upgrading across several releases
+    A[Find the release you run] --> B[Read the section of every newer release, oldest first]
+    B --> C[Make each Action required change]
+    C --> D[Replace the image or binary with the newest release, in one step]
+    D --> E{First requests and health check fine?}
+    E -->|yes| F[Done]
+    E -->|no| G[Put the previous version back]
+```
 
-The documentation of the release you run is on this site too: the version picker at the top of each page switches
-between releases, and a page of an older release links the same page in the latest.
+## How to read the sections
+
+Apply the sections of every release newer than yours, the oldest first: going from 9.2.0 to a later release takes the
+section of each release in between, then that of the release you install. Install only the newest: a release never
+needs an earlier one installed first. Each section has three lists:
+
+- **Action required**: a change to make before or with the upgrade;
+- **Deprecated**: something that still works and will stop working in a later release;
+- **Removed**: something that no longer works.
+
+A release with nothing in a list says so. Everything else a release changed is in the
+[changelog](https://github.com/oxidestack/mock-server/blob/main/CHANGELOG.md). Only releases have sections: a
+release candidate (`-rc.N`) is described on its GitHub release, and what it changes appears here under the release
+that ships it. The version picker at the top of this site switches to the documentation of the release you run.
 
 ## How to upgrade
 
-mock-server keeps expectations and the event log in memory, as MockServer does, and writes no files of its own
-unless you configure persistence or recording. An upgrade replaces the container (or the binary) and nothing else,
-and a rollback is the same step with the older version. Expectations that are not loaded again at start-up
-(`initializationJsonPath`, a client's `ClientAndServer` set-up) are gone after a restart, as they are in MockServer.
+The server keeps expectations and recorded requests in memory and writes no files unless you configure persistence or
+recording. An upgrade therefore replaces the container or the binary and nothing else, and a rollback is the same step
+with the version you had. There is no JVM to upgrade along with it. Expectations that are not loaded again at
+start-up, from an initializer file or from your tests, are gone after the restart; initializer files are read as
+9.2.0 reads them.
 
-1. Read the sections below for every release newer than yours, and make their changes to your configuration,
-   environment, chart values or clients.
-2. Replace the container:
-   - `docker run` or Docker Compose: change the image's tag (`quay.io/oxidestack/mock-server:<version>`) and start it
-     again (`docker compose up -d`). The port (`1080`), the environment variables, the command-line arguments and the
-     `/config` layout are the MockServer image's.
-   - Testcontainers: change the image name given to `MockServerContainer` (declare it compatible with
-     `mockserver/mockserver` through `asCompatibleSubstituteFor`).
-   - Helm: use upstream's MockServer chart with `image.repositoryNameAndTag` set to the new image and your own values
-     file; there is no separate chart.
-3. Watch the first minutes: the container's health check, the status of your first requests and, if you scrape it,
-   `/mockserver/metrics`. To roll back, run step 2 with the version you had.
+1. Make the **Action required** changes of every section newer than your release to your configuration, environment
+   variables, chart values and tests.
+2. Replace the server:
+   - **`docker run` or Docker Compose**: change the image's tag, `quay.io/oxidestack/mock-server:<version>`, and
+     start it again (`docker compose up -d`).
+   - **Helm**: upgrade the release to the chart of the new version, which installs the image of the same version:
+     `helm upgrade mock-server oci://quay.io/oxidestack/charts/mock-server --version <version>`, with your values
+     file ([Helm and Kubernetes](kubernetes.md)).
+   - **Testcontainers**: change the image's tag in the image name your tests give the module
+     ([Testcontainers](testcontainers.md#pin-the-images-version)).
+   - **The binary**: download the new release's archive and verify it ([Installation](installation.md#download-the-binary)),
+     then replace the executable; for the Java launcher, point `mockServer.binary` or `MOCK_SERVER_BINARY` at it.
+3. Watch the first minutes: the health check, the status codes of the first requests and, if you scrape them, the
+   metrics at `/mockserver/metrics`. To roll back, repeat step 2 with the previous version.
 
-Coming from the Java MockServer image, run `mock-server migrate` over your configuration, compose files, Helm
-values and test sources first: it reports each setting or build file that needs a change, and `--write` applies the
-mechanical ones.
+Run your test suite against the new release before it serves anyone else's.
 
 ## Upgrading to X.Y.Z (first release, version and date not yet set)
 
@@ -51,31 +66,29 @@ mechanical ones.
      number when it is cut (tags follow upstream; the first is expected to be 9.2.0). Every later release gets its
      own section above this one. -->
 
-The first release of mock-server: a drop-in for the MockServer 9.2.0 image. The control plane, the data plane and
-the clients (Java, Node, Python, Ruby, raw REST) behave as the 9.2.0 image does on the wire, including the `version`
-header, so a client built for MockServer 9.2.0 needs no change. Differences from the image are listed in
-[`docs/divergences.md`](https://github.com/oxidestack/mock-server/blob/main/docs/divergences.md), which is the
-authoritative list; the ones below are those a deployment has to act on.
+The first release of mock-server. It serves the REST API, the data plane and the configuration of the 9.2.0 release
+it is numbered after, the `version` response header included, so clients of version 9.2.0 work unchanged; every known
+difference is a row of [`docs/divergences.md`](../divergences.md). A deployment moving from the Java image makes the
+changes below; [Moving from MockServer](migrating.md) has the whole move.
 
 ### Action required
 
-- **JavaScript templates.** A `JAVASCRIPT` response template fails, as it does on the stock MockServer image, which has
-  no GraalJS. mock-server never ships a JavaScript engine; rewrite such templates in Velocity or Mustache. Deployments
-  that ran the `graaljs` image variant must do this, as there is no such variant.
-- **Java classes loaded from the class path.** Callback classes (`httpResponseClassCallback`, `httpForwardClassCallback`),
-  `initializationClass` and server extensions come from jars in `/libs` or `/extensions` on the MockServer image. Here
-  there is no class path: a jar there is named in a warning and ignored, and a callback or initializer is provided by a
-  callback plugin (native or WASM; `MOCKSERVER_CALLBACK_PLUGINS`). A deployment that depends on such classes needs a
-  plugin before it moves.
+- **JavaScript templates.** A `JAVASCRIPT` response or forward template fails: the server has no JavaScript engine,
+  and no image variant adds one. Rewrite such templates in Velocity or Mustache
+  ([Response templates](response-templates.md)).
+- **Java classes.** Callback classes (`httpResponseClassCallback`, `httpForwardClassCallback`), an
+  `initializationClass` and server extensions are not loaded from jars in `/libs` or `/extensions`: the server names
+  each jar it finds there in a warning and ignores it. A callback or an initializer is a
+  [callback plugin](../callback-plugins.md), native or WASM, named in `MOCKSERVER_CALLBACK_PLUGINS`; write it before
+  you upgrade a deployment that needs one.
 - **JVM settings.** `JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, `MOCKSERVER_JAVA_OPTS`, the thread-pool counts and the
-  `javascript*` keys have no effect; the server writes one WARN line naming them at start-up. Memory is bounded by the
-  container's limit and by `maxExpectations` and `maxLogEntries` (about 4.6 KiB of resident memory per retained log
-  entry): move any `-Dmockserver.<key>=<value>` inside those variables to `MOCKSERVER_<KEY>` or the properties file.
-  `mock-server migrate` does this rewrite.
-- **Dashboards and alerts built on JVM metrics.** `/mockserver/metrics` has the `process_*` series of Prometheus's
-  standard process collector and a `*_build_info` series in place of `jvm_gc_*`, `jvm_memory_*` and
-  `jvm_threads_*`; the `mock_server_*` request and chaos series are upstream's. Change any panel or alert that reads a
-  `jvm_*` series.
+  `javascript*` properties have no effect, and the server names the ones it finds in one `WARN` line at start-up.
+  Move any `-Dmockserver.<name>=<value>` inside those variables to `MOCKSERVER_<NAME>` or the properties file;
+  `mock-server migrate` does this rewrite. Memory is bounded by the container's limit and by `maxExpectations` and
+  `maxLogEntries`, at about 4.6 KiB of resident memory for each log entry kept ([Operations](operations.md#memory)).
+- **Metrics.** `/mockserver/metrics` serves the standard `process_*` series and `mock_server_native_build_info` in
+  place of the `jvm_gc_*`, `jvm_memory_*` and `jvm_threads_*` series; the `mock_server_*` request and chaos series are
+  unchanged. Change any dashboard panel or alert that reads a `jvm_*` series.
 
 ### Deprecated
 
@@ -83,12 +96,13 @@ Nothing.
 
 ### Removed
 
-- The image variants `graaljs`, `snapshot`, `root`, `root-snapshot`, `local`, `aot` and `clustered`: one image is
-  published per version, for both platforms. Clustering is in it; MockServer's `clustered` image differs from its
-  plain one only in the value of `MOCKSERVER_DASHBOARD_ANALYTICS_DISTRIBUTION`.
-- The `mockserver-war` and `mockserver-proxy-war` Tomcat packages: run the container beside the servlet container.
-- Dashboard analytics to upstream's PostHog project: the image's `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` and
-  `MOCKSERVER_DASHBOARD_ANALYTICS_KEY` are empty, so no analytics are sent unless you set both.
-- The JVM's console log layout: console lines are Rust-native (`tracing`), but the lines a Testcontainers wait strategy
-  reads (`started on port: 1080`) are kept. The event log (`retrieve?type=LOGS`, `LOG_ENTRIES`, the dashboard) is
-  unchanged. A pipeline that parses the other console lines needs a new pattern.
+- **Image variants.** One image is published per version, for amd64 and arm64; there are no `graaljs`, `snapshot`,
+  `root`, `root-snapshot`, `local`, `aot` or `clustered` variants. Clustering and HTTP/3 are in the one image.
+- **WAR packages.** `mockserver-war` and `mockserver-proxy-war` have no counterpart: run the container beside the
+  servlet container ([Running the server](running.md#web-archive-war)).
+- **Dashboard analytics.** `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` and `MOCKSERVER_DASHBOARD_ANALYTICS_KEY` are empty
+  in the image, so the dashboard sends no analytics unless you set both ([Dashboard privacy](dashboard-privacy.md)).
+- **The console log's layout.** Console lines are the server's own: a UTC timestamp, the level, the source and the
+  port, then the message. The line a Testcontainers wait reads, `started on port: 1080`, is kept, and the event log
+  (`retrieve?type=LOGS`, `LOG_ENTRIES`, the dashboard) is unchanged; a pipeline that parses the other console lines
+  needs new patterns ([Operations](operations.md#logging)).
