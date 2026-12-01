@@ -134,9 +134,9 @@ export default defineConfig({
         {
           ...t('Security', 'Безопасность', '安全', 'Seguridad'),
           items: [
-            // { ...t('HTTPS and TLS', 'HTTPS и TLS', 'HTTPS 与 TLS', 'HTTPS y TLS'), slug: 'tls' },
-            // { ...t('Control plane authentication', 'Аутентификация API управления', '控制平面认证', 'Autenticación del plano de control'), slug: 'control-plane-auth' },
-            // { ...t('CORS', 'CORS', 'CORS', 'CORS'), slug: 'cors' },
+            { ...t('HTTPS and TLS', 'HTTPS и TLS', 'HTTPS 与 TLS', 'HTTPS y TLS'), slug: 'tls' },
+            { ...t('Control plane authentication', 'Аутентификация API управления', '控制平面认证', 'Autenticación del plano de control'), slug: 'control-plane-auth' },
+            { ...t('CORS', 'CORS', 'CORS', 'CORS'), slug: 'cors' },
           ],
         },
         {
