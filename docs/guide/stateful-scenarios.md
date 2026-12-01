@@ -571,7 +571,7 @@ server is reset, even when its expectation is cleared. In Java, `withCrossProtoc
 ## Keep sessions apart
 
 A scenario has one state for the whole server. When several clients run the same flow at once, such as concurrent
-conversations with a mocked LLM, each needs its own: [LLM response mocking](llm-response-mocking.md#session-isolation)
+conversations with a mocked LLM, each needs its own: [LLM response mocking](llm-response-mocking.md#keep-sessions-apart)
 keys a conversation's scenario on a header, a query parameter or a cookie of the request, so that every session
 moves through the states on its own. The list of scenarios shows such a state as `name[value]`.
 
