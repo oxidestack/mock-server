@@ -9,6 +9,17 @@ applies the fault.
 The examples on this page break `payments.svc`, the payment service a checkout application calls through mock-server,
 and check that checkout stays healthy.
 
+A host's chaos profile applies to the requests a forward expectation sends on to that host, recognised by their `Host`
+header, when the expectation has no `chaos` of its own. Requests that no expectation matches, and pass straight
+through, are not affected. So mock-server holds an expectation that forwards the payment calls to the real service:
+
+```json expectation
+{
+  "httpRequest": { "headers": { "Host": ["payments.svc"] } },
+  "httpForward": { "host": "payments.svc", "port": 80, "scheme": "HTTP" }
+}
+```
+
 ```mermaid
 sequenceDiagram
     accTitle: An orchestrator injects a fault, probes the application, and reverts the fault
@@ -310,5 +321,5 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": tru
 | `{ "clear": true }` | removes every profile | `{ "status": "cleared" }` |
 
 `GET /mockserver/serviceChaos` answers `services`, each host's profile, and `ttlRemainingMillis`, each host's time to
-live left. The fields of a profile, and how service-scoped chaos applies to requests, are on
-[Chaos testing](chaos-testing.md).
+live left. A reset of the server (`PUT /mockserver/reset`) removes every profile. The fields of a profile, and how
+service-scoped chaos applies to requests, are on [Chaos testing](chaos-testing.md).

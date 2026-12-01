@@ -141,9 +141,9 @@ The reset answers `200 OK`. After it, the server has no expectation, so the item
 curl -i http://localhost:1080/inventory/42
 ```
 
-When only part of the state should go, clear it selectively instead ([Clearing and resetting](clearing-and-resetting.md)).
-When the tests of a suite run in parallel against one server, each needs its own expectations and requests
-([Running tests in parallel](running-tests-in-parallel.md)).
+When only part of the state should go, clear it selectively instead ([Clearing and
+resetting](clearing-and-resetting.md)). When the tests of a suite run in parallel against one server, each needs its own
+expectations and requests ([Running tests in parallel](running-tests-in-parallel.md)).
 
 ## Keep the server between local runs
 

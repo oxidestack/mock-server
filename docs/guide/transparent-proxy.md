@@ -121,8 +121,8 @@ spec:
 
 The webhook then adds:
 
-- an init container, `mockserver-iptables-init`, in the image `IPTABLES_IMAGE`, with the `RETURN` rule for the user `EXCLUDE_UID` and a
-  `REDIRECT` rule for each port of `REDIRECT_PORTS`;
+- an init container, `mockserver-iptables-init`, in the image `IPTABLES_IMAGE`, with the `RETURN` rule for the user
+  `EXCLUDE_UID` and a `REDIRECT` rule for each port of `REDIRECT_PORTS`;
 - a container `mockserver-sidecar`, in the image `MOCKSERVER_IMAGE`, running as the user `EXCLUDE_UID`, with
   `MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true` and readiness and liveness probes;
 - the annotation `mockserver.org/injected: "true"`, so a pod is never changed twice.
@@ -197,18 +197,18 @@ PROXY UNKNOWN\r\n
 
 ### TPROXY
 
-The `iptables` `TPROXY` target delivers a connection without changing its destination, so the socket's local address
-is the original destination and nothing has to be looked up. Turn it on with `transparentProxyTproxy=true`, beside
+The `iptables` `TPROXY` target delivers a connection without changing its destination, so the socket's local address is
+the original destination and nothing has to be looked up. Turn it on with `transparentProxyTproxy=true`, beside
 `transparentProxyEnabled`. mock-server then binds its listening socket with `IP_TRANSPARENT`, which needs Linux and
-`CAP_NET_ADMIN` in the mock-server container. [Transparent interception](transparent-interception.md#tproxy-instead-of-redirect)
-has the rules.
+`CAP_NET_ADMIN` in the mock-server container. [Transparent
+interception](transparent-interception.md#tproxy-instead-of-redirect) has the rules.
 
 ### eBPF socket metadata
 
 A BPF program of yours can record each connection's destination before it is rewritten, in a pinned BPF hash map keyed
-by socket cookie, its value the IPv4 address and port (six bytes, network order). With `transparentProxyEbpf=true`, mock-server reads that map, at `transparentProxyEbpfMapPath`
-(`/sys/fs/bpf/mockserver_orig_dst` by default). It reads the map only: loading and attaching the program is yours.
-It needs Linux and `CAP_BPF`.
+by socket cookie, its value the IPv4 address and port (six bytes, network order). With `transparentProxyEbpf=true`,
+mock-server reads that map, at `transparentProxyEbpfMapPath` (`/sys/fs/bpf/mockserver_orig_dst` by default). It reads
+the map only: loading and attaching the program is yours. It needs Linux and `CAP_BPF`.
 
 ### SO_ORIGINAL_DST
 
