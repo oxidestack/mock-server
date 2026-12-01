@@ -70,7 +70,7 @@ export default defineConfig({
         {
           ...t('Verifying and testing', 'Проверка и тестирование', '验证与测试', 'Verificación y pruebas'),
           items: [
-            // { ...t('Verification', 'Проверка запросов', '验证', 'Verificación'), slug: 'verification' },
+            { ...t('Verification', 'Проверка запросов', '验证', 'Verificación'), slug: 'verification' },
             // { ...t('Troubleshooting matching', 'Отладка сопоставления', '匹配故障排除', 'Diagnosticar coincidencias'), slug: 'troubleshooting-matching' },
             { ...t('Running tests in parallel', 'Параллельные тесты', '并行运行测试', 'Pruebas en paralelo'), slug: 'running-tests-in-parallel' },
             { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
