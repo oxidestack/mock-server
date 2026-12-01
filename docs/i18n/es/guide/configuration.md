@@ -5,10 +5,8 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/configuration.md: f513115c0a70 -->
 
-mock-server lee la configuración de MockServer: los mismos nombres de propiedades, variables de entorno, línea de
-comandos y archivo de propiedades. Donde esta página y el oráculo (oracle, la imagen de MockServer fijada en
-`oracle.env`) discrepan, el oráculo tiene razón. La referencia de propiedades es la de upstream:
-`spec/mockserver/manual/mock_server/configuration_properties.html` (Apache-2.0, página del propio upstream).
+mock-server lee su configuración de propiedades: línea de comandos, variables de entorno y archivo de propiedades.
+La referencia completa de cada propiedad está en la versión inglesa de esta página.
 
 ## Cómo se lee un valor
 
@@ -40,7 +38,7 @@ Las claves que el servidor no conoce se notifican como las notifica upstream (`f
 
 ## Línea de comandos
 
-El binario tiene el árbol de comandos picocli de MockServer (`src/cli_usage/`). El texto de uso de abajo es el del oráculo:
+Los comandos del binario (`src/cli_usage/`):
 
 | Comando | Qué hace |
 |---|---|
@@ -55,7 +53,7 @@ El binario tiene el árbol de comandos picocli de MockServer (`src/cli_usage/`).
 
 Los indicadores antiguos `-serverPort`, `-proxyRemotePort`, `-proxyRemoteHost` y `-logLevel` siguen funcionando. Dos
 comandos son nuestros y quedan fuera de ese árbol: `mock-server healthcheck` (la comprobación de salud de la imagen)
-y `mock-server migrate` (encuentra en un repositorio lo que depende del empaquetado JVM de MockServer y aplica
+y `mock-server migrate` (encuentra en un repositorio lo que depende del empaquetado JVM del servidor y aplica
 reescrituras mecánicas; `src/migrate/`).
 
 ## Archivo de propiedades

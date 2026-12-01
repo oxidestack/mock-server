@@ -30,7 +30,7 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 
 ## 内存
 
-常驻内存由 `MOCKSERVER_MAX_LOG_ENTRIES`（`maxLogEntries`）限定：每保留一条日志条目约增加 4.6 KiB。默认值与 MockServer 一样
+常驻内存由 `MOCKSERVER_MAX_LOG_ENTRIES`（`maxLogEntries`）限定：每保留一条日志条目约增加 4.6 KiB。默认值
 由可用堆内存推导而来，上限为 250,000 条。`maxEventLogSizeInBytes` 在这里不是内存的限制。请把 `MOCKSERVER_MAX_LOG_ENTRIES`
 设为容器内存限制所允许的值。测量数据及其机器和负载见[基准测试](https://oxidestack.github.io/mock-server/benchmarks/)页面。
 
@@ -53,7 +53,7 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 
 ## TLS
 
-HTTPS 以及到服务器的 TLS 所用的叶子证书由 MockServer 内置的 CA 签发（`src/tls/`），因此为 MockServer 信任它的客户端在这里
+HTTPS 以及到服务器的 TLS 所用的叶子证书由服务器内置的 CA 签发（`src/tls/`），因此信任它的客户端在这里
 也信任它。`--proxy-setup`（或 `MOCKSERVER_PROXY_SETUP=true`）则生成一个私有 CA，并打印一段可供客户端复制粘贴的内容。
 用于你自己证书的属性（`privateKeyPath`、`x509CertificatePath`、`certificateAuthorityCertificate`，以及控制面的 TLS 属性）
 是上游的：`spec/mockserver/manual/mock_server/HTTPS_TLS.html`。
@@ -66,7 +66,7 @@ HTTPS 以及到服务器的 TLS 所用的叶子证书由 MockServer 内置的 CA
 
 ## 集群
 
-集群（`clusterEnabled`）包含在每个镜像中，使用 MockServer 所用的 JGroups 和 Infinispan 线路协议。`make container-tests`
+集群（`clusterEnabled`）包含在每个镜像中，使用 JGroups 和 Infinispan 线路协议。`make container-tests`
 的容器测试用例针对它运行上游的 docker-compose 和 Helm 用例。
 
 ## 停止

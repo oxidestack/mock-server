@@ -33,7 +33,7 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 ## Memoria
 
 La memoria residente está acotada por `MOCKSERVER_MAX_LOG_ENTRIES` (`maxLogEntries`): crece unos 4,6 KiB por cada entrada
-de registro conservada. El valor por defecto se deriva del heap disponible, como el de MockServer, con un techo de
+de registro conservada. El valor por defecto se deriva del heap disponible, con un techo de
 250 000 entradas. `maxEventLogSizeInBytes` no es aquí un límite de memoria. Fija `MOCKSERVER_MAX_LOG_ENTRIES` según lo
 que permita el límite de memoria del contenedor. La página
 [Pruebas de rendimiento](https://oxidestack.github.io/mock-server/benchmarks/) tiene las mediciones, con su máquina y su carga.
@@ -59,8 +59,8 @@ Los dos paneles de Grafana de `grafana/`, el del servidor y el de la inyección 
 
 ## TLS
 
-Los certificados hoja de HTTPS y de TLS hacia el servidor se emiten desde la CA incluida de MockServer (`src/tls/`), de
-modo que un cliente que confía en ella para MockServer confía en ella aquí. `--proxy-setup` (o
+Los certificados hoja de HTTPS y de TLS hacia el servidor se emiten desde la CA incluida del servidor (`src/tls/`), de
+modo que el cliente debe confiar en esa CA. `--proxy-setup` (o
 `MOCKSERVER_PROXY_SETUP=true`) genera en su lugar una CA privada e imprime un bloque para copiar y pegar en el lado del
 cliente. Las propiedades para tus propios certificados (`privateKeyPath`, `x509CertificatePath`,
 `certificateAuthorityCertificate`, las de TLS del plano de control) son las de upstream:
@@ -75,7 +75,7 @@ notifica y se omite (`docs/callback-plugins.md`).
 
 ## Clustering
 
-El clustering (`clusterEnabled`) está en todas las imágenes y habla los protocolos de JGroups e Infinispan de MockServer. Los casos de contenedor de `make container-tests` ejecutan contra él los casos de docker-compose y Helm de
+El clustering (`clusterEnabled`) está en todas las imágenes y habla los protocolos de JGroups e Infinispan. Los casos de contenedor de `make container-tests` ejecutan contra él los casos de docker-compose y Helm de
 upstream.
 
 ## Detención

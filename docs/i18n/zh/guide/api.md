@@ -5,12 +5,12 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/api.md: be145730f8e2 -->
 
-API 就是 MockServer 的 API：`/mockserver/*` 下的控制面，以及数据面——它根据你创建的期望（expectation）回答所有其他请求。
+API 由两部分组成：`/mockserver/*` 下的控制面，以及数据面——它根据你创建的期望（expectation）回答所有其他请求。
 契约是上游的 OpenAPI 文档，原样收录于 `spec/mockserver/mockserver-openapi.yaml`，服务器通过 `GET /mockserver/openapi.yaml`
 提供它。控制面的输入依据 `spec/mockserver/schema/` 中上游的模式校验，错误文本与基准一致。本页列出常见操作；完整参考是该文档
 本身，而基准的行为与它不同时，以基准为准。
 
-任何语言中与 MockServer 控制面通信的客户端无需修改即可工作。同样的操作也在旧式的裸路径（`PUT /expectation`、
+任何语言的客户端库都可以使用控制面。同样的操作也在旧式的裸路径（`PUT /expectation`、
 `PUT /reset` 等）上响应（`src/control.rs`）。
 
 ## 创建期望
@@ -62,11 +62,11 @@ WireMock、Mountebank、Mockoon、录制的流量）、命令行选项 `--init` 
 
 ## 仪表盘
 
-`GET /mockserver/dashboard` 提供嵌入在二进制文件中的 MockServer UI。
+`GET /mockserver/dashboard` 提供嵌入在二进制文件中的仪表板。
 
 ## 协议与其他操作
 
-除 HTTP/1.1 之外，服务器还支持 HTTP/2、HTTP/3（`http3Port`）、使用由 MockServer 的 CA 签发的证书的 TLS、
+除 HTTP/1.1 之外，服务器还支持 HTTP/2、HTTP/3（`http3Port`）、使用由服务器的 CA 签发的证书的 TLS、
 gRPC（`/mockserver/grpc/*`）、DNS（`dnsEnabled`、`dnsPort`）、AsyncAPI 消息代理（`/mockserver/asyncapi`）以及二进制协议。
 控制面还有混沌注入（`serviceChaos`、`tcpChaos`、`grpcChaos`）、CRUD 存储（`crud`）、文件存储（`files/*`）、时钟控制
 （`clock`）、漂移（`drift`）、场景（`scenario`）和 MCP 端点（`mcp`）。每一项都在 OpenAPI 文档或上游手册

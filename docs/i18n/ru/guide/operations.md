@@ -33,7 +33,7 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 ## Память
 
 Резидентная память ограничивается параметром `MOCKSERVER_MAX_LOG_ENTRIES` (`maxLogEntries`): она растёт примерно на
-4,6 КиБ на каждую сохранённую запись журнала. Значение по умолчанию выводится из доступной кучи, как у MockServer, с
+4,6 КиБ на каждую сохранённую запись журнала. Значение по умолчанию выводится из доступной кучи, с
 верхним пределом 250 000 записей. `maxEventLogSizeInBytes` здесь память не ограничивает. Задайте
 `MOCKSERVER_MAX_LOG_ENTRIES` по тому, что позволяет лимит памяти контейнера. Измерения, с их машиной и
 нагрузкой, — на странице [Бенчмарки](https://oxidestack.github.io/mock-server/benchmarks/).
@@ -59,8 +59,8 @@ HTTP-сервер, соединения, пул перенаправления, 
 
 ## TLS
 
-Листовые сертификаты для HTTPS и для TLS к серверу выпускаются от встроенного CA MockServer (`src/tls/`), поэтому
-клиент, доверяющий ему для MockServer, доверяет ему и здесь. `--proxy-setup` (или `MOCKSERVER_PROXY_SETUP=true`)
+Листовые сертификаты для HTTPS и для TLS к серверу выпускаются от встроенного CA сервера (`src/tls/`), поэтому
+клиенту нужно доверять этому CA. `--proxy-setup` (или `MOCKSERVER_PROXY_SETUP=true`)
 вместо этого создаёт частный CA и выводит блок для копирования на стороне клиента. Свойства для ваших собственных
 сертификатов (`privateKeyPath`, `x509CertificatePath`, `certificateAuthorityCertificate`, свойства TLS control plane)
 — свойства upstream: `spec/mockserver/manual/mock_server/HTTPS_TLS.html`.
@@ -74,7 +74,7 @@ HTTP-сервер, соединения, пул перенаправления, 
 
 ## Кластеризация
 
-Кластеризация (`clusterEnabled`) есть в каждом образе и говорит на протоколах JGroups и Infinispan, как у MockServer
+Кластеризация (`clusterEnabled`) есть в каждом образе и говорит на протоколах JGroups и Infinispan
 Контейнерные сценарии `make container-tests` запускают против неё docker-compose и Helm-сценарии upstream.
 
 ## Остановка

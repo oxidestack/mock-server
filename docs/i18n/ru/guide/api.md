@@ -5,13 +5,13 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/api.md: be145730f8e2 -->
 
-API — это API MockServer: control plane под `/mockserver/*` и data plane, который отвечает на все остальные запросы по
+API состоит из двух частей: control plane под `/mockserver/*` и data plane, который отвечает на все остальные запросы по
 созданным вами ожиданиям. Контракт — документ OpenAPI upstream, включённый без изменений в
 `spec/mockserver/mockserver-openapi.yaml`; сервер отдаёт его по `GET /mockserver/openapi.yaml`. Вход control plane
 проверяется по схемам upstream из `spec/mockserver/schema/` с текстом ошибок эталона. Эта страница перечисляет
 типичные операции; полный справочник — сам документ, а где эталон ведёт себя иначе, чем он, прав эталон.
 
-Клиенты на любом языке, работающие с control plane MockServer, продолжают работать без изменений. Те же
+Клиентские библиотеки на любом языке работают с control plane. Те же
 операции отвечают и по прежним коротким путям (`PUT /expectation`, `PUT /reset`, …) (`src/control.rs`).
 
 ## Создание ожиданий
@@ -67,11 +67,11 @@ JVM (`jvm_*`) идут серии процесса, среды выполнен�
 
 ## Панель
 
-`GET /mockserver/dashboard` отдаёт интерфейс MockServer, встроенный в бинарный файл.
+`GET /mockserver/dashboard` отдаёт панель, встроенную в бинарный файл.
 
 ## Протоколы и другие операции
 
-Помимо HTTP/1.1 сервер говорит по HTTP/2, HTTP/3 (`http3Port`), TLS с сертификатами, выпускаемыми от CA MockServer,
+Помимо HTTP/1.1 сервер говорит по HTTP/2, HTTP/3 (`http3Port`), TLS с сертификатами, выпускаемыми от CA сервера,
 gRPC (`/mockserver/grpc/*`), DNS (`dnsEnabled`, `dnsPort`), с брокерами AsyncAPI (`/mockserver/asyncapi`) и по
 двоичным протоколам. В control plane есть также chaos (`serviceChaos`, `tcpChaos`, `grpcChaos`), хранилища CRUD
 (`crud`), файловое хранилище (`files/*`), управление часами (`clock`), дрейф (`drift`), сценарии (`scenario`) и

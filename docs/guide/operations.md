@@ -4,81 +4,133 @@
 **English** · [Русский](../i18n/ru/guide/operations.md) · [中文](../i18n/zh/guide/operations.md) · [Español](../i18n/es/guide/operations.md)
 <!-- languages:end -->
 
-Running mock-server: the container, health, memory, logs, metrics, TLS and plugins. Facts come from the
-`Dockerfile`, the code and the measurements named in each section.
+What to know when the server runs for a team or in a pipeline rather than on a laptop: the container, its probes,
+memory, logs, metrics, certificates, plugins, clusters and shutdown. Each section links to the settings it uses on
+[Configuration](configuration.md).
 
 ## The container
 
-The image (`make image`, see [Installation](installation.md)) is `FROM scratch`: one static binary, no shell and no
-package manager, so `docker exec <name> sh` does not work; `docker exec <name> /mock-server healthcheck` does. It
-runs as the user `65532:65532` and listens on `SERVER_PORT=1080`. `/config` is writable by that user, and is where the
-entry point looks for `mockserver.properties`.
+The image `quay.io/oxidestack/mock-server:9.2.0-rc.1` ([Installation](installation.md)) is built `FROM scratch`: one
+static binary, with no shell and no package manager. `docker exec <name> sh` does not work, and
+`docker exec <name> /mock-server healthcheck` does. It runs as user `65532:65532`, listens on port 1080
+(`SERVER_PORT=1080`), and reads `mockserver.properties` from `/config`, a directory that user can write to.
 
-Mount a properties file or expectation JSON read-only and name it:
+Mount configuration and expectations read-only and point the server at them:
 
-```sh
-docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
-  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/init/expectations.json quay.io/oxidestack/mock-server:9.2.0-rc.1
+```bash nocheck
+docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
+  -v "$PWD/mocks:/mocks:ro" \
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-## Health checks
+## Health and readiness
 
-- Liveness and the image's `HEALTHCHECK`: `PUT /mockserver/status` (200 with the ports). The `healthcheck`
-  subcommand sends it to `localhost` on the first port of `MOCKSERVER_SERVER_PORT`, else `SERVER_PORT`, else 1080,
-  and exits 0 on a 200 (`src/main.rs`).
-- Readiness: `GET /mockserver/ready` answers `{"status":"READY"}` (`src/control.rs`).
-- A client that waits for a log line can wait for `started on port: 1080`: it is still printed, which is what Testcontainers' wait strategy reads.
+```mermaid
+sequenceDiagram
+    accTitle: How an orchestrator checks the server
+    participant O as Orchestrator
+    participant M as mock-server
+    O->>M: PUT /mockserver/status (liveness)
+    M-->>O: 200 and the bound ports
+    O->>M: GET /mockserver/ready (readiness)
+    M-->>O: 503 until initializers finish, then 200
+```
+
+- **Liveness:** `PUT /mockserver/status` answers `200` with the version and the ports it listens on. The image's
+  `HEALTHCHECK` runs `mock-server healthcheck`, which sends it to `localhost` on the first port of
+  `MOCKSERVER_SERVER_PORT`, else `SERVER_PORT`, else 1080, and exits `0` on a `200`. For a probe that can only send
+  `GET`, set [`livenessHttpGetPath`](configuration.md#path-for-http-get-liveness--healthcheck-probes).
+- **Readiness:** `GET /mockserver/ready` answers `503` until the
+  [initializers](configuration.md#expectation-initialization-json-file-path) have run, then `200`.
+- **Waiting on the log:** the line `started on port: 1080` is printed when the server listens, which is what
+  Testcontainers' log wait strategy looks for.
+
+```bash
+curl -s http://localhost:1080/mockserver/ready
+```
+
+```text
+{"status":"READY"}
+```
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/status
+```
+
+```text
+{
+  "artifactId" : "mockserver-core",
+  "gitHash" : "789142c1",
+  "groupId" : "org.mock-server",
+  "ports" : [ 1080 ],
+  "version" : "9.2.0"
+}
+```
 
 ## Memory
 
-Resident memory is bound by `MOCKSERVER_MAX_LOG_ENTRIES` (`maxLogEntries`): it grows by about 4.6 KiB per retained log
-entry. The default is derived from the available heap, like MockServer's, with a ceiling of 250,000 entries.
-`maxEventLogSizeInBytes` is not a memory bound here. Set `MOCKSERVER_MAX_LOG_ENTRIES` to what the container's memory
-limit allows. The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has the measurements, with
-their machine and load.
+Resident memory grows by about 4.6 KiB for each entry the event log keeps, so
+[`maxLogEntries`](configuration.md#maximum-log-entries-to-hold-in-memory) is the setting that bounds it. Its default
+is sized from the container's memory limit, at most 250,000 entries: always give the container a limit, and set
+`MOCKSERVER_MAX_LOG_ENTRIES` to what that limit allows. [`maxEventLogSizeInBytes`](configuration.md#maximum-event-log-size-in-bytes)
+evicts by an estimate of each entry's body and headers, not by the memory the process holds. [Memory tuning
+guide](configuration.md#memory-tuning-guide) has values to start from; the
+[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has the measurements, with their machine and
+load. The binary allocates with mimalloc, as the static musl build's own allocator takes one global lock.
 
-The image allocates with mimalloc (`src/main.rs`), because the static musl build's default allocator takes one
-global lock.
+## Logs
 
-## Logging
+Which events are logged is set by [`logLevel`](configuration.md#log-level) (`MOCKSERVER_LOG_LEVEL`, `-l`) and
+[`logLevelOverrides`](configuration.md#log-level-overrides-per-category). Each console line carries a UTC timestamp,
+the level, a target and the port:
 
-`logLevel` (`MOCKSERVER_LOG_LEVEL`, `-l`, `-logLevel`) and `logLevelOverrides` decide which events are logged, as in
-upstream. The console is Rust-native: a line reads
-`<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`. `RUST_LOG` filters by target, e.g.
-`RUST_LOG=mock_server=info,mock_server::matching=off`. Logging configuration files are not read. The event log
-that `PUT /mockserver/retrieve?type=logs` returns is the oracle's, not the console's.
+```text
+2026-12-01T22:19:45.889312Z  INFO mock_server::server: port=1080 started on port: 1080
+```
 
-## Metrics and dashboards
+`RUST_LOG` filters by target, for example `RUST_LOG=mock_server=info,mock_server::matching=off`; logging configuration
+files are not read. The console is separate from the event log that `PUT /mockserver/retrieve?type=LOGS` returns and
+that verification reads ([Debugging](debugging.md)).
 
-Set `MOCKSERVER_METRICS_ENABLED=true` and scrape `GET /mockserver/metrics`; `MOCKSERVER_OTEL_METRICS_ENABLED=true` exports
-OTLP. The series are process, build, tokio runtime, HTTP server, connections, forward
-pool, plus upstream's own families. The two Grafana dashboards in `grafana/`, the server's and the load injection's,
-are over them. `scripts/verify-otlp-metrics.sh` decodes an OTLP export for checking.
+## Metrics
 
-## TLS
+Set [`metricsEnabled`](configuration.md#enable-metrics) and scrape `GET /mockserver/metrics`, or push the same series
+over [OTLP](configuration.md#opentelemetry-metrics-genai-spans-and-trace-context) or
+[Prometheus remote write](configuration.md#prometheus-remote-write-push-metrics). The series cover the process, the
+build, the async runtime, the HTTP server, connections, the forwarding pool, and the server's own counters.
+`grafana/` holds two Grafana dashboards built on them, one for the server and one for load injection;
+`scripts/verify-otlp-metrics.sh` decodes an OTLP export for checking. [Observability](observability.md) lists the
+series.
 
-HTTPS and TLS-to-the-server leaves are minted from MockServer's bundled CA (`src/tls/`), so a client that trusts it
-for MockServer trusts it here. `--proxy-setup` (or `MOCKSERVER_PROXY_SETUP=true`) generates a private CA instead and
-prints a copy-paste block for the client side. The properties for your own certificates (`privateKeyPath`,
-`x509CertificatePath`, `certificateAuthorityCertificate`, the control-plane TLS ones) are upstream's:
-`spec/mockserver/manual/mock_server/HTTPS_TLS.html`.
+## Certificates
 
-## Callback plugins
+The certificates the server presents for HTTPS are signed by its bundled CA, whose key is public: fine on a laptop, not
+for anything shared. `mock-server run --proxy-setup` (or `MOCKSERVER_PROXY_SETUP=true`) generates a CA of its own and
+prints the lines to make clients trust it; [TLS configuration](configuration.md#tls-configuration) lists the properties
+for certificates of your own, and [HTTPS and TLS](tls.md) walks through them.
 
-Class callbacks load through plugins listed in `MOCKSERVER_CALLBACK_PLUGINS` (`/libs:/extensions` in the image).
-The static image cannot load native plugins (`.so`, `.dylib`, `.dll`); WASM plugins (`.wasm`) work. Mount them at
-`/libs` or `/extensions`. Each plugin is reported on stderr when loaded and one that fails to load is reported and
-skipped (`docs/callback-plugins.md`).
+## Plugins
 
-## Clustering
+Class callbacks come from the callback plugins listed in
+[`callbackPlugins`](configuration.md#plugins) (`MOCKSERVER_CALLBACK_PLUGINS`, `/libs:/extensions` in the image): mount
+them at `/libs` or `/extensions`. The static image loads WASM plugins (`.wasm`) and cannot load native ones (`.so`,
+`.dylib`, `.dll`). Each plugin is named on stderr as it loads; one that fails is reported and skipped
+([callback plugins](../callback-plugins.md)).
 
-Clustering (`clusterEnabled`) is in every image and speaks the JGroups and Infinispan wire protocols MockServer uses. The container cases of `make container-tests` run upstream's docker-compose and Helm cases against it.
+## Clusters
+
+Every image can cluster ([Clustering configuration](configuration.md#clustering-configuration)): servers sharing a
+cluster name replicate their expectations over JGroups and Infinispan's wire protocols. `make container-tests` runs the
+Docker Compose and Helm cluster cases against the image.
 
 ## Stopping
 
-`PUT /mockserver/stop` stops the listeners and lets in-flight requests drain for up to `stopDrainMillis`. `SIGTERM` (`docker stop`) ends the process as its default action does, after the queued
-console lines are written (`src/main.rs`); it does not drain.
+`PUT /mockserver/stop` closes the listeners and lets requests in progress finish for up to
+[`stopDrainMillis`](configuration.md#graceful-shutdown-connection-drain) (15 seconds by default). `SIGTERM`, which
+`docker stop` sends, ends the process at once, after the console lines already queued are written: it does not drain.
+To drain, send `PUT /mockserver/stop` first.
 
 ## Upgrading
 
-Each release's steps are in [Upgrading](upgrading.md).
+[Upgrading](upgrading.md) has the steps for each release.

@@ -5,9 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/configuration.md: f513115c0a70 -->
 
-mock-server 读取 MockServer 的配置：相同的属性名、环境变量、命令行和属性文件。本页与基准（oracle，即 `oracle.env` 中
-固定的 MockServer 镜像）不一致时，以基准为准。属性参考以上游为准：
-`spec/mockserver/manual/mock_server/configuration_properties.html`（Apache-2.0，上游自己的页面）。
+mock-server 从属性读取配置：命令行、环境变量和属性文件。每个属性的完整参考见本页的英文版。
 
 ## 值是如何读取的
 
@@ -36,7 +34,7 @@ MOCKSERVER_MAX_LOG_ENTRIES=100000 mock-server --print-config
 
 ## 命令行
 
-二进制文件具有 MockServer 的 picocli 命令树（`src/cli_usage/`）。下面的用法文本来自基准：
+二进制文件的命令（`src/cli_usage/`）：
 
 | 命令 | 作用 |
 |---|---|
@@ -50,7 +48,7 @@ MOCKSERVER_MAX_LOG_ENTRIES=100000 mock-server --print-config
 | `version`、`help` | |
 
 旧式标志 `-serverPort`、`-proxyRemotePort`、`-proxyRemoteHost` 和 `-logLevel` 仍然有效。有两个命令是我们自己的，不在该命令树
-之内：`mock-server healthcheck`（镜像的健康检查）和 `mock-server migrate`（找出仓库中依赖 MockServer 的 JVM 打包方式
+之内：`mock-server healthcheck`（镜像的健康检查）和 `mock-server migrate`（找出仓库中依赖 服务器 JVM 打包方式
 的内容，并应用机械性的改写；`src/migrate/`）。
 
 ## 属性文件

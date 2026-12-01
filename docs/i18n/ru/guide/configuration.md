@@ -5,10 +5,8 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/configuration.md: f513115c0a70 -->
 
-mock-server читает конфигурацию MockServer: те же имена свойств, переменные окружения, командную строку и файл
-свойств. Где эта страница и эталон (oracle, образ MockServer, закреплённый в `oracle.env`) расходятся, прав эталон.
-Справочник по свойствам — это справочник upstream: `spec/mockserver/manual/mock_server/configuration_properties.html`
-(Apache-2.0, страница самого upstream).
+mock-server читает конфигурацию из свойств: командная строка, переменные окружения и файл свойств. Полный
+справочник по каждому свойству — в английской версии этой страницы.
 
 ## Как читается значение
 
@@ -39,7 +37,7 @@ MOCKSERVER_MAX_LOG_ENTRIES=100000 mock-server --print-config
 
 ## Командная строка
 
-У бинарного файла то же дерево команд picocli, что у MockServer (`src/cli_usage/`). Текст справки ниже взят у эталона:
+Команды бинарного файла (`src/cli_usage/`):
 
 | Команда | Что делает |
 |---|---|
@@ -54,7 +52,7 @@ MOCKSERVER_MAX_LOG_ENTRIES=100000 mock-server --print-config
 
 Прежние флаги `-serverPort`, `-proxyRemotePort`, `-proxyRemoteHost` и `-logLevel` по-прежнему работают. Две команды
 наши и стоят вне этого дерева: `mock-server healthcheck` (проверка работоспособности образа) и
-`mock-server migrate` (находит в репозитории то, что зависит от JVM-упаковки MockServer, и применяет механические
+`mock-server migrate` (находит в репозитории то, что зависит от JVM-упаковки сервера, и применяет механические
 правки; `src/migrate/`).
 
 ## Файл свойств

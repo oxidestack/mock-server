@@ -5,14 +5,14 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/api.md: be145730f8e2 -->
 
-La API es la de MockServer: el plano de control bajo `/mockserver/*` y el plano de datos, que responde a cualquier otra
+La API tiene dos partes: el plano de control bajo `/mockserver/*` y el plano de datos, que responde a cualquier otra
 petición a partir de las expectativas (expectations) que hayas creado. El contrato es el documento OpenAPI de upstream,
 incluido sin cambios en `spec/mockserver/mockserver-openapi.yaml`, y el servidor lo sirve en
 `GET /mockserver/openapi.yaml`. La entrada del plano de control se valida con los esquemas de upstream de
 `spec/mockserver/schema/`, con el texto de error del oráculo. Esta página enumera las operaciones habituales; el
 documento es la referencia completa, y donde el oráculo se comporta de otro modo, gana el oráculo.
 
-Los clientes en cualquier lenguaje que hablen con el plano de control de MockServer funcionan sin cambios.
+Las bibliotecas cliente de cualquier lenguaje trabajan con el plano de control.
 Las mismas operaciones se responden también en las rutas heredadas sin prefijo (`PUT /expectation`, `PUT /reset`, …)
 (`src/control.rs`).
 
@@ -70,12 +70,12 @@ paneles de Grafana en `grafana/`.
 
 ## Panel
 
-`GET /mockserver/dashboard` sirve la interfaz de MockServer, incrustada en el binario.
+`GET /mockserver/dashboard` sirve el panel, incrustado en el binario.
 
 ## Protocolos y otras operaciones
 
 Además de HTTP/1.1, el servidor habla HTTP/2, HTTP/3 (`http3Port`), TLS con certificados emitidos por la CA de
-MockServer, gRPC (`/mockserver/grpc/*`), DNS (`dnsEnabled`, `dnsPort`), brokers AsyncAPI (`/mockserver/asyncapi`) y
+servidor, gRPC (`/mockserver/grpc/*`), DNS (`dnsEnabled`, `dnsPort`), brokers AsyncAPI (`/mockserver/asyncapi`) y
 protocolos binarios. El plano de control tiene también caos (`serviceChaos`, `tcpChaos`, `grpcChaos`), almacenes CRUD
 (`crud`), almacenamiento de archivos (`files/*`), control del reloj (`clock`), deriva (`drift`), escenarios
 (`scenario`) y un endpoint MCP (`mcp`). Cada uno está en el documento OpenAPI o en el manual de upstream
