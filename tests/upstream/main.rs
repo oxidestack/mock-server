@@ -57,6 +57,7 @@ mod dashboard_model;
 mod dashboard_websocket;
 mod dns;
 mod drift_alerts;
+mod extension_lifecycle;
 mod forward_actions;
 mod forward_client_certificate;
 mod no_proxy_hosts;
