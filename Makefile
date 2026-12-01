@@ -83,8 +83,8 @@ plugins:
 # The documentation site (site/README.md): Astro Starlight over README.md and docs/guide/, built into site/dist/ in the
 # node image pinned here by digest (node 22), so no host needs node. A broken internal link or anchor fails it. The
 # The CI gate calls this target.
-# The guide's examples run against a release build (site/WRITING.md, "The example check"), and the map of
-# MockServer's pages onto the guide checked (tools/docs/pages.py). MOCK_SERVER_BIN=<binary> runs them against that
+# The guide's examples run against a release build (site/WRITING.md, "The example check"), and the guide checked
+# against its rules and its coverage checklist (tools/docs/pages.py). MOCK_SERVER_BIN=<binary> runs them against that
 # build instead of building one.
 MOCK_SERVER_BIN ?=
 .PHONY: docs-check

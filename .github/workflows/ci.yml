@@ -156,7 +156,8 @@ jobs:
       - run: MOCK_SERVER_GIT_HASH="$(git rev-parse --short=8 HEAD)" cargo build --locked --release
       - run: cargo build --locked --release -p mock-server-integration-testing-callbacks
       # The guide's examples (`make docs-check`, site/WRITING.md "The example check") against the same release
-      # binary, and the map of MockServer's pages onto the guide against the submodule's site.
+      # binary, and the guide against its rules and its coverage checklist, the checklist against the submodule's
+      # site (tools/docs/pages.py; `make tools-test` runs it too, without the site).
       - run: python3 tools/docs/pages.py
       - run: python3 tools/docs/examples.py --bin target/release/mock-server
       - run: cd conformance/upstream && mvn -B -q test -Dtarget=rs-process
