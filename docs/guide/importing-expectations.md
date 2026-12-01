@@ -215,7 +215,8 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 
 - **Provider states.** An interaction with a provider state answers only while the scenario `pact-provider-state` is
   in that state, so a test sets the state the way a provider's state handler would. Above, the request gets `404`
-  until the state is set, then the sold-out answer ([Stateful scenarios](stateful-scenarios.md#move-a-scenario-from-your-test)).
+  until the state is set, then the sold-out answer
+  ([Stateful scenarios](stateful-scenarios.md#move-a-scenario-from-your-test)).
 - **Matching rules** under the interaction's `matchingRules.request` (`path`, `query`, `header`) widen a value:
 
 | Rule | The value matches |

@@ -111,7 +111,8 @@ wait does not start too early.
 
 `initializationOpenAPIPath` names OpenAPI v3 specifications, in YAML or JSON, also as a glob. The server creates one
 expectation per operation, answering with the operation's example, or with one generated from its schema. With a
-specification of the order service, `specs/orders.yaml`, that defines `GET /orders/{orderId}` with an example (a second server, which the example check does not start):
+specification of the order service, `specs/orders.yaml`, that defines `GET /orders/{orderId}` with an example
+(a second server, which the example check does not start):
 
 ```sh nocheck
 mock-server run -p 1080 -Dmockserver.initializationOpenAPIPath=specs/orders.yaml
