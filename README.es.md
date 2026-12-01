@@ -43,7 +43,7 @@ El panel (dashboard) está en `http://localhost:1080/mockserver/dashboard`. Cada
 su procedencia de compilación (provenance); [Verificar una imagen](docs/i18n/es/guide/installation.md#verificar-una-imagen)
 la comprueba con `cosign` y `gh attestation verify`. Sin Docker, cada versión adjunta también el ejecutable
 `mock-server` para Linux (estático) y macOS, firmado, con su suma SHA-256 y sus SBOM:
-[Download the binary](docs/guide/installation.md#download-the-binary) (en inglés).
+[Descargar el binario](docs/i18n/es/guide/installation.md#descargar-el-binario).
 
 ## Qué ofrece
 

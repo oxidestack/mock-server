@@ -101,6 +101,55 @@ helm upgrade --install --namespace mockserver --create-namespace \
 кластер kind. У admission webhook есть свой крейт и образ, его собирает `make webhook-image` (`k8s-webhook/`); он пока
 не публикуется.
 
+## Скачать бинарный файл
+
+К каждому [релизу на GitHub](https://github.com/oxidestack/mock-server/releases) приложен исполняемый файл
+`mock-server`: для Linux — тот же бинарный файл, что в образе, статический (musl), без зависимостей; для macOS — та же
+сборка. Панель управления встроена в каждый. Он работает без Docker: в CI, на машине разработчика, в виртуальной
+машине.
+
+| Цель | Платформа |
+|---|---|
+| `linux-amd64` | Linux, x86-64 |
+| `linux-arm64` | Linux, ARM64 |
+| `macos-arm64` | macOS 11 и новее, Apple silicon |
+| `macos-x86_64` | macOS 11 и новее, Intel |
+
+В архиве `mock-server-<version>-<target>.tar.gz` лежат исполняемый файл, `LICENSE`, `NOTICE` и
+`DASHBOARD-THIRD-PARTY-NOTICES.txt`. Рядом — контрольная сумма SHA-256 (`.sha256`), подпись (`.sigstore.json`) и
+SBOM (`.spdx.json`, `.cdx.json`). Скачайте архив, его сумму и подпись:
+
+```sh nocheck
+VERSION=9.2.0 TARGET=linux-amd64   # или linux-arm64, macos-arm64, macos-x86_64
+BASE=https://github.com/oxidestack/mock-server/releases/download/v$VERSION
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sigstore.json"
+```
+
+Проверьте сумму, затем подпись — как для образа (раздел «Проверка образа» выше): подпись без ключа, сделанная
+release workflow на теге версии. `gh attestation verify` проверяет происхождение сборки, которое хранит GitHub.
+
+```sh nocheck
+sha256sum -c "mock-server-$VERSION-$TARGET.tar.gz.sha256"   # macOS: shasum -a 256 -c
+cosign verify-blob "mock-server-$VERSION-$TARGET.tar.gz" \
+  --bundle "mock-server-$VERSION-$TARGET.tar.gz.sigstore.json" \
+  --certificate-identity "https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "mock-server-$VERSION-$TARGET.tar.gz" --repo oxidestack/mock-server
+```
+
+Распакуйте и запустите:
+
+```sh nocheck
+tar -xzf "mock-server-$VERSION-$TARGET.tar.gz"
+"./mock-server-$VERSION-$TARGET/mock-server" -serverPort 1080
+```
+
+Параметры командной строки описаны на странице запуска сервера (на английском). Бинарный файл для macOS не
+нотаризован Apple: скачанный через `curl`, он запускается как есть, а скачанный браузером помещается в карантин, пока
+для исполняемого файла не выполнить `xattr -d com.apple.quarantine`.
+
 ## Сборка бинарного файла
 
 Нужны набор инструментов Rust (версии зависимостей зафиксированы в `Cargo.lock`) и git-подмодули:

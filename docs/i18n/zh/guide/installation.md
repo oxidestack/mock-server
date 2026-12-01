@@ -97,6 +97,53 @@ helm upgrade --install --namespace mockserver --create-namespace \
 `make chart-lint` 运行 chart 的检查，`make chart-kind KIND_IMAGE=<镜像>` 将其安装到一个临时 kind 集群。准入 webhook
 有自己的 crate 和镜像，由 `make webhook-image` 构建（`k8s-webhook/`）；它尚未发布。
 
+## 下载可执行文件
+
+每个 [GitHub 发布版本](https://github.com/oxidestack/mock-server/releases)都附带 `mock-server` 可执行文件：Linux
+版就是镜像中的同一个二进制文件，静态链接（musl），没有运行时依赖；macOS 版是同样的构建。每个都内置控制台。它无需
+Docker 即可运行：在 CI 中、开发者的机器上或虚拟机中。
+
+| 目标 | 平台 |
+|---|---|
+| `linux-amd64` | Linux，x86-64 |
+| `linux-arm64` | Linux，ARM64 |
+| `macos-arm64` | macOS 11 或更高版本，Apple 芯片 |
+| `macos-x86_64` | macOS 11 或更高版本，Intel |
+
+归档文件 `mock-server-<version>-<target>.tar.gz` 包含可执行文件以及 `LICENSE`、`NOTICE` 和
+`DASHBOARD-THIRD-PARTY-NOTICES.txt`。旁边是 SHA-256 校验和（`.sha256`）、签名（`.sigstore.json`）和 SBOM
+（`.spdx.json`、`.cdx.json`）。下载归档、校验和与签名：
+
+```sh nocheck
+VERSION=9.2.0 TARGET=linux-amd64   # 或 linux-arm64、macos-arm64、macos-x86_64
+BASE=https://github.com/oxidestack/mock-server/releases/download/v$VERSION
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sigstore.json"
+```
+
+先检查校验和，再检查签名，方法与镜像相同（见上文验证镜像一节）：无密钥签名，由发布工作流在该版本的标签上生成。
+`gh attestation verify` 检查 GitHub 保存的构建来源证明。
+
+```sh nocheck
+sha256sum -c "mock-server-$VERSION-$TARGET.tar.gz.sha256"   # macOS: shasum -a 256 -c
+cosign verify-blob "mock-server-$VERSION-$TARGET.tar.gz" \
+  --bundle "mock-server-$VERSION-$TARGET.tar.gz.sigstore.json" \
+  --certificate-identity "https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "mock-server-$VERSION-$TARGET.tar.gz" --repo oxidestack/mock-server
+```
+
+解压并启动：
+
+```sh nocheck
+tar -xzf "mock-server-$VERSION-$TARGET.tar.gz"
+"./mock-server-$VERSION-$TARGET/mock-server" -serverPort 1080
+```
+
+命令行参数见运行服务器页面（英文）。macOS 版未经 Apple 公证：用 `curl` 下载可直接运行；用浏览器下载会被隔离，需对
+可执行文件执行 `xattr -d com.apple.quarantine`。
+
 ## 构建二进制文件
 
 需要 Rust 工具链（依赖版本锁定在 `Cargo.lock` 中）和 git 子模块：
