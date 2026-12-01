@@ -248,8 +248,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/load-injection.md`
 - `docs/guide/load-injection-performance.md`
 - `docs/guide/performance.md`
-- `docs/guide/startup-time.md`
-- `docs/guide/fast-tests.md`
 - `docs/guide/tls.md`
 - `docs/guide/control-plane-auth.md`
 - `docs/guide/cors.md`

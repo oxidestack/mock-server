@@ -1,31 +1,40 @@
 # Fast tests
 
-There is a clear performance hierarchy for a mock server in tests. The biggest win is **architectural**: start one
-container per suite and call `client.reset()` between tests — this brings the per-test cost down to milliseconds
-whatever the container's start-up time. The next step for JVM tests is **avoiding the container**: the
-[Java launcher](../java-launcher.md) starts the server as a process from the test, with no Docker. Start-up options of
-the runtime itself matter only after those two, and with this server there are none to pick: it is one native binary.
+A test suite that uses mock-server is fast when it starts the server once and resets it between tests: the reset takes
+milliseconds, a start takes as long as Docker needs to create a container. This page shows that pattern for Java,
+JavaScript and Python, how to keep a server across local runs, how to bound its memory, and how Java tests can run it
+with no container at all.
 
-The examples below use MockServer's Java Testcontainers module ([Testcontainers](testcontainers.md)); the same suite-scoped container and
-reset-between-tests pattern applies to every language MockServer's Testcontainers modules support.
+```mermaid
+flowchart TD
+    accTitle: One server per suite, reset before each test
+    S[Suite starts] --> U[Start mock-server once]
+    U --> R[PUT /mockserver/reset]
+    R --> T[Test: create expectations, run, verify]
+    T --> M{More tests?}
+    M -->|yes| R
+    M -->|no| X[Stop mock-server]
+```
 
-## Start-up is fast
+The examples mock an inventory service, as on [Getting started](getting-started.md): each test sets up its own answer
+for `GET /inventory/42`.
 
-The image is the `mock-server` binary in an otherwise empty (`scratch`) image: there is no JVM to start and nothing to
-warm up. If start-up appears to take several seconds, check that the wait strategy in use polls for readiness rather
-than sleeping for a fixed interval, and that the image is already pulled. [Start-up time](startup-time.md) says what
-happens at start and how to measure it on your machine.
+## Start once, reset before each test
 
-## One container per suite, reset between tests
+A **reset** removes every expectation and every recorded request, so the next test starts from an empty server. Reset
+before each test rather than after it: a test that fails half-way, or a run you interrupted, then cannot leave
+anything behind for the next one.
 
-The most effective way to keep tests fast is to start a single container once for the whole test class (or suite) and
-call `client.reset()` between tests. `reset()` clears all expectations and recorded requests in milliseconds, giving the
-same isolation as a fresh container without paying the start-up cost on every test. The image is declared a substitute
-for MockServer's, which MockServer's `MockServerContainer` checks for:
+<!-- tabs -->
+
+**Java**
 
 ```java
-import org.junit.jupiter.api.AfterEach;
+import static org.mockserver.model.HttpRequest.request;
+import static org.mockserver.model.HttpResponse.response;
+
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockserver.client.MockServerClient;
 import org.testcontainers.containers.MockServerContainer;
@@ -33,135 +42,135 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import static org.mockserver.model.HttpRequest.request;
-import static org.mockserver.model.HttpResponse.response;
-
 @Testcontainers
-class SuiteReuseExampleTest {
+class InventoryClientTest {
 
+    // static: one container for every test of the class
     @Container
-    static MockServerContainer mockServer = new MockServerContainer(
+    static MockServerContainer inventory = new MockServerContainer(
         DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"));
 
-    static MockServerClient client;
+    static MockServerClient mockServer;
 
     @BeforeAll
-    static void startClient() {
-        client = new MockServerClient(mockServer.getHost(), mockServer.getServerPort());
+    static void connect() {
+        mockServer = new MockServerClient(inventory.getHost(), inventory.getServerPort());
     }
 
-    @AfterEach
-    void resetBetweenTests() {
-        client.reset(); // clears expectations and recorded requests in milliseconds
-    }
-
-    @Test
-    void shouldMockFirstEndpoint() {
-        client
-            .when(request().withPath("/first"))
-            .respond(response().withBody("one"));
-        // point the system under test at mockServer.getEndpoint()
+    @BeforeEach
+    void reset() {
+        mockServer.reset();
     }
 
     @Test
-    void shouldMockSecondEndpoint() {
-        client
-            .when(request().withPath("/second"))
-            .respond(response().withBody("two"));
-        // point the system under test at mockServer.getEndpoint()
+    void reportsItemInStock() {
+        mockServer
+            .when(request().withPath("/inventory/42"))
+            .respond(response().withBody("{\"sku\": \"42\", \"inStock\": 3}"));
+        // call the code under test with inventory.getEndpoint() as the inventory service's base URL
+    }
+
+    @Test
+    void reportsItemSoldOut() {
+        mockServer
+            .when(request().withPath("/inventory/42"))
+            .respond(response().withBody("{\"sku\": \"42\", \"inStock\": 0}"));
+        // ...
     }
 }
 ```
 
-> [!NOTE]
-> MockServer's page uses the container class of its own module, `org.mockserver.testcontainers.MockServerContainer`,
-> and its `getClient()`; the Testcontainers project's `org.testcontainers.containers.MockServerContainer` above takes
-> the same image. Either works with this server once the image is declared a substitute.
+**JavaScript**
 
-Testcontainers' [reuse feature](https://java.testcontainers.org/features/reuse/) (`withReuse(true)` on the container,
-plus `testcontainers.reuse.enable=true` in `~/.testcontainers.properties`) keeps the container alive across test runs.
-Combined with `client.reset()` between tests, this removes the start-up cost entirely while you iterate locally. When
-using `withReuse(true)`, also call `client.reset()` at the start of the suite (for example in `@BeforeAll`) so any
-state left behind by an aborted earlier run is cleared before the first test executes.
+```javascript
+const { mockServerClient } = require('mockserver-client');
 
-The same `reset` over the REST API:
+// the server is started once for the whole run, for example as a CI service on port 1080
+const mockServer = mockServerClient('localhost', 1080);
+
+beforeEach(async () => {
+  await mockServer.reset();
+});
+
+test('reports an item in stock', async () => {
+  await mockServer.mockAnyResponse({
+    httpRequest: { path: '/inventory/42' },
+    httpResponse: { body: JSON.stringify({ sku: '42', inStock: 3 }) },
+  });
+  // call the code under test with http://localhost:1080 as the inventory service's base URL
+});
+```
+
+**Python**
+
+```python
+import pytest
+from mockserver import MockServerClient, HttpRequest, HttpResponse
+
+
+@pytest.fixture(scope="session")
+def mock_server():
+    # the server is started once for the whole run, for example as a CI service on port 1080
+    return MockServerClient("localhost", 1080)
+
+
+@pytest.fixture(autouse=True)
+def reset_mock_server(mock_server):
+    mock_server.reset()
+
+
+def test_reports_item_in_stock(mock_server):
+    mock_server.when(HttpRequest(path="/inventory/42")).respond(
+        HttpResponse(body='{"sku": "42", "inStock": 3}')
+    )
+    # call the code under test with http://localhost:1080 as the inventory service's base URL
+```
+
+**REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/reset"
+curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-## Bounding memory
+<!-- /tabs -->
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer's image caps its JVM heap at 45% of the container memory limit and needs at
-> least 512 MiB. This server has no heap and no fixed floor of that kind: what grows is the event log (about 4.6 KiB
-> a retained entry) and the expectations, each bounded by a count ([Operations](operations.md#memory)).
+The reset answers `200 OK`. After it, the server has no expectation, so the item is unknown again:
 
-Setting a container memory limit is still the way to control the server's footprint in your test environment: the
-defaults of `maxLogEntries` and `maxExpectations` are derived from it as MockServer's are from the heap that limit gives
-its JVM, so a smaller limit keeps fewer log entries. The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/)
-page has the measured memory, under a 1 GiB limit, with its machine and load.
+```bash status=404
+curl -i http://localhost:1080/inventory/42
+```
+
+When only part of the state should go, clear it selectively instead ([Clearing and resetting](clearing-and-resetting.md)).
+When the tests of a suite run in parallel against one server, each needs its own expectations and requests
+([Running tests in parallel](running-tests-in-parallel.md)).
+
+## Keep the server between local runs
+
+While you edit and re-run tests, Testcontainers can keep the container from the previous run: call `withReuse(true)` on
+the container and set `testcontainers.reuse.enable=true` in `~/.testcontainers.properties`
+([Testcontainers reuse](https://java.testcontainers.org/features/reuse/)). A reused server still holds what the last
+run left, which the reset before each test removes; with reuse, the first test of the run is the one that
+clears it.
 
 ```java
-// Limit the container to 512 MiB of memory
-MockServerContainer mockServer = new MockServerContainer(
+@Container
+static MockServerContainer inventory = new MockServerContainer(
         DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
-    .withCreateContainerCmdModifier(cmd ->
-        cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));
+    .withReuse(true);
 ```
 
-To set the bound directly, give the log's size:
+For JavaScript, Python and every other language, the same holds for a server you start yourself and leave running:
+`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1`, once, and a reset before each test.
 
-```java
-MockServerContainer mockServer = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1")
-            .asCompatibleSubstituteFor("mockserver/mockserver"))
-    .withEnv("MOCKSERVER_MAX_LOG_ENTRIES", "10000");
-```
+## Run it without a container from Java
 
-> [!NOTE]
-> **Only in this server.** An explicit heap in `JAVA_TOOL_OPTIONS` (`-Xmx128m`), the way MockServer's page sets its
-> heap, starts no JVM here, but it is read as MockServer's image would read it: the `maxLogEntries` and
-> `maxExpectations` defaults follow from that heap (with `-Xmx128m`, 13,824 log entries and 11,059 expectations
-> instead of 250,000 and 15,000). Other JVM flags are accepted and ignored, and the server says so at start.
-
-## Fastest option for Java tests: no container
-
-> [!WARNING]
-> **Differs from MockServer.** MockServer runs inside the test JVM, from `mockserver-netty`. This server is not a Java
-> library: the [Java launcher](../java-launcher.md) is a drop-in `mockserver-netty` whose `ClientAndServer` starts the
-> `mock-server` binary as a child process, so no Docker is needed and the API is the same.
-
-For JVM test suites, starting the server from the test is faster than a container, because no Docker daemon
-round-trip is needed. There are two ways to do it:
-
-- **Programmatic start** — add the launcher in place of `mockserver-netty` as a test dependency and call
-  `ClientAndServer.startClientAndServer(0)`. The server starts on a random free port.
-- **JUnit 5 extension** — add MockServer's `mockserver-junit-jupiter` with `mockserver-netty` excluded, plus the
-  launcher, and annotate the test class with `@MockServerSettings` (which already includes
-  `@ExtendWith(MockServerExtension.class)`). The extension starts the server before any tests run and stops it after
-  all tests complete. [Running the server](running.md) covers the extension's options.
-
-**Maven**
+The [Java launcher](../java-launcher.md) is a `mockserver-netty` artifact whose `ClientAndServer` starts the
+`mock-server` binary as a child process of the test JVM. No Docker daemon is involved, so nothing is created but the
+process. Put it in place of `org.mock-server:mockserver-netty`:
 
 ```xml
-<!-- JUnit 5 extension, with the launcher in place of mockserver-netty -->
-<dependency>
-    <groupId>org.mock-server</groupId>
-    <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.2.0</version>
-    <scope>test</scope>
-    <exclusions>
-        <exclusion>
-            <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-netty</artifactId>
-        </exclusion>
-    </exclusions>
-</dependency>
-
-<!-- the launcher: the same ClientAndServer, starting the binary -->
 <dependency>
     <groupId>io.github.oxidestack</groupId>
     <artifactId>mockserver-netty</artifactId>
@@ -170,68 +179,87 @@ round-trip is needed. There are two ways to do it:
 </dependency>
 ```
 
-The launcher is built from this repository (`make java-launcher` installs it into your local Maven repository); it is
-not published yet, and its coordinates above are the local ones.
+It is built from this repository and not published yet: `make java-launcher` installs it into your local Maven
+repository. It finds the binary through the `mockServer.binary` system property, then the `MOCK_SERVER_BINARY`
+environment variable, then `mock-server` on the `PATH`.
 
-**Programmatic start (random port, no Docker):**
+Start the server on a free port, once for the class:
 
 ```java
+import org.junit.jupiter.api.AfterAll;
 import org.mockserver.integration.ClientAndServer;
 
-// Starts the mock-server binary as a process — no Docker required.
-// Pass 0 to let the server pick a free port.
-ClientAndServer client = ClientAndServer.startClientAndServer(0);
-int port = client.getLocalPort();
+class InventoryClientTest {
 
-// … set up expectations and run tests …
+    static ClientAndServer mockServer;
 
-client.stop();
+    @BeforeAll
+    static void start() {
+        mockServer = ClientAndServer.startClientAndServer(0); // 0: any free port
+        // the code under test calls http://localhost:<mockServer.getLocalPort()>
+    }
+
+    @BeforeEach
+    void reset() {
+        mockServer.reset();
+    }
+
+    @AfterAll
+    static void stop() {
+        mockServer.stop();
+    }
+}
 ```
 
-**Trade-offs**
+The JUnit 5 extension (`@MockServerSettings` from `mockserver-junit-jupiter`, with its own `mockserver-netty`
+excluded in favour of the launcher) does the same start and stop for you; [Running the server](running.md) has its
+options.
 
-| Java launcher (process) | Testcontainers |
+Which to choose:
+
+| The Java launcher | A container |
 | --- | --- |
-| No Docker required | Requires Docker |
-| No container to create: only the process starts | Container creation on each cold start (or none with reuse) |
-| The binary runs on the test machine, so it must be built for it | Full network isolation — the server runs in its own container |
-| Java class callbacks need a [callback plugin](../callback-plugins.md), as in a container | Required for non-JVM languages; preferred for multi-service integration tests where network isolation matters |
+| needs no Docker | needs Docker |
+| starts a process, nothing else | creates a container on each cold start, unless reused |
+| runs the binary built for the test machine | runs the image, the same on every machine |
+| shares the test machine's network | has its own network, as in a multi-service integration test |
+| Java only | every language |
 
-## Runtime-level start-up options
+Either way, a class callback runs as a [callback plugin](../callback-plugins.md), not in the test JVM.
 
-> [!WARNING]
-> **Not in this server.** MockServer offers a choice of runtime here: its standard image with a class-data-sharing
-> archive, an `-aot` image with a Project Leyden AOT cache (`MockServerContainer.aotImage()`, `docker/aot/Dockerfile`),
-> and an explanation of why it ships no GraalVM native image. This server is a native binary, with one image and
-> nothing to choose: the `-aot` tags and `aotImage()` name MockServer's image, not this one.
+## Bound its memory
 
-### Project Leyden AOT cache (JDK 25, JEP 483/514)
+The server keeps two things that grow: the **event log**, which holds the recorded requests and what the server did with
+them, and the expectations. Each is bounded by a count, `maxLogEntries` and `maxExpectations`. Their defaults follow
+from the memory the server may use: the container's memory limit when it has one, else the machine's memory. Without
+a limit on a large machine they are 250,000 log entries and 15,000 expectations. So a memory limit on the container
+also lowers the bounds:
 
-MockServer's `-aot` image trains a JVM class-metadata cache into the image at build time. There is no class metadata
-to cache in a native binary, so this server has no counterpart.
+```java
+static MockServerContainer inventory = new MockServerContainer(
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1")
+            .asCompatibleSubstituteFor("mockserver/mockserver"))
+    .withCreateContainerCmdModifier(cmd ->
+        cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));
+```
 
-### GraalVM native-image
+To set a bound directly, give it as an environment variable, for example a log of 10,000 entries, which is plenty for
+a suite that resets between tests:
 
-MockServer does not ship a native image because it loads user-supplied Java classes at run time: class callbacks,
-expectation initializers and custom matchers. This server is native and loads no Java classes: a class callback runs as
-a [callback plugin](../callback-plugins.md), and an initializer is a JSON file ([Initializing expectations](initializing-expectations.md)).
+```java
+inventory.withEnv("MOCKSERVER_MAX_LOG_ENTRIES", "10000");
+```
 
-## The bottom line
+A heap size in `JAVA_TOOL_OPTIONS` (`-Xmx128m`) is read the same way: it sets the memory the defaults are taken from,
+here 13,824 log entries and 11,059 expectations. Any other option in that variable has no effect, and the server warns
+at start, naming each one. [Operations](operations.md) has the memory each entry takes, and the
+[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page the server's measured memory under load.
 
-Whichever way you run it, the suite-scoped container plus `client.reset()` pattern described above brings the per-test
-cost down to milliseconds — and that outweighs any start-up optimisation by a wide margin. For JVM tests that need no
-network isolation, the [Java launcher](../java-launcher.md) removes the container altogether.
+## Where to go next
 
-## See also
-
-- [Testcontainers](testcontainers.md) — MockServer's Testcontainers modules for Java, .NET, Node.js, Python, Rust and Go, with this image
-- [Start-up time](startup-time.md) — what happens at start, the built-in warm-up and how to measure it
-- [Running the server](running.md) — every way to run it: the image, the binary, Helm, the Java launcher and Testcontainers
-- [Clients](clients.md) — MockServer's typed client libraries for every supported language
-
----
-
-*Derived from MockServer's documentation, [Fast Tests: Startup Time, Memory and Reuse](https://www.mock-server.com/mock_server/fast_tests.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| know what happens at start and time it | [Start-up time](startup-time.md) |
+| run the Testcontainers modules in other languages | [Testcontainers](testcontainers.md) |
+| choose between the image, the binary, Helm and the Java launcher | [Running the server](running.md) |
+| get the client for your language | [Clients](clients.md) |

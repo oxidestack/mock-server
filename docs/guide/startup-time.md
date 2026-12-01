@@ -1,131 +1,121 @@
 # Start-up time
 
-mock-server is one statically linked binary: its image holds that binary and nothing else (`FROM scratch`), with no
-JVM to start, no classes to load and no archive or cache to train. It is ready as soon as it has bound its port and
-answered its own warm-up request. For a test suite the biggest speed lever is still architectural, not the image:
-[one container per suite with `reset()` between tests](fast-tests.md) brings the per-test cost to milliseconds
-whatever the start-up time.
+How long mock-server takes to become ready, what it does before it answers, and how to time it on your own machine.
+For a test suite, how often you start it matters more than how long one start takes: [Fast tests](fast-tests.md)
+shows how to start it once per suite.
 
-| Image | What starts | Notes |
-| --- | --- | --- |
-| `quay.io/oxidestack/mock-server:9.2.0-rc.1` | the `mock-server` binary | The only image. `linux/amd64` and `linux/arm64` under one tag. |
-| from Java tests, through the [Java launcher](../java-launcher.md) | the same binary, as a child process | `ClientAndServer`, the JUnit rule and extension, the Spring listener: no container. |
+```mermaid
+sequenceDiagram
+    accTitle: What mock-server does between its start and its first answer
+    participant D as docker run
+    participant M as mock-server
+    participant W as Your wait strategy
+    D->>M: start the binary
+    M->>M: read the configuration, bind port 1080
+    M->>M: PUT /mockserver/status to itself
+    M-->>D: log line "started on port: 1080"
+    W->>M: PUT /mockserver/status
+    M-->>W: 200 OK
+```
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer documents its start-up time (a class-data-sharing archive in its standard
-> image, a Leyden AOT cache in its `-aot` image, an in-JVM server in tens of milliseconds). Those figures are
-> MockServer's JVM's and do not apply here. This project's published measurements, on the [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/)
-> page, cover throughput, latency, CPU and memory; start-up time is not one of them, so no figure for it is claimed.
-> [How to measure it](#how-to-measure-it) shows how to time it on your own machine.
+## What starts
 
-## Standard image — one binary
+The image `quay.io/oxidestack/mock-server:9.2.0-rc.1` holds one statically linked binary, `/mock-server`, on an
+empty (`scratch`) base, for `linux/amd64` and `linux/arm64` under the same tag. The binary is the entrypoint: no
+runtime starts first, nothing is loaded or compiled at start, and there is one image, with no variant tuned for start
+time. The image's health check runs `mock-server healthcheck` every 5 seconds.
 
-MockServer's standard image carries a class-data-sharing archive so that its JVM starts faster. This server's image has
-nothing of the kind to carry: it is a `scratch` image with the binary at `/mock-server` (`Dockerfile`), started
-directly as the entrypoint, with a `HEALTHCHECK` that runs `mock-server healthcheck`. There is no archive that could be
-unusable and no fallback path: every start runs the same code.
+From Java tests, the [Java launcher](../java-launcher.md) starts the same binary as a child process of the test JVM, so
+no container is created at all ([Running the server](running.md)).
 
-## -aot image — JDK 25 Leyden AOT cache
+## What the server does before it is ready
 
-> [!WARNING]
-> **Not in this server.** There is no `-aot` tag: the binary is compiled ahead of time already, so a cache of class
-> metadata has nothing to speed up. `MockServerContainer.aotImage()` from MockServer's Testcontainers module appends
-> `-aot` to MockServer's own image name; with this server, pass its image as
-> [Testcontainers](testcontainers.md) shows (`asCompatibleSubstituteFor("mockserver/mockserver")`).
+In order:
 
-## First-request warmup
+1. It reads its configuration: command-line options, system properties, environment variables and the property file.
+2. It binds its ports.
+3. It sends itself one request, `PUT /mockserver/status`, over plain HTTP to `127.0.0.1` on its first port, with
+   2-second connect and read timeouts, and waits for the answer.
+4. It logs `started on port: 1080` (with its own port) and accepts requests.
 
-MockServer warms its JVM up by sending itself one `PUT /mockserver/status` right after its port binds, so that the
-first request from outside does not pay for loading the request-handling classes. mock-server sends the same request:
-once its ports are bound, it connects to the first one over plain HTTP on `127.0.0.1` and sends one
-`PUT /mockserver/status`, with 2-second connect and read timeouts. There is nothing for it to warm up in a native
-binary; it is kept because the request is recorded like MockServer's is, so what a client retrieves from a fresh
-server is the same on both. The warm-up is awaited before the server reports itself started, so it is always recorded
-before any request a caller sends. A failure (a timeout, a refused connection) is logged at `TRACE` only, and the
-server carries on.
+Because the server waits for its own request before it reports that it has started, that request has always been
+handled before the first request of yours. If it fails (a timeout, a refused connection), the server carries on, and
+logs the failure only at log level `TRACE`. `status` answers without credentials, so the request works when
+[control plane authentication](control-plane-auth.md) is on.
 
-The warm-up request goes through the same path as health checks and Kubernetes readiness probes, so it works when control-plane
-authentication is enabled ([Control plane authentication](control-plane-auth.md)): `status` answers without it.
+To start without it, so that the server has handled no request at all when it reports itself started, set
+`startupWarmup` to `false`:
 
-**Configuration.** The warm-up is on by default. To turn it off — for example so that a freshly started server has no
-recorded request at all — set:
+```sh
+mock-server run -p 1080 -Dmockserver.startupWarmup=false
+```
 
-- the system property: `-Dmockserver.startupWarmup=false`
-- the environment variable: `MOCKSERVER_STARTUP_WARMUP=false`
+or, in a container, the environment variable `MOCKSERVER_STARTUP_WARMUP=false`. [Configuration](configuration.md) has
+the other ways to set a property.
 
-[Configuration](configuration.md) says how each property can be set.
+### TLS is set up on first use
 
-## Lazy subsystem initialisation
+The certificate authority is loaded, and the server's own certificate made, the first time a connection needs TLS,
+which is usually the first HTTPS request. A server that only ever sees plain HTTP does neither. To have both ready at
+start, for example because the first HTTPS request is timed, set `proactivelyInitialiseTLS=true`
+(`MOCKSERVER_PROACTIVELY_INITIALISE_TLS=true`).
 
-MockServer loads its TLS provider and creates its proxy's event-loop threads only when first needed. In this server:
+Forwarded and proxied requests run on the same threads as every other request, so the first one does not start
+anything either.
 
-- **TLS.** The certificate authority is loaded, and the server's certificate made, the first time a TLS connection
-  needs them — typically the first HTTPS request. A server used only for plain HTTP never does either. With
-  `proactivelyInitialiseTLS=true` they are set up at start instead, for deployments that need TLS ready at once; the
-  first TLS use then logs the CA, as MockServer's does.
-- **Forwarding.** Forwarded requests run on the same runtime as every other request: there is no separate thread pool
-  to create on the first proxied request.
+## Wait until it is ready
 
-## Fast test suites
+A test should wait for `PUT /mockserver/status` to answer `200`, not for a fixed time. The Testcontainers modules do
+this by default ([Testcontainers](testcontainers.md)). A wait strategy that waits for the container's health check
+instead waits for the next 5-second health check interval, which is longer.
 
-The largest speed gain available in a test suite is architectural, not in the runtime: start **one container for the
-whole suite** and call `client.reset()` between tests. `reset()` clears all expectations and recorded requests in
-milliseconds, giving the same isolation as a fresh container without paying the start-up cost per test. For JVM tests
-the [Java launcher](../java-launcher.md) starts the binary as a process, with no container at all.
+In a shell script, poll the endpoint:
 
-See [Fast tests](fast-tests.md) for complete examples: suite-scoped containers, `withReuse(true)` for local
-development, memory caps, and when to choose a process over a container.
+```bash
+until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.05; done
+```
 
-**Wait strategy.** The default Testcontainers wait strategy (an HTTP request to `/mockserver/status`) is fine as it
-is. The image's `HEALTHCHECK` runs every 5 seconds, so a wait strategy that waits for the container to be healthy
-waits longer than one that polls the status endpoint.
+## Measure it on your machine
 
-## How to measure it
-
-The figure that matters to a test is the wall-clock time from `docker run` (or starting the binary) to the first
-successful `PUT /mockserver/status`: what a caller or a Testcontainers wait strategy sees. To measure it on your
-machine:
+The figure a test sees is the time from `docker run` to the first `200` from `PUT /mockserver/status`. This script
+measures it once (it starts Docker, so the page's example check does not run it, and `date +%s%N` needs GNU `date`):
 
 ```bash nocheck
 start=$(date +%s%N)
-docker run -d --rm --name mock-server-startup -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1 > /dev/null
+docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1 > /dev/null
 until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.002; done
 echo "ready after $(( ($(date +%s%N) - start) / 1000000 )) ms"
-docker rm -f mock-server-startup > /dev/null
+docker rm -f startup-probe > /dev/null
 ```
 
-(This starts Docker, which the example check does not run; `date +%s%N` needs GNU `date`.)
+For figures you can compare, the repository's `bench/startup.sh <image> [runs]` starts the image 11 times (by
+default) with `--cpus 2` and reads Docker's own timestamps. It prints three columns per run: container start to the
+`started on port` log line, container creation to its start, and `docker run` to the log line
+([`bench/README.md`](../../bench/README.md)).
 
-The repository's `bench/startup.sh <image> [runs]` measures the same thing from Docker's own timestamps — the
-container's start to its `started on port` line, and `docker run` to it — over 11 runs by default, under `--cpus 2`
-as the benchmark runs the servers; [`bench/README.md`](../../bench/README.md) describes it.
+When you read the numbers:
 
-- **Take the median** of several cold starts: the first run after pulling an image is often slower (cold page cache).
-- **The numbers are machine-relative.** They depend on the host, the Docker daemon and the storage driver; compare only
-  figures produced on the same machine in the same session.
-- **Most of what you measure is Docker's.** Creating the container, its network and its port mapping take longer
-  than the server's own start. Starting the binary directly (`mock-server -serverPort 1080`) measures the server alone.
+- **Take the median** of several starts. The first start after pulling an image is often slower, while the page cache
+  is cold.
+- **Compare only on one machine.** The figures depend on the host, the Docker daemon and its storage driver.
+- **Most of the time is Docker's.** Creating the container, its network and its port mapping take longer than the
+  server's own start. Starting the binary directly, `mock-server run -p 1080`, measures the server alone.
 
-## Where the Java ecosystem is heading
+The project's [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page reports throughput, latency, CPU
+and memory; it does not report start-up time.
 
-MockServer's page closes with the JVM's start-up technologies (Project Leyden, CRaC, GraalVM `native-image`) and why
-MockServer does not ship a native image: its class callbacks, expectation initializers and custom matchers load Java
-classes at run time. This server is native already, and does not load Java classes: a class callback runs as a
-[callback plugin](../callback-plugins.md), an initializer is a JSON file, and [Extensions](extensions.md) says what it loads in place
-of MockServer's class-path extensions.
+## Reference
 
-## See also
+| Property | Environment variable | Default | Effect |
+| --- | --- | --- | --- |
+| `startupWarmup` | `MOCKSERVER_STARTUP_WARMUP` | `true` | send `PUT /mockserver/status` to the server's first port before reporting it started |
+| `proactivelyInitialiseTLS` | `MOCKSERVER_PROACTIVELY_INITIALISE_TLS` | `false` | load the certificate authority and make the server's certificate at start, not on the first TLS connection |
 
-- [Fast tests](fast-tests.md) — suite-scoped containers, `withReuse(true)`, memory caps and running the binary as a
-  process
-- [Performance](performance.md) — throughput and latency once the server is running
-- [Configuration](configuration.md) — `startupWarmup`, `proactivelyInitialiseTLS` and every other property
-- [Running the server](running.md) — every way to run it: the image, the binary, Helm, the Java launcher and
-  Testcontainers
+## Where to go next
 
----
-
-*Derived from MockServer's documentation, [MockServer Start-up Time](https://www.mock-server.com/mock_server/startup_time.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| start the server once per suite and reset it between tests | [Fast tests](fast-tests.md) |
+| see throughput and latency once it runs | [Performance](performance.md) |
+| choose between the image, the binary, Helm and the Java launcher | [Running the server](running.md) |
+| run a Java class as a callback without a JVM in the server | [Callback plugins](../callback-plugins.md), [Extensions](extensions.md) |
