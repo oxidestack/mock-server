@@ -1,5 +1,5 @@
 # The release: one version tag (`v9.2.0`, or `v9.2.0-rc.1` for a pre-release) publishes the image and the Helm chart,
-# quay.io first. The version is the MockServer release the image matches; the chart carries the same version.
+# quay.io first, and the standalone executables on the GitHub release. The version is the MockServer release the image matches; the chart carries the same version.
 #
 # - `gate`: the tag is a SemVer tag on `main`, and for a release the tree already says it (Cargo.toml's version, and
 #   the upgrade-guide gate of scripts/release-check.sh: CHANGELOG.md's section, and `## Upgrading to <version>` in
@@ -7,8 +7,15 @@
 #   commit. Nothing is built for a tag that fails here.
 # - `build-image`: ci.yml's image job, the same script on the same runners (amd64 on `ubuntu-24.04`, arm64 on
 #   `ubuntu-24.04-arm`, never emulated), with the OCI version and source labels; the tested image saved by `docker
-#   save`, and its SBOMs (syft's SPDX and CycloneDX), as artifacts. No credential reaches it: the tests run code from
-#   the tree.
+#   save`, and its SBOMs (syft's SPDX and CycloneDX), as artifacts; then the image's own binary copied out of it
+#   (static, musl), smoke-tested on the runner and packed as mock-server-<version>-linux-<arch>.tar.gz
+#   (tools/ci/binary.sh). No credential reaches it: the tests run code from the tree.
+# - `build-binary`: the macOS executables, built as the Dockerfile builds the image's (the `image` profile,
+#   cargo-auditable, the dashboard embedded) on `macos-15` (arm64) and `macos-15-intel` (x86_64), natively,
+#   smoke-tested there and packed as mock-server-<version>-macos-<arch>.tar.gz.
+# - `binaries`: the four archives together, each with its SHA-256 sum and its SBOMs (syft's SPDX and CycloneDX, from
+#   the crate list cargo-auditable embeds), one artifact the release and the dry run take. Nothing is published unless
+#   every one of them was built and tested: `publish` waits for it.
 # - `publish`, on quay.io, what a release stands on: any failure here fails the release. It pushes both images by
 #   digest into one manifest list tagged `<version>`, and for a release `mockserver-<version>` and `latest` too, the
 #   tags MockServer's own image carries (a pre-release moves neither); signs the list with cosign, keyless (this job's
@@ -27,18 +34,19 @@
 #   step are a warning annotation and a line in the run's summary, and the job stays green. The repository variable
 #   MIRROR_REGISTRY replaces `ghcr.io/oxidestack` (a test tag aimed at a registry the token cannot write shows the
 #   failure path).
-# - `github-release`: the GitHub release of the tag, its body CHANGELOG.md's section and how to verify, with the SBOMs
-#   and the chart's .tgz attached; a pre-release is marked one and never `latest`. Each file is signed with cosign keyless as the image is,
-#   its Sigstore bundle attached beside it as <file>.sigstore.json, and one SLSA build provenance naming every file
-#   (actions/attest) is attached as mock-server-<version>.intoto.jsonl; both are verified before the release is made.
+# - `github-release`: the GitHub release of the tag, its body CHANGELOG.md's section and how to verify, with the
+#   image's SBOMs, the chart's .tgz and the binaries' archives, sums and SBOMs attached; a pre-release is marked one and
+#   never `latest`. Each file is signed with cosign keyless as the image is, its Sigstore bundle attached beside it as
+#   <file>.sigstore.json, and one SLSA build provenance naming every file (actions/attest) is attached as
+#   mock-server-<version>.intoto.jsonl; both are verified before the release is made.
 # - `site`: for a release, runs site.yml on `main`, which deploys the documentation site with this release at its root
 #   and under its version (site/README.md, "Versions"). A pre-release builds no documentation version.
 #
 # A manual run (`gh workflow run release.yml`, or Actions → Release → Run workflow) is the dry run: the upgrade-guide
-# gate on the tree, both architectures built and tested, then the publication done to a scratch registry on the
-# runner (tools/ci/release-dry-run.sh: the push, a signature with a throwaway key, the mirror with its referrers, the
-# chart packaged, pushed, signed and mirrored, the SBOMs and the chart signed, the notes), nothing pushed or published
-# anywhere else.
+# gate on the tree, both architectures built and tested, the four binaries built, tested and described, then the
+# publication done to a scratch registry on the runner (tools/ci/release-dry-run.sh: the push, a signature with a
+# throwaway key, the mirror with its referrers, the chart packaged, pushed, signed and mirrored, the SBOMs, the chart
+# and the binaries' files signed, the notes), nothing pushed or published anywhere else.
 # Every action is pinned by its full commit, its release in a comment; every checkout keeps no credential.
 
 name: Release
@@ -116,6 +124,8 @@ jobs:
     permissions:
       contents: read  # actions/checkout reads the repository
     timeout-minutes: 180
+    env:
+      IMAGE: mock-server-release:${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -153,10 +163,102 @@ jobs:
             target/sbom/mock-server-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 7
+      # The standalone Linux executable is the tested image's own: copied out, run here, packed.
+      - name: the binary
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          TARGET: linux-${{ matrix.arch }}
+        run: |
+          bin=$(sh tools/ci/binary.sh extract "$IMAGE" "$RUNNER_TEMP/bin")
+          sh tools/ci/binary.sh smoke "$bin"
+          sh tools/ci/binary.sh package "$bin" "$VERSION" "$TARGET" "$RUNNER_TEMP/binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: binary-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/binary/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  build-binary:
+    needs: gate
+    name: binary (${{ matrix.target }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-15
+          - target: macos-x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 120
+    env:
+      # The oldest macOS the binary runs on, for rustc and for aws-lc's and ring's C alike.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The dashboard's sources (mockserver-ui), which the binary embeds.
+      - run: git submodule update --init --depth 1 upstream/mockserver
+      # The current stable Rust, as the Dockerfile's `rust:1-alpine`; no cargo cache, as for the image.
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - name: build, test, pack
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          bin=$(sh tools/ci/binary.sh build "$RUNNER_TEMP/bin")
+          sh tools/ci/binary.sh smoke "$bin"
+          sh tools/ci/binary.sh package "$bin" "$VERSION" "$TARGET" "$RUNNER_TEMP/binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: ${{ runner.temp }}/binary/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  binaries:
+    needs: [build-image, build-binary]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/binaries
+      - name: sums and SBOMs
+        env:
+          FILES: ${{ runner.temp }}/binaries
+        run: |
+          set -- "$FILES"/*.tar.gz
+          [ $# -eq 4 ] || {
+            echo "::error title=binaries::$# archives, four expected"
+            exit 1
+          }
+          sh tools/ci/binary.sh describe "$@"
+          ls -l "$FILES"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: binaries
+          path: ${{ runner.temp }}/binaries/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   publish:
     if: ${{ github.event_name == 'push' && !github.event.repository.private }}
-    needs: [gate, build-image]
+    needs: [gate, build-image, binaries]
     runs-on: ubuntu-24.04
     # The robot's federation trusts this environment's subject; its protection rules decide which tags may deploy.
     environment: release
@@ -335,7 +437,7 @@ jobs:
 
   github-release:
     if: ${{ github.event_name == 'push' && !github.event.repository.private }}
-    needs: [gate, publish]
+    needs: [gate, publish, binaries]
     runs-on: ubuntu-24.04
     permissions:
       contents: write  # creates the release and uploads its files
@@ -357,6 +459,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: chart
+          path: ${{ runner.temp }}/files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: binaries
           path: ${{ runner.temp }}/files
       # One SLSA provenance naming every file by its sha256, kept at GitHub and attached as <name>.intoto.jsonl.
       - name: attest the files' provenance
@@ -429,7 +535,7 @@ jobs:
   dry-run:
     # The publication of a manual run, against a scratch registry on the runner (tools/ci/release-dry-run.sh).
     if: ${{ github.event_name == 'workflow_dispatch' }}
-    needs: [gate, build-image]
+    needs: [gate, build-image, binaries]
     runs-on: ubuntu-24.04
     permissions:
       contents: read  # actions/checkout reads the repository
@@ -448,12 +554,17 @@ jobs:
           pattern: sbom-*
           merge-multiple: true
           path: target/dry-run/sbom
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: binaries
+          path: target/dry-run/binaries
       - name: publish to a scratch registry
         env:
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
           sh tools/ci/release-dry-run.sh "$VERSION" target/dry-run/image/mock-server-amd64.tar \
-            target/dry-run/image/mock-server-arm64.tar -- target/dry-run/sbom/* > "$RUNNER_TEMP/notes.md"
+            target/dry-run/image/mock-server-arm64.tar -- target/dry-run/sbom/* target/dry-run/binaries/* \
+            > "$RUNNER_TEMP/notes.md"
           {
             echo "### Dry run: the release notes"
             echo

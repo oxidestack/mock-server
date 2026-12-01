@@ -18,7 +18,7 @@
 #       The GitHub release's body on stdout: CHANGELOG.md's `## [<version>]` section, from the line after the heading
 #       to the next `## `, without its trailing link. A pre-release without a section of its own says what it is and
 #       carries the Unreleased section instead. Then how to run and verify the image and install the chart, naming
-#       quay.io (and the image's digest, when given).
+#       quay.io (and the image's digest, when given), and how to download and verify the standalone binary.
 #   sh tools/ci/release.sh quay-login <robot>
 #       Exchanges this GitHub Actions job's OIDC token at quay.io for the robot's one-hour token (quay.io's robot
 #       federation: no stored secret) and logs in to quay.io. Both tokens are masked in the log, neither is an argument.
@@ -289,6 +289,14 @@ On Kubernetes, the Helm chart of the same version, mirrored to \`oci://ghcr.io/o
 helm install mock-server oci://$CHART_REPOSITORY --version $version --namespace mock-server --create-namespace
 \`\`\`
 
+Without Docker, the same server is one executable: \`mock-server-$version-<target>.tar.gz\` below, for \`linux-amd64\`, \`linux-arm64\` (static, no runtime dependency), \`macos-arm64\` and \`macos-x86_64\`, each with its SHA-256 sum (\`.sha256\`) and SBOMs:
+
+\`\`\`sh
+curl -fsSLO https://github.com/$repo/releases/download/v$version/mock-server-$version-linux-amd64.tar.gz
+tar -xzf mock-server-$version-linux-amd64.tar.gz
+./mock-server-$version-linux-amd64/mock-server -serverPort 1080
+\`\`\`
+
 ## Verify
 
 \`\`\`sh
@@ -302,6 +310,13 @@ Each file below is signed the same way, its Sigstore bundle beside it (\`<file>.
 \`\`\`sh
 cosign verify-blob mock-server-amd64.spdx.json --bundle mock-server-amd64.spdx.json.sigstore.json --certificate-identity $identity --certificate-oidc-issuer https://token.actions.githubusercontent.com
 gh attestation verify mock-server-amd64.spdx.json --repo $repo
+\`\`\`
+
+A binary's archive is checked the same way, and against its sum:
+
+\`\`\`sh
+sha256sum -c mock-server-$version-linux-amd64.tar.gz.sha256
+cosign verify-blob mock-server-$version-linux-amd64.tar.gz --bundle mock-server-$version-linux-amd64.tar.gz.sigstore.json --certificate-identity $identity --certificate-oidc-issuer https://token.actions.githubusercontent.com
 \`\`\`
 EOF
 	;;

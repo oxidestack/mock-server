@@ -3,8 +3,8 @@
 - `check <tag>`: a release tag needs Cargo.toml's version and scripts/release-check.sh's rule (a CHANGELOG.md section,
   and when it has Action required, its `## Upgrading to <version>` in the upgrade guide); a pre-release needs neither.
 - `notes <version> [<digest>]`: the GitHub release's body, the CHANGELOG section then how to run and verify the image
-  and install the chart, naming quay.io and the release workflow's identity at the tag; a pre-release without a
-  section carries Unreleased.
+  and install the chart, naming quay.io and the release workflow's identity at the tag, then the standalone binary's
+  download and verification; a pre-release without a section carries Unreleased.
 - `version` and `tags`: which tags a version publishes; `latest` and `mockserver-<version>` only for a release.
 
 Needs only sh, sed and awk. The registry steps are exercised by tools/ci/release-dry-run.sh (Docker).
@@ -93,6 +93,10 @@ class Notes(unittest.TestCase):
         self.assertIn(f"--certificate-identity {IDENTITY} ", body)
         self.assertLess(body.index("## Run"), body.index("## Verify"))
         self.assertIn("cosign 3 or later", body)
+        archive = f"mock-server-{VERSION}-linux-amd64.tar.gz"
+        self.assertIn(f"https://github.com/oxidestack/mock-server/releases/download/v{VERSION}/{archive}\n", body)
+        self.assertIn(f"sha256sum -c {archive}.sha256\n", body)
+        self.assertIn(f"cosign verify-blob {archive} --bundle {archive}.sigstore.json --certificate-identity", body)
 
     def test_a_pre_release_carries_the_unreleased_section(self):
         done = run(RELEASE, "notes", "9.2.0-rc.1", changelog=HEAD + UNRELEASED)
