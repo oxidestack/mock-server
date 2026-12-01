@@ -3,7 +3,7 @@
 Driving mock-server's service-scoped chaos from a chaos-engineering orchestrator: the inject, verify, revert pattern,
 and recipes for Chaos Toolkit, AWS FIS, Azure Chaos Studio, LitmusChaos and any scheduler.
 
-mock-server is a controllable fault-injection point: its service-scoped chaos control plane (*Chaos testing*) lets you
+mock-server is a controllable fault-injection point: its service-scoped chaos control plane ([Chaos testing](chaos-testing.md)) lets you
 break an upstream host with a single HTTP call and revert it with another. That makes it straightforward to drive from
 any chaos-engineering orchestrator — the orchestrator owns the experiment timeline, mock-server applies the fault.
 
@@ -33,12 +33,12 @@ curl -sf -X PUT http://mockserver:1080/mockserver/serviceChaos \
 **Always set `ttlMillis` when an orchestrator owns the experiment.** Orchestrators crash, time out, get cancelled, and
 sometimes skip their rollback step. The TTL is a **dead-man's switch**: mock-server reverts the fault on its own after
 the window elapses, so a failed experiment can never leave a dependency permanently broken. Match the TTL to (or
-slightly above) the experiment's planned duration. See *Chaos testing* ("Service-scoped chaos").
+slightly above) the experiment's planned duration. See [Chaos testing](chaos-testing.md#service-scoped-chaos).
 
 **Clustered deployments:** when mock-server runs as a clustered HA fleet (*Centralised deployment*), service-scoped
 HTTP, TCP and gRPC chaos registrations **replicate across all nodes**. A single control-plane call to any node breaks
 the host for the whole fleet, and the clear (or TTL auto-revert) reverts it fleet-wide — so your orchestrator does not
-need to address every node individually. See *Chaos testing* ("Fleet-wide chaos").
+need to address every node individually. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
 
 ## Chaos Toolkit
 
@@ -237,11 +237,11 @@ type, how many active service-scoped chaos profiles inject that fault — it is 
 configured with both error and latency contributes to two series and the per-type counts may sum to more than the number
 of registered hosts. Because every series drops to 0 as profiles are cleared or their TTLs lapse,
 `sum(mock_server_active_service_chaos) > 0` is a natural alert for "a chaos experiment is still live" — a useful guard
-against an orchestrator that forgot to clean up. See *Chaos testing* ("Observability").
+against an orchestrator that forgot to clean up. See [Chaos testing](chaos-testing.md#observability).
 
 ## Related pages
 
-- *Chaos testing* — chaos profile fields, service-scoped chaos, and the TTL dead-man's switch
+- [Chaos testing](chaos-testing.md) — chaos profile fields, service-scoped chaos, and the TTL dead-man's switch
 - [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in-path as a reverse, egress, or sidecar proxy
 - *Dashboard* — the Chaos tab for registering, watching and clearing service-scoped chaos by hand
 - [Configuration](configuration.md) — control-plane authentication and metrics configuration

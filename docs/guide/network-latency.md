@@ -9,8 +9,8 @@ time, time to first byte (TTFB), and total round-trip — so you can identify wh
 upstream server's processing, or the response transfer.
 
 This page covers how to use the proxy's timing features for latency diagnosis. It complements [Debugging proxied
-traffic](debugging-proxied-traffic.md) (which focuses on inspecting request/response content) and *Chaos proxy in
-Kubernetes* (which injects faults for resilience testing).
+traffic](debugging-proxied-traffic.md) (which focuses on inspecting request/response content) and [Chaos proxy in
+Kubernetes](chaos-kubernetes.md) (which injects faults for resilience testing).
 
 **Scope:** mock-server operates at the HTTP layer (L7). It captures timing from the perspective of the server's own
 outbound connection to the upstream server — TCP connect, TLS handshake (included in connect time), server processing
@@ -195,8 +195,8 @@ Then scrape the `/mockserver/metrics` endpoint from your Prometheus instance and
 timings via the API as needed.
 
 The same deployment can serve both latency diagnostics **and** fault injection at the same time — add chaos profiles to
-specific forward expectations to test resilience while simultaneously collecting timing data on all traffic. See *Chaos
-proxy in Kubernetes* for the chaos configuration.
+specific forward expectations to test resilience while simultaneously collecting timing data on all traffic. See [Chaos
+proxy in Kubernetes](chaos-kubernetes.md) for the chaos configuration.
 
 ## What this does not cover
 

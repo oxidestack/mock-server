@@ -342,7 +342,7 @@ browser proxy, and CI networks — see [Transparent interception](transparent-in
 
 - [Transparent interception](transparent-interception.md) — ready-to-use iptables REDIRECT / TPROXY recipes for routing real traffic through
   mock-server
-- *Chaos testing* — inject latency and errors into the traffic this in-path proxy intercepts
+- [Chaos testing](chaos-testing.md) — inject latency and errors into the traffic this in-path proxy intercepts
 - [Isolating a single service](isolating-single-service.md) — use mock-server as a reverse proxy to isolate one service
   for testing or debugging
 

@@ -112,7 +112,7 @@ export default defineConfig({
         {
           ...t('Chaos testing', 'Хаос-тестирование', '混沌测试', 'Pruebas de caos'),
           items: [
-            // { ...t('Chaos testing', 'Хаос-тестирование', '混沌测试', 'Pruebas de caos'), slug: 'chaos-testing' },
+            { ...t('Chaos testing', 'Хаос-тестирование', '混沌测试', 'Pruebas de caos'), slug: 'chaos-testing' },
             { ...t('Chaos proxy in Kubernetes', 'Хаос-прокси в Kubernetes', 'Kubernetes 中的混沌代理', 'Proxy de caos en Kubernetes'), slug: 'chaos-kubernetes' },
             { ...t('Transparent proxy', 'Прозрачный прокси', '透明代理', 'Proxy transparente'), slug: 'transparent-proxy' },
             { ...t('Transparent interception', 'Прозрачный перехват', '透明拦截', 'Interceptación transparente'), slug: 'transparent-interception' },

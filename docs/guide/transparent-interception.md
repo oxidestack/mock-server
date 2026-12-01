@@ -84,7 +84,7 @@ metadata:
   name: route-to-mockserver
 spec:
   hosts:
-    - payments.internal
+    - payments.svc
   http:
     - route:
         - destination:

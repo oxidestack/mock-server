@@ -16,7 +16,7 @@ This is useful for:
 - Verifying timeout handling when an upstream becomes slow
 - Testing circuit breakers, retries, and fallback behaviour under realistic conditions
 
-This page builds on the *Chaos testing* page, which covers the `chaos` profile fields in detail. Here we focus on
+This page builds on the [Chaos testing](chaos-testing.md) page, which covers the `chaos` profile fields in detail. Here we focus on
 **deployment patterns in Kubernetes** that put mock-server in the request path so chaos profiles apply to real upstream
 traffic.
 
@@ -45,7 +45,7 @@ target. See [Transparent proxy](transparent-proxy.md) for transparent-intercepti
 
 Chaos profiles apply to forward action types: `httpForward`, forward template, forward class callback, forward with
 override (`httpOverrideForwardedRequest`), and forward with validation. They do **not** apply to forward object
-callbacks or the unmatched proxy pass-through path. See the compatibility table on the *Chaos testing* page.
+callbacks or the unmatched proxy pass-through path. See the compatibility table on the [Chaos testing](chaos-testing.md) page.
 
 ## Pattern 1: reverse proxy in front of a dependency
 
@@ -395,7 +395,7 @@ chaos profile. When you are done testing, point your application back to the rea
 /mockserver/serviceChaos` registration apply to that one pod. If you scale the mock-server Deployment to multiple
 replicas behind a Service, run the clustered HA variant (*Centralised deployment*) so that service-scoped HTTP, TCP and
 gRPC chaos registrations **replicate across every replica** — otherwise a control-plane registration only affects the
-single pod that received it. See *Chaos testing* ("Fleet-wide chaos").
+single pod that received it. See [Chaos testing](chaos-testing.md#fleet-wide-chaos-in-a-clustered-deployment).
 
 ## Pattern 2: egress or forward proxy
 
@@ -1044,8 +1044,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 <!-- /tabs -->
 
 This example lets the first 3 requests to `/inventory/check` succeed, then injects 500 errors on requests 4 through 8,
-and recovers to normal responses after that. This is useful for testing retry logic and circuit breakers. See *Chaos
-testing* ("Stateful and count-based faults") for more on `succeedFirst` and `failRequestCount`.
+and recovers to normal responses after that. This is useful for testing retry logic and circuit breakers. See [Chaos testing](chaos-testing.md#stateful--count-based-faults) for more on `succeedFirst` and `failRequestCount`.
 
 ## Deploying with Helm
 
@@ -1152,7 +1151,7 @@ trust store. See [HTTPS interception](#https-interception) above and *HTTPS and 
 
 ## Related pages
 
-- *Chaos testing* — chaos profile fields, examples, and compatibility table
+- [Chaos testing](chaos-testing.md) — chaos profile fields, examples, and compatibility table
 - [Chaos orchestrators](chaos-orchestrators.md) — Chaos Toolkit, AWS FIS, Azure Chaos Studio and LitmusChaos recipes
   against the control plane
 - [Network latency](network-latency.md) — use the same in-path deployment to capture per-request timing, export HAR with

@@ -38,7 +38,7 @@ traffic — **REQUESTS** (the requests only) and **REQUEST_RESPONSES** (each req
 |----|----|----|
 | **JSON** (default) | REQUESTS, REQUEST_RESPONSES | Inspect the raw recorded requests/response pairs, or process them in a script. |
 | **LOG_ENTRIES** | REQUESTS, REQUEST_RESPONSES | Get the server's structured log entries for the traffic: each request and response, with its body, is in the entry's `httpRequest` and `httpResponse`; the `message` refers to them by method and path or status code. |
-| **HAR** | REQUEST_RESPONSES | Open the recording in browser DevTools or any HTTP-analysis tool that reads [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) — a great way to share a capture. |
+| **HAR** | REQUEST_RESPONSES | Open the recording in browser DevTools or any HTTP-analysis tool that reads [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) — a convenient way to share a capture. |
 | **CURL** | REQUESTS, REQUEST_RESPONSES | Get one `curl` command per recorded request so you can replay an individual call by hand. |
 | **JAVA** | RECORDED_EXPECTATIONS | Render recorded traffic as Java client code (handy for pasting into a test). For raw recorded requests use **RECORDED_EXPECTATIONS** rather than **REQUESTS** — with **REQUESTS** the Java format returns the requests as JSON, not Java code. |
 

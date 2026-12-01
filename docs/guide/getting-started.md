@@ -889,7 +889,7 @@ The flow above covers the common case. The server also handles more specialised 
 | --- | --- |
 | [gRPC](grpc.md) | your service talks protobuf over HTTP/2 |
 | [LLM response mocking](llm-response-mocking.md) | testing an AI application that calls OpenAI, Anthropic, Bedrock or another LLM provider |
-| *Chaos testing* | checking that your system degrades gracefully when its dependencies misbehave |
+| [Chaos testing](chaos-testing.md) | checking that your system degrades gracefully when its dependencies misbehave |
 | *Load injection* | driving traffic at a target with multi-stage virtual-user or arrival-rate profiles, and asserting SLOs over the results |
 | [Interactive breakpoints](interactive-breakpoints.md) | pausing live requests in the dashboard to inspect or change them before they continue |
 | [Drift detection](drift-detection.md) | being warned when a mock no longer matches the real API's contract |
