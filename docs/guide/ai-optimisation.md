@@ -29,7 +29,7 @@ headline) summarises the findings at a glance.
 ## 1. Start the server as a proxy and capture traffic
 
 Any mock-server can act as an HTTPS proxy — no special mode is needed. See
-*Inspecting agent traffic* for the full setup, including how to trust the server's CA
+[Inspecting agent traffic](ai-traffic-inspection.md) for the full setup, including how to trust the server's CA
 certificate and configure standard environment variables for Node.js, Python, and other tools.
 
 The quick start for local use:
@@ -506,7 +506,7 @@ it into an external LLM if your prompts or tool results contain sensitive data n
 
 ## Related pages
 
-- *Inspecting agent traffic* — proxy setup, CA trust, and how traffic is captured
+- [Inspecting agent traffic](ai-traffic-inspection.md) — proxy setup, CA trust, and how traffic is captured
 - [MCP setup](mcp-setup.md) — connect your AI agent to the server's MCP control plane to use the
   `export_optimisation_report` tool
 - [MCP tools](mcp-tools.md) — full parameter documentation for `export_optimisation_report` and related tools
@@ -520,7 +520,7 @@ it into an external LLM if your prompts or tool results contain sensitive data n
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec

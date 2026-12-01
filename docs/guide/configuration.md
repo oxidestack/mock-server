@@ -5852,7 +5852,7 @@ Example:
 
 These properties control how mock-server handles streaming responses (Server-Sent Events with `Content-Type:
 text/event-stream`) when acting as a proxy. This is particularly relevant when proxying LLM API traffic from AI coding
-agents. See Inspect AI Agent Traffic (*Inspecting agent traffic*) for a full usage guide.
+agents. See [Inspect AI agent traffic](ai-traffic-inspection.md) for a full usage guide.
 
 ### Streaming responses enabled
 

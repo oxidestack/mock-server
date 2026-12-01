@@ -105,7 +105,7 @@ export default defineConfig({
             { ...t('Contract verification with AI', 'Проверка контрактов с ИИ', '用 AI 验证契约', 'Verificar contratos con IA'), slug: 'ai-verification' },
             { ...t('OpenAPI for AI', 'OpenAPI для ИИ', '面向 AI 的 OpenAPI', 'OpenAPI para IA'), slug: 'ai-openapi' },
             // { ...t('MCP and A2A mocking', 'Моки MCP и A2A', 'MCP 与 A2A 模拟', 'Simular MCP y A2A'), slug: 'ai-protocol-mocking' },
-            // { ...t('Inspecting agent traffic', 'Трафик агентов', '检查智能体流量', 'Inspeccionar tráfico de agentes'), slug: 'ai-traffic-inspection' },
+            { ...t('Inspecting agent traffic', 'Трафик агентов', '检查智能体流量', 'Inspeccionar tráfico de agentes'), slug: 'ai-traffic-inspection' },
             { ...t('Agent optimisation', 'Оптимизация агентов', '智能体优化', 'Optimización de agentes'), slug: 'ai-optimisation' },
           ],
         },

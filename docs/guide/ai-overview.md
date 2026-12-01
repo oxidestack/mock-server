@@ -14,7 +14,7 @@ mock-server helps with AI in three distinct ways. Pick the mode that matches you
 | Mock OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, or Ollama responses | *LLM response mocking* |
 | Stand up a fake MCP server or A2A agent for my application to connect to | *MCP and A2A mocking* |
 | **Mode 3 — mock-server observing and optimising AI traffic** (proxy real API calls) | |
-| Proxy and record my AI agent's real LLM calls (prompts, tokens, tool calls, streamed responses) | *Inspecting agent traffic* |
+| Proxy and record my AI agent's real LLM calls (prompts, tokens, tool calls, streamed responses) | [Inspecting agent traffic](ai-traffic-inspection.md) |
 | Analyse captured LLM traffic for both spend and agent design: detect repeated tokens, deterministic tool calls, bloated tool surfaces, and retry patterns | [Agent optimisation](ai-optimisation.md) |
 
 ![Three ways mock-server works with AI: an AI assistant controls the server over MCP; the server mocks AI services (fake LLM, MCP and A2A); and the server observes AI traffic as a transparent proxy](../../site/src/assets/upstream/mockserver_ai_overview.png)
@@ -29,7 +29,7 @@ create the mock expectations for you.
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec

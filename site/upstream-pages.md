@@ -100,7 +100,7 @@ A page that exists only here (no upstream counterpart) is listed under its group
 | `mock_server/ai_openapi.html` | `docs/guide/ai-openapi.md` | |
 | `mock_server/ai_protocol_mocking.html` | `docs/guide/ai-protocol-mocking.md` | MCP and A2A. |
 | `mock_server/ai_traffic_inspection.html` | `docs/guide/ai-traffic-inspection.md` | |
-| `mock_server/ai_agent_frameworks.html` | `docs/guide/ai-traffic-inspection.md#configure-tools` | Upstream redirect to *Inspect AI Agent Traffic*, section *Configure tools*. |
+| `mock_server/ai_agent_frameworks.html` | `docs/guide/ai-traffic-inspection.md#3-configure-your-ai-tool-sdk-or-framework` | Upstream redirect to *Inspect AI Agent Traffic*, section *Configure your AI tool, SDK, or framework*. |
 | `mock_server/ai_optimisation.html` | `docs/guide/ai-optimisation.md` | |
 
 ## Chaos testing

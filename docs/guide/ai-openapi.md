@@ -116,7 +116,7 @@ having to copy and paste commands. Use OpenAPI as a fallback for AI tools that d
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec

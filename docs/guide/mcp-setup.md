@@ -203,7 +203,7 @@ You should see a `200 OK` response.
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [OpenAPI for AI](ai-openapi.md) — using the server's OpenAPI spec as a fallback for AI tools without MCP support
 
@@ -213,7 +213,7 @@ You should see a `200 OK` response.
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec

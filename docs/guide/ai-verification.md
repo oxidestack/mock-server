@@ -429,7 +429,7 @@ MCP run_contract_test sending requests to external target:http://localhost:3000
 - [MCP tools](mcp-tools.md) — full parameter documentation for these tools
 - [MCP setup](mcp-setup.md) — how to connect your AI assistant to the server
 - [Debugging with AI](ai-debugging.md) — using AI assistants to analyse captured traffic
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [OpenAPI for AI](ai-openapi.md) — use the OpenAPI spec as a fallback for AI tools without MCP support
 
@@ -439,7 +439,7 @@ MCP run_contract_test sending requests to external target:http://localhost:3000
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - Contract verification with AI (this page) — verify recorded traffic and run contract and resiliency tests against an
   OpenAPI spec

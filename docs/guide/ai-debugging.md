@@ -99,7 +99,7 @@ agent = create_react_agent(model, tools=tools)
 ```
 
 If your AI agent or SDK does not allow the base URL to be changed, use the server as an HTTPS proxy instead — see
-*Inspecting agent traffic*.
+[Inspecting agent traffic](ai-traffic-inspection.md).
 
 Then run your application or test scenario as normal. The server will forward all requests and record the traffic.
 
@@ -281,7 +281,7 @@ The assistant will:
 
 - [MCP setup](mcp-setup.md) — how to connect your AI assistant to the server
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools
-- *Inspecting agent traffic* — use the server as an HTTPS proxy to inspect the raw LLM API
+- [Inspecting agent traffic](ai-traffic-inspection.md) — use the server as an HTTPS proxy to inspect the raw LLM API
   and MCP calls your AI agent makes (prompts, tokens, tool calls, streamed responses)
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec
@@ -294,7 +294,7 @@ The assistant will:
   endpoint
 - [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
 - Debugging with AI (this page) — workflows for using AI assistants to debug HTTP traffic over MCP
-- *Inspecting agent traffic* — inspect and record LLM and MCP traffic for debugging and
+- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
   deterministic replay
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec
