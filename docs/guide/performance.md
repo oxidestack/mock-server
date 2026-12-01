@@ -1,383 +1,306 @@
 # Performance
 
-How much traffic one instance of this server serves as a mock, what it costs in CPU and memory, and how to tune it. The
-figures are this server's own, measured against MockServer's image on the same machine, and published on the
-[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page with the machine, the load and the raw output
-of the run; this page explains them and links them, and does not copy them.
+How much traffic one mock-server serves, what it costs in CPU and memory, and what to change when an instance is shared
+by many suites, sits under a load test, or records large bodies. The measured figures are on the
+[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page, with the machine, the load and the raw output
+of the run; this page explains them and links them.
 
 | Page | Question it answers |
 | --- | --- |
-| [Performance](performance.md) | How much traffic can one instance **serve** as a mock? |
-| [Load injection](load-injection.md) | How do I **drive** load from the server? |
-| [Load injection performance](load-injection-performance.md) | How much load can the server **inject**? |
+| Performance (this page) | How much traffic can one instance **serve** as a mock, and how is it tuned? |
+| [Load injection](load-injection.md) | How do I **send** load from the server? |
+| [Load injection performance](load-injection-performance.md) | How much load can the server **send**? |
 | [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) | The measured figures, with their run |
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer's page publishes its own figures: a healthy ceiling in requests a second on
-> six cores, latency percentiles, a hardware matrix, matcher-scaling and per-action charts, and older Apache Bench and
-> Locust runs. Those are MockServer's JVM's and are not repeated here. This project measures this server and MockServer
-> side by side under the same limits, and the Benchmarks page is where those numbers are.
+The examples on this page follow a shared instance that mocks an inventory service for a team's test suites and for
+a nightly load test against `GET /inventory/42`.
 
-## Performance at a glance
+## Read the figures
 
-The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page shows, for each kind of request and each
-configuration, the requests a second, the CPU time a request, the latency percentiles (p50, p99, p99.9) and the memory
-of both servers, and the ratio between them. Its run is the newest full run on record of the repository's
-`bench/run.sh`: both images in Docker, each limited to 2 CPUs and 1 GiB of memory, load from
-[oha](https://github.com/hatoo/oha) with 64 connections, three rounds of a measured window after a warm-up long enough
-for the JVM to reach its speed. [Compared with MockServer](comparison.md) sums the figures up.
+For each kind of request, the Benchmarks page gives the requests served a second, the CPU time a request, the latency
+at p50, p99 and p99.9, and the memory of the server process and of its container. Each kind of request is measured
+with 1 and with 1,000 expectations, at log level `INFO` and at `WARN`, and with the default event log and with
+`MOCKSERVER_MAX_LOG_ENTRIES=100000`:
 
-The kinds of request (`bench/README.md`, "The rows") cover what an integration test does with a mock:
-
-| Row | The request | What it models |
+| Row | The request | What it stands for |
 | --- | --- | --- |
-| `matched` | `GET /e<n-1>` among `GET /e<i>` expectations | the cheapest call a server answers |
-| `unmatched` | a request no expectation matches | the `404` and its closest-match work |
-| `json` | a JSON body matched against a JSON body matcher | matching what the code under test posts |
+| `matched` | `GET /e<n-1>`, among expectations `GET /e<i>` | the cheapest request a mock answers |
+| `unmatched` | a request no expectation matches | a `404`, with the search for the closest expectation |
+| `json` | a JSON body against a JSON body matcher | matching what the code under test posts |
 | `headers` | a request matched on its headers | header matching |
-| `verify` | `PUT /mockserver/verify` over a filled event log | a test's verification |
-| `retrieve` | `PUT /mockserver/retrieve` over a filled event log | reading back what was received |
+| `verify` | `PUT /mockserver/verify` over a full event log | a test's verification |
+| `retrieve` | `PUT /mockserver/retrieve` over a full event log | reading back what was received |
 
-each with 1 and with 1,000 expectations, at `INFO` and at `WARN`, and this server both with its defaults and with
-`MOCKSERVER_MAX_LOG_ENTRIES=100000`.
+[Compared with MockServer](comparison.md) sums the figures up.
 
-## What makes the server scale
+## Keep memory bounded
 
-The throughput and latency come from a few design choices:
+The server holds two things that grow with use: the **expectations**, and the **event log**, which holds every
+request received, the expectation it matched and the response sent. The log is what `verify`, `retrieve` and the
+[dashboard](dashboard.md) read, so the server keeps it at every log level.
 
-- **[Tokio](https://tokio.rs) and [hyper](https://hyper.rs)** — an asynchronous runtime and HTTP implementation. A
-  pool of worker threads, one per CPU by default, handles many thousands of concurrent connections without a thread
-  per request. `nioEventLoopThreadCount` sets the number of workers, as it sets MockServer's Netty event-loop threads.
-- **Candidate-matching index** — from 64 expectations on, expectations with a literal path are indexed by that path,
-  so a request is compared only with the expectations whose path can match it, and with those that cannot be indexed
-  (a regex path, for example). The candidates are still visited in match order, so the result is a full scan's.
-  Below 64, every expectation is evaluated, as MockServer does below its `candidateIndexThreshold`.
-- **A copy-on-write expectation list** — a request matches against a shared snapshot of the list, taking no lock of the
-  store while its matchers run, and a change to the expectations does not wait for requests in flight.
-- **Forward-proxy connection pooling** — connections to upstream servers are pooled and reused, avoiding per-request
-  connection set-up and ephemeral-port exhaustion under sustained forwarding.
-- **Fail-fast matchers** — request matching stops at the first field that does not match, so a non-matching
-  expectation is rejected as cheaply as possible.
-- **A bounded in-memory log** — the event log holds at most `maxLogEntries` entries, so memory stays bounded under
-  sustained load ([Memory tuning guide](#memory-tuning-guide)).
-- **Timers, not threads, for delays** — a response delay is a timer on the runtime, so simulated latency holds no
-  thread.
-- **[mimalloc](https://github.com/microsoft/mimalloc)** — the image's static musl build allocates with mimalloc,
-  because musl's own allocator takes one global lock.
+Each is bounded by a count. When the log is full, the oldest entries are dropped to make room, and their memory is
+freed at once. A request adds two or three entries (the request, the match result, the response); at `INFO` a request
+compared with many expectations adds a match or no-match entry for each of them.
 
-> [!NOTE]
-> **Only in this server.** MockServer records events through an LMAX Disruptor ring buffer, off the request path, and
-> needs a JVM garbage collector to reclaim what the log drops. This server records each entry as it handles the
-> request and frees an entry when it is dropped: there is no ring to fill and no collector to pause.
-
-## How the server is performance tested
-
-The figures are produced by `bench/run.sh` (its [README](../../bench/README.md) says how to run it). A few principles
-make them comparable:
-
-- **The same load on both servers.** Each row runs against this server and against MockServer's image `oracle.env`
-  pins, under the same `--cpus` and `--memory` limits, on the same Docker host, alternating their order between rounds.
-- **A warm-up before the window.** Each row's load runs for a warm-up (20 s by default) before the measured window, so
-  the JVM's JIT has reached its speed when MockServer is measured.
-- **CPU time a request, not only requests a second.** The container's CPU time over the window divided by the requests
-  served is the figure to trust on a shared machine; requests a second depends on what else the machine does.
-- **Everything recorded.** The run's time, commit, image digests, machine, load average and every raw reading are kept,
-  and published with the Benchmarks page (`results-raw.tar.gz`).
-
-CI also gates every change on instructions and allocations a request against a committed baseline (`bench/gate.py`).
-
-## Detailed results
-
-The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has the results of every row: requests a
-second, CPU time a request, p50 / p99 / p99.9 latency, the server process's peak and steady-state memory and the
-container's, with MockServer's beside them. The historical measurements kept in
-[`docs/benchmarks.md`](../benchmarks.md) are a log of earlier runs, with their own methods; compare them with each
-other, not with the Benchmarks page.
-
-## Tuning for your workload
-
-The defaults suit general use. For sustained high throughput, large payloads or long-running instances, the most
-effective levers are the size of the event log and the log level ([Memory tuning guide](#memory-tuning-guide)).
-
-### Concurrent connection limits are set by the OS, not by the server
-
-If you load-test the server, or run it in front of many long-lived keep-alive clients, the ceiling you hit first is
-almost never the server's. It is one of two operating-system limits, and both apply to **the machine running the server
-and the machine driving load at it**, independently: whichever hits its limit first is the one that fails.
-
-#### 1. File descriptors — one per connection
-
-Every established TCP connection takes a file descriptor, so the process's open-files limit caps the connections it
-can hold. The server takes the limit it is started with (MockServer's JVM changes it: it caps it at 10,240 on macOS
-and raises it to the hard limit on Linux; this server does neither):
-
-- **Linux** — raise the limit the process starts with: `LimitNOFILE=1048576` in a systemd unit,
-  `--ulimit nofile=1048576:1048576` for `docker run`, or the container runtime's default in Kubernetes (usually already
-  high).
-- **macOS** — raise the shell's limit before starting the binary: `ulimit -n 65536`.
-
-**How the limit announces itself:** the socket cannot be created, and you see `Too many open files`. That is a
-resource limit on the machine reporting it — not the server refusing the connection, and not the network.
-
-#### 2. Ephemeral ports — a limit on the *client* side only
-
-A connection is identified by (source IP, source port, destination IP, destination port). A load generator opening many
-connections *to one server* draws a source port from the ephemeral range for each, so the range's size caps how many
-it can hold at once:
-
-| Platform | Default range | Usable connections | How to widen it |
-| --- | --- | --- | --- |
-| **macOS** | 49152–65535 | ~16,000 | `sudo sysctl -w net.inet.ip.portrange.first=32768` (about 32,700 ports, matching Linux's default start) |
-| **Linux** | 32768–60999 | ~28,000 | `sysctl -w net.ipv4.ip_local_port_range="10000 65535"`, or `docker run --sysctl net.ipv4.ip_local_port_range="10000 65535"` |
-
-**Do not lower the start of the range too far.** Ports below it are where fixed services bind, and an ephemeral
-connection that happens to take one can stop a service binding it later. Starting at 32768 matches Linux's own default
-and stays clear of the registered-port range.
-
-**These `sysctl -w` changes do not survive a reboot.** To make one permanent, add it to `/etc/sysctl.conf` on macOS, or
-to a file under `/etc/sysctl.d/` on Linux. A `docker run --sysctl` flag applies to that container only, and needs
-repeating for each run.
-
-**Giving the server more ports does not help.** Spreading connections over several server ports does not give each
-its own source-port space: the range is the client's. To exceed it you need more client *source addresses* (extra
-loopback aliases, or more load-generator machines), not more server ports.
-
-**Connections arriving in a burst need accept-queue room.** A third limit sits beside file descriptors and ephemeral
-ports. While the server accepts connections, the kernel parks completed handshakes in a queue whose depth is the
-listening socket's backlog, capped by `net.core.somaxconn` on Linux or `kern.ipc.somaxconn` on macOS. When that queue
-fills, the kernel does not refuse the connection — it drops the handshake packet and the client retransmits after its
-initial timeout, about one second on Linux. The symptom is therefore a *median latency of about a second with no
-errors*, which looks like a slow server rather than a limit being hit. In Docker the container has its own
-`somaxconn` (`--sysctl net.core.somaxconn=16384`). This only affects connection *set-up*: traffic over existing
-keep-alive connections never touches the queue.
-
-> [!WARNING]
-> **Differs from MockServer.** MockServer sizes the queue with `soBacklog` (default 1024). This server listens with a
-> backlog of 1024 whatever `soBacklog` says; the property only sets what the `mock_server_accept_queue_backlog_configured`
-> metric reports. See [the divergences](../divergences.md) ("`soBacklog`").
-
-**Closed connections keep their port for a while.** A socket you close sits in `TIME_WAIT` holding its source port — 30
-seconds on macOS (twice the 15-second `net.inet.tcp.msl`), 60 seconds on Linux by default. So a test that opens 10,000
-connections, closes them and at once opens 10,000 more asks for 20,000 ports. Linux can reuse those sockets for new
-outbound connections: `net.ipv4.tcp_tw_reuse` defaults to `2`, which reuses them for *loopback traffic only* — set it to
-`1` for all traffic. macOS has no equivalent, so there you wait it out between runs.
-
-**How this limit announces itself:** `Can't assign requested address`. It looks nothing like the file-descriptor error
-above, and the fix is entirely different — if you see one and apply the other's remedy, nothing will change.
-
-#### What we measured
-
-MockServer's page reports where its JVM stopped holding connections on a macOS laptop. This project has not measured
-connection ceilings; the limits above are the operating system's, and apply to this server as to any.
-
-## Clustering
-
-One node serves a high request rate ([Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/)). When you
-need high availability, more than one node, or rolling updates without downtime, the server runs as a cluster whose
-nodes share state. [Centralised deployment](centralised-deployment.md) is the full deployment guide: architecture, Docker Compose and Helm
-examples, and when to choose which.
-
-### Infinispan state backend (recommended)
-
-The clustered backend replicates state synchronously across all nodes over JGroups, speaking the JGroups and Infinispan
-wire protocols MockServer uses. Expectations, scenario state, CRUD entity stores and chaos profiles are visible on every
-node immediately after any write, and per-expectation `Times` limits are enforced cluster-wide. No shared filesystem is
-needed.
-
-> [!NOTE]
-> **Only in this server.** MockServer needs the `mockserver-state-infinispan` module, which only its `-clustered`
-> image bundles, and at least 768 MiB for a clustered node. Clustering is in every image of this server; the
-> `clustered-<version>` tags exist for MockServer's names and differ only in the dashboard's analytics label.
-
-It is turned on with three properties:
-
-| Property | Env var | Default | Description |
-| --- | --- | --- | --- |
-| `mockserver.stateBackend` | `MOCKSERVER_STATE_BACKEND` | `memory` | `infinispan` for the clustered backend. |
-| `mockserver.clusterEnabled` | `MOCKSERVER_CLUSTER_ENABLED` | `false` | `true` to start the JGroups transport and state replication across nodes. |
-| `mockserver.clusterName` | `MOCKSERVER_CLUSTER_NAME` | `mockserver-cluster` | The cluster's name. All nodes that share state use the same value. |
-
-**Note:** the event log is **node-local by default** — a `verify()` only checks the node that received it. To make
-`verify` and retrieving recorded requests count across the whole cluster, turn on cluster verify fan-in: set
-`clusterVerifyFanIn=true` and list the other nodes' base URLs in `clusterVerifyFanInPeers` (for example
-`http://mockserver-1:1080,http://mockserver-2:1080`). Each node then asks its peers for their records and counts
-matching requests across the fleet (count-based verifications such as `exactly`/`atLeast`/`atMost` only; verification
-sequences and the dashboard's live traffic view stay node-local). If the control plane is authenticated (bearer token,
-JWT or OIDC), also set `clusterFanInPeerAuthToken` (the same value on every node) to the credential each node presents
-to its peers — for example `Bearer <jwt>` — or the cross-node queries are refused and the verification fails.
-
-### Shared filesystem (simpler alternative)
-
-A simpler alternative is several non-clustered nodes sharing their expectations through a common read-write filesystem
-and identical persistence settings. State is reconciled by writing and re-reading the shared file rather than by live
-replication, so it propagates eventually rather than at once. It suits modest fleets where a shared volume is already
-there.
-
-For a file-based cluster, all instances need to:
-
-- share a read-write file system, i.e. the same physical or virtual machine,
-  [NFS](https://en.wikipedia.org/wiki/Network_File_System), [AWS EFS](https://aws.amazon.com/efs/),
-  [Azure Files](https://docs.microsoft.com/en-us/azure/storage/files/), etc.
-- use identical expectation initialisation ([Initializing expectations](initializing-expectations.md)) and persistence ([Persisting expectations](persisting-expectations.md))
-- bind to a free port, i.e. separate ports on the same machine
-
-Each node can be started like this (adjusting the port):
-
-```bash nocheck
-MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-MOCKSERVER_INITIALIZATION_JSON_PATH=mockserverInitialization.json \
-MOCKSERVER_PERSIST_EXPECTATIONS=true \
-MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=mockserverInitialization.json \
-mock-server -serverPort 1080 -logLevel INFO
+```mermaid
+flowchart TD
+    accTitle: Where the server's memory goes and what bounds it
+    R[GET /inventory/42] --> L[Event log: request, match, response]
+    L --> B1{More than maxLogEntries?}
+    B1 -->|yes| D[Drop the oldest entries]
+    E[PUT /mockserver/expectation] --> X[Expectations]
+    X --> B2{More than maxExpectations?}
+    B2 -->|yes| V[Drop the oldest expectation]
 ```
 
-or with system properties:
+The defaults of both counts follow from the memory the server may use: the container's memory limit when it has one,
+else the machine's memory, or a heap size given in `JAVA_TOOL_OPTIONS` (`-Xmx`) when there is one. They are at most
+250,000 log entries and 15,000 expectations. Read the values the server is using from its configuration:
 
-```bash nocheck
-mock-server \
-  -Dmockserver.watchInitializationJson=true \
-  -Dmockserver.initializationJsonPath=mockserverInitialization.json \
-  -Dmockserver.persistExpectations=true \
-  -Dmockserver.persistedExpectationsPath=mockserverInitialization.json \
-  -serverPort 1080 -logLevel INFO
+```bash
+curl -s http://localhost:1080/mockserver/configuration | jq '{maxLogEntries, maxExpectations}'
 ```
 
-(These start servers, which the example check does not.)
+```text
+{
+  "maxLogEntries": 250000,
+  "maxExpectations": 15000
+}
+```
 
-## Memory tuning guide
+A log entry takes about 4.6 KiB of resident memory with typical requests, more with large bodies. Size the log to the
+memory you give the server: 100,000 entries are about 450 MiB, 40,000 about 180 MiB. For the shared inventory mock in
+a 512 MiB container:
 
-The server keeps expectations and event-log entries in memory. The two settings that bound it are `maxExpectations`
-and `maxLogEntries` ([Configuration](configuration.md)). Each request handled adds two or three log entries (the
-request itself, the expectation match result and the response), and more at `INFO` with many expectations: a request
-that scans *N* expectations can log a match or no-match entry for each.
+```sh
+docker run -d -p 1080:1080 --memory 512m \
+  -e MOCKSERVER_MAX_LOG_ENTRIES=40000 \
+  -e MOCKSERVER_LOG_LEVEL=WARN \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
+```
 
-Both defaults are derived from the memory the server has, as MockServer derives them from its JVM heap: from the
-container's memory limit (cgroup), else the machine's, with a heap read from `-Xmx` in `JAVA_TOOL_OPTIONS` (or the
-other JVM option variables MockServer's image reads) taking precedence. `maxLogEntries` is at most 250,000 and
-`maxExpectations` at most 15,000.
+What else lowers memory:
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer bounds its log by bytes too (`maxEventLogSizeInBytes`, on by default, with a
-> cap on entries waiting in its ring buffer), because a count cannot see how large each entry is. Here
-> `maxEventLogSizeInBytes` is not a memory bound: the entry count is ([Operations](operations.md#memory)). An entry
-> costs about 4.6 KiB of resident memory with typical requests, more with large bodies; bound large-body workloads with
-> `maxLogEntries` and `maxLoggedBodyBytes`.
+- **Log level `WARN`.** The per-expectation match and no-match entries are kept only at `INFO` and more verbose levels.
+  At `WARN` they are neither made nor kept, so a request against many expectations costs fewer entries and less work.
+  What `verify` reads is kept at every level.
+- **`maxLoggedBodyBytes`.** Keeps only the first bytes of each logged body. A `verify` that matches on the body then sees
+  the shortened body.
+- **`maxExpectations`, or `maxExpectationsSizeInBytes`.** Expectations with large bodies hold memory in proportion to
+  them; the second bounds them by size instead of count.
 
-MockServer's page gives values for heaps of 256 MB, 512 MB and 1 GB. For this server, size the count to the memory you
-give it: at about 4.6 KiB an entry, 100,000 entries is about 450 MiB, 40,000 about 180 MiB.
+`maxEventLogSizeInBytes` does not bound memory, and neither do `disableLogging` and `disableSystemOut`: they silence
+the console, and requests are still recorded.
 
-**Tips for reducing memory use:**
+### Watch it
 
-- Lower `maxLogEntries` to keep fewer request and response log entries.
-- Lower `maxExpectations` if you hold many expectations with large bodies.
-- Run at `WARN`: the per-expectation match / no-match entries are only kept at `INFO` and more verbose, so a request
-  that scans many expectations keeps fewer entries, and nothing `verify` reads is lost.
-- Set `maxLoggedBodyBytes` to keep only the first bytes of each logged body — but a `verify` that matches on body
-  content then sees the truncated body.
+With `metricsEnabled=true`, `GET /mockserver/metrics` reports, in the Prometheus format, the sizes of the event log
+and the expectations and the process's resident memory:
 
-## Troubleshooting: the server becomes slow or unresponsive
+<!-- example-env: MOCKSERVER_METRICS_ENABLED=true -->
 
-If the server becomes progressively slower under sustained load, look first at what it keeps.
+```bash
+curl -s http://localhost:1080/mockserver/metrics | grep -E '^(mock_server_event_log_retained|mock_server_expectations_bytes|process_resident_memory_bytes)'
+```
 
-**If instead connections are refused or fail to open, this is not the section you want.** Two errors are
-operating-system limits rather than the server, and no server setting fixes them:
+| Metric | What it measures |
+| --- | --- |
+| `mock_server_event_log_retained_entries` | entries in the event log |
+| `mock_server_event_log_retained_bytes` | the bytes they hold |
+| `mock_server_expectations_bytes` | the bytes the expectations hold |
+| `process_resident_memory_bytes` | the process's resident memory |
 
-- `Too many open files` — the process has run out of file descriptors.
-- `Can't assign requested address` — the *client* machine has run out of ephemeral source ports.
+`docker stats` shows the container's memory against its limit. A container killed for memory (`"OOMKilled": true`,
+exit code 137) needs a smaller `maxLogEntries` or a higher limit. [Observability](observability.md) has every metric.
 
-See [Concurrent connection limits](#concurrent-connection-limits-are-set-by-the-os-not-by-the-server) for each.
+### Proxied large bodies
 
-### Why does the server slow down?
+A server that proxies and records large bodies, such as LLM completions or file downloads, keeps each body in its log
+entries. Bound them with `maxLoggedBodyBytes` and with a `maxLogEntries` sized to the memory, as above.
 
-The server keeps a record of every request it handles and every response it sends. This is what makes `verify`,
-`retrieveRecordedRequests` and the dashboard work, so **the records are kept whatever the log level**. Lowering the log
-level reduces what is printed and what is kept per request (below), but the request and response records are always
-written.
+## When the server gets slow, or connections fail
 
-The log is bounded: when it is full, the oldest entries are dropped to make room. MockServer's page explains why this
-turnover costs its JVM garbage-collection pauses and a long latency tail. This server frees each dropped entry at once,
-so the turnover costs the work of freeing it, not a pause; what grows with `maxLogEntries` is memory, and with
-expectations the matching work a request does. The Benchmarks page's two configurations of this server (its default
-and `maxLogEntries=100000`) show what the log size costs.
+Start from what you see:
 
-**Expectations with large bodies** also hold memory in proportion to their bodies. If you have many of them, lower
-`maxExpectations` (or set `maxExpectationsSizeInBytes`) as well.
+```mermaid
+flowchart TD
+    accTitle: Finding which limit a slow or failing server has hit
+    S{What do you see?} -->|Too many open files| F[File descriptors on that machine]
+    S -->|Can't assign requested address| P[Ephemeral ports on the client machine]
+    S -->|about 1 s median latency, no errors| Q[Accept queue full during a connection burst]
+    S -->|slower and slower, memory rising| M[Event log or expectations too large]
+```
 
-### How to fix it
+The first three are limits of the operating system, on the machine running the server or on the machine sending the
+load, whichever reaches its limit first. No server setting changes them. The last is the server's own:
+[Keep memory bounded](#keep-memory-bounded).
 
-| Fix | When to use | Trade-off |
+### Too many open files
+
+Every open TCP connection takes one file descriptor, so the process's open-files limit caps the connections it holds.
+The server runs with the limit it is started with, and does not change it. Raise it where the server starts:
+
+- in a systemd unit: `LimitNOFILE=1048576`;
+- for a container: `docker run --ulimit nofile=1048576:1048576`; in Kubernetes the runtime's default is usually high
+  already;
+- on macOS, in the shell that starts the binary: `ulimit -n 65536`.
+
+The error comes from the machine that reports it, not from the server refusing a connection or from the network.
+
+### Can't assign requested address
+
+A connection is identified by source address, source port, destination address and destination port. A load generator
+that opens many connections to one server takes a source port from its ephemeral range for each, so that range caps
+how many it holds at once:
+
+| Platform | Default range | Connections at once | To widen it |
+| --- | --- | --- | --- |
+| macOS | 49152–65535 | about 16,000 | `sudo sysctl -w net.inet.ip.portrange.first=32768` |
+| Linux | 32768–60999 | about 28,000 | `sysctl -w net.ipv4.ip_local_port_range="10000 65535"`, or `docker run --sysctl net.ipv4.ip_local_port_range="10000 65535"` |
+
+- **Keep the range's start well above the fixed services' ports.** A connection that takes a port a service binds
+  later stops that service from binding it. 32768, Linux's default start, is a safe floor.
+- **`sysctl -w` lasts until the next reboot.** Make it permanent in `/etc/sysctl.conf` on macOS or a file under
+  `/etc/sysctl.d/` on Linux; `docker run --sysctl` applies to that container only.
+- **Closed connections hold their port for a while** in `TIME_WAIT`: 30 seconds on macOS (twice `net.inet.tcp.msl`,
+  15 seconds), 60 seconds on Linux. A test that closes 10,000 connections and opens 10,000 more needs 20,000 ports.
+  On Linux, `net.ipv4.tcp_tw_reuse=1` reuses those sockets for new outbound connections (its default, `2`, does so
+  for loopback only). macOS has no such setting: wait between runs.
+- **More server ports do not help**: the range is the client's. To go beyond it, add client source addresses
+  (loopback aliases) or more machines sending load.
+
+The fix for this error is not the fix for *Too many open files*: apply the one the message names.
+
+### About a second of latency, with no errors
+
+While the server accepts connections, the kernel keeps completed handshakes in a queue until the server takes them.
+The server listens with a queue of 1024. The kernel caps it with `net.core.somaxconn` on Linux, `kern.ipc.somaxconn`
+on macOS; a container has its own (`docker run --sysctl net.core.somaxconn=16384`). When the queue is full, the
+kernel drops the handshake and the client sends it again after its first timeout, about a second on Linux. So a burst
+of new connections shows up as a median latency of about one second and no errors. Requests on connections already
+open never wait in this queue: keep connections alive in the load generator.
+
+### Slower and slower under sustained load
+
+A full event log costs memory, not pauses: each dropped entry is freed at once. What grows with the number of
+expectations is the matching work a request does: from 64 expectations on, the server indexes them by literal path
+(below). Look at the memory metrics above, then use these:
+
+| Change | When | What it costs |
 | --- | --- | --- |
-| Lower `maxLogEntries` | Memory grows to more than you can give the server | Less history for `verify`, `retrieve` and the dashboard |
-| Lower `maxExpectations` | Expectations hold large bodies | Fewer expectations can be held at once |
-| Run at `WARN` | Many expectations, high request rates | No per-expectation match diagnostics in the log |
-| Set `maxLoggedBodyBytes` | Large request or response bodies | A `verify` on body content sees truncated bodies |
-| Raise the container's memory limit | The defaults derived from the limit keep too little | More memory used |
+| lower `maxLogEntries` | memory grows beyond what the server has | less history for `verify`, `retrieve` and the dashboard |
+| log level `WARN` | many expectations, high request rates | no per-expectation match entries in the log |
+| set `maxLoggedBodyBytes` | large request or response bodies | a `verify` on the body sees it shortened |
+| lower `maxExpectations` | expectations hold large bodies | fewer expectations at once |
+| raise the container's memory | the defaults it gives keep too little | more memory |
 
-> [!NOTE]
-> MockServer's rows on heap size and the collector (`-Xmx`, ZGC, G1) do not apply: there is no heap and no garbage
-> collector here.
+The Benchmarks page measures the server with its default log and with `maxLogEntries=100000`, which shows what the
+log's size costs.
 
-**Note on `logLevel` and `disableLogging`:** the received-request and response entries — the ones `verify` reads — are
-kept at every level, so lowering the level never breaks verification. The per-expectation match / no-match entries are
-kept only at `INFO` or more verbose: at `WARN` they are neither produced nor kept, so a workload with many
-expectations keeps fewer entries per request and does less work per request (the `unmatched` rows of the Benchmarks
-page show the difference). `disableLogging` and `disableSystemOut` only silence the console — they do not stop requests
-being recorded, so neither reduces memory.
-
-### Recommended configurations
+### Settings by use
 
 | Use | Settings |
 | --- | --- |
-| A test suite's mock | the defaults; a container memory limit sizes the log |
-| A long-running shared instance | `maxLogEntries` sized to its memory, `WARN` |
-| Load testing the server, or high request rates | `WARN`, a small `maxLogEntries`, `maxLoggedBodyBytes` if bodies are large |
+| a test suite's mock | the defaults; the container's memory limit sizes the log |
+| a long-running shared instance | `maxLogEntries` sized to its memory, `WARN` |
+| a load test, or high request rates | `WARN`, a small `maxLogEntries`, `maxLoggedBodyBytes` with large bodies |
 
-### Configuring JVM heap size
+## Run more than one node
 
-> [!WARNING]
-> **Not in this server.** There is no JVM heap to size. `-Xmx` in `JAVA_TOOL_OPTIONS` (or `JAVA_OPTS`,
-> `MOCKSERVER_JAVA_OPTS`, …) is read only to derive the `maxLogEntries` and `maxExpectations` defaults, as
-> [Fast tests](fast-tests.md#bounding-memory) shows; the server says at start which JVM settings it ignores. A container
-> killed for memory (`"OOMKilled": true`, exit code 137) needs a smaller `maxLogEntries` or a higher limit.
+One node serves a high request rate. For high availability, rolling updates, or more capacity, run several nodes
+that share their state. [Centralised deployment](centralised-deployment.md) has the architectures, with Docker
+Compose and Helm examples.
 
-### Monitoring memory usage
+### Replicated state
 
-With `metricsEnabled=true`, `GET /mockserver/metrics` (Prometheus) reports the event log's and the expectations'
-sizes — `mock_server_event_log_retained_entries`, `mock_server_event_log_retained_bytes`,
-`mock_server_expectations_bytes` — and the process's resident memory, `process_resident_memory_bytes`. `docker stats`
-shows the container's memory against its limit.
+The clustered state backend replicates state across the nodes over JGroups, synchronously: expectations, scenario
+state, CRUD data stores and chaos profiles are on every node as soon as a write returns, and an expectation's `times`
+limit counts across the cluster. No shared file system is needed, and every image of the server has it. Turn it on
+with:
 
-### Proxying LLM / large-body traffic without running out of memory
+| Property | Environment variable | Default | Set to |
+| --- | --- | --- | --- |
+| `stateBackend` | `MOCKSERVER_STATE_BACKEND` | `memory` | `infinispan` |
+| `clusterEnabled` | `MOCKSERVER_CLUSTER_ENABLED` | `false` | `true` |
+| `clusterName` | `MOCKSERVER_CLUSTER_NAME` | `mockserver-cluster` | one name, the same on every node |
 
-A proxy that records large bodies (LLM completions, file downloads) keeps each body in its log entries. Bound them
-with `maxLoggedBodyBytes`, which keeps only the first bytes of each logged body (a `verify` on body content then sees
-the truncated body), and with a `maxLogEntries` sized to the memory you have.
+The event log stays on the node that received each request, so `verify` and `retrieve` see only that node's requests.
+To count across the cluster, set `clusterVerifyFanIn=true` and list the other nodes in `clusterVerifyFanInPeers`
+(`http://mockserver-1:1080,http://mockserver-2:1080`): each node then asks its peers for their recorded requests.
+This applies to verifications by count (`exactly`, `atLeast`, `atMost`); a verification of a sequence and the
+dashboard's live traffic stay on one node. When the control plane requires credentials, set
+`clusterFanInPeerAuthToken`, the same on every node, to what a node sends its peers (`Bearer <jwt>`); without it the
+peers refuse the query and the verification fails.
 
-## Scalability configuration
+### A shared file instead
 
-The settings that affect throughput and memory, as this server reads them; [Configuration](configuration.md) has every
-property with its environment variable.
+Several independent nodes can share expectations through one read-write file. A node writes the file when its
+expectations change and reads it when the file changes, so the others see a change a moment later, not at once. This
+suits a few nodes that already share a volume. Every node needs:
 
-| Property | Default | What it does here |
+- the same file system, read-write: the same machine, NFS, AWS EFS, Azure Files;
+- the same [initialization](initializing-expectations.md) and [persistence](persisting-expectations.md) settings, both
+  on the one file;
+- a port of its own, when they share a machine.
+
+Start each node like this (it starts a server, so the example check does not run it):
+
+```bash nocheck
+MOCKSERVER_INITIALIZATION_JSON_PATH=inventory-expectations.json \
+MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
+MOCKSERVER_PERSIST_EXPECTATIONS=true \
+MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=inventory-expectations.json \
+mock-server run -p 1080
+```
+
+## How the figures are measured
+
+The repository's `bench/run.sh` produces them ([`bench/README.md`](../../bench/README.md) says how to run it):
+
+- **Each server under the same limits.** This server and the comparison image `oracle.env` pins run in Docker, each
+  with 2 CPUs and 1 GiB of memory, on one host, their order alternating between rounds.
+- **Load from [oha](https://github.com/hatoo/oha)** over 64 connections.
+- **A warm-up before each window**, 20 seconds by default, then three rounds of a measured window.
+- **CPU time a request, not only requests a second.** The container's CPU time over the window, divided by the
+  requests it served, holds on a shared machine; the request rate depends on what else the machine runs.
+- **Everything kept.** The run's time, commit, image digests, machine, load average and every raw reading are published
+  with the Benchmarks page (`results-raw.tar.gz`).
+
+Every change is also gated in CI on the instructions and allocations a request takes, against a committed baseline
+(`bench/gate.py`). Earlier runs, each with its own method, are logged in [`docs/benchmarks.md`](../benchmarks.md);
+compare them with each other, not with the Benchmarks page.
+
+## How the server handles a request
+
+What the figures come from:
+
+- **An asynchronous runtime.** [Tokio](https://tokio.rs) and [hyper](https://hyper.rs) serve every connection from a
+  pool of worker threads, one per CPU unless `nioEventLoopThreadCount` sets the number, with no thread per request.
+- **An index of expectations.** From 64 expectations on, those with a literal path are indexed by it, and a request is
+  compared only with the ones whose path can match it, and with those that cannot be indexed (a regex path). They are
+  still compared in match order, so the answer is the one a full scan gives.
+- **A snapshot to match against.** A request is matched against a snapshot of the expectations, without a lock, and
+  adding or removing an expectation does not wait for requests in flight.
+- **Matchers that stop early.** Matching an expectation stops at its first field that does not match.
+- **Pooled upstream connections.** Forwarded and proxied requests reuse connections to the upstream server.
+- **Timers for delays.** A response delay is a timer, which holds no thread.
+- **The event log written in place**, as each request is handled, and freed entry by entry.
+- **[mimalloc](https://github.com/microsoft/mimalloc)** as the allocator of the image's static build.
+
+## Reference
+
+The settings that affect throughput and memory. [Configuration](configuration.md) has every property and its
+environment variable.
+
+| Property | Default | Effect |
 | --- | --- | --- |
-| `nioEventLoopThreadCount` | unset: one worker per CPU | the number of the runtime's worker threads |
-| `actionHandlerThreadCount`, `clientNioEventLoopThreadCount`, `webSocketClientEventLoopThreadCount` | — | accepted and ignored: there are no such pools here; the server says so at start |
-| `maxExpectations` | from the memory, at most 15,000 | how many expectations are held |
-| `maxExpectationsSizeInBytes` | `0`, no bound | a byte bound on the expectations held |
-| `maxLogEntries` | from the memory, at most 250,000 | how many event-log entries are held |
-| `maxLoggedBodyBytes` | `0`, whole bodies | how many bytes of each logged body are kept |
-| `logLevel` | `INFO` | `WARN` keeps no per-expectation match diagnostics |
-| `maxInboundConnections` | `0`, no limit | the most connections served at once |
-| `soBacklog` | 1024 | reported by a metric only (above) |
-
-## Historical benchmarks
-
-MockServer's page closes with Apache Bench and Locust runs of an old MockServer on Java 13. This project's earlier
-measurements are in [`docs/benchmarks.md`](../benchmarks.md); the current ones are on the Benchmarks page.
-
----
-
-*Derived from MockServer's documentation, [MockServer Performance Benchmarks: Throughput & Latency](https://www.mock-server.com/mock_server/performance.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| `nioEventLoopThreadCount` | one per CPU | the number of worker threads |
+| `maxExpectations` | from memory, at most 15,000 | the expectations held |
+| `maxExpectationsSizeInBytes` | `0`, no bound | a bound on the bytes the expectations hold |
+| `maxLogEntries` | from memory, at most 250,000 | the event-log entries held |
+| `maxLoggedBodyBytes` | `0`, whole bodies | the bytes kept of each logged body |
+| `logLevel` | `INFO` | at `WARN`, no per-expectation match entries |
+| `maxInboundConnections` | `0`, no limit | the connections served at once |
+| `soBacklog` | `1024` | reported by the metric `mock_server_accept_queue_backlog_configured`; the queue is 1024 |
+| `actionHandlerThreadCount`, `clientNioEventLoopThreadCount`, `webSocketClientEventLoopThreadCount` | — | no effect; the server warns at start when one is set |

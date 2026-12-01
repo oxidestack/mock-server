@@ -246,8 +246,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/transparent-interception.md`
 - `docs/guide/chaos-orchestrators.md`
 - `docs/guide/load-injection.md`
-- `docs/guide/load-injection-performance.md`
-- `docs/guide/performance.md`
 - `docs/guide/tls.md`
 - `docs/guide/control-plane-auth.md`
 - `docs/guide/cors.md`
