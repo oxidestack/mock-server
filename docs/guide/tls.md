@@ -1675,7 +1675,7 @@ The server also uses this property to trust
   client certificates on control-plane (expectation and verification) requests.
 - [Control plane JWT authentication](control-plane-auth.md#control-plane-jwt-authentication): protect the control
   plane with bearer JWTs, instead of or as well as mTLS.
-- *OAuth2*: mock OAuth2 and OpenID Connect token endpoints and JWKS discovery over TLS.
+- [OAuth2](oauth2.md): mock OAuth2 and OpenID Connect token endpoints and JWKS discovery over TLS.
 - [CORS](cors.md): cross-origin request handling for browser-based clients.
 - [Configuration](configuration.md): how the properties on this page are set.
 

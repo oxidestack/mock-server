@@ -693,7 +693,7 @@ curl -i -X OPTIONS "http://localhost:1080/some/other/path" \
 - [Control plane authentication](control-plane-auth.md#control-plane-and-cors): restrict cross-origin access to
   the server's own API in shared or exposed environments.
 - [HTTPS and TLS](tls.md): serve cross-origin requests securely over HTTPS.
-- *OAuth2*: mock OAuth2 endpoints for browser-based clients that rely on CORS.
+- [OAuth2](oauth2.md): mock OAuth2 endpoints for browser-based clients that rely on CORS.
 
 ---
 

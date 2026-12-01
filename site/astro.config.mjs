@@ -88,7 +88,7 @@ export default defineConfig({
             { ...t('GraphQL', 'GraphQL', 'GraphQL', 'GraphQL'), slug: 'graphql' },
             { ...t('DNS', 'DNS', 'DNS', 'DNS'), slug: 'dns' },
             { ...t('OIDC provider', 'Провайдер OIDC', 'OIDC 提供方', 'Proveedor OIDC'), slug: 'oidc-provider' },
-            // { ...t('OAuth2', 'OAuth2', 'OAuth2', 'OAuth2'), slug: 'oauth2' },
+            { ...t('OAuth2', 'OAuth2', 'OAuth2', 'OAuth2'), slug: 'oauth2' },
             { ...t('SAML', 'SAML', 'SAML', 'SAML'), slug: 'saml' },
             { ...t('SCIM', 'SCIM', 'SCIM', 'SCIM'), slug: 'scim' },
             { ...t('WASM rules', 'Правила WASM', 'WASM 规则', 'Reglas WASM'), slug: 'wasm-rules' },
