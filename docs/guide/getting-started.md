@@ -42,14 +42,14 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 
 ### Ways to run it
 
-mock-server can be run:
+mock-server can be run ([Running the server](running.md) covers each way):
 
 - as a **container**, in any environment with Docker ([Installation](installation.md#run-the-image));
 - through **its Helm chart**, `oci://quay.io/oxidestack/charts/mock-server`, in any Kubernetes cluster; MockServer's
-  own chart runs this image too ([Installation](installation.md#kubernetes));
+  own chart runs this image too ([Helm and Kubernetes](kubernetes.md));
 - from the **command line**, as a stand-alone process, the binary above;
 - as a throwaway **Testcontainers** container, started and stopped by your test run, with MockServer's
-  Testcontainers module ([Installation](installation.md#from-java-tests));
+  Testcontainers module ([Testcontainers](testcontainers.md));
 - **from Java tests through MockServer's own API**: `ClientAndServer`, the JUnit 4 `@Rule`, the JUnit 5
   `@ExtendWith` extension and the Spring `@MockServerTest` listener, with the
   [Java launcher](../java-launcher.md) in place of `mockserver-netty`: the same classes, starting this server as a
@@ -73,7 +73,7 @@ memory limits.
 - the **container image**, `quay.io/oxidestack/mock-server`, mirrored to `ghcr.io/oxidestack/mock-server`
   ([Installation](installation.md#run-the-image));
 - the **source**, which builds the binary ([Installation](installation.md#build-the-binary));
-- the **Helm chart**, published with each release, and mirrored to ghcr.io ([Installation](installation.md#kubernetes));
+- the **Helm chart**, published with each release, and mirrored to ghcr.io ([Helm and Kubernetes](kubernetes.md));
 - the **Java launcher**, built from this repository (`make java-launcher`); it is not published yet.
 
 ## 1. Set up expectations
@@ -900,7 +900,7 @@ The flow above covers the common case. The server also handles more specialised 
 
 - [Creating expectations](creating-expectations.md): every request matcher, and the response, forward, callback and error actions.
 - *Verification*: checking that the code under test sent the requests it should have.
-- *Testcontainers*: a container of this server for your tests, with MockServer's Testcontainers module.
+- [Testcontainers](testcontainers.md): a container of this server for your tests, with MockServer's Testcontainers module.
 - *Importing expectations*: expectations in bulk from JSON or an OpenAPI specification, not one at a time.
 
 ## Spring Boot compatibility
