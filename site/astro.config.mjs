@@ -73,7 +73,7 @@ export default defineConfig({
             // { ...t('Verification', 'Проверка запросов', '验证', 'Verificación'), slug: 'verification' },
             // { ...t('Troubleshooting matching', 'Отладка сопоставления', '匹配故障排除', 'Diagnosticar coincidencias'), slug: 'troubleshooting-matching' },
             { ...t('Running tests in parallel', 'Параллельные тесты', '并行运行测试', 'Pruebas en paralelo'), slug: 'running-tests-in-parallel' },
-            // { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
+            { ...t('Pact', 'Pact', 'Pact', 'Pact'), slug: 'pact' },
             { ...t('Contract testing', 'Контрактное тестирование', '契约测试', 'Pruebas de contrato'), slug: 'contract-testing' },
             { ...t('Drift detection', 'Обнаружение расхождений', '漂移检测', 'Detección de desviaciones'), slug: 'drift-detection' },
             // { ...t('Interactive breakpoints', 'Интерактивные точки останова', '交互式断点', 'Puntos de interrupción interactivos'), slug: 'interactive-breakpoints' },
