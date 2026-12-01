@@ -1,8 +1,9 @@
 # Drop-in for mockserver/mockserver: same port, env vars, CLI arguments and /config layout.
 # MockServer's dashboard UI, built as upstream's `build-ui` Maven profile does (same node version); build.rs embeds it.
-# The node version is mockserver-ui/.nvmrc's. The working directory keeps upstream's sibling layout: build-constants.ts
+# The node version is mockserver-ui/.nvmrc's, pinned by digest and moved by hand with the submodule (Renovate leaves
+# node alone). The working directory keeps upstream's sibling layout: build-constants.ts
 # reads ../mockserver-client-rust/Cargo.toml (scripts/build-dashboard.sh's `siblings`).
-FROM node:22.23.1-bookworm-slim AS ui
+FROM node:22.23.1-bookworm-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS ui
 WORKDIR /ui/mockserver-ui
 COPY upstream/mockserver/mockserver-client-rust/Cargo.toml /ui/mockserver-client-rust/Cargo.toml
 COPY upstream/mockserver/mockserver-ui/package.json upstream/mockserver/mockserver-ui/package-lock.json ./
@@ -10,7 +11,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY upstream/mockserver/mockserver-ui ./
 RUN npm run build
 
-FROM rust:1-alpine AS build
+FROM rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
 RUN apk add --no-cache musl-dev
 # cargo-auditable embeds the binary's crate list in it, which is how an SBOM of the image (syft) sees the crates in a
 # static binary; the release ships one per architecture.

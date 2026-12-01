@@ -2,7 +2,7 @@
 # same port, environment and TLS file paths, no shell (as upstream's distroless image). Built from the repository root:
 #
 #   docker build -f k8s-webhook/Dockerfile -t mock-server-webhook .      (make webhook-image)
-FROM rust:1-alpine AS build
+FROM rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 # the whole workspace's manifests (cargo resolves every member), but only the webhook is compiled
