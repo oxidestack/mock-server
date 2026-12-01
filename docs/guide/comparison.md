@@ -1,86 +1,95 @@
 # Compared with MockServer
 
-mock-server and [MockServer](https://www.mock-server.com) answer the same API: mock-server is a reimplementation of
-MockServer 9.2.0 in Rust, held to that image's behaviour. This page says what you gain by moving, what is the same,
-and where MockServer's own image is still the better choice.
+mock-server is a reimplementation of MockServer 9.2.0 in Rust: the same REST API, the same expectation JSON, the same
+command line and configuration, held to the answers of MockServer's own 9.2.0 image. This page is for deciding
+whether to move a test suite or an environment across: what stays the same, what you gain, and when MockServer's
+image remains the better choice. [Moving from MockServer](migrating.md) says how to do the move.
 
-Every figure below comes from the run of record on the [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/)
-page: one run of `bench/run.sh` on one amd64 machine, both servers in Docker under the same CPU and memory limit, three
-rounds each. The site's build checks each figure here against that run's results and fails when one no longer
-matches. Another machine or another load gives other figures; the comparison between the two servers in the same run
-holds better than either absolute figure.
+## The short answer
 
-## Which to choose
+Move when your tests or environments talk to MockServer over the network, through the REST API, a client library or
+a Testcontainers module. Swapping the image is then the whole change, and the server you get is smaller and faster.
 
-- **mock-server**, when your tests or environments drive MockServer through its REST API, its clients (Java, Node,
-  Python, Ruby) or its Testcontainers modules, and you want the same answers from a smaller, faster container: one
-  static binary, no JVM to warm up or size.
-- **MockServer's image**, when you depend on Java running inside the server: callback classes, an
-  `initializationClass` or extensions from jars in `/libs`, JavaScript templates on the `graaljs` variant, or
-  `ClientAndServer` running inside your test's own JVM ([Where MockServer still wins](#where-mockserver-still-wins)).
+Stay on MockServer's image while something depends on Java running inside the server: expectations that name Java
+callback classes, an `initializationClass`, extensions loaded from jars, JavaScript response templates, or a server
+started inside the test's own JVM with no separate process. [What only MockServer does](#what-only-mockserver-does)
+says what each needs before it can move.
 
-## What is the same
+```mermaid
+flowchart TD
+    accTitle: Deciding whether a suite can move to mock-server
+    Q1{Do your expectations name Java classes, or use JavaScript templates?}
+    Q1 -->|yes| W[Write a callback plugin or a Velocity or Mustache template first]
+    Q1 -->|no| Q2{Is the server reached over the network?}
+    Q2 -->|yes: REST API, a client, Testcontainers| M[Swap the image]
+    Q2 -->|no: in the test's JVM| L[Use the Java launcher, with the binary on the machine]
+    W --> Q2
+```
 
-- **The API and the configuration.** The control plane (`/mockserver/*`), the expectation and verification JSON,
-  the command line, the `MOCKSERVER_*` environment variables, the properties file and the `/config` layout are
-  MockServer 9.2.0's. A client built for 9.2.0 needs no change, and neither does a Testcontainers module or the Helm
-  chart: only the image's name changes ([Installation](installation.md)).
-- **How that is checked.** The behaviour is recorded from MockServer's own 9.2.0 image as scenarios that every build
-  replays, and CI runs MockServer's own Testcontainers module tests against the mock-server image on amd64 and arm64
-  on every push. Where an answer still differs, [`docs/divergences.md`](../divergences.md) lists it with the reason;
-  a difference that is not there is a bug to report.
-- **The protocols.** HTTP/1.1, HTTP/2, HTTP/3, TLS, gRPC, DNS, AsyncAPI brokers, forwarding and proxying, response
-  templates (Velocity, Mustache), OpenAPI matching, imports, chaos, clustering and the dashboard
+## What stays the same
+
+- **Everything a client sees.** The control plane under `/mockserver/`, the JSON of expectations, verifications and
+  retrieved records, the command line, the `MOCKSERVER_*` environment variables, the properties file and the `/config`
+  directory of the image are MockServer 9.2.0's. A client library or Testcontainers module built for 9.2.0 needs no
+  change; neither do a chart's values, beyond the image's name ([Installation](installation.md)).
+- **What it can mock.** HTTP/1.1, HTTP/2 and HTTP/3, TLS and mutual TLS, gRPC, DNS, AsyncAPI brokers, forwarding and
+  proxying, Velocity and Mustache templates, OpenAPI matching, imports, chaos, clustering and the dashboard
   ([API reference](api.md)).
+- **How sameness is held.** Every build replays scenarios recorded against MockServer's 9.2.0 image and compares the
+  answers, and CI runs MockServer's own Testcontainers module tests against this image on amd64 and arm64 on every
+  push. Each answer that still differs is a row of [`docs/divergences.md`](../divergences.md), with its reason; a
+  difference missing from that list is a bug to report.
 
-## Speed and memory
+## What you gain
 
-On the run of record, with the same `--cpus` and `--memory` limit for both and every case of the run (matched and
-unmatched requests, JSON bodies, headers, `verify` and `retrieve`, with 1 or 1 000 expectations, at `INFO` and
-`WARN`):
+**Speed and memory.** The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page holds the run of
+record: `bench/run.sh` on one amd64 machine, both images in Docker under the same CPU and memory limits, three rounds
+each, over every case of the run (matched and unmatched requests, JSON bodies, headers, `verify` and `retrieve`, with
+1 or 1 000 expectations, at the `INFO` and `WARN` log levels). In that run, mock-server against MockServer's image:
 
-| | mock-server against MockServer's image |
+| Measure | mock-server |
 | --- | --- |
-| Requests a second | more on every case: from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) as many to [38×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| CPU time a request | less on every case: from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [39×](https://oxidestack.github.io/mock-server/benchmarks/) less |
-| Peak memory of the container | at most [199 MiB](https://oxidestack.github.io/mock-server/benchmarks/) in any case, where MockServer's image peaks at [473 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
-| p99 latency | lower on every case ([the table](https://oxidestack.github.io/mock-server/benchmarks/)) |
+| Requests a second | more in every case: from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [38×](https://oxidestack.github.io/mock-server/benchmarks/) as many |
+| CPU time a request | less in every case: from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [39×](https://oxidestack.github.io/mock-server/benchmarks/) less |
+| Peak memory of the container | at most [199 MiB](https://oxidestack.github.io/mock-server/benchmarks/) in any case; MockServer's image peaks between [473 MiB](https://oxidestack.github.io/mock-server/benchmarks/) and [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
+| p99 latency | lower in every case ([the table](https://oxidestack.github.io/mock-server/benchmarks/)) |
 
-The smallest gains are on the simplest requests, an empty `GET` matched or unmatched; the largest are where
-MockServer's matching and event log do the most work, JSON bodies, `verify` and `retrieve`. mock-server's memory grows
-with its event log, which `MOCKSERVER_MAX_LOG_ENTRIES` bounds ([Operations](operations.md#memory)).
+The gap is narrowest on the simplest request, an empty `GET`, matched or not, and widest where matching and the
+event log work hardest: JSON bodies, `verify` and `retrieve`. The site's build checks every figure in the table
+against the run's results, and fails when a new run moves one. Another machine or another load gives other absolute
+figures; the comparison between the two servers within one run is the part that carries over. Start-up time and
+arm64 were not measured, so nothing is claimed for them.
 
-Not measured, and so not claimed: start-up time, and any figure on arm64.
+mock-server's memory grows with its event log, which `MOCKSERVER_MAX_LOG_ENTRIES` bounds
+([Operations](operations.md#memory)).
 
-## Where MockServer still wins
+**No JVM.** The image is one static executable: nothing to warm up, no heap to size, no `JAVA_OPTS`. The same
+executable runs outside a container, downloaded from a release for Linux or macOS
+([Installation](installation.md#download-the-binary)).
 
-- **Java on the class path.** MockServer's image loads callback classes (`httpResponseClassCallback`,
-  `httpForwardClassCallback`), an `initializationClass` and server extensions from jars in `/libs` and
-  `/extensions`. mock-server has no class path: a callback is a native or WASM plugin
-  ([Upgrading](upgrading.md)). If your expectations name Java classes, stay on MockServer's image until you have
-  written the plugin.
-- **JavaScript templates.** MockServer's `graaljs` image variant runs `JAVASCRIPT` response templates. mock-server
-  ships no JavaScript engine (neither does MockServer's standard image); such templates have to be rewritten in
-  Velocity or Mustache.
-- **Running inside your JVM.** `ClientAndServer` from `mockserver-netty` runs the server in the test's own JVM.
-  mock-server's Java launcher keeps that API but starts the binary as a separate process, which has to be on the
-  machine; with Testcontainers nothing changes ([From Java tests](installation.md#from-java-tests)).
-- **Platforms and packaging.** MockServer's jar runs wherever a JVM does, Windows included, and as a WAR in a servlet
-  container. mock-server publishes a Linux image for amd64 and arm64; elsewhere you build the binary from source.
-- **JVM tooling.** JVM metrics (`jvm_*` series) and JVM options do not exist here; the metrics endpoint has the
-  standard process series instead ([Upgrading](upgrading.md)).
-- **Track record.** MockServer has been used for a decade and has many answered questions behind it; mock-server's
-  first release candidate is from November 2026. The open rows of [`docs/divergences.md`](../divergences.md) are the
-  honest measure of what is still different.
+## What only MockServer does
+
+| MockServer feature | What it takes on mock-server |
+| --- | --- |
+| Callback classes (`httpResponseClassCallback`, `httpForwardClassCallback`), an `initializationClass`, extensions from jars in `/libs` or `/extensions` | There is no class path. A callback or an initializer is a native or WASM [callback plugin](../callback-plugins.md); until you have written it, the suite stays on MockServer's image. |
+| `JAVASCRIPT` response templates, on the `graaljs` image variant | No JavaScript engine is shipped (MockServer's standard image has none either). Rewrite such templates in Velocity or Mustache ([Response templates](response-templates.md)). |
+| `ClientAndServer` running the server inside the test's JVM | The Java launcher keeps that API but runs the binary as a separate process, which must be on the machine ([Running the server](running.md#the-java-launcher)). With Testcontainers nothing changes. |
+| A jar for any platform with a JVM, Windows included, and a WAR for servlet containers | Linux images for amd64 and arm64, and executables for Linux and macOS. On another platform, build from source or run the image. |
+| JVM metrics (`jvm_*` series) and JVM options | The metrics endpoint has the standard `process_*` series instead ([Upgrading](upgrading.md)). |
+
+**Track record.** MockServer has a decade of use and many answered questions behind it; mock-server's first release
+candidate is from November 2026. The open rows of [`docs/divergences.md`](../divergences.md) are the honest measure
+of what still differs.
 
 ## And WireMock?
 
-WireMock is another API and another expectation format, so the two are not drop-ins for each other, and this project
-has not measured WireMock. If you are moving from WireMock to MockServer's API, mock-server imports WireMock stub
-mappings (`PUT /mockserver/import`, [API reference](api.md#create-expectations)).
+WireMock has its own API and its own stub format, so neither is a drop-in for the other, and this project has not
+benchmarked it. A suite moving from WireMock onto this API can bring its stubs: `PUT /mockserver/import` turns
+WireMock mappings into expectations ([Importing expectations](importing-expectations.md)).
 
-## Repeating it
+## Measure it yourself
 
-The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page lists the run's machine, image digests and
-settings, every figure of every case with its range over the rounds, and the raw results to download.
-`RESULTS=results.json bench/run.sh` reruns the same load against both images on your own machine.
+The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page lists the run's machine, the images'
+digests and the settings, every figure of every case with its range over the rounds, and the raw results to
+download. With Docker and Python, `RESULTS=results.json bench/run.sh` runs the same load against both images on your
+own machine.

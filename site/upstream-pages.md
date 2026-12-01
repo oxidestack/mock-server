@@ -196,12 +196,9 @@ from then on the check holds the page, and its translations, to the rules. When 
 README's licence section stop describing derived documentation, the images under `site/src/assets/upstream/` are
 gone, and `pages.py --strict` passes.
 
-- `docs/guide/comparison.md`
-- `docs/guide/running.md`
 - `docs/guide/clients.md`
 - `docs/guide/client-compatibility.md`
 - `docs/guide/testcontainers.md`
-- `docs/guide/dashboard.md`
 - `docs/guide/ide-extensions.md`
 - `docs/guide/examples.md`
 - `docs/guide/upgrading.md`
