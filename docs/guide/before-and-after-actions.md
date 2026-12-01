@@ -1,1345 +1,121 @@
 # Before and after actions
 
-An expectation normally has a single *primary action* — the response (or forward) sent back to the client.
-**Before-actions** and **after-actions** let an expectation also fire extra HTTP webhooks or callbacks as side-effects,
-either *before* or *after* that primary response.
+An expectation answers a request; it can also send requests of its own. An **after-action** sends a request (a
+**webhook**) or calls a callback once the response has gone out: to tell a warehouse about a new order, to copy
+traffic to a second service, to notify several systems. A **before-action** runs before the response, and can hold
+it back until a dependency has answered, or replace it with `502` when the dependency cannot be reached.
 
-This is useful when a request should do more than produce one response — for example mirroring traffic to a second
-service, fanning a request out to several systems, or calling a downstream dependency and only responding if that call
-succeeds.
-
-**Note:** the examples below show the Java, JavaScript, Python, Ruby, Go, .NET and Rust clients using their typed
-before/after-action APIs. The PHP client has no typed before/after-action builder, so its examples submit the same
-expectation JSON via `Expectation::fromArray(...)` — the **REST API** tab (last on each example) always shows the
-canonical request body.
-
-**In Java there is no "append one action" call — every `withBeforeAction...`/`withAfterAction...` method replaces the
-whole list.** `withBeforeAction(AfterAction)` / `withAfterAction(AfterAction)` (singular) are plain convenience wrappers
-that forward to the plural varargs form with one argument; calling the singular method twice does **not** accumulate two
-actions — the second call's single-element list replaces the first. To register more than one before- or after-action,
-pass them all in a **single** call to the plural form, `withBeforeActions(AfterAction...)` /
-`withAfterActions(AfterAction...)`. The fluent client chain (`mockServerClient.when(...)...`, i.e.
-`ForwardChainExpectation`) only has this varargs form; a `List<AfterAction>` overload exists separately on the
-`Expectation` model object itself (useful when the list is built conditionally elsewhere, but not reachable through the
-fluent chain):
-
-```java
-expectation.withAfterActions(mirrorAction, auditAction); // the only way to register both in Java
+```mermaid
+sequenceDiagram
+    accTitle: The order of before-actions, the response and after-actions
+    participant C as Code under test
+    participant M as mock-server
+    participant F as Fraud check
+    participant W as Warehouse
+    C->>M: POST /orders
+    M->>F: before-action (the response waits)
+    F-->>M: any answer
+    M-->>C: 201 Created
+    M->>W: after-action (nobody waits)
 ```
 
-## When to use them
+The examples follow a shop's order service. Every webhook is sent to `localhost:1080`, the server itself, so that
+you can run them with nothing else and check with a verification that the webhook arrived.
 
-| Pattern | Use | Which list |
-| --- | --- | --- |
-| Tee / mirror | Copy each matched request to another service while still returning the mocked response to the client. | `afterActions` |
-| Shadow | Send traffic to a new implementation in the background to compare behaviour, without affecting the client. | `afterActions` |
-| Fan-out | Notify several downstream systems for a single incoming request. | `afterActions` (or non-blocking `beforeActions`) |
-| Gate / precondition | Call a downstream dependency first and only return the primary response if it succeeds. | blocking `beforeActions` |
+## Notify another service after answering
 
-## Before vs after
-
-- **After-actions** run *after* the primary response has been written to the client. They are always fire-and-forget:
-  their own responses are discarded and any failures are only logged, so they never change or delay the response the
-  client receives.
-- **Before-actions** run *before* the primary response. By default they *block* the response until they complete, so
-  they can be used as a precondition — and they can abort the response entirely if they fail.
-
-For a matched request the order is: `beforeActions` (may block or gate the response) → the primary action (response or
-forward) → **the client response is written** → `afterActions` (fire-and-forget, after the response). After-actions run
-only once the response has been written, so they cannot change or delay what the client receives.
-
-## Action shape
-
-Both `beforeActions` and `afterActions` accept either a single action object or an array of them. Each action specifies
-exactly one of the following targets, plus an optional `delay`:
-
-| Field | Description |
-| --- | --- |
-| `httpRequest` | An HTTP request (webhook) that mock-server sends. Webhooks are the only targets that a before-action can *block* on. |
-| `httpRequestTemplate` | A webhook whose request is rendered by a Velocity, Mustache or JavaScript template from the triggering request (JavaScript not on this server). See [Rendering a webhook with a template](#rendering-a-webhook-with-a-template). |
-| `httpClassCallback` | A class callback invoked for the request (fire-and-forget); on this server, a class a callback plugin exports. |
-| `httpObjectCallback` | A WebSocket / object callback to a connected client (fire-and-forget). |
-| `delay` | Optional delay before the action runs. |
-
-### Before-action controls
-
-Before-actions support three extra optional fields. These are meaningful only for before-actions and are ignored on
-after-actions.
-
-| Field | Type | Default | Description |
-| --- | --- | --- | --- |
-| `blocking` | boolean | `true` | When `true` the response waits for the action to complete; when `false` the action is started before the response but not waited for. |
-| `timeout` | `Delay` object — `{ "timeUnit": …, "value": … }` | server `maxSocketTimeout` | Maximum time to wait for a blocking action, expressed as a structured `Delay` (a `timeUnit` plus a `value`), not a bare number. If it elapses the action is treated as failed. |
-| `failurePolicy` | string enum | `BEST_EFFORT` | `BEST_EFFORT` — log the failure and continue to the primary response. `FAIL_FAST` — abort and return `502 Bad Gateway` (the primary action does not run). |
-
-**Only webhook before-actions can block.** A `httpClassCallback` or `httpObjectCallback` before-action is always
-dispatched fire-and-forget, even if `blocking` is `true` (the server logs a warning). Use a `httpRequest` or
-`httpRequestTemplate` before-action when you need the response to wait or to gate on success.
-
-## Example — fan-out with after-actions
-
-Return a mocked response to the client and also mirror the request to two other services in the background.
+`afterActions` lists what to do once the response is sent. Here a new order is answered `201`, and the warehouse is
+told about it. The webhook's `Host` header says where it goes:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/order")
-    )
+import static org.mockserver.model.HttpRequest.request;
+import static org.mockserver.model.HttpResponse.response;
+import static org.mockserver.model.AfterAction.afterAction;
+
+import org.mockserver.client.MockServerClient;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer
+    .when(request().withMethod("POST").withPath("/orders"))
     .withAfterActions(
-        afterAction().withHttpRequest(request().withMethod("POST").withPath("/analytics").withHeader("Host", "analytics.svc:8080")),
-        afterAction().withHttpRequest(request().withMethod("POST").withPath("/audit").withHeader("Host", "audit.svc:8080"))
-    )
-    .respond(
-        response()
-            .withStatusCode(201)
-            .withBody("{ \"status\": \"created\" }")
-    );
-```
-
-**JavaScript**
-
-```java
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/order"
-    },
-    "httpResponse": {
-        "statusCode": 201,
-        "body": "{ \"status\": \"created\" }"
-    },
-    "afterActions": [
-        { "httpRequest": { "method": "POST", "path": "/analytics", "headers": { "Host": [ "analytics.svc:8080" ] } } },
-        { "httpRequest": { "method": "POST", "path": "/audit",     "headers": { "Host": [ "audit.svc:8080" ] } } }
-    ]
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import (
-    MockServerClient, AfterAction, Expectation, HttpRequest, HttpResponse
-)
-
-client = MockServerClient("localhost", 1080)
-client.upsert(
-    Expectation(
-        http_request=HttpRequest(method="POST", path="/order"),
-        http_response=HttpResponse(status_code=201, body='{ "status": "created" }'),
-        after_actions=[
-            AfterAction(http_request=HttpRequest(method="POST", path="/analytics",
-                                                 headers={"Host": ["analytics.svc:8080"]})),
-            AfterAction(http_request=HttpRequest(method="POST", path="/audit",
-                                                 headers={"Host": ["audit.svc:8080"]})),
-        ],
-    )
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(
-  Expectation.new(
-    http_request:  HttpRequest.new(method: 'POST', path: '/order'),
-    http_response: HttpResponse.new(status_code: 201, body: '{ "status": "created" }'),
-    after_actions: [
-      AfterAction.new(http_request: HttpRequest.new(method: 'POST', path: '/analytics',
-                                                    headers: { 'Host' => ['analytics.svc:8080'] })),
-      AfterAction.new(http_request: HttpRequest.new(method: 'POST', path: '/audit',
-                                                    headers: { 'Host' => ['audit.svc:8080'] })),
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-client.Upsert(mockserver.Expectation{
-    HttpRequest:  &mockserver.HttpRequest{Method: "POST", Path: "/order"},
-    HttpResponse: &mockserver.HttpResponse{StatusCode: 201, Body: `{ "status": "created" }`},
-    AfterActions: []mockserver.AfterAction{
-        {HttpRequest: &mockserver.HttpRequest{Method: "POST", Path: "/analytics",
-            Headers: map[string][]string{"Host": {"analytics.svc:8080"}}}},
-        {HttpRequest: &mockserver.HttpRequest{Method: "POST", Path: "/audit",
-            Headers: map[string][]string{"Host": {"audit.svc:8080"}}}},
-    },
-})
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Upsert(new Expectation
-{
-    HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/order"),
-    HttpResponse = HttpResponse.Response().WithStatusCode(201).WithBody("{ \"status\": \"created\" }"),
-    AfterActions = new List<AfterAction>
-    {
-        new AfterAction { HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/analytics").WithHeader("Host", "analytics.svc:8080") },
-        new AfterAction { HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/audit").WithHeader("Host", "audit.svc:8080") }
-    }
-});
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, Expectation, ExpectationAction, HttpRequest, HttpResponse};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.upsert(&[
-    Expectation::new(HttpRequest::new().method("POST").path("/order"))
-        .respond(HttpResponse::new().status_code(201).body(r#"{ "status": "created" }"#))
-        .after_action(ExpectationAction::request(
-            HttpRequest::new().method("POST").path("/analytics").header("Host", "analytics.svc:8080"),
-        ))
-        .after_action(ExpectationAction::request(
-            HttpRequest::new().method("POST").path("/audit").header("Host", "audit.svc:8080"),
-        )),
-]).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-$client->upsertExpectation(Expectation::fromArray([
-    'httpRequest'  => ['method' => 'POST', 'path' => '/order'],
-    'httpResponse' => ['statusCode' => 201, 'body' => '{ "status": "created" }'],
-    'afterActions' => [
-        ['httpRequest' => ['method' => 'POST', 'path' => '/analytics', 'headers' => ['Host' => ['analytics.svc:8080']]]],
-        ['httpRequest' => ['method' => 'POST', 'path' => '/audit', 'headers' => ['Host' => ['audit.svc:8080']]]],
-    ],
-]));
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "POST",
-    "path" : "/order"
-  },
-  "httpResponse" : {
-    "statusCode" : 201,
-    "body" : "{ \"status\": \"created\" }"
-  },
-  "afterActions" : [
-    { "httpRequest" : { "method" : "POST", "path" : "/analytics", "headers" : { "Host" : [ "analytics.svc:8080" ] } } },
-    { "httpRequest" : { "method" : "POST", "path" : "/audit",     "headers" : { "Host" : [ "audit.svc:8080" ] } } }
-  ]
-}'
-```
-
-<!-- /tabs -->
-
-## Example — gate with a blocking before-action
-
-Call a downstream dependency first; if it fails or takes longer than two seconds, return `502` instead of the mocked
-response.
-
-**Note:** the Python and Ruby clients reuse the `AfterAction` class for before-actions too (placed inside
-`before_actions`) — there is no separate `BeforeAction` class in those clients. This is intentional, not a typo.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/account")
-    )
-    .withBeforeAction(
-        beforeAction()
-            .withHttpRequest(request().withMethod("GET").withPath("/auth/check").withHeader("Host", "auth.svc:8080"))
-            .withBlocking(true)
-            .withTimeout(seconds(2))
-            .withFailurePolicy(FailurePolicy.FAIL_FAST)
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withBody("{ \"account\": \"ok\" }")
-    );
-```
-
-**JavaScript**
-
-```java
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/account"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": "{ \"account\": \"ok\" }"
-    },
-    "beforeActions": [
-        {
-            "httpRequest":   { "method": "GET", "path": "/auth/check", "headers": { "Host": [ "auth.svc:8080" ] } },
-            "blocking":      true,
-            "timeout":       { "timeUnit": "SECONDS", "value": 2 },
-            "failurePolicy": "FAIL_FAST"
-        }
-    ]
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import (
-    MockServerClient, AfterAction, Delay, Expectation, HttpRequest, HttpResponse
-)
-
-client = MockServerClient("localhost", 1080)
-client.upsert(
-    Expectation(
-        http_request=HttpRequest(method="GET", path="/account"),
-        http_response=HttpResponse(status_code=200, body='{ "account": "ok" }'),
-        before_actions=[
-            AfterAction(
-                http_request=HttpRequest(method="GET", path="/auth/check",
-                                         headers={"Host": ["auth.svc:8080"]}),
-                blocking=True,
-                timeout=Delay(time_unit="SECONDS", value=2),
-                failure_policy="FAIL_FAST",
-            )
-        ],
-    )
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(
-  Expectation.new(
-    http_request:   HttpRequest.new(method: 'GET', path: '/account'),
-    http_response:  HttpResponse.new(status_code: 200, body: '{ "account": "ok" }'),
-    before_actions: [
-      AfterAction.new(
-        http_request:   HttpRequest.new(method: 'GET', path: '/auth/check',
-                                        headers: { 'Host' => ['auth.svc:8080'] }),
-        blocking:       true,
-        timeout:        Delay.new(time_unit: 'SECONDS', value: 2),
-        failure_policy: 'FAIL_FAST'
-      )
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-blocking := true
-client := mockserver.New("localhost", 1080)
-client.Upsert(mockserver.Expectation{
-    HttpRequest:  &mockserver.HttpRequest{Method: "GET", Path: "/account"},
-    HttpResponse: &mockserver.HttpResponse{StatusCode: 200, Body: `{ "account": "ok" }`},
-    BeforeActions: []mockserver.AfterAction{
-        {
-            HttpRequest:   &mockserver.HttpRequest{Method: "GET", Path: "/auth/check",
-                Headers: map[string][]string{"Host": {"auth.svc:8080"}}},
-            Blocking:      &blocking,
-            Timeout:       &mockserver.Delay{TimeUnit: "SECONDS", Value: 2},
-            FailurePolicy: mockserver.FailurePolicyFailFast,
-        },
-    },
-})
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Upsert(new Expectation
-{
-    HttpRequest = HttpRequest.Request().WithMethod("GET").WithPath("/account"),
-    HttpResponse = HttpResponse.Response().WithStatusCode(200).WithBody("{ \"account\": \"ok\" }"),
-    BeforeActions = new List<AfterAction>
-    {
-        new AfterAction
-        {
-            HttpRequest = HttpRequest.Request().WithMethod("GET").WithPath("/auth/check").WithHeader("Host", "auth.svc:8080"),
-            Blocking = true,
-            Timeout = new Delay { TimeUnit = TimeUnit.SECONDS, Value = 2 },
-            FailurePolicy = ActionFailurePolicy.FAIL_FAST
-        }
-    }
-});
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, Delay, Expectation, ExpectationAction, HttpRequest, HttpResponse};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.upsert(&[
-    Expectation::new(HttpRequest::new().method("GET").path("/account"))
-        .respond(HttpResponse::new().status_code(200).body(r#"{ "account": "ok" }"#))
-        .before_action(ExpectationAction {
-            blocking: Some(true),
-            timeout: Some(Delay::seconds(2)),
-            failure_policy: Some("FAIL_FAST".to_string()),
-            ..ExpectationAction::request(
-                HttpRequest::new().method("GET").path("/auth/check").header("Host", "auth.svc:8080"),
-            )
-        }),
-]).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-$client->upsertExpectation(Expectation::fromArray([
-    'httpRequest'   => ['method' => 'GET', 'path' => '/account'],
-    'httpResponse'  => ['statusCode' => 200, 'body' => '{ "account": "ok" }'],
-    'beforeActions' => [
-        [
-            'httpRequest'   => ['method' => 'GET', 'path' => '/auth/check', 'headers' => ['Host' => ['auth.svc:8080']]],
-            'blocking'      => true,
-            'timeout'       => ['timeUnit' => 'SECONDS', 'value' => 2],
-            'failurePolicy' => 'FAIL_FAST',
-        ],
-    ],
-]));
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "GET",
-    "path" : "/account"
-  },
-  "httpResponse" : {
-    "statusCode" : 200,
-    "body" : "{ \"account\": \"ok\" }"
-  },
-  "beforeActions" : [
-    {
-      "httpRequest"   : { "method" : "GET", "path" : "/auth/check", "headers" : { "Host" : [ "auth.svc:8080" ] } },
-      "blocking"      : true,
-      "timeout"       : { "timeUnit" : "SECONDS", "value" : 2 },
-      "failurePolicy" : "FAIL_FAST"
-    }
-  ]
-}'
-```
-
-<!-- /tabs -->
-
-## Example — combined gate and mirror
-
-Gate on an auth check before responding, and mirror the request to an audit service after.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/account")
-    )
-    .withBeforeAction(
-        beforeAction()
-            .withHttpRequest(request().withMethod("GET").withPath("/auth/check").withHeader("Host", "auth.svc:8080"))
-            .withBlocking(true)
-            .withTimeout(seconds(2))
-            .withFailurePolicy(FailurePolicy.FAIL_FAST)
-    )
-    .withAfterAction(
-        afterAction().withHttpRequest(request().withMethod("POST").withPath("/audit").withHeader("Host", "audit.svc:8080"))
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withBody("{ \"account\": \"ok\" }")
-    );
-```
-
-**JavaScript**
-
-```java
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/account"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": "{ \"account\": \"ok\" }"
-    },
-    "beforeActions": [
-        {
-            "httpRequest":   { "method": "GET", "path": "/auth/check", "headers": { "Host": [ "auth.svc:8080" ] } },
-            "blocking":      true,
-            "timeout":       { "timeUnit": "SECONDS", "value": 2 },
-            "failurePolicy": "FAIL_FAST"
-        }
-    ],
-    "afterActions": [
-        { "httpRequest": { "method": "POST", "path": "/audit", "headers": { "Host": [ "audit.svc:8080" ] } } }
-    ]
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import (
-    MockServerClient, AfterAction, Delay, Expectation, HttpRequest, HttpResponse
-)
-
-client = MockServerClient("localhost", 1080)
-client.upsert(
-    Expectation(
-        http_request=HttpRequest(method="GET", path="/account"),
-        http_response=HttpResponse(status_code=200, body='{ "account": "ok" }'),
-        before_actions=[
-            AfterAction(
-                http_request=HttpRequest(method="GET", path="/auth/check",
-                                         headers={"Host": ["auth.svc:8080"]}),
-                blocking=True,
-                timeout=Delay(time_unit="SECONDS", value=2),
-                failure_policy="FAIL_FAST",
-            )
-        ],
-        after_actions=[
-            AfterAction(http_request=HttpRequest(method="POST", path="/audit",
-                                                  headers={"Host": ["audit.svc:8080"]})),
-        ],
-    )
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(
-  Expectation.new(
-    http_request:   HttpRequest.new(method: 'GET', path: '/account'),
-    http_response:  HttpResponse.new(status_code: 200, body: '{ "account": "ok" }'),
-    before_actions: [
-      AfterAction.new(
-        http_request:   HttpRequest.new(method: 'GET', path: '/auth/check',
-                                        headers: { 'Host' => ['auth.svc:8080'] }),
-        blocking:       true,
-        timeout:        Delay.new(time_unit: 'SECONDS', value: 2),
-        failure_policy: 'FAIL_FAST'
-      )
-    ],
-    after_actions: [
-      AfterAction.new(http_request: HttpRequest.new(method: 'POST', path: '/audit',
-                                                    headers: { 'Host' => ['audit.svc:8080'] }))
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-blocking := true
-client := mockserver.New("localhost", 1080)
-client.Upsert(mockserver.Expectation{
-    HttpRequest:  &mockserver.HttpRequest{Method: "GET", Path: "/account"},
-    HttpResponse: &mockserver.HttpResponse{StatusCode: 200, Body: `{ "account": "ok" }`},
-    BeforeActions: []mockserver.AfterAction{
-        {
-            HttpRequest:   &mockserver.HttpRequest{Method: "GET", Path: "/auth/check",
-                Headers: map[string][]string{"Host": {"auth.svc:8080"}}},
-            Blocking:      &blocking,
-            Timeout:       &mockserver.Delay{TimeUnit: "SECONDS", Value: 2},
-            FailurePolicy: mockserver.FailurePolicyFailFast,
-        },
-    },
-    AfterActions: []mockserver.AfterAction{
-        {HttpRequest: &mockserver.HttpRequest{Method: "POST", Path: "/audit",
-            Headers: map[string][]string{"Host": {"audit.svc:8080"}}}},
-    },
-})
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Upsert(new Expectation
-{
-    HttpRequest = HttpRequest.Request().WithMethod("GET").WithPath("/account"),
-    HttpResponse = HttpResponse.Response().WithStatusCode(200).WithBody("{ \"account\": \"ok\" }"),
-    BeforeActions = new List<AfterAction>
-    {
-        new AfterAction
-        {
-            HttpRequest = HttpRequest.Request().WithMethod("GET").WithPath("/auth/check").WithHeader("Host", "auth.svc:8080"),
-            Blocking = true,
-            Timeout = new Delay { TimeUnit = TimeUnit.SECONDS, Value = 2 },
-            FailurePolicy = ActionFailurePolicy.FAIL_FAST
-        }
-    },
-    AfterActions = new List<AfterAction>
-    {
-        new AfterAction { HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/audit").WithHeader("Host", "audit.svc:8080") }
-    }
-});
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, Delay, Expectation, ExpectationAction, HttpRequest, HttpResponse};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.upsert(&[
-    Expectation::new(HttpRequest::new().method("GET").path("/account"))
-        .respond(HttpResponse::new().status_code(200).body(r#"{ "account": "ok" }"#))
-        .before_action(ExpectationAction {
-            blocking: Some(true),
-            timeout: Some(Delay::seconds(2)),
-            failure_policy: Some("FAIL_FAST".to_string()),
-            ..ExpectationAction::request(
-                HttpRequest::new().method("GET").path("/auth/check").header("Host", "auth.svc:8080"),
-            )
-        })
-        .after_action(ExpectationAction::request(
-            HttpRequest::new().method("POST").path("/audit").header("Host", "audit.svc:8080"),
-        )),
-]).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-$client->upsertExpectation(Expectation::fromArray([
-    'httpRequest'   => ['method' => 'GET', 'path' => '/account'],
-    'httpResponse'  => ['statusCode' => 200, 'body' => '{ "account": "ok" }'],
-    'beforeActions' => [
-        [
-            'httpRequest'   => ['method' => 'GET', 'path' => '/auth/check', 'headers' => ['Host' => ['auth.svc:8080']]],
-            'blocking'      => true,
-            'timeout'       => ['timeUnit' => 'SECONDS', 'value' => 2],
-            'failurePolicy' => 'FAIL_FAST',
-        ],
-    ],
-    'afterActions'  => [
-        ['httpRequest' => ['method' => 'POST', 'path' => '/audit', 'headers' => ['Host' => ['audit.svc:8080']]]],
-    ],
-]));
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "GET",
-    "path" : "/account"
-  },
-  "httpResponse" : {
-    "statusCode" : 200,
-    "body" : "{ \"account\": \"ok\" }"
-  },
-  "beforeActions" : [
-    {
-      "httpRequest"   : { "method" : "GET", "path" : "/auth/check", "headers" : { "Host" : [ "auth.svc:8080" ] } },
-      "blocking"      : true,
-      "timeout"       : { "timeUnit" : "SECONDS", "value" : 2 },
-      "failurePolicy" : "FAIL_FAST"
-    }
-  ],
-  "afterActions" : [
-    { "httpRequest" : { "method" : "POST", "path" : "/audit", "headers" : { "Host" : [ "audit.svc:8080" ] } } }
-  ]
-}'
-```
-
-<!-- /tabs -->
-
-## Using values from the triggering request
-
-A webhook's fields can reference values from the request that triggered the expectation using `{$request.…}` runtime
-expressions, which are resolved before the webhook is sent. Supported expressions include `{$url}`, `{$request.method}`,
-`{$request.header.NAME}`, `{$request.query.NAME}`, `{$request.path.NAME}`, and `{$request.body#/json/pointer}`. Unknown
-or missing values resolve to an empty string. These are the same expressions used by OpenAPI callbacks ([OpenAPI and
-WSDL](openapi.md)).
-
-## Rendering a webhook with a template
-
-When runtime expressions are not enough, for example to build a JSON body, branch on a value or use template helpers
-such as dates, UUIDs or JWTs, use `httpRequestTemplate` instead of `httpRequest`. It takes the same `templateType`
-(`VELOCITY`, `MUSTACHE` or `JAVASCRIPT`) and `template` or `templateFile` as a response template ([Response
-templates](response-templates.md)), and the template sees the triggering request as `request` with the same request
-variables ([Response templates](response-templates.md)) and helpers. The template must render a whole HTTP request in
-MockServer's JSON format, including a `Host` header naming where to send it.
-
-> [!WARNING]
-> **Not in this server.** A `JAVASCRIPT` template needs a JavaScript engine, which this server never ships (nor does
-> MockServer's own image): the template fails, which is logged, and no webhook is sent. Use Velocity or Mustache.
-> A class callback (`httpClassCallback`) is a class a callback plugin exports, as for a
-> [class callback action](callbacks.md#answer-from-a-callback-plugin).
-
-- The rendered request is sent exactly like an `httpRequest` webhook: the same `delay`, `blocking`, `timeout` and
-  `failurePolicy` apply, and, when [forwardProxyBlockPrivateNetworks](configuration.md) is enabled (it is off by
-  default), the rendered destination is refused if it is a private, loopback or link-local address.
-- A template that fails, or does not render a valid request, is logged and nothing is sent. For a blocking before-action
-  that counts as a failure, so `FAIL_FAST` returns `502 Bad Gateway`.
-- Templates run with the same time limits and class restrictions as response templates. In the standalone server they
-  run on background worker threads, so rendering never delays the response of an after-action.
-- `{$request…}` runtime expressions are not applied to a templated webhook; use the template's own variables instead.
-- Only the triggering request is available to the template, not the response sent to the client.
-- The template's own `delay`, `responseOverride` and `responseModifier` are ignored; use the action's `delay`.
-
-**Warning: escape request values, and keep them out of the destination.** The template's output is parsed as the webhook
-request, so an unescaped request value can add or change fields, for example a `socketAddress` or `Host` that sends the
-webhook, with any credentials in its headers, to a server the caller chooses. In Velocity escape values with
-`$esc.java(…)` inside JSON strings (its escapes are valid JSON) and `$esc.url(…)` in the path (it form-encodes, so a
-space becomes `+`; validate IDs used in paths). Mustache HTML-escapes `{{ … }}` values, which stops a quote ending a
-JSON string but not a trailing backslash, so prefer Velocity or JavaScript for values taken from the request. A
-JavaScript template returns an object, so request values cannot change its structure. In every engine, never build the
-`Host`, port, `socketAddress` or URL from request data unless you trust every caller. If webhook destinations can come
-from request data, enable [forwardProxyBlockPrivateNetworks](configuration.md) (it is off by default) so private,
-loopback and cloud-metadata addresses are refused; it never blocks public destinations.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/order")
-    )
-    .withAfterActions(
-        afterAction().withHttpRequestTemplate(
-            template(
-                HttpTemplate.TemplateType.VELOCITY,
-                "{" +
-                "  \"method\": \"POST\"," +
-                "  \"path\": \"/orders/$!esc.url($request.headers['x-order-id'][0])/created\"," +
-                "  \"headers\": { \"Host\": [ \"orders.svc:8080\" ], \"Content-Type\": [ \"application/json\" ] }," +
-                "  \"body\": { \"received\": \"$!esc.java($request.body)\", \"at\": \"$!now_iso_8601\" }" +
-                "}"
-            )
+        afterAction().withHttpRequest(
+            request()
+                .withMethod("POST")
+                .withPath("/warehouse/notifications")
+                .withHeader("Host", "localhost:1080")
+                .withBody("new order from {$request.body#/customer}")
         )
     )
-    .respond(
-        response()
-            .withStatusCode(201)
-            .withBody("{ \"status\": \"created\" }")
-    );
+    .respond(response().withStatusCode(201));
 ```
 
 **JavaScript**
 
-```java
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/order"
-    },
-    "httpResponse": {
-        "statusCode": 201,
-        "body": "{ \"status\": \"created\" }"
-    },
-    "afterActions": [
-        {
-            "httpRequestTemplate": {
-                "templateType": "VELOCITY",
-                "template": "{ \"method\": \"POST\", \"path\": \"/orders/$!esc.url($request.headers['x-order-id'][0])/created\", \"headers\": { \"Host\": [ \"orders.svc:8080\" ], \"Content-Type\": [ \"application/json\" ] }, \"body\": { \"received\": \"$!esc.java($request.body)\", \"at\": \"$!now_iso_8601\" } }"
-            }
-        }
-    ]
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
+```javascript
+const { mockServerClient } = require('mockserver-client');
 
-**Python**
+const mockServer = mockServerClient('localhost', 1080);
 
-```python
-from mockserver import (
-    MockServerClient, AfterAction, Expectation, HttpRequest, HttpResponse, HttpTemplate
-)
-
-client = MockServerClient("localhost", 1080)
-client.upsert(
-    Expectation(
-        http_request=HttpRequest(method="POST", path="/order"),
-        http_response=HttpResponse(status_code=201, body='{ "status": "created" }'),
-        after_actions=[
-            AfterAction(http_request_template=HttpTemplate(
-                template_type="VELOCITY",
-                template=r'''{ "method": "POST", "path": "/orders/$!esc.url($request.headers['x-order-id'][0])/created", "headers": { "Host": [ "orders.svc:8080" ], "Content-Type": [ "application/json" ] }, "body": { "received": "$!esc.java($request.body)", "at": "$!now_iso_8601" } }''',
-            )),
-        ],
-    )
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-template = <<~'VTL'.chomp
-  { "method": "POST", "path": "/orders/$!esc.url($request.headers['x-order-id'][0])/created", "headers": { "Host": [ "orders.svc:8080" ], "Content-Type": [ "application/json" ] }, "body": { "received": "$!esc.java($request.body)", "at": "$!now_iso_8601" } }
-VTL
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(
-  Expectation.new(
-    http_request:  HttpRequest.new(method: 'POST', path: '/order'),
-    http_response: HttpResponse.new(status_code: 201, body: '{ "status": "created" }'),
-    after_actions: [
-      AfterAction.new(http_request_template: HttpTemplate.new(template_type: 'VELOCITY', template: template))
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-client.Upsert(mockserver.Expectation{
-    HttpRequest:  &mockserver.HttpRequest{Method: "POST", Path: "/order"},
-    HttpResponse: &mockserver.HttpResponse{StatusCode: 201, Body: `{ "status": "created" }`},
-    AfterActions: []mockserver.AfterAction{
-        {HttpRequestTemplate: &mockserver.HttpTemplate{
-            TemplateType: "VELOCITY",
-            Template:     `{ "method": "POST", "path": "/orders/$!esc.url($request.headers['x-order-id'][0])/created", "headers": { "Host": [ "orders.svc:8080" ], "Content-Type": [ "application/json" ] }, "body": { "received": "$!esc.java($request.body)", "at": "$!now_iso_8601" } }`,
-        }},
-    },
-})
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Upsert(new Expectation
-{
-    HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/order"),
-    HttpResponse = HttpResponse.Response().WithStatusCode(201).WithBody("{ \"status\": \"created\" }"),
-    AfterActions = new List<AfterAction>
+await mockServer.mockAnyResponse({
+  httpRequest: { method: 'POST', path: '/orders' },
+  httpResponse: { statusCode: 201 },
+  afterActions: [
     {
-        new AfterAction
-        {
-            HttpRequestTemplate = new HttpTemplate
-            {
-                TemplateType = TemplateType.VELOCITY,
-                Template = @"{ ""method"": ""POST"", ""path"": ""/orders/$!esc.url($request.headers['x-order-id'][0])/created"", ""headers"": { ""Host"": [ ""orders.svc:8080"" ], ""Content-Type"": [ ""application/json"" ] }, ""body"": { ""received"": ""$!esc.java($request.body)"", ""at"": ""$!now_iso_8601"" } }"
-            }
-        }
-    }
-});
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, Expectation, ExpectationAction, HttpRequest, HttpResponse, HttpTemplate};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.upsert(&[
-    Expectation::new(HttpRequest::new().method("POST").path("/order"))
-        .respond(HttpResponse::new().status_code(201).body(r#"{ "status": "created" }"#))
-        .after_action(ExpectationAction::request_template(HttpTemplate::new(
-            "VELOCITY",
-            r#"{ "method": "POST", "path": "/orders/$!esc.url($request.headers['x-order-id'][0])/created", "headers": { "Host": [ "orders.svc:8080" ], "Content-Type": [ "application/json" ] }, "body": { "received": "$!esc.java($request.body)", "at": "$!now_iso_8601" } }"#,
-        ))),
-]).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-$client->upsertExpectation(Expectation::fromArray([
-    'httpRequest'  => ['method' => 'POST', 'path' => '/order'],
-    'httpResponse' => ['statusCode' => 201, 'body' => '{ "status": "created" }'],
-    'afterActions' => [
-        ['httpRequestTemplate' => [
-            'templateType' => 'VELOCITY',
-            'template' => '{ "method": "POST", "path": "/orders/$!esc.url($request.headers[\'x-order-id\'][0])/created", "headers": { "Host": [ "orders.svc:8080" ], "Content-Type": [ "application/json" ] }, "body": { "received": "$!esc.java($request.body)", "at": "$!now_iso_8601" } }',
-        ]],
-    ],
-]));
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "POST",
-    "path" : "/order"
-  },
-  "httpResponse" : {
-    "statusCode" : 201,
-    "body" : "{ \"status\": \"created\" }"
-  },
-  "afterActions" : [ {
-    "httpRequestTemplate" : {
-      "templateType" : "VELOCITY",
-      "template" : "{ \"method\": \"POST\", \"path\": \"/orders/$!esc.url($request.headers['\''x-order-id'\''][0])/created\", \"headers\": { \"Host\": [ \"orders.svc:8080\" ], \"Content-Type\": [ \"application/json\" ] }, \"body\": { \"received\": \"$!esc.java($request.body)\", \"at\": \"$!now_iso_8601\" } }"
-    }
-  } ]
-}'
-```
-
-<!-- /tabs -->
-
-## Unified ordered steps
-
-For more complex pipelines, the `steps` field provides a unified, ordered alternative to separate `beforeActions`, a
-primary action, and `afterActions`. A steps list declares an ordered sequence of actions where exactly one step is
-marked as the *responder* (the action that produces the HTTP response), and the remaining steps are side-effects.
-
-Steps that appear *before* the responder behave like before-actions (they can block, timeout, and gate the response).
-Steps that appear *after* the responder behave like after-actions (fire-and-forget).
-
-### When to use steps instead of beforeActions/afterActions
-
-- When you want a single ordered list that makes the pipeline sequence explicit.
-- When the responder is a forward (proxy) and you also want side-effect forwards, all in one ordered list.
-- When you want side-effects both before and after the response in a single declaration.
-
-**Backward compatibility:** existing expectations using `beforeActions` and/or `afterActions` with a top-level primary
-action work unchanged. The `steps` field is an alternative — you do not need to migrate.
-
-### Step shape
-
-Each step specifies exactly one action target:
-
-| Field | Can be responder? | Description |
-| --- | --- | --- |
-| `httpResponse` | Yes | Static or templated response. |
-| `httpForward` | Yes | Proxy forward. As a side-effect, the upstream response is discarded. |
-| `httpOverrideForwardedRequest` | Yes | Forward with request/response overrides. |
-| `httpClassCallback` | Yes | Server-side class callback (a callback plugin on this server). |
-| `httpObjectCallback` | Yes | WebSocket object callback. |
-| `httpRequest` | No (side-effect only) | Webhook — fires an HTTP request. This is the only target that can *block* in a pre-responder step. |
-| `httpError` | Yes (solo only) | Connection-level error. Must be the only step — cannot combine with other steps. |
-
-Each step also supports:
-
-- `responder` (boolean) — exactly one step must have `responder: true`.
-- `delay` — delay before the step runs.
-- `blocking`, `timeout`, `failurePolicy` — for pre-responder side-effect steps (same semantics as before-action
-  controls).
-
-### Validation rules
-
-- Exactly one step must be the responder (`responder: true`).
-- Each step must have exactly one action target.
-- `httpError` cannot be combined with other steps — it must be the only step.
-- `httpRequest` (webhook) cannot be a responder — it is side-effect-only.
-- `steps` cannot be combined with `beforeActions` — use steps for the full ordered pipeline.
-- `steps` cannot be combined with a top-level response action (e.g. `httpResponse`, `httpForward`) — the responder step
-  defines the action.
-- `steps` *can* coexist with `afterActions` — after-actions fire after the entire steps pipeline completes.
-
-Invalid combinations are rejected at expectation creation time with a clear error message.
-
-### Example — webhook then forward-replace responder
-
-In this pipeline:
-
-1. The audit webhook runs first (blocking, fail-fast — if it fails, the client gets `502`).
-2. The forward-replace responder proxies the request upstream with an added header, and its response is returned to the
-   client.
-3. The analytics webhook runs after the response as a fire-and-forget side-effect.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-import static org.mockserver.model.ExpectationStep.step;
-
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/order")
-    )
-    .withSteps(
-        step()
-            .withHttpRequest(request().withMethod("POST").withPath("/audit").withHeader("Host", "audit.svc:8080"))
-            .withBlocking(true)
-            .withTimeout(seconds(3))
-            .withFailurePolicy(FailurePolicy.FAIL_FAST),
-        step()
-            .withHttpOverrideForwardedRequest(
-                forwardOverriddenRequest()
-                    .withRequestOverride(request().withHeader("X-Audited", "true"))
-            )
-            .withResponder(true),
-        step()
-            .withHttpRequest(request().withMethod("POST").withPath("/analytics").withHeader("Host", "analytics.svc:8080"))
-    )
-    .upsert();
-    // When steps are present, the responder step defines the primary action.
-    // Use .upsert() to submit the expectation without setting a redundant
-    // top-level action (the server rejects steps + a top-level action).
-```
-
-**JavaScript**
-
-```java
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/order"
-    },
-    "steps": [
-        {
-            "httpRequest":   { "method": "POST", "path": "/audit", "headers": { "Host": [ "audit.svc:8080" ] } },
-            "blocking":      true,
-            "timeout":       { "timeUnit": "SECONDS", "value": 3 },
-            "failurePolicy": "FAIL_FAST"
-        },
-        {
-            "httpOverrideForwardedRequest": {
-                "requestOverride": { "headers": { "X-Audited": [ "true" ] } }
-            },
-            "responder": true
-        },
-        {
-            "httpRequest": { "method": "POST", "path": "/analytics", "headers": { "Host": [ "analytics.svc:8080" ] } }
-        }
-    ]
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import (
-    MockServerClient, Delay, Expectation, ExpectationStep,
-    HttpOverrideForwardedRequest, HttpRequest
-)
-
-client = MockServerClient("localhost", 1080)
-client.upsert(
-    Expectation(
-        http_request=HttpRequest(method="POST", path="/order"),
-        steps=[
-            ExpectationStep(
-                http_request=HttpRequest(method="POST", path="/audit",
-                                         headers={"Host": ["audit.svc:8080"]}),
-                blocking=True,
-                timeout=Delay(time_unit="SECONDS", value=3),
-                failure_policy="FAIL_FAST",
-            ),
-            ExpectationStep(
-                http_override_forwarded_request=HttpOverrideForwardedRequest(
-                    request_override=HttpRequest(headers={"X-Audited": ["true"]})
-                ),
-                responder=True,
-            ),
-            ExpectationStep(
-                http_request=HttpRequest(method="POST", path="/analytics",
-                                          headers={"Host": ["analytics.svc:8080"]}),
-            ),
-        ],
-    )
-)
-# When steps is set the responder step defines the primary action.
-# Do not also set http_response / http_forward on the Expectation — the server
-# rejects an expectation that combines steps with a top-level response action.
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-  HttpRequest.new(method: 'POST', path: '/order')
-).with_steps([
-  ExpectationStep.new(
-    http_request:   HttpRequest.new(method: 'POST', path: '/audit',
-                                    headers: { 'Host' => ['audit.svc:8080'] }),
-    blocking:       true,
-    timeout:        Delay.new(time_unit: 'SECONDS', value: 3),
-    failure_policy: 'FAIL_FAST'
-  ),
-  ExpectationStep.new(
-    http_override_forwarded_request: HttpOverrideForwardedRequest.new(
-      request_override: HttpRequest.new(headers: { 'X-Audited' => ['true'] })
-    ),
-    responder: true
-  ),
-  ExpectationStep.new(
-    http_request: HttpRequest.new(method: 'POST', path: '/analytics',
-                                   headers: { 'Host' => ['analytics.svc:8080'] })
-  )
-])
-# When steps is set the responder step defines the primary action.
-# Do not also call .respond() or .forward() — the server rejects steps
-# combined with a top-level response action.
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-blocking := true
-responder := true
-client := mockserver.New("localhost", 1080)
-client.Upsert(mockserver.Expectation{
-    HttpRequest: &mockserver.HttpRequest{Method: "POST", Path: "/order"},
-    Steps: []mockserver.ExpectationStep{
-        {
-            HttpRequest:   &mockserver.HttpRequest{Method: "POST", Path: "/audit",
-                Headers: map[string][]string{"Host": {"audit.svc:8080"}}},
-            Blocking:      &blocking,
-            Timeout:       &mockserver.Delay{TimeUnit: "SECONDS", Value: 3},
-            FailurePolicy: mockserver.FailurePolicyFailFast,
-        },
-        {
-            HttpOverrideForwardedRequest: &mockserver.HttpOverrideForwardedRequest{
-                RequestOverride: &mockserver.HttpRequest{Headers: map[string][]string{"X-Audited": {"true"}}},
-            },
-            Responder: &responder,
-        },
-        {
-            HttpRequest: &mockserver.HttpRequest{Method: "POST", Path: "/analytics",
-                Headers: map[string][]string{"Host": {"analytics.svc:8080"}}},
-        },
-    },
-})
-// When steps are present the responder step defines the primary action, so
-// submit with Upsert and do not set a top-level response action.
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Upsert(new Expectation
-{
-    HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/order"),
-    Steps = new List<ExpectationStep>
-    {
-        new ExpectationStep
-        {
-            HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/audit").WithHeader("Host", "audit.svc:8080"),
-            Blocking = true,
-            Timeout = new Delay { TimeUnit = TimeUnit.SECONDS, Value = 3 },
-            FailurePolicy = ActionFailurePolicy.FAIL_FAST
-        },
-        new ExpectationStep
-        {
-            HttpOverrideForwardedRequest = new HttpOverrideForwardedRequest
-            {
-                HttpRequest = HttpRequest.Request().WithHeader("X-Audited", "true")
-            },
-            Responder = true
-        },
-        new ExpectationStep
-        {
-            HttpRequest = HttpRequest.Request().WithMethod("POST").WithPath("/analytics").WithHeader("Host", "analytics.svc:8080")
-        }
-    }
-});
-// When steps are present the responder step defines the primary action, so
-// submit with Upsert and do not set a top-level response action.
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{
-    ClientBuilder, Delay, Expectation, ExpectationStep,
-    HttpOverrideForwardedRequest, HttpRequest,
-};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.upsert(&[
-    Expectation::new(HttpRequest::new().method("POST").path("/order"))
-        .step(ExpectationStep {
-            http_request: Some(
-                HttpRequest::new().method("POST").path("/audit").header("Host", "audit.svc:8080"),
-            ),
-            blocking: Some(true),
-            timeout: Some(Delay::seconds(3)),
-            failure_policy: Some("FAIL_FAST".to_string()),
-            ..ExpectationStep::new()
-        })
-        .step(ExpectationStep {
-            http_override_forwarded_request: Some(
-                HttpOverrideForwardedRequest::new()
-                    .request_override(HttpRequest::new().header("X-Audited", "true")),
-            ),
-            responder: Some(true),
-            ..ExpectationStep::new()
-        })
-        .step(ExpectationStep {
-            http_request: Some(
-                HttpRequest::new().method("POST").path("/analytics").header("Host", "analytics.svc:8080"),
-            ),
-            ..ExpectationStep::new()
-        }),
-]).unwrap();
-// When steps are present the responder step defines the primary action, so
-// submit with upsert and do not set a top-level response action.
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-$client->upsertExpectation(Expectation::fromArray([
-    'httpRequest' => ['method' => 'POST', 'path' => '/order'],
-    'steps' => [
-        [
-            'httpRequest'   => ['method' => 'POST', 'path' => '/audit', 'headers' => ['Host' => ['audit.svc:8080']]],
-            'blocking'      => true,
-            'timeout'       => ['timeUnit' => 'SECONDS', 'value' => 3],
-            'failurePolicy' => 'FAIL_FAST',
-        ],
-        [
-            'httpOverrideForwardedRequest' => [
-                'requestOverride' => ['headers' => ['X-Audited' => ['true']]],
-            ],
-            'responder' => true,
-        ],
-        [
-            'httpRequest' => ['method' => 'POST', 'path' => '/analytics', 'headers' => ['Host' => ['analytics.svc:8080']]],
-        ],
-    ],
-]));
-// When steps is set the responder step defines the primary action, so do not
-// also set a top-level response action — the server rejects that combination.
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "POST",
-    "path" : "/order"
-  },
-  "steps" : [
-    {
-      "httpRequest"   : { "method" : "POST", "path" : "/audit", "headers" : { "Host" : [ "audit.svc:8080" ] } },
-      "blocking"      : true,
-      "timeout"       : { "timeUnit" : "SECONDS", "value" : 3 },
-      "failurePolicy" : "FAIL_FAST"
-    },
-    {
-      "httpOverrideForwardedRequest" : {
-        "requestOverride" : { "headers" : { "X-Audited" : [ "true" ] } }
+      httpRequest: {
+        method: 'POST',
+        path: '/warehouse/notifications',
+        headers: { Host: ['localhost:1080'] },
+        body: 'new order from {$request.body#/customer}',
       },
-      "responder" : true
     },
+  ],
+});
+```
+
+**Python**
+
+```python
+from mockserver import MockServerClient, AfterAction, Expectation, HttpRequest, HttpResponse
+
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.upsert(
+    Expectation(
+        http_request=HttpRequest(method="POST", path="/orders"),
+        http_response=HttpResponse(status_code=201),
+        after_actions=[
+            AfterAction(
+                http_request=HttpRequest(
+                    method="POST",
+                    path="/warehouse/notifications",
+                    headers={"Host": ["localhost:1080"]},
+                    body="new order from {$request.body#/customer}",
+                )
+            )
+        ],
+    )
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "POST", "path": "/orders" },
+  "httpResponse": { "statusCode": 201 },
+  "afterActions": [
     {
-      "httpRequest" : { "method" : "POST", "path" : "/analytics", "headers" : { "Host" : [ "analytics.svc:8080" ] } }
+      "httpRequest": {
+        "method": "POST",
+        "path": "/warehouse/notifications",
+        "headers": { "Host": ["localhost:1080"] },
+        "body": "new order from {$request.body#/customer}"
+      }
     }
   ]
 }'
@@ -1347,26 +123,315 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 
 <!-- /tabs -->
 
-**Note:** When `steps` is present, the primary action is determined by the responder step. Use `.upsert()` to submit the
-expectation without setting a redundant top-level action. Using `.respond()` or `.forward()` would set a top-level
-action that conflicts with the steps pipeline, and the server would reject the expectation. `afterActions` are still
-allowed alongside `steps` and fire after the entire steps pipeline completes.
+Give the warehouse an expectation too, so that it answers, then place an order:
 
-## Notes
+```bash status=201,201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "POST", "path": "/warehouse/notifications" },
+  "httpResponse": { "statusCode": 202 }
+}'
+curl -i -X POST http://localhost:1080/orders -d '{"customer": "c-1001"}'
+```
 
-- An expectation without `beforeActions`, `afterActions`, or `steps` behaves exactly as before — these fields are fully
-  optional and backward compatible.
-- After-actions never affect the client response; even on a `FAIL_FAST` before-action abort, the `502` counts as the
-  response and any after-actions still fire.
-- Webhook responses are discarded — these actions are about side-effects, not about composing the client response.
-- The `steps` field is an alternative to `beforeActions` + a top-level primary action. When `steps` is present it
-  determines the dispatch pipeline; the responder step's action becomes the primary action. `steps` cannot be combined
-  with `beforeActions` or a top-level response action (the server rejects such expectations), but `afterActions` still
-  fire after the steps pipeline completes.
+The order gets its `201` at once; the notification follows. A moment later the warehouse has received it, with the
+customer filled in from the order's body:
 
----
+```bash status=202
+sleep 1
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "path": "/warehouse/notifications", "body": "new order from c-1001" },
+  "times": { "atLeast": 1, "atMost": 1 }
+}'
+```
 
-*Derived from MockServer's documentation, [Before & After Actions](https://www.mock-server.com/mock_server/before_and_after_actions.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+An after-action never changes or delays the response: whatever the webhook's target answers, or if it cannot be
+reached, the client has its response already. Its answer is discarded and a failure is logged. Several after-actions
+run independently of each other.
+
+## Use values from the request in a webhook
+
+A webhook's fields can hold **runtime expressions**, which the server replaces with values of the request that
+triggered it before sending:
+
+| Expression | Value |
+| --- | --- |
+| `{$url}` | the request's scheme, `Host` and path, as `http://localhost:1080/orders` |
+| `{$request.method}` | the method |
+| `{$request.path.sku}` | a path parameter |
+| `{$request.query.currency}` | a query parameter |
+| `{$request.header.X-Request-Id}` | a header |
+| `{$request.body#/customer}` | a field of a JSON body, by [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) |
+
+They are resolved in the webhook's path, header values and body. A value that is missing becomes empty text. A path
+that resolves to an absolute URL, such as `{$request.body#/callbackUrl}`, also sets the webhook's host and scheme, so
+the code under test can say where its callback goes. These are the expressions of OpenAPI callbacks
+([OpenAPI](openapi.md)).
+
+### Build the webhook from a template
+
+For more than placing values, such as a JSON body, a condition or a generated value, give the webhook as
+`httpRequestTemplate`: a Mustache or Velocity [response template](response-templates.md) whose output is the whole
+request, `Host` header included. It sees the triggering request as `request`, with every helper. When a payment is
+taken, this one books it in the ledger:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation --data-binary @- <<'EOF'
+{
+  "httpRequest": { "method": "POST", "path": "/payments" },
+  "httpResponse": { "statusCode": 201 },
+  "afterActions": [
+    {
+      "httpRequestTemplate": {
+        "templateType": "VELOCITY",
+        "template": "{ 'method': 'POST', 'path': '/ledger/entries', 'headers': { 'Host': [ 'localhost:1080' ] }, 'body': { 'amount': '$!esc.java($jsonPath.find(\"$.amount\"))', 'bookedAt': '$!now_iso_8601' } }"
+      }
+    }
+  ]
+}
+EOF
+```
+
+The ledger receives `{"amount": "19.99", "bookedAt": "..."}` for a payment of `{"amount": "19.99"}`.
+
+- A template that fails, or whose output is not a valid request, is logged and nothing is sent.
+- Runtime expressions are not applied to a templated webhook; the template reads the request itself. It sees only the
+  request, not the response the client got. Its own `delay`, `responseOverride` and `responseModifier` are ignored:
+  use the action's `delay`.
+- A `JAVASCRIPT` template is not run by this server: it fails, and nothing is sent.
+
+> [!WARNING]
+> The template's output is parsed as the webhook, so a request value written into it unescaped can add fields, such
+> as a `Host` that sends the webhook, and any credentials in its headers, to a server of the caller's choosing. In
+> Velocity, escape values inside JSON strings with `$esc.java(...)`, and in a path with `$esc.url(...)`. Mustache's
+> `{{ }}` escapes HTML, which stops a quote but not a trailing backslash: prefer Velocity for values from the request.
+> Never build the host, port or URL from the request unless you trust every caller, and turn on
+> `forwardProxyBlockPrivateNetworks` ([Configuration](configuration.md)) where webhook destinations can come from
+> requests: it refuses private, loopback and link-local addresses.
+
+## Wait for a dependency before answering
+
+A before-action that sends a webhook holds the response until the webhook is answered. With
+`"failurePolicy": "FAIL_FAST"`, a webhook that cannot be sent, or gets no answer within `timeout`, replaces the
+response with `502 Bad Gateway`. Here each account lookup first asks a fraud-check service, and gives up after two
+seconds:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+import static org.mockserver.model.AfterAction.beforeAction;
+
+import org.mockserver.model.Delay;
+import org.mockserver.model.FailurePolicy;
+
+mockServer
+    .when(request().withMethod("GET").withPath("/accounts/c-1001"))
+    .withBeforeActions(
+        beforeAction()
+            .withHttpRequest(
+                request()
+                    .withMethod("GET")
+                    .withPath("/fraud-check/c-1001")
+                    .withHeader("Host", "localhost:1080")
+            )
+            .withTimeout(Delay.seconds(2))
+            .withFailurePolicy(FailurePolicy.FAIL_FAST)
+    )
+    .respond(response().withBody("{\"customer\": \"c-1001\", \"status\": \"ACTIVE\"}"));
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.mockAnyResponse({
+  httpRequest: { method: 'GET', path: '/accounts/c-1001' },
+  httpResponse: { body: JSON.stringify({ customer: 'c-1001', status: 'ACTIVE' }) },
+  beforeActions: [
+    {
+      httpRequest: { method: 'GET', path: '/fraud-check/c-1001', headers: { Host: ['localhost:1080'] } },
+      timeout: { timeUnit: 'SECONDS', value: 2 },
+      failurePolicy: 'FAIL_FAST',
+    },
+  ],
+});
+```
+
+**Python**
+
+```python
+from mockserver import Delay
+
+mock_server.upsert(
+    Expectation(
+        http_request=HttpRequest(method="GET", path="/accounts/c-1001"),
+        http_response=HttpResponse(body='{"customer": "c-1001", "status": "ACTIVE"}'),
+        before_actions=[
+            AfterAction(
+                http_request=HttpRequest(
+                    method="GET", path="/fraud-check/c-1001", headers={"Host": ["localhost:1080"]}
+                ),
+                timeout=Delay(time_unit="SECONDS", value=2),
+                failure_policy="FAIL_FAST",
+            )
+        ],
+    )
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/accounts/c-1001" },
+  "httpResponse": { "body": "{\"customer\": \"c-1001\", \"status\": \"ACTIVE\"}" },
+  "beforeActions": [
+    {
+      "httpRequest": {
+        "method": "GET",
+        "path": "/fraud-check/c-1001",
+        "headers": { "Host": ["localhost:1080"] }
+      },
+      "timeout": { "timeUnit": "SECONDS", "value": 2 },
+      "failurePolicy": "FAIL_FAST"
+    }
+  ]
+}'
+```
+
+<!-- /tabs -->
+
+The fraud check is answered by the server itself, so the lookup succeeds. A before-action gates on reaching the
+dependency, not on its status: even the `404` the fraud check gets here, with no expectation for it, lets the
+response through.
+
+```bash
+curl -s http://localhost:1080/accounts/c-1001; echo
+```
+
+```text
+{"customer": "c-1001", "status": "ACTIVE"}
+```
+
+When the fraud-check service is down, the client gets `502` and a body that says why. Point a second account's check
+at a port where nothing listens:
+
+```bash status=201,502
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/accounts/c-2002" },
+  "httpResponse": { "body": "{\"customer\": \"c-2002\", \"status\": \"ACTIVE\"}" },
+  "beforeActions": [
+    {
+      "httpRequest": { "method": "GET", "path": "/fraud-check/c-2002", "headers": { "Host": ["localhost:1"] } },
+      "failurePolicy": "FAIL_FAST"
+    }
+  ]
+}'
+curl -i http://localhost:1080/accounts/c-2002
+```
+
+The `502` carries the reason as its body:
+
+```text
+before-action failed: Unable to connect to socket localhost/127.0.0.1:1
+```
+
+The default policy, `BEST_EFFORT`, logs the failure and answers as usual. A before-action with `"blocking": false`
+starts before the response and is not waited for, which makes it a notification sent ahead of the response.
+
+## Run several steps in order
+
+`steps` describes the whole pipeline in one ordered list instead of `beforeActions`, an action and `afterActions`.
+Exactly one step is the `responder`, whose action is the response; the steps before it run like before-actions,
+those after it like after-actions. A refund below is first booked in the ledger (the client gets `502` if the ledger
+cannot be reached), then accepted, then the warehouse is told:
+
+```bash status=201,201,202
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "POST", "path": "/ledger/entries" },
+  "httpResponse": { "statusCode": 201 }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "POST", "path": "/refunds" },
+  "steps": [
+    {
+      "httpRequest": { "method": "POST", "path": "/ledger/entries", "headers": { "Host": ["localhost:1080"] } },
+      "failurePolicy": "FAIL_FAST"
+    },
+    { "httpResponse": { "statusCode": 202, "body": "refund accepted" }, "responder": true },
+    {
+      "httpRequest": { "method": "POST", "path": "/warehouse/notifications", "headers": { "Host": ["localhost:1080"] } }
+    }
+  ]
+}'
+curl -i -X POST http://localhost:1080/refunds -d '{"order": "1001"}'
+```
+
+The server refuses a steps list it cannot run, answering `400` with the reason, such as `invalid expectation steps:
+steps must contain exactly one step with responder=true, but none found`. The rules:
+
+- exactly one step has `"responder": true`, and each step has exactly one target;
+- a webhook (`httpRequest`) cannot be the responder;
+- `httpError` must be the only step;
+- `steps` cannot be combined with `beforeActions`, nor with a response action at the top level of the expectation;
+  `afterActions` can, and run after the whole list.
+
+From the Java client, set the list with `withSteps(ExpectationStep...)` and send it with `upsert()`, not `respond()`,
+which would add a top-level action; in Python, `with_steps([...])`.
+
+## Reference
+
+### An action
+
+`beforeActions` and `afterActions` each take one action or a list. An action has one target and, optionally, a
+`delay` before it runs.
+
+| Target | What it does |
+| --- | --- |
+| `httpRequest` | sends a webhook, with runtime expressions resolved |
+| `httpRequestTemplate` | sends a webhook a Mustache or Velocity template builds |
+| `httpClassCallback` | calls a class a callback plugin exports ([Creating expectations](creating-expectations.md#class-callback)) |
+| `httpObjectCallback` | calls back a client connected over WebSocket |
+
+A before-action also takes:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `blocking` | `true` | whether the response waits for the webhook |
+| `timeout` | the server's `maxSocketTimeout` | how long a blocking webhook may take, as `{"timeUnit": "SECONDS", "value": 2}` |
+| `failurePolicy` | `BEST_EFFORT` | `FAIL_FAST` answers `502` when the webhook fails; `BEST_EFFORT` logs it and answers as usual |
+
+Only a webhook blocks: a callback before-action always runs without the response waiting, even when marked
+blocking. A webhook fails when it cannot be sent, its connection fails or it gets no
+answer in time; any status it gets back is an answer. A `FAIL_FAST` webhook that is refused because its destination
+is a private address (with `forwardProxyBlockPrivateNetworks` on) fails as well.
+
+### A step
+
+A step has one target and the fields `responder`, `delay`, `blocking`, `timeout` and `failurePolicy` (the last three
+for steps before the responder).
+
+| Target | Responder? |
+| --- | --- |
+| `httpResponse` | yes |
+| `httpForward`, `httpOverrideForwardedRequest` | yes; as a side step, the forwarded request's answer is discarded |
+| `httpClassCallback`, `httpObjectCallback` | yes |
+| `httpError` | yes, as the only step |
+| `httpRequest` | no; the only target that can block |
+
+### The order of events
+
+1. The before-actions (or the steps before the responder), in order. A failed `FAIL_FAST` webhook answers `502`, and
+   the action does not run.
+2. The action, which writes the response.
+3. The after-actions (or the steps after the responder), once the response is written. After a `502` from step 1,
+   the after-actions still run; the steps after the responder do not.
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| build a webhook or a response from the request | [Response templates](response-templates.md) |
+| check that the webhooks reached their target | [Verification](verification.md) |
+| answer callbacks from OpenAPI specifications | [OpenAPI](openapi.md) |
+| forward a request to a real service instead of answering | [Creating expectations](creating-expectations.md) |
