@@ -43,7 +43,7 @@ behind them are this server's; whether each client drives them against this serv
 | [Test fixture, auto-cleanup](#using-the-server-in-tests-per-language-fixtures) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ |
 | `retrieveAsCode` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Testcontainers module](testcontainers.md) | ✅ | ✅ | ✅ | — | ✅ | ✅ | ✅ | — |
-| Load scenario (start, status, stop) (*Load injection*) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Load scenario (start, status, stop) ([Load injection](load-injection.md)) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Notes on some cells:
 

@@ -302,7 +302,7 @@ Each client surfaces this in its own way:
   `retrieveActiveExpectations(requestDefinition, format)` *throw* instead of returning the error body as their result
   for any status of 400 or above: `400` raises `IllegalArgumentException`, `401` raises `AuthenticationException`, and
   every other status of 400 or above (including `500`) raises `ClientException`. Wrap calls to these two methods
-  accordingly (*Troubleshooting matching*, "Retrieving logs by correlation id").
+  accordingly ([Troubleshooting matching](troubleshooting-matching.md#retrieving-logs-by-correlation-id)).
 - **PHP:** the client raises `MockServerException` (it was `InvalidRequestException`).
 - **Rust:** the client raises `Error::UnexpectedStatus` (it was `Error::InvalidRequest`).
 - **Node, Python, Ruby, Go, .NET:** unchanged.

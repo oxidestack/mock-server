@@ -157,9 +157,10 @@ local [k3s](https://k3s.io) cluster (through [k3d](https://k3d.io)), so they nee
 
 | Example | What it covers |
 | --- | --- |
-| [load-injection-observability](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/kubernetes/load-injection-observability) | A one-command stack — the server, Prometheus, an OpenTelemetry Collector and Grafana — that drives a load scenario (*Load injection*) and draws every load-injection metric on a **provisioned Grafana dashboard**: active virtual users, throughput and request rates, p50/p90/p95/p99 latency, failures and status codes, throttling, data transfer, and the pod's CPU and memory. The same metrics are exposed over **both Prometheus and OpenTelemetry (OTLP)**, so the injector can be charted beside your system under test on one dashboard. |
+| [load-injection-observability](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/kubernetes/load-injection-observability) | A one-command stack — the server, Prometheus, an OpenTelemetry Collector and Grafana — that drives a load scenario ([Load injection](load-injection.md)) and draws every load-injection metric on a **provisioned Grafana dashboard**: active virtual users, throughput and request rates, p50/p90/p95/p99 latency, failures and status codes, throttling, data transfer, and the pod's CPU and memory. The same metrics are exposed over **both Prometheus and OpenTelemetry (OTLP)**, so the injector can be charted beside your system under test on one dashboard. |
 
-It shows the observability section of *Load injection* at work: `./run.sh` creates the cluster, starts the run and
+It shows the observability section of [Load injection](load-injection.md) at work: `./run.sh` creates the cluster,
+starts the run and
 opens Grafana on `localhost:3000`.
 
 > [!WARNING]

@@ -29,7 +29,7 @@ are available from the navigation bar at the top of the page:
   HTTP fault set covers error responses, dropped connections, latency, body corruption, slow-response chunking,
   quotas/rate limits, count and time windows, gradual degradation, and a GraphQL error envelope, with a TTL so chaos
   auto-expires
-- **[Performance](#performance)** — create and run load scenarios (*Load injection*):
+- **[Performance](#performance)** — create and run load scenarios ([Load injection](load-injection.md)):
   a stage-builder for VU and arrival-rate stages with ramp curves, live run status (current stage, target, active VUs),
   and a combined toggleable latency/throughput metrics graph
 - **[LLM Optimise](#llm-optimise)** — analyse captured LLM traffic for cost, token, latency, and
@@ -243,8 +243,8 @@ pages explain the underlying feature in full:
 | New Workspace | Open another workspace: its own view and search filters, shown as tabs below the title bar once there is more than one | — |
 | Keyboard Shortcuts | List the [keyboard shortcuts](#keyboard-shortcuts) | — |
 | Server Clock | Freeze or advance the server's clock to test time-sensitive behaviour | [Clock control](clock-control.md) |
-| Explain Unmatched Requests | Show why a request did not match any expectation (closest-match diff); **Preview Fix** shows the smallest change that would make an expectation match, and **Apply Fix** makes it only when you select it | *Troubleshooting matching* |
-| Matcher Test Playground | Try a request against a candidate expectation and see whether, and why, it matches | *Troubleshooting matching* |
+| Explain Unmatched Requests | Show why a request did not match any expectation (closest-match diff); **Preview Fix** shows the smallest change that would make an expectation match, and **Apply Fix** makes it only when you select it | [Troubleshooting matching](troubleshooting-matching.md) |
+| Matcher Test Playground | Try a request against a candidate expectation and see whether, and why, it matches | [Troubleshooting matching](troubleshooting-matching.md) |
 | Server Configuration | View and edit configuration properties at runtime. Its **Server Info** tab shows the bound ports (with a control to bind another), the server version, a ready-to-copy proxy setup snippet (HTTPS proxy URL and shell / PowerShell environment variables, with a button to download the proxy's CA certificate), and the full effective configuration grouped by where each value came from (runtime, system property, environment variable, properties file, or default — plus an unrecognised-and-ignored group for any property name the server did not recognise) | [Configuration Properties](configuration.md) |
 | Operating Mode (SIMULATE / SPY / CAPTURE) | Controls how unmatched requests are handled — return 404, or forward to the real upstream and record | Operating Mode ([Isolating a single service](isolating-single-service.md)) |
 | Follow New Entries | Turn **Follow** on or off for every live panel at once (see [Following New Entries](#following-new-entries)) | — |
@@ -949,7 +949,8 @@ report as JSON or JUnit XML. **Clear all** and a scenario's delete button ask fo
 stop a running scenario. The same lifecycle is available over the control plane: `PUT /mockserver/loadScenario`
 registers a scenario, `PUT /mockserver/loadScenario/start` triggers it, `PUT /mockserver/loadScenario/stop` stops it,
 and `DELETE /mockserver/loadScenario` stops everything and clears the list. Enable `sloTrackingEnabled` as well to
-record latency / error SLO samples for the run. *Load injection* has the full REST API reference, safety caps, SLO integration, and
+record latency / error SLO samples for the run. [Load injection](load-injection.md) has the full REST API reference,
+safety caps, SLO integration, and
 Prometheus metric catalogue.
 
 ## LLM Optimise

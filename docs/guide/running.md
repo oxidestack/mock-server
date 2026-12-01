@@ -812,7 +812,8 @@ prints an error and exits with a non-zero status.
 #### Options for lint
 
 `lint` checks expectation files for mistakes that keep an expectation from matching: one that another always matches
-first, a path without a leading `/`, `times` of 0, and the other rules of *Troubleshooting matching*. It starts and
+first, a path without a leading `/`, `times` of 0, and the other rules of [Troubleshooting
+matching](troubleshooting-matching.md). It starts and
 contacts no server, and never changes the files. Several files are checked together, in the order given, so an
 expectation in one file that hides one in another is found. Each finding names its file and its position in that
 file, from 0:

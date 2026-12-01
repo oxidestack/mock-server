@@ -905,7 +905,7 @@ MOCKSERVER_LOG_LEVEL_OVERRIDES='{"MATCHING":"WARN","EXPECTATION_MANAGEMENT":"WAR
 ### Detailed match failures
 
 If true (the default) the log event recording that a request matcher did not match will include a detailed reason why
-each non matching field did not match. See Troubleshooting Matching (*Troubleshooting matching*) for how to use this
+each non matching field did not match. See [Troubleshooting matching](troubleshooting-matching.md) for how to use this
 when debugging.
 
 - **Type:** `boolean` · **Default:** `true`
@@ -2348,8 +2348,8 @@ two names are the same setting; set whichever you prefer.
 If true (the default) request matchers will fail on the first non-matching field, if false request matchers will compare
 all fields.
 
-Set to `false` when debugging matching issues to see all mismatching fields in a single log entry. See Troubleshooting
-Matching (*Troubleshooting matching*) for a step-by-step guide.
+Set to `false` when debugging matching issues to see all mismatching fields in a single log entry. See
+[Troubleshooting matching](troubleshooting-matching.md) for a step-by-step guide.
 
 - **Type:** `boolean` · **Default:** `true`
 - **Java:** `ConfigurationProperties.matchersFailFast(boolean enable)`
@@ -2416,7 +2416,8 @@ Example:
 
 ### Load generation metric labels
 
-Allowlist of custom load-scenario (*Load injection*) label names (comma-separated) that are added as extra, fixed
+Allowlist of custom load-scenario ([Load injection](load-injection.md)) label names (comma-separated) that are added as
+extra, fixed
 Prometheus labels on the `mock_server_load_*` metrics. Prometheus requires a fixed label-name set at registration time,
 so only the keys named here are exposed as Prometheus labels on those metrics — any custom label a scenario or step sets
 via `withLabels(...)` that is **not** listed here is silently dropped from Prometheus output, though every custom label
@@ -2425,7 +2426,8 @@ is always attached as an OpenTelemetry attribute regardless of this setting.
 When empty (the default), the Prometheus load metrics carry only the fixed structured labels (`scenario`, `run_id`,
 `step`, `route`, `method`, `status_class`). Set it once at startup to the label keys your load scenarios use (e.g.
 `env,region,team`) so they appear as Prometheus labels; it cannot be changed per-scenario because Prometheus label sets
-are fixed per metric. See Observability & Metrics (*Load injection*) for the full load-testing metrics reference.
+are fixed per metric. See [Observability and metrics](load-injection.md#observability-and-metrics) for the full
+load-testing metrics reference.
 
 - **Type:** `string` (comma-separated) · **Default:** `""` (empty — no extra Prometheus labels)
 - **Java:** `ConfigurationProperties.loadGenerationMetricLabels(String labels)`
@@ -5929,7 +5931,8 @@ Example:
 
 Some optional LLM features need mock-server to call a *real* LLM you already run — for example drift detection
 (replaying recorded fixtures against the live provider), exploratory semantic prompt matching, and the plain-language
-summary that `PUT /mockserver/explain?narrate=true` (*Troubleshooting matching*) adds when `llmExplainNarrationEnabled`
+summary that `PUT /mockserver/explain?narrate=true` ([Troubleshooting matching](troubleshooting-matching.md)) adds when
+`llmExplainNarrationEnabled`
 is on. These features are **off unless a backend is configured**, and they fail closed: if a configured backend times
 out or errors, the feature behaves exactly as if it were unconfigured and logs a single line. A real LLM call is never
 placed on the deterministic assertion/matching path.
@@ -6018,7 +6021,8 @@ ConfigurationProperties.llmSemanticMatchingEnabled(boolean enabled)
 -Dmockserver.llmSemanticMatchingEnabled=...   MOCKSERVER_LLM_SEMANTIC_MATCHING_ENABLED=...
 ```
 
-**Explain narration** — lets `PUT /mockserver/explain?narrate=true` (*Troubleshooting matching*) (and
+**Explain narration** — lets `PUT /mockserver/explain?narrate=true` ([Troubleshooting
+matching](troubleshooting-matching.md)) (and
 `explainUnmatched`) send the explanation, with credentials removed, to the backend above and return a short AI-generated
 summary beside it. Off by default, so no explanation leaves mock-server even when a backend is configured for other
 features; turn it on only if you are happy for explanations of your traffic to be sent to that LLM. Type: `boolean`
@@ -6713,8 +6717,8 @@ in iterations per second (`RATE`, open model), or **pauses**. Ramp stages use a 
 `EXPONENTIAL`. Per-iteration data variation is supported via templates (for example `$iteration.index`). mock-server
 reports per-scenario progress via `GET /mockserver/loadScenario` (list) / `GET /mockserver/loadScenario/{name}` and
 stops runs on `PUT /mockserver/loadScenario/stop`. The generated traffic feeds the same samples used by `PUT
-/mockserver/verifySLO`. Scenarios can be **preloaded at startup** from a JSON file. See Performance Testing / Load
-Injection (*Load injection*) for the full reference.
+/mockserver/verifySLO`. Scenarios can be **preloaded at startup** from a JSON file. See
+[Load injection](load-injection.md) for the full reference.
 
 **Loading is always allowed; triggering a run is off by default**: `PUT /mockserver/loadScenario/start` returns `403`
 until you enable load generation, so mock-server never self-generates traffic unless asked. Even when enabled, hard caps

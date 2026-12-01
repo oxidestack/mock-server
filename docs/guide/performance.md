@@ -8,8 +8,8 @@ of the run; this page explains them and links them, and does not copy them.
 | Page | Question it answers |
 | --- | --- |
 | [Performance](performance.md) | How much traffic can one instance **serve** as a mock? |
-| *Load injection* | How do I **drive** load from the server? |
-| *Load injection performance* | How much load can the server **inject**? |
+| [Load injection](load-injection.md) | How do I **drive** load from the server? |
+| [Load injection performance](load-injection-performance.md) | How much load can the server **inject**? |
 | [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) | The measured figures, with their run |
 
 > [!WARNING]

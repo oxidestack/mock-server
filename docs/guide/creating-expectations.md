@@ -34725,7 +34725,8 @@ CRUD simulations are independent of regular expectations and are cleared when mo
 
 - [Verification](verification.md) — assert that your code under test sent the requests you expected, with the right headers, body, and
   call count
-- *Troubleshooting matching* — work out why a request did not match the expectation you configured
+- [Troubleshooting matching](troubleshooting-matching.md) — work out why a request did not match the expectation you
+  configured
 - [Response templates](response-templates.md) — build dynamic responses from the incoming request using Velocity or
   Mustache templates
 - [Stateful scenarios](stateful-scenarios.md) — model multi-step, stateful API behaviour with sequential or cycling

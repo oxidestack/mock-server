@@ -98,7 +98,7 @@ mock-server -Dmockserver.initializationJsonPath="org/mockserver/server/initializ
 **Lint on load:** each time a JSON initializer file loads, at start-up and on every reload of a watched file,
 mock-server checks its expectations for mistakes that stop them matching, such as an expectation shadowed by one earlier
 in the same file or a path without a leading `/`. Every expectation is still loaded; any problems are written to the log
-as one `WARN` naming the file (see Linting Expectations (*Troubleshooting matching*)).
+as one `WARN` naming the file (see [Linting expectations](troubleshooting-matching.md#linting-expectations)).
 
 **Supported action types in JSON initializer files:** any expectation action that can be expressed in JSON is supported
 — the JSON initializer accepts the same expectation shape as the REST API and Java client. This includes, but is not
