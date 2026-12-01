@@ -398,7 +398,7 @@ failure are shown. Set `matchersFailFast=false` to see all fields.
 | --- | --- | --- |
 | `matchersFailFast` | `true` | When `true`, matching stops at the first non-matching field. Set to `false` to see all mismatching fields in a single log entry. |
 | `detailedMatchFailures` | `true` | When `true`, match failure log entries include detailed explanations of why each field did not match (expected vs actual values). |
-| `logLevel` | `INFO` | At `INFO` (default), all match results are logged with full detail. Set to `TRACE` for internal matcher-level diagnostics; *Logging and debugging* says how to set the log level and what each level reports. |
+| `logLevel` | `INFO` | At `INFO` (default), all match results are logged with full detail. Set to `TRACE` for internal matcher-level diagnostics; [Logging and debugging](debugging.md) says how to set the log level and what each level reports. |
 
 For full configuration details, see the [Configuration](configuration.md) page.
 
@@ -857,7 +857,8 @@ curl -X PUT "http://localhost:1080/mockserver/debugMismatch" -d '{
 
 <!-- /tabs -->
 
-This endpoint is also available to AI assistants through the MCP `debug_request_mismatch` tool (*MCP tools*).
+This endpoint is also available to AI assistants through the MCP
+[`debug_request_mismatch`](mcp-tools.md#debug_request_mismatch) tool.
 
 ## Suggested fixes for unmatched requests
 
@@ -911,7 +912,8 @@ curl -X PUT "http://localhost:1080/mockserver/explainUnmatched" \
 A suggested fix makes the expectation match *this* request: replacing a regex path or a placeholder value with the
 literal value from the request can make it narrower than you intended, so check the preview before applying.
 
-AI assistants can ask for the same fixes through the MCP `suggest_expectation_fix` tool (*MCP tools*).
+AI assistants can ask for the same fixes through the MCP
+[`suggest_expectation_fix`](mcp-tools.md#suggest_expectation_fix) tool.
 
 ## Retrieving logs by correlation ID
 
@@ -1277,7 +1279,7 @@ Fields are shortened here; each expectation entry also carries `expectationPath`
 counts that `explainUnmatched` returns, and the answer has a `timestamp`, a `note` that it was recomputed, and
 `expectationsLastChanged`.
 
-AI assistants can ask the same question through the MCP `explain_request` tool (*MCP tools*).
+AI assistants can ask the same question through the MCP [`explain_request`](mcp-tools.md#explain_request) tool.
 
 ### Plain-language summary from your own LLM (optional)
 
@@ -1346,7 +1348,8 @@ Lint runs in four places:
   problems.
 - **From the command line** — `mock-server lint expectations.json` checks expectation files with no server running (see
   [the command line's subcommands](running.md#subcommands)).
-- **From an AI assistant** — the MCP `lint_expectations` tool (*MCP tools*) runs the on-demand check.
+- **From an AI assistant** — the MCP [`lint_expectations`](mcp-tools.md#lint_expectations) tool runs the on-demand
+  check.
 
 | Rule | What it finds |
 | --- | --- |

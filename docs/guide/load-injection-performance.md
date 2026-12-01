@@ -363,9 +363,9 @@ connections to the target, so size the target and any intermediaries accordingly
 - [Load injection](load-injection.md) — how to build, run and observe the load scenarios that this page scales out
 - [Performance](performance.md) — how much traffic a single instance can *serve* as a mock (the other side of
   performance), with the [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page's measured figures
-- *Centralised deployment* — running the server as a cluster behind a load balancer for serving scale and high
+- [Centralised deployment](centralised-deployment.md) — running the server as a cluster behind a load balancer for serving scale and high
   availability
-- *Chaos testing* — inject faults alongside load to verify resilience under stress
+- [Chaos testing](chaos-testing.md) — inject faults alongside load to verify resilience under stress
 
 ---
 

@@ -3372,7 +3372,7 @@ A passing response body looks like:
 
 SLO samples are cleared on server reset. Both load-scenario traffic and real proxied traffic are recorded under the same
 `FORWARD` scope, keyed by host — use `upstreamHosts` or a narrow `EXPLICIT` window to scope a verdict to a specific run.
-See also *Load injection* for driving synthetic traffic that feeds the SLO sample store.
+See also [Load injection](load-injection.md) for driving synthetic traffic that feeds the SLO sample store.
 
 ## Dashboard UI
 
@@ -4490,7 +4490,8 @@ incomplete RPC as a success. Register the profile via `PUT /mockserver/grpcChaos
 
 ## Related pages
 
-- *Load injection* — drive synthetic API traffic with multi-stage VU or arrival-rate profiles and assert SLOs over the
+- [Load injection](load-injection.md) — drive synthetic API traffic with multi-stage VU or arrival-rate profiles and
+  assert SLOs over the
   results — the natural complement to chaos testing
 - [Transparent proxy](transparent-proxy.md) — deploy mock-server in-path as a transparent sidecar so you can inject the
   faults above into live traffic without changing application config

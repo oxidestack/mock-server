@@ -1,6 +1,7 @@
 # Logging and debugging
 
-**If your expectations are not matching requests,** see the *Troubleshooting matching* guide for a step-by-step
+**If your expectations are not matching requests,** see the [Troubleshooting matching](troubleshooting-matching.md)
+guide for a step-by-step
 debugging checklist and common pitfalls.
 
 **For any other symptom** — a 502 from forwarding, a failed TLS handshake, an empty dashboard, an unexpected
@@ -20,7 +21,7 @@ mock-server supports the following features to simplify debugging
   - **[logs](#retrieving-recorded-logs)**
   - **[metrics](#retrieving-metrics)**
 - Configurable [log level](#logging)
-- A debug mismatch endpoint (*Troubleshooting matching*) to programmatically
+- A debug mismatch endpoint ([Troubleshooting matching](troubleshooting-matching.md)) to programmatically
   analyze why requests don't match expectations
 - Clear and simple log messages for all actions
 - JSON Schema validation of all requests to the REST API, with clear failure messages

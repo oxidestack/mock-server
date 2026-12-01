@@ -27,11 +27,11 @@ The server's **load scenarios** are a declarative, bounded load generator. A loa
 templated request *steps* driven through a sequence of *stages* (a *load profile*), with per-iteration variable data.
 Each stage either holds or ramps the number of concurrent **virtual users** (`VU`, closed model), holds or ramps an
 **arrival rate** in iterations per second (`RATE`, open model), or **pauses**. Results feed both the metrics histograms
-and the SLO sample store, so a load run can be asserted with `PUT /mockserver/verifySLO` (*Chaos testing*, "SLO
-resilience verdicts").
+and the SLO sample store, so a load run can be asserted with `PUT /mockserver/verifySLO` ([SLO resilience
+verdicts](chaos-testing.md#slo-resilience-verdicts)).
 
-This makes the server useful for **resilience verification**: inject a chaos fault (*Chaos testing*), apply load, then
-assert that your SLOs held, all from a single control plane, with no external load tool.
+This makes the server useful for **resilience verification**: inject a chaos fault ([Chaos testing](chaos-testing.md)),
+apply load, then assert that your SLOs held, all from a single control plane, with no external load tool.
 
 To drive more load than one instance gives, run instances in parallel: [Load injection
 performance](load-injection-performance.md) says how injection scales across many instances.
@@ -4752,8 +4752,8 @@ curl -s -w "\n%{http_code}" -X PUT http://localhost:1080/mockserver/verifySLO \
 
 <!-- /tabs -->
 
-*Chaos testing* ("SLO resilience verdicts") has the full `verifySLO` reference, including window types, all SLI options
-and the response body schema.
+[SLO resilience verdicts](chaos-testing.md#slo-resilience-verdicts) has the full `verifySLO` reference, including window
+types, all SLI options and the response body schema.
 
 **Scope note:** the SLO sample store records load-scenario traffic and real proxied traffic under the same `FORWARD`
 scope, keyed by target host. When asserting SLOs over a load run, use a narrow `window` that covers only the load period
@@ -4794,8 +4794,8 @@ docker run -p 1080:1080 \
 curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_'
 ```
 
-*Observability* has the full Prometheus and OpenTelemetry configuration reference (the `mock_server_load_*` family feeds
-into the same pipeline).
+[Observability](observability.md) has the full Prometheus and OpenTelemetry configuration reference (the
+`mock_server_load_*` family feeds into the same pipeline).
 
 All per-request metrics carry six fixed labels so you can slice and dice without extra queries:
 
@@ -5084,19 +5084,19 @@ The Prometheus endpoint requires `metricsEnabled=true`; OTLP export additionally
   instances, and how to measure it
 - [Dashboard](dashboard.md#performance) — build, run and monitor load scenarios from the UI (see [Dashboard
   UI](#dashboard-ui-run-and-edit-load-tests) above)
-- *Chaos testing* — inject faults alongside load to verify resilience under stress, and assert with `verifySLO` that
-  latency and error-rate objectives held during the load run
+- [Chaos testing](chaos-testing.md) — inject faults alongside load to verify resilience under stress, and assert with
+  `verifySLO` that latency and error-rate objectives held during the load run
 - [In-run thresholds and verdicts](#in-run-thresholds-and-verdicts) — fail the run the moment a metric breaches its
   budget (this page)
 - [Summary report](#summary-report) — JSON and JUnit XML CI artifacts from a completed run (this page)
 - [Response templates](response-templates.md) — the Velocity and Mustache template engines used for `path`, `body` and
   header rendering in steps
-- *Record and replay* — configure the server as a proxy to record real traffic for use with
+- [Record and replay](record-and-replay.md) — configure the server as a proxy to record real traffic for use with
   [generateFromRecording](#generate-a-scenario-from-recorded-traffic)
 - [OpenAPI and WSDL](openapi.md) — import an OpenAPI spec; the same spec can seed a load scenario with
   [generateFromOpenAPI](#generate-a-scenario-from-an-openapi-spec)
-- *Observability* — Prometheus and OpenTelemetry configuration; the `mock_server_load_*` family feeds into the same
-  pipeline
+- [Observability](observability.md) — Prometheus and OpenTelemetry configuration; the `mock_server_load_*` family feeds
+  into the same pipeline
 
 - [Observability and metrics](#observability-and-metrics) — load-specific metrics, custom labels, exemplars and PromQL
   examples (this page)

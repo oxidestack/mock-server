@@ -599,7 +599,7 @@ expectations and returns detailed mismatch information. Results are ranked by cl
 and each mismatched field includes an actionable remediation hint.
 
 **Note:** This functionality is also available as a REST API endpoint (`PUT /mockserver/debugMismatch`) and via MockServer's
-Java client (`mockServerClient.debugMismatch(request)`). See *Troubleshooting matching* for
+Java client (`mockServerClient.debugMismatch(request)`). See [Troubleshooting matching](troubleshooting-matching.md) for
 details.
 
 **Tip:** If you want to diagnose mismatches after a test run without reconstructing requests, use
@@ -724,7 +724,7 @@ none. Find the correlation ID with [`retrieve_logs`](#retrieve_logs): every log 
 
 The answer is worked out again when you ask, against the expectations as they are now, so it says whether they have
 changed since the request arrived. Asking changes nothing: no `Times` are used up and no scenario moves. The fields and
-reasons are described in *Troubleshooting matching*.
+reasons are described in [Troubleshooting matching](troubleshooting-matching.md).
 
 **Note:** This functionality is also available as a REST API endpoint (`PUT /mockserver/explain?correlationId=<id>`).
 
@@ -909,7 +909,8 @@ fails, rather than overwriting, if the expectation has been edited since. Pass `
 expectation only.
 
 Nothing is applied. To apply a fix, patch the expectation's JSON and send it with [`raw_expectation`](#raw_expectation),
-keeping its `id` so it replaces the original. The fixes are described in *Troubleshooting matching*.
+keeping its `id` so it replaces the original. The fixes are described in [Troubleshooting
+matching](troubleshooting-matching.md).
 
 **Note:** This is `PUT /mockserver/explainUnmatched` with `"suggestFixes": true`, keeping only the expectations that
 have a suggested fix. [`explain_unmatched_requests`](#explain_unmatched_requests) returns every comparison.
@@ -963,7 +964,7 @@ parameters it checks the active expectations; pass `expectations` to check expec
 advisory: nothing is rejected or changed, and expectations passed in are not stored.
 
 **Note:** This functionality is also available as a REST API endpoint (`PUT /mockserver/lint`) and from the command line
-(`mockserver lint`); the rules are described in *Troubleshooting matching*.
+(`mockserver lint`); the rules are described in [Troubleshooting matching](troubleshooting-matching.md).
 
 | Parameter | Type | Required | Description |
 |----|----|----|----|

@@ -36,14 +36,14 @@ you open the full checklist:
 - The response carries an `x-mockserver-closest-match-hint` header (enabled by default, `closestMatchHintEnabled`)
   naming the closest-matching expectation and what differed.
 - `PUT /mockserver/debugMismatch` re-runs the request against every active expectation and returns, per expectation,
-  which fields matched and which didn't; see *Troubleshooting matching*.
+  which fields matched and which didn't; see [Troubleshooting matching](troubleshooting-matching.md).
 - `PUT /mockserver/explainUnmatched` re-evaluates recent unmatched requests already recorded in the log against the
   current expectations and ranks the closest matches, within a bounded evaluation budget. With `"suggestFixes": true`
   it also suggests the smallest change to each close expectation that would make it match, which you can preview and
-  apply from the dashboard; see *Troubleshooting matching*.
+  apply from the dashboard; see [Troubleshooting matching](troubleshooting-matching.md).
 
 For the full step-by-step checklist (is the expectation still active, did the request arrive, common pitfalls like
-trailing slashes or regex metacharacters), see *Troubleshooting matching*.
+trailing slashes or regex metacharacters), see [Troubleshooting matching](troubleshooting-matching.md).
 
 ### The request matched, but you still got a 404
 
@@ -266,7 +266,7 @@ after `reset`. Restart the server and point the forward at another host or path.
 ## Related pages
 
 - [Logging and debugging](debugging.md): retrieving expectations, requests, logs and metrics
-- *Troubleshooting matching*: the full 404 debugging checklist and common matching pitfalls
+- [Troubleshooting matching](troubleshooting-matching.md): the full 404 debugging checklist and common matching pitfalls
 - [HTTPS and TLS](tls.md): TLS troubleshooting
 - *Debugging with AI*: using the MCP tools to debug mismatches conversationally
 

@@ -286,7 +286,8 @@ The assistant will:
 - [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
   against an OpenAPI spec
 - *Logging and debugging* — traditional (non-AI) debugging approaches
-- *Troubleshooting matching* — step-by-step checklist, common pitfalls, and the debug mismatch endpoint
+- [Troubleshooting matching](troubleshooting-matching.md) — step-by-step checklist, common pitfalls, and the debug
+  mismatch endpoint
 
 ## AI integration — see also
 
