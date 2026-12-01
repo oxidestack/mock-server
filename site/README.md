@@ -32,10 +32,15 @@ Nothing is copied into this directory by hand. Every build runs [`scripts/stage.
 | `[Configuration](configuration.md#server)` becomes `/mock-server/configuration/#server`; a link to any other file of the repository becomes a link to it on GitHub | right on GitHub, a 404 on the site, which carries only the documentation |
 | `<name>` outside code becomes `&lt;name>` | a renderer reads it as an HTML tag and drops it |
 | An image, `![…](site/src/assets/…)`, is linked relative to the staged page; an image of another file of the repository fails the staging | a GitHub page is no image, and a file under `src/` is bundled by the build |
+| A GitHub alert, `> [!WARNING]`, becomes a Starlight aside (NOTE and IMPORTANT a note, TIP a tip, WARNING a caution, CAUTION a danger) | Starlight has no alerts |
+| A tab group, `<!-- tabs -->`, a `**Label**` line before each tab, `<!-- /tabs -->`, becomes Starlight's `<Tabs syncKey="lang">`, and its page is staged as MDX (its comments dropped, its autolinks made links, its braces escaped) | on GitHub the group reads as labelled blocks; tabs are an MDX component |
+| A fence's words for the example check (`status=…`, `expectation`, `nocheck`) are taken out of its info string | they steer `tools/docs/examples.py` and mean nothing to the highlighter |
 
 `src/content/docs/`, `dist/`, `.astro/` and `node_modules/` are build output, ignored by git: edit `README.md` or
 `docs/guide/…`, never a staged page. A new guide page is staged by being there; it appears in the navigation once
-[`astro.config.mjs`](astro.config.mjs)'s `sidebar` names it.
+[`astro.config.mjs`](astro.config.mjs)'s `sidebar` names it. How a page is written, its examples checked and a page
+ported from MockServer's website attributed: [`WRITING.md`](WRITING.md); which page of that website becomes which
+page here: [`upstream-pages.md`](upstream-pages.md).
 
 ## Versions
 

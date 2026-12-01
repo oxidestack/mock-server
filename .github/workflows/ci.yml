@@ -151,10 +151,14 @@ jobs:
         with:
           name: dashboard
           path: dashboard
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless maven >/dev/null
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless maven python3 >/dev/null
       # The commit `mock_server_native_build_info{git_hash}` reports; build.rs writes `unknown` without it.
       - run: MOCK_SERVER_GIT_HASH="$(git rev-parse --short=8 HEAD)" cargo build --locked --release
       - run: cargo build --locked --release -p mock-server-integration-testing-callbacks
+      # The guide's examples (`make docs-check`, site/WRITING.md "The example check") against the same release
+      # binary, and the map of MockServer's pages onto the guide against the submodule's site.
+      - run: python3 tools/docs/pages.py
+      - run: python3 tools/docs/examples.py --bin target/release/mock-server
       - run: cd conformance/upstream && mvn -B -q test -Dtarget=rs-process
       # The Java launcher (`make java-launcher`): upstream's own tests of ClientAndServer, the JUnit rule and extension,
       # the Spring listener and starter, over the same release binary. `verify`: nothing is installed.
@@ -167,6 +171,7 @@ jobs:
             conformance/upstream/target/surefire-reports/rs-process/
             conformance/upstream/target/server-logs/rs-process/
             java-launcher/target/surefire-reports/
+            target/docs-examples/
           retention-days: 7
           if-no-files-found: ignore
 

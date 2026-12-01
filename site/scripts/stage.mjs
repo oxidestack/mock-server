@@ -17,6 +17,10 @@
 //      A link to the site's own address becomes a path under the base, so the build checks it like any other.
 //   3. Angle brackets that survive: outside code a renderer reads `<name>` as an HTML tag and drops it, so it is
 //      escaped there. Code, fenced or inline, is left exactly as written, so an example copied from a page still runs.
+//   4. What GitHub shows one way and Starlight another (site/WRITING.md): a GitHub alert, `> [!WARNING]`, becomes a
+//      Starlight aside; a group of code tabs, `<!-- tabs -->` … `<!-- /tabs -->` with a `**Label**` line before each
+//      tab, becomes Starlight's <Tabs>, so the page is staged as MDX; the example check's words in a fence's info
+//      string (`status=…`, `nocheck`, `expectation`) are taken out, as GitHub ignores them.
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, existsSync } from 'node:fs'
 import { dirname, join, basename, posix } from 'node:path'
@@ -236,17 +240,142 @@ function freshness(source, from, locale) {
 /** The translations whose original changed since, for the build's log. */
 const outdated = []
 
+/** A GitHub alert's type → the Starlight aside it becomes (site/WRITING.md, "Saying what this server does
+ * differently"). */
+const ASIDES = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'note', WARNING: 'caution', CAUTION: 'danger' }
+
+/** `> [!WARNING]` and the quoted lines after it as a Starlight aside, `:::caution` … `:::`. */
+function asides(text) {
+  const lines = text.split('\n')
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/.exec(lines[i])
+    if (!m) {
+      out.push(lines[i])
+      continue
+    }
+    out.push(`:::${ASIDES[m[1]]}`)
+    while (i + 1 < lines.length && lines[i + 1].startsWith('>')) out.push(lines[++i].replace(/^>\s?/, ''))
+    out.push(':::')
+  }
+  return out.join('\n')
+}
+
+const FENCE = /^(\s*)(```+|~~~+)(.*)$/
+
+/** The words of a fence's info string that only the example check reads (tools/docs/examples.py). */
+const CHECK_WORDS = /^(nocheck|expectation|status=\S+)$/
+
+/** Each opening fence without the example check's words: ```bash status=404 is ```bash on the site. */
+function fenceInfo(source) {
+  let inFence = null
+  return source
+    .split('\n')
+    .map((line) => {
+      const m = FENCE.exec(line)
+      if (inFence) {
+        if (m && m[2].startsWith(inFence) && m[3].trim() === '') inFence = null
+        return line
+      }
+      if (!m) return line
+      inFence = m[2]
+      const words = m[3].trim().split(/\s+/).filter((w) => w && !CHECK_WORDS.test(w))
+      return `${m[1]}${m[2]}${words.join(' ')}`
+    })
+    .join('\n')
+}
+
+/**
+ * Placeholders for a tab group's markup, kept out of the escaping that follows (each a line starting with NUL, which no
+ * page holds), and replaced by the JSX last.
+ */
+const TAB = { open: '\u0000tabs', close: '\u0000/tabs', item: '\u0000tab ', itemClose: '\u0000/tab' }
+
+/**
+ * A group of code tabs as written for GitHub, in placeholders: `<!-- tabs -->`, then each tab a line `**Label**` and
+ * what follows it, then `<!-- /tabs -->`. Whether the page has one, which makes it MDX.
+ */
+function tabs(source, from) {
+  const out = []
+  let inFence = null
+  let group = null
+  let count = 0
+  source.split('\n').forEach((line, n) => {
+    const m = FENCE.exec(line)
+    if (inFence) {
+      if (m && m[2].startsWith(inFence) && m[3].trim() === '') inFence = null
+      out.push(line)
+      return
+    }
+    const at = `${from}: line ${n + 1} after the title`
+    if (line.trim() === '<!-- tabs -->') {
+      if (group) throw new Error(`${at}: a tab group opens inside another`)
+      group = { open: false, tabs: 0 }
+      out.push(TAB.open)
+      return
+    }
+    if (line.trim() === '<!-- /tabs -->') {
+      if (!group || group.tabs < 2) throw new Error(`${at}: a tab group closes with fewer than two tabs, or none is open`)
+      out.push(TAB.itemClose, TAB.close)
+      group = null
+      return
+    }
+    const label = group && /^\*\*([^*"]+)\*\*\s*$/.exec(line)
+    if (label) {
+      if (group.open) out.push(TAB.itemClose)
+      out.push(TAB.item + label[1].trim())
+      group.open = true
+      group.tabs++
+      count++
+      return
+    }
+    if (group && !group.open && line.trim() !== '') throw new Error(`${at}: a tab group's first line is its first tab's **Label**`)
+    if (m) inFence = m[2]
+    out.push(line)
+  })
+  if (group) throw new Error(`${from}: a tab group is not closed with <!-- /tabs -->`)
+  return { source: out.join('\n'), mdx: count > 0 }
+}
+
+/** The placeholders as Starlight's <Tabs>: a reader's choice of tab is kept across every group with that label. */
+function tabsJsx(source) {
+  return source
+    .split('\n')
+    .map((line) => {
+      if (line === TAB.open) return '<Tabs syncKey="lang">'
+      if (line === TAB.close) return '</Tabs>'
+      if (line === TAB.itemClose) return '\n</TabItem>'
+      if (line.startsWith(TAB.item)) return `<TabItem label="${line.slice(TAB.item.length)}">\n`
+      return line
+    })
+    .join('\n')
+}
+
+/**
+ * What Markdown reads as text and MDX would not, in prose: an HTML comment (MDX has none), an autolink (MDX has none)
+ * and a brace (an expression to MDX).
+ */
+function mdxProse(source) {
+  const uncommented = overProse(source, (text) => text.replace(/<!--[\s\S]*?-->\n?/g, ''), { spans: true })
+  return overProse(uncommented, (text) =>
+    text.replace(/<(https?:\/\/[^>\s]+)>/g, '[$1]($1)').replace(/[{}]/g, (c) => `\\${c}`),
+  )
+}
+
 function stage(from, { slug, locale }, staged) {
   const fresh = freshness(readFileSync(join(REPO, from), 'utf8'), from, locale)
   const { text, body } = title(languages(fresh.source, from, staged), from)
-  const content = overProse(retargetLinks(body, from, staged, locale), escapeAngles)
+  const grouped = tabs(fenceInfo(overProse(body, asides, { spans: true })), from)
+  const linked = retargetLinks(grouped.source, from, staged, locale)
+  const escaped = overProse(grouped.mdx ? mdxProse(linked) : linked, escapeAngles)
+  const content = grouped.mdx ? `import { Tabs, TabItem } from '@astrojs/starlight/components'\n\n${tabsJsx(escaped)}` : escaped
   const head = ['---', `title: ${yaml(text)}`, `editUrl: ${yaml(`${GITHUB}/edit/main/${from}`)}`]
   if (fresh.outdated) {
     outdated.push(from)
     head.push('banner:', `  content: ${yaml(OUTDATED[locale](sitePath(slug, '')))}`)
   }
   head.push('---', '')
-  const target = join(DOCS, locale, `${slug || 'index'}.md`)
+  const target = join(DOCS, locale, `${slug || 'index'}.${grouped.mdx ? 'mdx' : 'md'}`)
   mkdirSync(dirname(target), { recursive: true })
   writeFileSync(target, `${head.join('\n')}${content.trimEnd()}\n`)
 }

@@ -11,6 +11,7 @@ PY ?= python3
 .PHONY: tools-test release-check release-notes
 
 tools-test: ## the tests of tools/
+	$(PY) -m unittest discover -s tools/docs
 	$(PY) -m unittest discover -s tools/tests
 	$(PY) -m unittest discover -s tools/public
 	$(PY) -m unittest discover -s tools/lint
@@ -82,7 +83,17 @@ plugins:
 # The documentation site (site/README.md): Astro Starlight over README.md and docs/guide/, built into site/dist/ in the
 # node image pinned here by digest (node 22), so no host needs node. A broken internal link or anchor fails it. The
 # The CI gate calls this target.
-SITE_NODE_IMAGE ?= node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+# The guide's examples run against a release build (site/WRITING.md, "The example check"), and the map of
+# MockServer's pages onto the guide checked (tools/docs/pages.py). MOCK_SERVER_BIN=<binary> runs them against that
+# build instead of building one.
+MOCK_SERVER_BIN ?=
+.PHONY: docs-check
+docs-check:
+	$(PY) tools/docs/pages.py
+	@if [ -z "$(MOCK_SERVER_BIN)" ]; then cargo build --locked --release --bin mock-server; fi
+	$(PY) tools/docs/examples.py --bin "$(or $(MOCK_SERVER_BIN),$(or $(CARGO_TARGET_DIR),target)/release/mock-server)"
+
+SITE_NODE_IMAGE ?=node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 .PHONY: site
 site:
 	docker run --rm --name mock-server-site-$$$$ --user "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$(CURDIR):/src" -w /src \
