@@ -119,7 +119,7 @@ environment variable, then `mock-server` on `PATH`.
 > **Differs from MockServer.** The shaded `*-no-dependencies` artifacts (`mockserver-netty-no-dependencies`,
 > `mockserver-junit-jupiter-no-dependencies` and the others) bundle MockServer's own `ClientAndServer`, which an
 > exclusion cannot remove. Use the unshaded artifact (`mockserver-junit-jupiter`, `mockserver-junit-rule`,
-> `mockserver-spring-test-listener`) with `mockserver-netty` excluded instead.
+> `mockserver-spring-test-listener`) with `mockserver-netty` excluded instead. See [the divergences](../divergences.md) ("In-JVM entry points").
 
 To start the server, use one of the factory methods, such as `ClientAndServer.startClientAndServer`. Add the import:
 
@@ -158,7 +158,8 @@ public void stopMockServer() {
 > with the launcher: `getDnsPort`, `registerListener`, `setLogEventListener`, `getScheduler`, `getRequestsInFlight`.
 > With [DNS mocking](configuration.md) on, set `mockserver.dnsPort` yourself and use that port. A `Configuration`
 > object reaches the process as `-Dmockserver.*` properties, so a field with no property form (one that holds a Java
-> object) throws when passed. See [the Java launcher](../java-launcher.md).
+> object) throws when passed. See [the Java launcher](../java-launcher.md) and
+> [the divergences](../divergences.md) ("In-JVM entry points").
 
 MockServer's [example project](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java) has a
 test, `BooksPageIntegrationTest`, that uses this API end to end.
@@ -446,6 +447,7 @@ class ExampleDnsTestClass {
 > [!WARNING]
 > **Differs from MockServer.** With the launcher, `getDnsPort()` throws `UnsupportedOperationException`. Set
 > `mockserver.dnsPort` to a port of your choosing with `mockserver.dnsEnabled=true`, and use that port.
+> See [the divergences](../divergences.md) ("In-JVM entry points").
 
 The same **dev mode** as for the [JUnit 4 rule](#running-via-a-junit-4-rule) makes the stores of every server the
 extension starts smaller.
@@ -617,7 +619,7 @@ public class ExampleSpringTestListenerTestWithDnsPortInjection {
 > [!WARNING]
 > **Differs from MockServer.** The listener reads the DNS port from the in-JVM server, which the launcher does not
 > have ([Client API](#client-api-starting-and-stopping)). Set `mockserver.dnsPort` with `mockserver.dnsEnabled=true`,
-> and use that port in your properties.
+> and use that port in your properties. See [the divergences](../divergences.md) ("In-JVM entry points").
 
 ### Several named instances
 
@@ -955,11 +957,10 @@ mock-server run -p 1080 --init ./expectations.json
 Everything that happens is logged: expectations set up, matched and cleared, and requests verified. The log helps most
 when a test fails or an expectation does not match. `--log-level` sets the level, as in the table above.
 
-> [!WARNING]
-> **Differs from MockServer.** The console is this server's own: its lines read
-> `<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`, `RUST_LOG` filters them by target, and
-> MockServer's logging configuration files are not read. The event log that `PUT /mockserver/retrieve?type=logs`
-> returns is MockServer's. See [Operations](operations.md#logging).
+The console is this server's own: its lines read
+`<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`, `RUST_LOG` filters them by target, and
+MockServer's logging configuration files are not read. The event log that `PUT /mockserver/retrieve?type=logs`
+returns is MockServer's. See [Operations](operations.md#logging).
 
 #### Legacy flags, still supported
 

@@ -156,14 +156,13 @@ The pre-stop sleep is the kubelet's own `sleep` action, since the image has no s
 probe asks `/mockserver/ready` every second from the pod's start (`periodSeconds: 1`, `failureThreshold: 20`); it
 answers 503 until the expectation initialisers have loaded, then 200.
 
-> [!WARNING]
-> **Differs from MockServer.** Some of MockServer's chart values have nothing to configure here. `app.jvmOptions` is
-> accepted and ignored, and the install's notes say so: there is no JVM. `image.snapshot: true` and
-> `image.variant: graaljs` are refused with a message: there is no snapshot image and no GraalJS, so a JavaScript
-> template fails here as on MockServer's standard image. `image.variant: http3` is the default image, which serves
-> HTTP/3: set `mockserver.http3Port` and expose that port as UDP on your Service. The chart's defaults also differ:
-> `app.preStopSleepSeconds` is `5`, not `0`, and the Service is `ClusterIP`, not `NodePort`. The server does not drain
-> on `SIGTERM` ([Operations](operations.md#stopping)).
+Some of MockServer's chart values have nothing to configure here. `app.jvmOptions` is accepted and ignored, and the
+install's notes say so: there is no JVM. `image.snapshot: true` and
+`image.variant: graaljs` are refused with a message: there is no snapshot image and no GraalJS, so a JavaScript
+template fails here as on MockServer's standard image. `image.variant: http3` is the default image, which serves
+HTTP/3: set `mockserver.http3Port` and expose that port as UDP on your Service. This chart's defaults also differ from
+MockServer's chart's: `app.preStopSleepSeconds` is `5`, not `0`, and the Service is `ClusterIP`, not `NodePort`. The
+server does not drain on `SIGTERM` ([Operations](operations.md#stopping)).
 
 For example, to forward unmatched requests to another host:
 
@@ -347,10 +346,8 @@ helm upgrade --install --namespace mock-server --set app.persistence.enabled=tru
   --set podSecurityContext.fsGroup=2000 mock-server charts/mock-server
 ```
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer's chart sets no pod `securityContext` by default (`podSecurityContext: {}`).
-> This chart runs the pod as a non-root user with a read-only root filesystem, no capability and the runtime's default
-> seccomp profile.
+MockServer's chart sets no pod `securityContext` by default (`podSecurityContext: {}`); this chart runs the pod as a
+non-root user with a read-only root filesystem, no capability and the runtime's default seccomp profile.
 
 ### Example: a chart-managed claim
 

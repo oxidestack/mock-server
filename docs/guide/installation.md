@@ -273,7 +273,7 @@ too, so the check asks the right port. Docker reports the container healthy once
 > [!WARNING]
 > **Differs from MockServer.** MockServer's image runs `/mockserver-healthcheck` every 10 s, with a 5 s timeout and a
 > 120 s start period. This image runs `/mock-server healthcheck` every 5 s with a 3 s timeout, and has no start period:
-> it starts in milliseconds.
+> it starts in milliseconds. See [the divergences](../divergences.md) ("The image's `HEALTHCHECK`").
 
 #### With Docker Compose
 
