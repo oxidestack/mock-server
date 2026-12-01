@@ -152,17 +152,16 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '[
 
 <!-- /tabs -->
 
-Poll the order, pay for it, and poll again:
+Poll the order, pay for it (the server answers `202`), and poll again:
 
 ```bash
-curl -s -w '\n' http://localhost:1080/orders/1001
-curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:1080/orders/1001/payment
-curl -s -w '\n' http://localhost:1080/orders/1001
+curl -s http://localhost:1080/orders/1001; echo
+curl -s -o /dev/null -X POST http://localhost:1080/orders/1001/payment
+curl -s http://localhost:1080/orders/1001; echo
 ```
 
 ```text
 {"id": "1001", "status": "PENDING"}
-202
 {"id": "1001", "status": "PAID"}
 ```
 
@@ -520,7 +519,7 @@ curl -s -X PUT http://localhost:1080/mockserver/scenario/Order1001 \
 The order is paid now, and shipped half a second later:
 
 ```bash
-curl -s -w '\n' http://localhost:1080/orders/1001
+curl -s http://localhost:1080/orders/1001; echo
 sleep 1
 curl -s http://localhost:1080/mockserver/scenario/Order1001
 ```
