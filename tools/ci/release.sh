@@ -1,14 +1,14 @@
 #!/bin/sh
 # The release's steps around the image's push (tools/ci/publish-image.sh): what .github/workflows/release.yml checks
-# before it builds, the signatures it makes and checks, the copy to the mirror and the notes of the GitHub release.
-# cosign and oras are the binaries pinned in tools/lint/tools.txt, fetched by tools/lint/fetch-tool.sh, so this runs on
-# Linux (a runner, or a container); gh and jq are the runner's.
+# before it builds, the chart it packages, the signatures it makes and checks, the copy to the mirror and the notes of
+# the GitHub release. cosign, oras and helm are the binaries pinned in tools/lint/tools.txt, fetched by
+# tools/lint/fetch-tool.sh, so this runs on Linux (a runner, or a container); gh and jq are the runner's.
 #
 #   sh tools/ci/release.sh check <tag>
 #       The tag's version (publish-image.sh's rule) on stdout. For a release (no `-`) the tree must already say it:
 #       Cargo.toml's version, and scripts/release-check.sh's rule: a `## [<version>]` section in CHANGELOG.md and, when
 #       that section has Action required, a `## Upgrading to <version>` section in docs/guide/upgrading.md. A
-#       pre-release needs none of them.
+#       pre-release needs none of them. (The chart's version and appVersion are the tag's, stamped by `chart`.)
 #   sh tools/ci/release.sh on-main <owner/repo> <sha>
 #       Exit 0 when <sha> is on the default branch (`main` contains it), so a tag on a side branch publishes nothing.
 #   sh tools/ci/release.sh wait-ci <owner/repo> <sha> [<minutes>]
@@ -17,8 +17,8 @@
 #   sh tools/ci/release.sh notes <version> [<image digest>]
 #       The GitHub release's body on stdout: CHANGELOG.md's `## [<version>]` section, from the line after the heading
 #       to the next `## `, without its trailing link. A pre-release without a section of its own says what it is and
-#       carries the Unreleased section instead. Then how to run and verify the image, naming quay.io (and the digest,
-#       when given).
+#       carries the Unreleased section instead. Then how to run and verify the image and install the chart, naming
+#       quay.io (and the image's digest, when given).
 #   sh tools/ci/release.sh quay-login <robot>
 #       Exchanges this GitHub Actions job's OIDC token at quay.io for the robot's one-hour token (quay.io's robot
 #       federation: no stored secret) and logs in to quay.io. Both tokens are masked in the log, neither is an argument.
@@ -40,6 +40,21 @@
 #       checks the digests agree; prints the digest.
 #   sh tools/ci/release.sh platforms <reference>
 #       `<os>/<architecture> <digest>` for each image of the manifest list at <reference>.
+#   sh tools/ci/release.sh chart <version> <directory>
+#       Packages charts/mock-server as <directory>/mock-server-<version>.tgz, its version and appVersion <version>,
+#       with the Artifact Hub annotations that depend on it (the image, pre-release, and the changes `changes` prints,
+#       none when it prints nothing); prints the path.
+#   sh tools/ci/release.sh changes <version>
+#       Artifact Hub's changelog of the chart version, the YAML list of `artifacthub.io/changes`, on stdout: one entry
+#       per item of CHANGELOG.md's `## [<version>]` section (a pre-release without one: the Unreleased section), its
+#       kind the section's (Features added, Bug fixes fixed, Security security, Deprecated deprecated, Removed
+#       removed, any other changed), without the introduction and a trailing `(scope, hash)`. Nothing for a version
+#       without a section.
+#   sh tools/ci/release.sh push-chart <oci repository> <chart.tgz>
+#       Pushes the packaged chart (`helm push`); prints its digest.
+#   sh tools/ci/release.sh artifacthub <oci repository>
+#       Pushes charts/mock-server/artifacthub-repo.yml as Artifact Hub's repository metadata
+#       (<repository>:artifacthub.io).
 #
 # Every registry call is tried three times, 10 s then 30 s apart (RETRY_DELAYS); what fails all three exits 1, and
 # whether that fails the release is the workflow's decision (quay.io's does, the mirror's does not).
@@ -54,13 +69,15 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 IMAGE_REPOSITORY=quay.io/oxidestack/mock-server
+CHART="$ROOT/charts/mock-server"
+CHART_REPOSITORY=quay.io/oxidestack/charts/mock-server
 RETRY_DELAYS=${RETRY_DELAYS:-10 30}
 AUTH=${DOCKER_CONFIG:-$HOME/.docker}/config.json
 CHANGELOG=${CHANGELOG:-$ROOT/CHANGELOG.md}
 export CHANGELOG
 
 usage() {
-	sed -n '7,43p' "$0" >&2
+	sed -n '7,57p' "$0" >&2
 	exit 2
 }
 
@@ -118,6 +135,62 @@ section() {
 			while (s <= n && lines[s] ~ /^[ \t]*$/) s++
 			for (i = s; i <= n; i++) print lines[i]
 		}
+	'
+}
+
+# changes <version>: the `artifacthub.io/changes` list of <version>'s section (the usage above).
+changes() {
+	body=$(section "[$1]")
+	case $1 in
+	*-*) [ -n "$body" ] || body=$(section Unreleased) ;;
+	esac
+	printf '%s\n' "$body" | awk '
+		# A YAML double-quoted string: the backslash and the quote escaped.
+		function quote(s, out, i, c) {
+			out = ""
+			for (i = 1; i <= length(s); i++) {
+				c = substr(s, i, 1)
+				if (c == "\\" || c == "\"") out = out "\\"
+				out = out c
+			}
+			return "\"" out "\""
+		}
+		function flush() {
+			if (text == "") return
+			# git-cliff ends an entry with the commit'"'"'s scope and short hash, which mean nothing on Artifact Hub.
+			sub(/ \(([^(),]+, )?[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+\)$/, "", text)
+			print "- kind: " kind
+			print "  description: " quote(text)
+			text = ""
+		}
+		/^### / {
+			flush()
+			h = substr($0, 5)
+			if (h == "Features") kind = "added"
+			else if (h == "Bug fixes") kind = "fixed"
+			else if (h == "Security") kind = "security"
+			else if (h == "Deprecated") kind = "deprecated"
+			else if (h == "Removed") kind = "removed"
+			else kind = "changed"
+			next
+		}
+		# An entry; before the first `###` is the introduction.
+		/^- / {
+			flush()
+			if (kind != "") text = substr($0, 3)
+			next
+		}
+		# A wrapped entry continues on an indented line.
+		/^[ \t]+[^ \t]/ {
+			if (text != "") {
+				line = $0
+				sub(/^[ \t]+/, "", line)
+				text = text " " line
+			}
+			next
+		}
+		{ flush() }
+		END { flush() }
 	'
 }
 
@@ -210,11 +283,18 @@ docker run --rm -p 1080:1080 $ref
 
 The image$at is published to quay.io for linux/amd64 and linux/arm64 and mirrored, with the same digest, signature and attestations, to \`ghcr.io/oxidestack/mock-server\`. The SBOMs (SPDX and CycloneDX, one per architecture) are attached below.
 
+On Kubernetes, the Helm chart of the same version, mirrored to \`oci://ghcr.io/oxidestack/charts/mock-server\`:
+
+\`\`\`sh
+helm install mock-server oci://$CHART_REPOSITORY --version $version --namespace mock-server --create-namespace
+\`\`\`
+
 ## Verify
 
 \`\`\`sh
 cosign verify $ref --certificate-identity $identity --certificate-oidc-issuer https://token.actions.githubusercontent.com
 gh attestation verify oci://$ref --repo $repo
+cosign verify $CHART_REPOSITORY:$version --certificate-identity $identity --certificate-oidc-issuer https://token.actions.githubusercontent.com
 \`\`\`
 
 Each file below is signed the same way, its Sigstore bundle beside it (\`<file>.sigstore.json\`), and \`mock-server-$version.intoto.jsonl\` is the build provenance of them all. The bundles are in Sigstore's current bundle format: \`cosign verify-blob\` needs cosign 3 or later (cosign 2 needs \`--new-bundle-format\` added, or it answers \`bundle does not contain cert for verification\`). For the amd64 SBOM, as for any other file:
@@ -355,6 +435,86 @@ platforms)
 	ORAS=$(tool oras)
 	retry "manifest of $1" oras_ manifest fetch "$1" |
 		jq -r '.manifests[] | select(.platform.os != "unknown") | "\(.platform.os)/\(.platform.architecture) \(.digest)"'
+	;;
+chart)
+	[ $# -eq 2 ] || usage
+	version=$1 out=$2
+	HELM=$(tool helm)
+	mkdir -p "$out"
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	cp -R "$CHART" "$work/mock-server"
+	case $version in
+	*-*) prerelease=true ;;
+	*) prerelease=false ;;
+	esac
+	if grep -q '^  artifacthub.io/changes:' "$CHART/Chart.yaml"; then
+		say "charts/mock-server/Chart.yaml has artifacthub.io/changes: the release writes it from CHANGELOG.md"
+		exit 1
+	fi
+	changes "$version" > "$work/changes"
+	# The annotations that name this version: Artifact Hub's image list (its security scan), pre-release flag and
+	# changelog of the version.
+	awk -v image="$IMAGE_REPOSITORY:$version" -v pre="$prerelease" -v changes="$work/changes" '
+		{ print }
+		/^annotations:/ {
+			print "  artifacthub.io/prerelease: \"" pre "\""
+			print "  artifacthub.io/images: |"
+			print "    - name: mock-server"
+			print "      image: " image
+			print "      platforms:"
+			print "        - linux/amd64"
+			print "        - linux/arm64"
+			first = 1
+			while ((getline line < changes) > 0) {
+				if (first) print "  artifacthub.io/changes: |"
+				first = 0
+				print "    " line
+			}
+		}
+	' "$CHART/Chart.yaml" > "$work/mock-server/Chart.yaml"
+	grep -q '^  artifacthub.io/images:' "$work/mock-server/Chart.yaml" || {
+		say "charts/mock-server/Chart.yaml has no annotations: block"
+		exit 1
+	}
+	"$HELM" lint "$work/mock-server" > /dev/null
+	"$HELM" package "$work/mock-server" --version "$version" --app-version "$version" -d "$out" > /dev/null
+	echo "$out/mock-server-$version.tgz"
+	;;
+changes)
+	[ $# -eq 1 ] || usage
+	changes "$1"
+	;;
+push-chart)
+	[ $# -eq 2 ] || usage
+	HELM=$(tool helm)
+	[ "${1##*/}" = "$(basename "$2" | sed 's/-[0-9][^/]*\.tgz$//')" ] || {
+		say "the chart's name is not the repository's: $1, $2"
+		exit 1
+	}
+	# shellcheck disable=SC2046 # the flag is one word or none
+	out=$(retry "push of $2" "$HELM" push "$2" "oci://${1%/*}" --registry-config "$AUTH" \
+		$([ "${REGISTRY_PLAIN_HTTP:-}" = 1 ] && echo --plain-http) 2>&1) || {
+		printf '%s\n' "$out" >&2
+		exit 1
+	}
+	digest=$(printf '%s\n' "$out" | sed -n 's/^Digest: *\(sha256:[0-9a-f]*\)$/\1/p' | tail -n 1)
+	[ -n "$digest" ] || {
+		printf '%s\n' "$out" >&2
+		say "helm push printed no digest"
+		exit 1
+	}
+	echo "$digest"
+	;;
+artifacthub)
+	[ $# -eq 1 ] || usage
+	ORAS=$(tool oras)
+	# Artifact Hub's media types (https://artifacthub.io/docs/topics/repositories/helm-charts/); oras wants a path
+	# relative to where it runs.
+	cd "$CHART"
+	retry "Artifact Hub metadata on $1" oras_ push "$1:artifacthub.io" \
+		--config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+		artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml > /dev/null
 	;;
 *) usage ;;
 esac

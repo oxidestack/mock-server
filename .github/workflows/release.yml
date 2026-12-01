@@ -1,5 +1,5 @@
-# The release: one version tag (`v9.2.0`, or `v9.2.0-rc.1` for a pre-release) publishes the image, quay.io first. The
-# version is the MockServer release the image matches.
+# The release: one version tag (`v9.2.0`, or `v9.2.0-rc.1` for a pre-release) publishes the image and the Helm chart,
+# quay.io first. The version is the MockServer release the image matches; the chart carries the same version.
 #
 # - `gate`: the tag is a SemVer tag on `main`, and for a release the tree already says it (Cargo.toml's version, and
 #   the upgrade-guide gate of scripts/release-check.sh: CHANGELOG.md's section, and `## Upgrading to <version>` in
@@ -14,18 +14,21 @@
 #   tags MockServer's own image carries (a pre-release moves neither); signs the list with cosign, keyless (this job's
 #   GitHub identity, Fulcio's certificate, Rekor's log); attests its SLSA build provenance and each architecture's SPDX
 #   SBOM (actions/attest, pushed to quay.io as OCI referrers and kept by GitHub, so `gh attestation verify` finds
-#   them). Each signature is verified before the job goes on. It logs in with no stored secret: the robot account (the
+#   them); then the chart: packaged at the tag's version and appVersion, pushed to
+#   oci://quay.io/oxidestack/charts/mock-server, signed and attested the same way, with Artifact Hub's repository
+#   metadata beside it (charts/mock-server/artifacthub-repo.yml at the tag `artifacthub.io`). Each signature is
+#   verified before the job goes on. It logs in with no stored secret: the robot account (the
 #   repository variable QUAY_ROBOT) trusts this job's OIDC token through quay.io's robot federation: GitHub's issuer,
 #   this job's subject, which the `release` environment fixes
 #   (`repo:oxidestack@<id>/mock-server@<id>:environment:release`, GitHub's immutable form), and the audience `quay`,
 #   which the token is asked for.
-# - `mirror`: copies the image to ghcr.io/oxidestack/mock-server with every referrer (oras cp -r): the same digest,
-#   the same signature and attestations, verified there. The mirror never blocks a release: three failed tries of any
+# - `mirror`: copies the image and the chart to ghcr.io/oxidestack with every referrer (oras cp -r): the same
+#   digests, the same signatures and attestations, verified there. The mirror never blocks a release: three failed tries of any
 #   step are a warning annotation and a line in the run's summary, and the job stays green. The repository variable
 #   MIRROR_REGISTRY replaces `ghcr.io/oxidestack` (a test tag aimed at a registry the token cannot write shows the
 #   failure path).
 # - `github-release`: the GitHub release of the tag, its body CHANGELOG.md's section and how to verify, with the SBOMs
-#   attached; a pre-release is marked one and never `latest`. Each file is signed with cosign keyless as the image is,
+#   and the chart's .tgz attached; a pre-release is marked one and never `latest`. Each file is signed with cosign keyless as the image is,
 #   its Sigstore bundle attached beside it as <file>.sigstore.json, and one SLSA build provenance naming every file
 #   (actions/attest) is attached as mock-server-<version>.intoto.jsonl; both are verified before the release is made.
 # - `site`: for a release, runs site.yml on `main`, which deploys the documentation site with this release at its root
@@ -34,7 +37,8 @@
 # A manual run (`gh workflow run release.yml`, or Actions → Release → Run workflow) is the dry run: the upgrade-guide
 # gate on the tree, both architectures built and tested, then the publication done to a scratch registry on the
 # runner (tools/ci/release-dry-run.sh: the push, a signature with a throwaway key, the mirror with its referrers, the
-# SBOMs signed, the notes), nothing pushed or published anywhere else.
+# chart packaged, pushed, signed and mirrored, the SBOMs and the chart signed, the notes), nothing pushed or published
+# anywhere else.
 # Every action is pinned by its full commit, its release in a comment; every checkout keeps no credential.
 
 name: Release
@@ -54,6 +58,7 @@ permissions: {}
 
 env:
   QUAY_REPOSITORY: quay.io/oxidestack/mock-server
+  QUAY_CHART: quay.io/oxidestack/charts/mock-server
 
 jobs:
   gate:
@@ -163,6 +168,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       digest: ${{ steps.image.outputs.digest }}
+      chart-digest: ${{ steps.chart.outputs.digest }}
     env:
       VERSION: ${{ needs.gate.outputs.version }}
       REF_NAME: ${{ github.ref_name }}
@@ -220,6 +226,26 @@ jobs:
           subject-digest: ${{ steps.image.outputs.arm64 }}
           sbom-path: ${{ runner.temp }}/sbom/mock-server-arm64.spdx.json
           push-to-registry: true
+      - name: push, sign and verify the chart
+        id: chart
+        env:
+          QUAY_ROBOT: ${{ vars.QUAY_ROBOT }}
+        run: |
+          # The robot token lives an hour, and the image's push may have used most of it.
+          sh tools/ci/release.sh quay-login "$QUAY_ROBOT"
+          chart=$(sh tools/ci/release.sh chart "$VERSION" "$RUNNER_TEMP/chart")
+          digest=$(sh tools/ci/release.sh push-chart "$QUAY_CHART" "$chart")
+          sh tools/ci/release.sh sign "$QUAY_CHART@$digest"
+          sh tools/ci/release.sh verify "$QUAY_CHART:$VERSION" "$REF_NAME"
+          # Artifact Hub's repository metadata, a quay.io push like the others: its failure fails the release.
+          sh tools/ci/release.sh artifacthub "$QUAY_CHART"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: attest the chart's provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-name: ${{ env.QUAY_CHART }}
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
       - name: verify the attestations
         env:
           GH_TOKEN: ${{ github.token }}
@@ -228,19 +254,28 @@ jobs:
           ARM64: ${{ steps.image.outputs.arm64 }}
         run: |
           gh attestation verify "oci://$QUAY_REPOSITORY:$VERSION" --repo "$REPOSITORY" > /dev/null
+          gh attestation verify "oci://$QUAY_CHART:$VERSION" --repo "$REPOSITORY" > /dev/null
           for d in "$AMD64" "$ARM64"; do
             gh attestation verify "oci://$QUAY_REPOSITORY@$d" --repo "$REPOSITORY" \
               --predicate-type https://spdx.dev/Document/v2.3 > /dev/null
           done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: chart
+          path: ${{ runner.temp }}/chart/mock-server-${{ needs.gate.outputs.version }}.tgz
+          if-no-files-found: error
+          retention-days: 7
       - name: summary
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          CHART_DIGEST: ${{ steps.chart.outputs.digest }}
         run: |
           {
             echo "### quay.io"
             echo
             echo "- \`$QUAY_REPOSITORY:$VERSION\` is \`$DIGEST\` (linux/amd64, linux/arm64):" \
               "signed, provenance and SBOMs attested."
+            echo "- \`oci://$QUAY_CHART:$VERSION\` is \`$CHART_DIGEST\`: signed, provenance attested."
           } >> "$GITHUB_STEP_SUMMARY"
 
   mirror:
@@ -279,8 +314,12 @@ jobs:
           # shellcheck disable=SC2046 # the tags are words
           digest=$(sh tools/ci/release.sh mirror "$QUAY_REPOSITORY" "$MIRROR/mock-server" \
             $(sh tools/ci/publish-image.sh tags "$VERSION")) || fail "$MIRROR/mock-server:$VERSION was not copied"
+          chart=$(sh tools/ci/release.sh mirror "$QUAY_CHART" "$MIRROR/charts/mock-server" "$VERSION") ||
+            fail "$MIRROR/charts/mock-server:$VERSION was not copied"
           sh tools/ci/release.sh verify "$MIRROR/mock-server:$VERSION" "$REF_NAME" ||
             fail "the signature of $MIRROR/mock-server:$VERSION does not verify"
+          sh tools/ci/release.sh verify "$MIRROR/charts/mock-server:$VERSION" "$REF_NAME" ||
+            fail "the signature of $MIRROR/charts/mock-server:$VERSION does not verify"
           # From the mirror's own referrers, not GitHub's copy: the attestations travelled with the image.
           gh attestation verify "oci://$MIRROR/mock-server:$VERSION" --repo "$REPOSITORY" \
             --bundle-from-oci > /dev/null ||
@@ -290,6 +329,8 @@ jobs:
             echo
             echo "- \`$MIRROR/mock-server:$VERSION\` is \`$digest\`, the same as quay.io," \
               "signature and attestations copied and verified."
+            echo "- \`oci://$MIRROR/charts/mock-server:$VERSION\` is \`$chart\`," \
+              "the same as quay.io, signature verified."
           } >> "$GITHUB_STEP_SUMMARY"
 
   github-release:
@@ -312,6 +353,10 @@ jobs:
         with:
           pattern: sbom-*
           merge-multiple: true
+          path: ${{ runner.temp }}/files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: chart
           path: ${{ runner.temp }}/files
       # One SLSA provenance naming every file by its sha256, kept at GitHub and attached as <name>.intoto.jsonl.
       - name: attest the files' provenance

@@ -2,8 +2,9 @@
 
 - `check <tag>`: a release tag needs Cargo.toml's version and scripts/release-check.sh's rule (a CHANGELOG.md section,
   and when it has Action required, its `## Upgrading to <version>` in the upgrade guide); a pre-release needs neither.
-- `notes <version> [<digest>]`: the GitHub release's body, the CHANGELOG section then how to run and verify the image,
-  naming quay.io and the release workflow's identity at the tag; a pre-release without a section carries Unreleased.
+- `notes <version> [<digest>]`: the GitHub release's body, the CHANGELOG section then how to run and verify the image
+  and install the chart, naming quay.io and the release workflow's identity at the tag; a pre-release without a
+  section carries Unreleased.
 - `version` and `tags`: which tags a version publishes; `latest` and `mockserver-<version>` only for a release.
 
 Needs only sh, sed and awk. The registry steps are exercised by tools/ci/release-dry-run.sh (Docker).
@@ -87,6 +88,8 @@ class Notes(unittest.TestCase):
         self.assertNotIn("unreleased entry", body)
         self.assertIn(f"docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:{VERSION}\n", body)
         self.assertIn("(`sha256:" + "0" * 64 + "`)", body)
+        self.assertIn(f"helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version {VERSION} ", body)
+        self.assertIn(f"cosign verify quay.io/oxidestack/charts/mock-server:{VERSION} --certificate-identity", body)
         self.assertIn(f"--certificate-identity {IDENTITY} ", body)
         self.assertLess(body.index("## Run"), body.index("## Verify"))
         self.assertIn("cosign 3 or later", body)

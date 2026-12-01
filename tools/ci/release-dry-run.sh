@@ -13,8 +13,10 @@
 # 4. lists the list's platforms (release.sh platforms) and checks there is one per tarball;
 # 5. copies it with its referrers to a second repository, the mirror, and checks the digest and the signature there
 #    (release.sh mirror, verify);
-# 6. signs each <file> after `--` as the GitHub release's files are signed and verifies them (release.sh sign-blob,
-#    verify-blob), and prints the release notes (release.sh notes).
+# 6. packages the chart at the version (release.sh chart), pushes it, signs and verifies it, pushes its Artifact Hub
+#    metadata, and copies it to the mirror with its signature (push-chart, sign, verify, artifacthub, mirror);
+# 7. signs each <file> after `--`, and the chart's .tgz, as the GitHub release's files are signed and verifies them
+#    (release.sh sign-blob, verify-blob), and prints the release notes (release.sh notes).
 #
 # Needs Docker, and Linux for cosign and oras (tools/lint/fetch-tool.sh): a runner, or a container that reaches the
 # Docker socket and the host's network. The tarballs and files must lie where the Docker daemon sees the same path
@@ -118,8 +120,24 @@ copied=$(sh "$ROOT/tools/ci/release.sh" mirror "$repository" "$mirror" $(sh "$RO
 }
 sh "$ROOT/tools/ci/release.sh" verify "$mirror:$version" "v$version"
 
+say "6. the chart: packaged, pushed, signed, mirrored, its Artifact Hub metadata beside it"
+chart_repository=$registry/oxidestack/charts/mock-server
+chart_mirror=$registry/mirror/charts/mock-server
+chart=$(sh "$ROOT/tools/ci/release.sh" chart "$version" "$work/chart")
+chart_digest=$(sh "$ROOT/tools/ci/release.sh" push-chart "$chart_repository" "$chart")
+sh "$ROOT/tools/ci/release.sh" sign "$chart_repository@$chart_digest"
+sh "$ROOT/tools/ci/release.sh" verify "$chart_repository:$version" "v$version"
+sh "$ROOT/tools/ci/release.sh" artifacthub "$chart_repository"
+copied=$(sh "$ROOT/tools/ci/release.sh" mirror "$chart_repository" "$chart_mirror" "$version")
+[ "$copied" = "$chart_digest" ] || {
+	say "the chart mirror's digest is $copied, the source's $chart_digest"
+	exit 1
+}
+sh "$ROOT/tools/ci/release.sh" verify "$chart_mirror:$version" "v$version"
+set -- "$@" "$chart"
+
 if [ $# -gt 0 ]; then
-	say "6. sign and verify the release's files"
+	say "7. sign and verify the release's files"
 	for f in "$@"; do cp "$f" "$work/"; done
 	files=""
 	for f in "$@"; do files="$files $work/$(basename "$f")"; done
