@@ -25,7 +25,7 @@ There is no downloadable executable yet: [build it](#build-the-binary), or copy 
 > **Not in this server.** MockServer is also published as jars and a WAR on Maven Central, as npm and Grunt modules,
 > as a Homebrew formula and as the JVM-less bundle its clients download. Each of those is Java MockServer:
 > `brew install mockserver` and `npx -p mockserver-node mockserver run` start it, not this server. MockServer's
-> clients themselves are used unchanged ([From Java tests](#from-java-tests); *Clients* for every language).
+> clients themselves are used unchanged ([From Java tests](#from-java-tests); [Clients](clients.md) for every language).
 
 ## Run the image
 

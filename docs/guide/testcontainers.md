@@ -588,7 +588,7 @@ $container->stop();
 
 Testcontainers' own `GenericContainer` helpers (`withNetwork`, `withEnvironment` and the others) are inherited.
 
-See also [Fast tests](fast-tests.md), [Running the server](running.md#testcontainers) and MockServer's clients (*Clients*).
+See also [Fast tests](fast-tests.md), [Running the server](running.md#testcontainers) and MockServer's clients ([Clients](clients.md)).
 
 ---
 

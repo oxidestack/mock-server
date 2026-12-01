@@ -34,7 +34,7 @@ export default defineConfig({
             { ...t('Compared with MockServer', 'Сравнение с MockServer', '与 MockServer 对比', 'Comparación con MockServer'), slug: 'comparison' },
             { ...t('Getting started', 'Первые шаги', '快速上手', 'Empezar'), slug: 'getting-started' },
             { ...t('Running the server', 'Запуск сервера', '运行服务器', 'Ejecutar el servidor'), slug: 'running' },
-            // { ...t('Clients', 'Клиенты', '客户端', 'Clientes'), slug: 'clients' },
+            { ...t('Clients', 'Клиенты', '客户端', 'Clientes'), slug: 'clients' },
             { ...t('Client compatibility', 'Совместимость клиентов', '客户端兼容性', 'Compatibilidad de clientes'), slug: 'client-compatibility' },
             { ...t('Testcontainers', 'Testcontainers', 'Testcontainers', 'Testcontainers'), slug: 'testcontainers' },
             { ...t('Dashboard', 'Панель управления', '控制台', 'Panel'), slug: 'dashboard' },

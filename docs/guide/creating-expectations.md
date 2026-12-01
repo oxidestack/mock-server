@@ -227,7 +227,7 @@ $client->when(
 To use MockServer's Java client, add the **org.mock-server:mockserver-client-java-no-dependencies:9.2.0** dependency.
 The `-no-dependencies` artifact bundles all its dependencies with relocated packages, so it declares no transitive
 dependencies: no class path conflicts, and no CVE scanner noise from transitive dependencies it does not use.
-*Clients* lists the other artifacts and versions. For example, in Maven:
+[Clients](clients.md#maven-central) lists the other artifacts and versions. For example, in Maven:
 
 ```xml
 <dependency>
