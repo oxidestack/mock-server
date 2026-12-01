@@ -1,40 +1,45 @@
 # Moving from MockServer
 
-How to move a project from Java MockServer to this server: swap the image, put the Java launcher in place of
-`mockserver-netty` for tests that start a server in their JVM, and check the changes MockServer 9 made, which this
-server has too. It answers as MockServer 9.2.0 does, so a project on MockServer 8 or earlier meets MockServer 9's
-changes when it moves, whichever server it moves to. This server's own changes, release by release, are on
-[Upgrading](upgrading.md).
+This page is for a team that runs MockServer today and wants this server in its place. For most suites the move is
+one changed image name: mock-server answers as MockServer 9.2.0 does, on the same port, with the same API,
+configuration and clients. The first part says how to move and what to check before you do; the second lists what
+MockServer 9 changed, which you meet when you come from MockServer 8 or earlier, whichever of the two servers you
+move to. This server's own changes, release by release, are on [Upgrading](upgrading.md).
 
-## Swapping the image
-
-The image is a drop-in for `mockserver/mockserver`: the same port (`1080`), the same `MOCKSERVER_*` environment
-variables, the same command-line arguments and the same `/config` directory. Replace the image reference and nothing
-else:
-
-```sh
-# before
-docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
-# after
-docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+```mermaid
+flowchart TD
+    accTitle: Moving a project from MockServer to mock-server
+    A[Run mock-server migrate over the project] --> B{Blockers or actions reported?}
+    B -->|yes| C[Fix them: JVM options, Java classes, launchers]
+    B -->|no| D[Swap the image name]
+    C --> D
+    D --> E{Do tests start the server in their JVM?}
+    E -->|yes| F[Put the Java launcher in place of mockserver-netty]
+    E -->|no| G[Run the suite]
+    F --> G
+    G --> H{Coming from MockServer 8 or earlier?}
+    H -->|yes| I[Check the table of MockServer 9's changes]
 ```
 
-[Installation](installation.md#run-the-image) covers the image in full, [Helm and Kubernetes](kubernetes.md) the
-chart, and [Testcontainers](testcontainers.md) `asCompatibleSubstituteFor("mockserver/mockserver")` in every language.
-MockServer's clients work unchanged ([Clients](clients.md)).
+## Find what needs changing
 
-What this server cannot take over is what runs inside a JVM: `JAVA_TOOL_OPTIONS` and the other JVM option variables,
-`-Xmx` and other JVM flags, Java classes on `/libs`, logging configuration files. The server reads none of them, and
-prints one warning at start naming those it finds ([Configuration](configuration.md#settings-that-are-rust-native)).
-`mock-server migrate` finds them in a project before you swap. It scans files and directories (Compose files,
-Kubernetes manifests, Helm values, properties files, Dockerfiles), reports each JVM-only setting with what this server
-does with it, and with `--write` applies the rewrites that are mechanical:
+`mock-server migrate` reads a project (Compose files, Kubernetes manifests, Helm values, properties files,
+Dockerfiles) and reports each setting that only a JVM understands, with what this server does with it. Take a Compose
+file that runs MockServer with a property passed through `JAVA_TOOL_OPTIONS`:
+
+```yaml
+services:
+  inventory:
+    image: mockserver/mockserver:9.2.0
+    ports:
+      - "1080:1080"
+    environment:
+      JAVA_TOOL_OPTIONS: -Dmockserver.logLevel=WARN
+```
 
 ```sh
 mock-server migrate .
 ```
-
-For a Compose file that runs MockServer with a system property in `JAVA_TOOL_OPTIONS`, it reports:
 
 ```text
 docker-compose.yml
@@ -43,371 +48,298 @@ docker-compose.yml
 summary: 2 rewrite, 0 warn, 0 action, 0 blocker  (run with --write to apply the rewrites)
 ```
 
-`--out DIR` writes the rewritten files under `DIR` and leaves the inputs alone; `--helm-values FILE` reads a values
-file of MockServer's Helm chart; `--env` also checks the environment of the process that runs it; `--fail-on` makes
-it fail a CI step (exit `1`) while a finding of that severity or above remains. `mock-server migrate --help` lists
-every option.
+Each finding is a `rewrite` (mechanical, applied by `--write`, which keeps the original as `<file>.orig`), a `warn`,
+an `action` for you, or a `blocker`. The options that matter most:
 
-> [!NOTE]
-> **Only in this server.** `migrate` is this server's own subcommand; MockServer's command line has none (it answers
-> `mockserver migrate` with a usage error). See [the divergences](../divergences.md)
-> ("`mockserver migrate [OPTIONS] [PATH...]`").
+| Option | What it does |
+| --- | --- |
+| `--write` | applies the rewrites in place; `--no-backup` keeps no `.orig` copies |
+| `--out DIR` | writes the rewritten files under `DIR` and leaves the inputs untouched |
+| `--helm-values FILE` | reads a values file of MockServer's Helm chart |
+| `--env` | also checks the environment of the process that runs it |
+| `--fail-on SEVERITY` | exits `1` while a finding of that severity or above remains, to fail a CI step (default `warn`) |
+| `--format json` | the report as JSON |
 
-> [!WARNING]
-> **Differs from MockServer.** The image's health check is the `healthcheck` subcommand of the binary, on its own
-> schedule, not MockServer's `/mockserver-healthcheck` script; a probe that calls `PUT /mockserver/status` works on
-> both. See [the divergences](../divergences.md) ("The image's `HEALTHCHECK`") and
-> [Installation](installation.md#health-checks).
+`mock-server migrate --help` lists the rest. MockServer's own command line has no `migrate`.
 
-## The launcher for in-JVM tests
+What `migrate` flags, the server itself ignores: JVM options (`JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, `-Xmx` and the
+rest), Java classes in `/libs`, logging configuration files. At start it prints one warning naming those it finds
+([Configuration](configuration.md#settings-that-are-rust-native)).
 
-A test that starts MockServer in its own JVM (`ClientAndServer`, the JUnit 4 `MockServerRule`, the JUnit 5
-`MockServerExtension`, the Spring `@MockServerTest` listener, the Spring Boot starter) uses `mockserver-netty`, which
-is Java MockServer. The [Java launcher](../java-launcher.md) is a drop-in for that artifact: the same classes, starting
-this server's binary as a process behind the same API. Exclude `mockserver-netty` from the MockServer artifact you
-depend on, add the launcher, and leave the test code as it is:
+## Swap the image
 
-```xml
-<dependency>
-    <groupId>org.mock-server</groupId>
-    <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.2.0</version>
-    <scope>test</scope>
-    <exclusions>
-        <exclusion>
-            <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-netty</artifactId>
-        </exclusion>
-    </exclusions>
-</dependency>
-<dependency>
-    <groupId>io.github.oxidestack</groupId>
-    <artifactId>mockserver-netty</artifactId>
-    <version>0.1.0</version>
-    <scope>test</scope>
-</dependency>
+The image takes MockServer's place unchanged: port `1080`, the `MOCKSERVER_*` environment variables, the command-line
+arguments and the `/config` directory are the same.
+
+```sh
+# before
+docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
+# after
+docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-The launcher is built from this repository (`make java-launcher`, which installs it into the local Maven repository;
-it is not published yet), and finds the binary through the `mockServer.binary` system property, the
-`MOCK_SERVER_BINARY` environment variable or `mock-server` on `PATH`.
-[Running the server](running.md#client-api-starting-and-stopping) gives the dependencies for each entry point.
+In Testcontainers, give the module this image and declare it a substitute with
+`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). With Helm, use this
+project's chart or set this image in MockServer's ([Helm and Kubernetes](kubernetes.md)). The client libraries need no
+change ([Clients](clients.md), [Client compatibility](client-compatibility.md)).
 
-> [!WARNING]
-> **Differs from MockServer.** The shaded `-no-dependencies` artifacts bundle MockServer's own `ClientAndServer`, which
-> no exclusion removes: use the plain artifacts. Methods that read an in-JVM server's internals (`getDnsPort`,
-> `registerListener`, `setLogEventListener`, `getScheduler`, `getRequestsInFlight`) throw
-> `UnsupportedOperationException`, and a `Configuration` field with no property form throws when passed. See
-> [the divergences](../divergences.md) ("In-JVM entry points").
+Two things about the image differ:
 
-What has no counterpart here, and what to use instead, is on [Running the server](running.md): the Maven plugin, the
-WAR, `mockserver-node` and the binary launchers of the Node, Python, Ruby, Go, .NET and Rust clients all start Java
-MockServer.
+- **One image, no variants.** HTTP/3 and clustering are in every image; there are no `-http3`, `clustered-` or
+  `graaljs` tags, and no Helm `image.variant`.
+- **The health check** is the binary's own `healthcheck` subcommand, not MockServer's `/mockserver-healthcheck`
+  script. A probe of your own that calls `PUT /mockserver/status` works on both
+  ([Installation](installation.md#health-checks)).
 
-## MockServer 9's changes
+## Tests that start the server themselves
 
-**Most of these changes need an action only if you use the feature or client they name.** But five of them can affect
-a plain HTTP mock with no special configuration: a `statusCode` outside 100–999 is rejected (no opt-out), an unexpected
-control-plane failure answers `500` instead of `400`, an over-count verification failure's message is worded
-differently, a repeated `id` in an initialisation file keeps the last entry instead of the first, and
-`maxLoggedMatchFailures` caps did-not-match log entries at 50 by default. Check the table below against what you use.
+`ClientAndServer`, the JUnit 4 rule, the JUnit 5 extension, the Spring `@MockServerTest` listener and the Spring Boot
+starter start a server inside the test's JVM through `mockserver-netty`, which is Java MockServer. Exclude it and add
+the Java launcher, an artifact with the same classes that starts this server's binary instead; the test code stays as
+it is. [Running the server](running.md#the-java-launcher) has the dependencies, how the launcher finds the binary, and
+the few methods that cannot work across a process boundary. Use the plain artifacts, not the shaded
+`-no-dependencies` ones, which carry their own `mockserver-netty` inside.
 
-MockServer 9.0.0 was a major release. Most of its breaking changes are opt-out, behind a feature, or fix a matcher that
-used to be ignored, but not all: the five above can affect a plain HTTP mock. The sections below list every `BREAKING`
-entry of MockServer's [changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) up to
-9.2.0, including the Go client's module-path move, grouped by who it affects, with the property or code change to
-make. [Non-breaking changes that can still affect an unmodified setup](#non-breaking-changes-that-can-still-affect-an-unmodified-setup)
-covers changes the changelog does not mark `BREAKING` but that alter what a server or client that sets nothing new
-does. Each holds for this server as for MockServer 9.2.0, except where a section says otherwise.
+The Maven plugin, the WARs, `mockserver-node`, Homebrew and the server launchers of the Node, Python, Ruby, Go, .NET
+and Rust clients start Java MockServer and have no counterpart here.
+[Launchers that do not start this server](running.md#launchers-that-do-not-start-this-server) names the replacement
+for each.
 
-The properties below are set as on MockServer: an environment variable (`MOCKSERVER_TEMPLATE_FAILURE_AS_SERVER_ERROR`),
-a `-Dmockserver.` argument on the binary's command line or in a properties file, or, for those that may change at
-runtime, `PUT /mockserver/configuration` ([Configuration](configuration.md)).
+## What MockServer 9 changed
 
-## Who needs to act
+MockServer 9.0.0 was a major release, and 9.1.0 and 9.2.0 fixed more settings at start-up. This server behaves as
+9.2.0 does, so a project that comes from MockServer 8 or earlier meets each change below on either server. Every
+`BREAKING` entry of MockServer's
+[changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) up to 9.2.0 is here, with
+the non-breaking changes that still alter what an unchanged setup does. A section says where this server does
+something else.
 
-| Change | Who is affected | What to do |
+Most of them touch only those who use the feature they name. Five can touch a plain HTTP mock with no special
+configuration:
+
+1. a `statusCode` outside 100–999 is refused, with no way to turn that off;
+2. an unexpected failure inside the server answers a control-plane request with `500`, no longer `400`;
+3. a verification that matched too often fails with new wording;
+4. a repeated `id` in an initialization file keeps the last entry, no longer the first;
+5. the log keeps at most 50 did-not-match entries per request.
+
+A property below is set as any other: an environment variable (`MOCKSERVER_TEMPLATE_FAILURE_AS_SERVER_ERROR=false`),
+`-Dmockserver.templateFailureAsServerError=false` on the command line or in a properties file, or, for one that may
+change while the server runs, `PUT /mockserver/configuration` ([Configuration](configuration.md)).
+
+### Who needs to act
+
+| Change | You are affected if | Do this |
 | --- | --- | --- |
-| [Only trusted web pages can use the server's own API from a browser](#only-trusted-web-pages-can-use-the-servers-own-api-from-a-browser) (9.1.0) | Anyone whose browser page on another host, or dashboard pointed at another host or behind a `Host`-rewriting proxy, calls the server's API; anyone who set `corsAllowOrigin` so that a page could call it | Set `controlPlaneCorsAllowOrigin` to that page's origin |
-| [forwardProxyBlockPrivateNetworks can only be set at startup](#forwardproxyblockprivatenetworks-can-only-be-set-at-startup) (9.2.0) | Anyone who turns `forwardProxyBlockPrivateNetworks` on or off with `PUT /mockserver/configuration` or a client's `updateConfiguration` | Set it before the server starts |
-| [File paths the server writes to can only be set at startup](#file-paths-the-server-writes-to-can-only-be-set-at-startup) (9.2.0) | Anyone who changes `auditLogFile`, `persistedExpectationsPath`, `persistedRecordedExpectationsPath`, `persistedRecordedRequestsPath`, `memoryUsageCsvDirectory`, `directoryToSaveDynamicSSLCertificate` or `grpcProtocPath` with `PUT /mockserver/configuration` or a client's `updateConfiguration` | Set them before the server starts |
-| [Control-plane authentication, authorisation, auditing and the dashboard analytics endpoint can only be set at startup](#control-plane-authentication-authorisation-auditing-and-the-dashboard-analytics-endpoint-can-only-be-set-at-startup) (9.2.0) | Anyone who changes the control-plane mTLS, JWT or OIDC settings, `controlPlaneAuthorizationEnabled`, `controlPlaneScopeMapping`, `controlPlaneAuditEnabled` or `dashboardAnalyticsEndpoint` with `PUT /mockserver/configuration`, a client's `updateConfiguration` or the dashboard's Audit Trail switch | Set them before the server starts |
-| [noProxyHosts can only be set at startup](#noproxyhosts-can-only-be-set-at-startup) (9.2.0) | Anyone who changes `noProxyHosts` with `PUT /mockserver/configuration` or a client's `updateConfiguration` | Set it before the server starts |
-| [Changing llmBaseUrl at runtime clears llmApiKey](#changing-llmbaseurl-at-runtime-clears-llmapikey) (9.2.0) | Anyone who changes `llmBaseUrl` (or `llmProvider` with no `llmBaseUrl`) with `PUT /mockserver/configuration` and relies on the key set earlier | Send `llmApiKey` in the same request as the new endpoint |
-| [Cluster fan-in peers and token can only be set at startup](#cluster-fan-in-peers-and-token-can-only-be-set-at-startup) (9.2.0) | Anyone who changes `clusterVerifyFanInPeers` or `clusterFanInPeerAuthToken` with `PUT /mockserver/configuration` or a client's `updateConfiguration` | Set them before the server starts |
-| [A WAR enforces tlsMutualAuthenticationRequired on mocked requests](#a-war-enforces-tlsmutualauthenticationrequired-on-mocked-requests) (9.2.0) | Anyone who deploys `mockserver-war` or `mockserver-proxy-war` | Not in this server, which is not a WAR |
-| [Kafka SASL login and bootstrap servers can only be set at startup](#kafka-sasl-login-and-bootstrap-servers-can-only-be-set-at-startup) (9.2.0) | Anyone who sends `kafkaSecurity.saslJaasConfig` to `PUT /mockserver/asyncapi`, sends a `SASL_PLAINTEXT` or `SASL_SSL` request naming brokers other than `asyncKafkaBootstrapServers`, or changes `asyncKafkaBootstrapServers` with `PUT /mockserver/configuration` | Set `asyncKafkaSaslJaasConfig` and `asyncKafkaBootstrapServers` before the server starts, and leave `kafkaBootstrapServers` out of SASL requests |
-| [retrieve with forwardUnmatchedTo needs a role that may change state](#retrieve-with-forwardunmatchedto-needs-a-role-that-may-change-state) (9.2.0) | Anyone with `controlPlaneAuthorizationEnabled` whose read-only principal calls `retrieve` with `forwardUnmatchedTo` | Grant that principal the `MUTATE` role, or arm recording with a principal that has it |
-| [A failed template answers 500](#a-response-or-forward-template-that-fails-answers-500-not-404) | Anyone using a response or forward template | Handle a `500` instead of a `404` or `502`, or set `templateFailureAsServerError=false` |
-| [maxLoggedMatchFailures defaults to 50](#maxloggedmatchfailures-defaults-to-50) | Anyone with more than 50 expectations who reads did-not-match log entries at `INFO` | Set `maxLoggedMatchFailures=-1` to log every comparison |
-| [Initialisation files: a repeated id keeps the last entry](#a-repeated-id-keeps-the-last-entry-as-put-mockserverexpectation-does) | Anyone with a repeated `id` across expectations in an initialisation file | Remove the repeated ids, or reorder so that the one you want is last |
-| [Binary expectations match while proxying](#binary-expectations-match-messages-on-a-proxied-connection-by-default) | Anyone who proxies binary (non-HTTP) traffic *and* has binary expectations registered on the same server | Set `matchBinaryExpectationsWhenProxying=false` to keep forwarding everything |
-| [Binary forwarder removed; one upstream connection per client](#one-upstream-connection-per-client-connection-forwardbinaryrequestswithoutwaitingforresponse-removed) | Anyone who proxies a binary (non-HTTP) protocol | Remove `forwardBinaryRequestsWithoutWaitingForResponse`; check that your upstream proxy allows `CONNECT` to ports other than 443; drop calls to the removed Java APIs |
-| [A response statusCode must be 100–999](#a-response-statuscode-outside-100999-is-rejected) | Anyone with an expectation or file whose `statusCode` is `0` or otherwise out of range | Fix the status code; invalid entries in files are skipped with a WARN, not fatal |
-| [HTTP/3 refuses to start without its port](#http3-refuses-to-start-when-its-port-cannot-be-used) | Anyone who sets `http3Port` | On this server, nothing to install: free the port if another process holds it |
-| [DNS mocking refuses to start if its port cannot be used](#dns-mocking-refuses-to-start-if-its-port-cannot-be-used) | Anyone who sets `dnsEnabled=true` with a fixed `dnsPort` | Free the port, or leave `dnsPort=0` (the default) so that the operating system picks one |
-| [Unexpected control-plane failures answer 500, not 400](#an-unexpected-control-plane-failure-answers-500-not-400) | Code that treats any control-plane `400` as "my input was wrong", or catches the Java client's bare `IllegalArgumentException` | Treat `500` as an internal fault (a correlation id in the body and the log); `400` still means your request was rejected |
-| [Control-plane mTLS trusts only the configured CA chain](#control-plane-mtls-trusts-only-the-configured-ca-chain) | Anyone using `controlPlaneTLSMutualAuthenticationCAChain` with certificates signed by the server's own CA; also anyone with control-plane mTLS required, no chain set, and the bundled default CA: the server refuses to start | Add the server's CA certificate to the chain (server and Java client each need it), or set `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey` to give the server its own CA |
-| [mTLS never trusts the bundled default CA](#mtls-never-trusts-the-bundled-default-ca) (9.1.0) | Anyone with `tlsMutualAuthenticationRequired` (or `tlsMutualAuthenticationCertificateChain`) while the server uses its default CA: the server refuses to start, or stops accepting client certificates signed by the default CA | Give the server its own CA, set `dynamicallyCreateCertificateAuthorityCertificate=true`, or set `tlsMutualAuthenticationCertificateChain` to the CA that signs your client certificates; for a throwaway local test only, `tlsMutualAuthenticationAllowBundledCa=true` |
-| [Over-count verification failures say "found"](#over-count-verification-failures-say-found--but-should-have-been-found-) | Tests that assert the exact text of a `never()`, `atMost`, `exactly` or `between` failure | Update the assertion to the new wording |
-| [Response-body verification applies the matcher](#response-body-verification-applies-the-matcher-instead-of-ignoring-it) | Response verifications using a regex, JSON path, JSON Schema, XPath, XML Schema, form, multipart, fuzzy, GraphQL, JSON-RPC, WASM or allOf matcher, or `matchType` or `not` | Fix the matcher or the system under test: a verification that passed only because the matcher was ignored now fails |
-| [OpenAPI request verification counts only matching operations](#openapi-request-verification-counts-only-matching-operations) | Verifications using `verify(openAPI(...), ...)` | Fix the matcher or the system under test if a verification now fails |
-| [AsyncAPI verify rejects unknown and top-level count fields](#asyncapi-verify-rejects-count-constraints-at-the-top-level) | Callers of `PUT /mockserver/asyncapi/verify` putting `atLeast`, `atMost` or `exactly` at the top level | Move them inside a `count` object |
-| [LOG_ENTRIES bodies written once, not three times](#log_entries-writes-each-body-once-message-and-arguments-show-a-short-form) | Code reading a body from an entry's `message` or `arguments` | Read the body from the entry's `httpRequest` or `httpResponse` instead |
-| [GenAI trace spans renamed for Gemini and text completions](#genai-trace-spans-gemini-and-text-completions-renamed) | Traces, dashboards or alerts matching `gen_ai.operation.name == "chat"` | Match `generate_content` (Gemini) or `text_completion` (legacy, FIM, Ollama, Bedrock prompt-string) too |
-| [Node client: `mockserver-client/llm` typings drop their default export](#mockserver-clientllm-typings-drop-their-default-export) | TypeScript users importing `mockserver-client/llm` | Use the named export instead of the default |
-| [Node client and launcher gain an `exports` map](#mockserver-client-and-mockserver-node-have-an-exports-map) | Anyone deep-importing a path the map does not name (a `.d.ts` file, `test/`, `tasks/mockServer.js`) | Import the package itself or a listed path instead |
-| [Node client: recorded-request methods typed as requests, not responses](#retrieverecordedrequests-and-retrieverecordedrequestsbyid-typed-as-requests) | TypeScript code typing results as `HttpResponse[]` or reading `.headers`, `.body` or `.cookies` directly | Narrow each result to `HttpRequest` first |
-| [Rust client enums are `#[non_exhaustive]`](#rust-client-every-public-enum-is-non_exhaustive) | Rust code with an exhaustive `match` on a client enum | Add a wildcard `_ =>` arm |
-| [Go module path moves to `/v9`](#go-module-path-moves-to-v9) | Go users of `mockserver-client-go` or of the Testcontainers Go module | Update the import path and run `go get .../v9` |
+| [A failed template answers 500](#a-response-or-forward-template-that-fails-answers-500-not-404) | you use response or forward templates | expect `500` where you saw `404` or `502`, or set `templateFailureAsServerError=false` |
+| [50 did-not-match log entries](#at-most-50-did-not-match-entries-per-request) | you have more than 50 expectations and read did-not-match entries at `INFO` | set `maxLoggedMatchFailures=-1` |
+| [Binary expectations answer on proxied connections](#binary-expectations-answer-on-proxied-connections) | you proxy binary traffic and have binary expectations on the same server | set `matchBinaryExpectationsWhenProxying=false` to forward everything |
+| [statusCode must be 100–999](#a-statuscode-outside-100999-is-refused) | an expectation or file has `statusCode` `0` or another value out of range | set the status you meant |
+| [HTTP/3 needs its port](#http3-and-dns-refuse-to-start-without-their-ports) | you set `http3Port` | free the port if another process holds it; nothing to install here |
+| [DNS needs its port](#http3-and-dns-refuse-to-start-without-their-ports) | you set `dnsEnabled=true` with a fixed `dnsPort` | free the port, or leave `dnsPort=0` |
+| [Internal failures answer 500](#an-internal-failure-answers-500-not-400) | your code reads any control-plane `400` as "my input was wrong", or catches the Java client's `IllegalArgumentException` as a catch-all | treat `500` as a fault in the server; `400` still means your request was refused |
+| [Control-plane mTLS trusts only its chain](#control-plane-mtls-trusts-only-its-configured-chain) | you use `controlPlaneTLSMutualAuthenticationCAChain` with certificates signed by the server's own CA, or require control-plane mTLS with no chain and the bundled CA | put the server's CA in the chain, or give the server its own CA |
+| [mTLS never trusts the bundled CA](#mtls-never-trusts-the-bundled-certificate-authority) (9.1.0) | you use `tlsMutualAuthenticationRequired` or `tlsMutualAuthenticationCertificateChain` while the server uses its default CA | give the server its own CA, or name the CA that signs your client certificates |
+| [One upstream connection per client](#one-upstream-connection-per-client-connection) | you proxy a binary protocol | remove `forwardBinaryRequestsWithoutWaitingForResponse`; check your upstream proxy allows `CONNECT` to ports other than 443 |
+| [A repeated id keeps the last entry](#a-repeated-id-keeps-the-last-entry) | an initialization file repeats an `id` | remove the repeats, or put the entry you want last |
+| [Over-count failures say "found"](#a-verification-that-matched-too-often-says-found) | tests assert the text of a `never()`, `atMost`, `exactly` or `between` failure | update the assertion |
+| [Response-body verification applies the matcher](#response-body-verification-applies-its-matcher) | response verifications use a regex, JSON path, schema, XPath, form, multipart, fuzzy, GraphQL, JSON-RPC, WASM or `allOf` matcher, or `matchType` or `not` | fix the matcher or the code: it passed only because the matcher was ignored |
+| [OpenAPI verification counts one operation](#openapi-verification-counts-only-the-named-operation) | you verify with `openAPI(...)` and an `operationId` | the same |
+| [AsyncAPI counts go in `count`](#asyncapi-verification-takes-its-counts-inside-count) | you send `atLeast`, `atMost` or `exactly` at the top level of `PUT /mockserver/asyncapi/verify` | move them into `count` |
+| [Log entries write each body once](#log_entries-write-each-body-once) | you read a body from an entry's `message` or `arguments` | read `httpRequest` or `httpResponse` |
+| [GenAI spans renamed](#genai-trace-spans-have-new-operation-names) | traces, dashboards or alerts match `gen_ai.operation.name == "chat"` | also match `generate_content` and `text_completion` |
+| [Node `llm` typings](#mockserver-clientllm-has-no-default-export) | TypeScript imports `mockserver-client/llm` by default | use a named import |
+| [Node `exports` map](#the-node-packages-have-an-exports-map) | you import a path of `mockserver-client` or `mockserver-node` the map does not name | import the package or a listed path |
+| [Node recorded requests typed as requests](#recorded-requests-are-typed-as-requests) | TypeScript types `retrieveRecordedRequests` results as `HttpResponse[]` | narrow each result to `HttpRequest` |
+| [Rust enums non-exhaustive](#every-public-rust-enum-is-non_exhaustive) | a Rust `match` lists every variant of a client enum | add a `_ =>` arm |
+| [Go module path `/v9`](#the-go-modules-moved-to-v9) | you use the Go client or the Testcontainers Go module | change the import path |
+| [Trusted pages only](#only-trusted-web-pages-may-call-the-control-plane) (9.1.0) | a browser page on another host, or a dashboard behind a proxy that rewrites `Host`, calls the API; or you set `corsAllowOrigin` for that | set `controlPlaneCorsAllowOrigin` |
+| [Security settings fixed at start-up](#settings-fixed-at-start-up) (9.2.0) | you change `forwardProxyBlockPrivateNetworks`, file paths, control-plane authentication, authorization or auditing, `dashboardAnalyticsEndpoint`, `noProxyHosts` or the cluster fan-in settings while the server runs | set them before it starts |
+| [A new LLM endpoint drops the key](#a-new-llm-endpoint-drops-the-key) (9.2.0) | you change `llmBaseUrl` or `llmProvider` at runtime and rely on the earlier key | send `llmApiKey` in the same request |
+| [Kafka SASL set at start-up](#kafka-sasl-login-and-brokers-are-fixed-at-start-up) (9.2.0) | you send `kafkaSecurity.saslJaasConfig`, or SASL requests naming other brokers | set `asyncKafkaSaslJaasConfig` and `asyncKafkaBootstrapServers` at start-up |
+| [Recording through retrieve needs `MUTATE`](#recording-through-retrieve-needs-the-mutate-role) (9.2.0) | with `controlPlaneAuthorizationEnabled`, a read-only principal sends `forwardUnmatchedTo` | grant it `MUTATE` |
+| [WARs enforce mTLS](#wars-enforce-mutual-tls) (9.2.0) | you deploy `mockserver-war` or `mockserver-proxy-war` | not this server, which is not a WAR |
 
-## Server configuration
-
-Three defaults change what an unmodified configuration does, each with a property to opt out
-(`templateFailureAsServerError`, `maxLoggedMatchFailures`, `matchBinaryExpectationsWhenProxying`), and `statusCode` is
-validated more strictly, with no opt-out.
+## Changed defaults and stricter checks
 
 ### A response or forward template that fails answers 500, not 404
 
-`templateFailureAsServerError` is `true` by default. A response or forward template that throws, fails to parse, times
-out, or renders output that is not a valid response or request answers `500`, with an
-`x-mockserver-template-error: true` header and the template error as the body, instead of the `404` (or `502` for a
-forward template) MockServer 8.0.0 answered. The error is logged as before.
+`templateFailureAsServerError` is `true` by default. A template that throws, does not parse, times out or renders
+something that is not a valid response or request is answered `500`, with the header
+`x-mockserver-template-error: true` and the error as the body. MockServer 8 answered `404`, or `502` for a forward
+template. The error is logged either way.
 
 <!-- example-setup
-curl -s -X PUT "http://localhost:1080/mockserver/expectation" -d '{"httpRequest": {"path": "/broken-template"}, "httpResponseTemplate": {"templateType": "VELOCITY", "template": "#if("}}'
+curl -s -X PUT "http://localhost:1080/mockserver/expectation" -d '{"httpRequest": {"path": "/inventory/broken"}, "httpResponseTemplate": {"templateType": "VELOCITY", "template": "#if("}}'
 -->
 
 ```bash status=500
-curl -i "http://localhost:1080/broken-template"
+curl -i "http://localhost:1080/inventory/broken"
 ```
 
-**To keep MockServer 8.0.0's behaviour:**
+`templateFailureAsServerError=false` brings back the old answers ([Configuration](configuration.md)).
 
-```sh
-MOCKSERVER_TEMPLATE_FAILURE_AS_SERVER_ERROR=false
-```
+### At most 50 did-not-match entries per request
 
-or, on the command line, `-Dmockserver.templateFailureAsServerError=false`. [Configuration](configuration.md) ("Answer a failed template
-with a 500") describes the property.
+At `INFO`, a request compared with more than 50 expectations logs the first 50 "request didn't match expectation"
+entries, and the closest-match entry says how many it left out. Every expectation is still compared: which one
+answers, the closest match, the hint in a `404` and the explain output are unchanged. Only what `retrieveLogMessages`,
+`LOG_ENTRIES` and the dashboard's log show is shorter. `maxLoggedMatchFailures=-1` logs every comparison.
 
-### maxLoggedMatchFailures defaults to 50
+### Binary expectations answer on proxied connections
 
-At `INFO`, a request compared against more than 50 expectations logs only the first 50 "request didn't match
-expectation" entries, and the closest-match entry says how many were left out. Every expectation is still compared,
-so which expectation serves the request, the closest-match entry, the 404 hint and explain output are all unchanged;
-only the number of these entries that `retrieveLogMessages`, `LOG_ENTRIES` output and the dashboard log show changes.
-
-**If your tests or tooling count these entries, or expect one per expectation:**
-
-```sh
-MOCKSERVER_MAX_LOGGED_MATCH_FAILURES=-1
-```
-
-or `-Dmockserver.maxLoggedMatchFailures=-1`. `-1` logs every comparison, as MockServer 8.0.0 did.
-
-### Binary expectations match messages on a proxied connection by default
-
-In MockServer 8.0.0, binary expectations were never consulted on a connection the server proxies to an upstream (port
-forwarding, a PROXY protocol header, transparent proxying). With `matchBinaryExpectationsWhenProxying` `true` by
-default, a message on such a connection whose bytes match a binary expectation is answered by that expectation and not
-forwarded; every other message is forwarded as before. This affects you only if you proxy binary (non-HTTP) traffic
-**and** have binary expectations registered on the same server.
-
-**To always forward, as 8.0.0 did:**
-
-```sh
-MOCKSERVER_MATCH_BINARY_EXPECTATIONS_WHEN_PROXYING=false
-```
-
-or `-Dmockserver.matchBinaryExpectationsWhenProxying=false`, or at runtime:
+On a connection the server proxies (port forwarding, a PROXY protocol header, transparent proxying), MockServer 8
+never consulted binary expectations. With `matchBinaryExpectationsWhenProxying` `true` by default, a message whose
+bytes match a binary expectation is answered by it and not forwarded; other messages are forwarded as before. To
+forward everything, set it to `false`, at start or while the server runs:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/configuration" -d '{
+curl -i -X PUT "http://localhost:1080/mockserver/configuration" -d '{
   "matchBinaryExpectationsWhenProxying": false
 }'
 ```
 
-In a test JVM, MockServer's `ConfigurationProperties.matchBinaryExpectationsWhenProxying(false)` sets it as a
-`mockserver.` system property, which the Java launcher passes on to this server's process with the JVM's other
-`mockserver.*` properties.
+In a test JVM, `ConfigurationProperties.matchBinaryExpectationsWhenProxying(false)` sets the system property, which
+the Java launcher passes on to the server with the JVM's other `mockserver.*` properties.
 
-### A response statusCode outside 100–999 is rejected
+### A statusCode outside 100–999 is refused
 
-A blank status code in MockServer 8.0.0's dashboard became `0` and was registered; the server then answered
-`HTTP/1.1 0`, which HTTP clients reject. `PUT /mockserver/expectation` (and so every client) refuses an expectation
-whose `statusCode` is outside 100–999 with a `400` naming the field; any three-digit code, such as `999`, is accepted:
+MockServer 8's dashboard turned a blank status code into `0` and registered it, and the server then answered
+`HTTP/1.1 0`, which HTTP clients refuse. An expectation whose `statusCode` lies outside 100–999 is now refused with
+`400`, naming the field; any three-digit code, even `999`, is accepted:
 
 ```bash status=400
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest": { "path": "/status-zero" },
+curl -i -X PUT "http://localhost:1080/mockserver/expectation" -d '{
+  "httpRequest": { "path": "/inventory/42" },
   "httpResponse": { "statusCode": 0 }
 }'
 ```
 
-Expectation files are more forgiving: an invalid expectation in an `initializationJsonPath` file, or in persisted
-expectations restored from a cloud blob store, is skipped with a WARN naming it (position, id and path) while the rest
-of the file loads; before, one invalid expectation skipped the whole file. With `failOnInitializationError=true` a
-skipped expectation still fails the start. A `persistedExpectationsPath` file that held one is copied to
-`<file>.invalid-entries-<timestamp>.bak` before the server first saves over it.
+Files are treated more gently. An invalid expectation in an `initializationJsonPath` file, or among persisted
+expectations restored from a cloud blob store, is skipped with a WARN that names its position, id and path, and the
+rest of the file loads; MockServer 8 skipped the whole file. With `failOnInitializationError=true`, a skipped entry
+still fails the start. A `persistedExpectationsPath` file that held one is copied to
+`<file>.invalid-entries-<timestamp>.bak` before the server first writes over it. Search your files for
+`"statusCode" : 0` and other out-of-range values.
 
-**To migrate:** search your expectation files for `"statusCode" : 0` and other values out of range, and set the status
-you meant.
+### HTTP/3 and DNS refuse to start without their ports
 
-### HTTP/3 refuses to start when its port cannot be used
+**HTTP/3.** With `http3Port` set, a server that cannot bind that UDP port refuses to start; MockServer 8 logged a
+warning and served HTTP/1.1 and HTTP/2 only. MockServer 9 also moved its QUIC libraries into an opt-in jar and, for a
+time, an opt-in image (`-http3` tags, Helm `image.variant=http3`); since the release that fixed
+[#2869](https://github.com/mock-server/mockserver-monorepo/issues/2869) its standard image serves HTTP/3 and those
+tags are aliases. This server has nothing to opt into: the image and the binary serve HTTP/3 whenever `http3Port` is
+set ([Installation](installation.md#http3)). Without `http3Port`, nothing changes.
 
-MockServer 9 moved its QUIC native libraries to an opt-in jar (`jar-with-dependencies-http3`) and, for a while, an
-opt-in image (`-http3` tags, Helm `image.variant=http3`), and refuses to start when `http3Port` is set without them.
-It also refuses to start when the HTTP/3 port itself cannot be bound (another process holds that UDP port, for
-example), where 8.0.0 logged a warning and served only HTTP/1.1 and HTTP/2.
-
-> [!NOTE]
-> **Only in this server.** There is nothing to opt into: the one image and the binary serve HTTP/3 when `http3Port` is
-> set ([Installation](installation.md#http3)). A variant tag or `image.variant=http3` is not needed. The refusal to
-> start on a port that cannot be bound holds here too.
-
-If you do not set `http3Port`, the default, nothing changes.
-
-### DNS mocking refuses to start if its port cannot be used
-
-With `dnsEnabled=true`, the server refuses to start when it cannot start its DNS server, nearly always because a fixed
-`dnsPort` is in use, instead of logging a warning and running without DNS. With `dnsPort` left at its default of `0`,
-the operating system picks a free port, so a refusal is unlikely. A common way to meet it: more than one server with
-the same fixed `dnsPort` (parallel test forks sharing one properties file, for example). In MockServer 8.0.0 the first
-served DNS and the rest silently did not; now every one but the first fails to start, with:
+**DNS.** With `dnsEnabled=true`, a server that cannot start its DNS listener refuses to start, where MockServer 8 ran
+without DNS. With `dnsPort` at its default, `0`, the operating system picks a free port and this rarely happens. It
+does happen when several servers share one fixed `dnsPort`, such as parallel test forks reading one properties file:
+MockServer 8 let the first serve DNS and the others silently not; now every one but the first fails with:
 
 ```text
 DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could not be opened or bound, so MockServer cannot start: free the port if another application holds it, choose a different dnsPort (0 picks a free port, and a port below 1024 can need extra privileges), or set dnsEnabled=false
 ```
 
-**To fix:** free the port, choose another `dnsPort`, leave `dnsPort=0` (the default), or set `dnsEnabled=false`. If
-you do not enable DNS mocking, the default, nothing changes.
+Free the port, choose another, go back to `dnsPort=0`, or set `dnsEnabled=false`.
 
-### An unexpected control-plane failure answers 500, not 400
+### An internal failure answers 500, not 400
 
-Before, a fault inside the server while it handled a control-plane request (for example `PUT /mockserver/expectation`)
-was answered `400 Bad Request` with the exception's bare message as the body, which read as a problem with your
-request. It is answered `500 Internal Server Error` with
+A fault inside the server while it handles a control-plane request was answered `400 Bad Request` with the
+exception's message, which read as a mistake in your request. It is answered `500 Internal Server Error` with
 `unexpected error processing request, see the MockServer log for correlation id: <id>`, and the log holds the details
-under that id. A request the server cannot accept (unreadable JSON, a request matcher that fails validation, an invalid
-parameter, an unsupported operation) is still answered `400` with a message saying what is wrong.
+under that id. A request the server cannot accept (unreadable JSON, a matcher that fails validation, an invalid
+parameter, an unsupported operation) still gets `400` with what is wrong.
 
-**If your code treats any control-plane `400` as "my request was bad", or catches the Java client's
-`IllegalArgumentException` as a catch-all:** tell a `500` (an internal fault) apart from a `400` (your request was
-rejected).
+How the clients report it:
 
-Each client surfaces this in its own way:
+| Client | A `500` |
+| --- | --- |
+| Java | `ClientException`. `retrieveLogsByCorrelationId` and `retrieveActiveExpectations(requestDefinition, format)` now throw for every status from 400 up, where they returned the error body: `IllegalArgumentException` for `400`, `AuthenticationException` for `401`, `ClientException` for the rest ([Troubleshooting matching](troubleshooting-matching.md#retrieving-logs-by-correlation-id)) |
+| PHP | `MockServerException`, where it was `InvalidRequestException` |
+| Rust | `Error::UnexpectedStatus`, where it was `Error::InvalidRequest` |
+| Node, Python, Ruby, Go, .NET | as before |
 
-- **Java:** the client raises `ClientException` for a `500`. `retrieveLogsByCorrelationId` and
-  `retrieveActiveExpectations(requestDefinition, format)` *throw* instead of returning the error body as their result
-  for any status of 400 or above: `400` raises `IllegalArgumentException`, `401` raises `AuthenticationException`, and
-  every other status of 400 or above (including `500`) raises `ClientException`. Wrap calls to these two methods
-  accordingly ([Troubleshooting matching](troubleshooting-matching.md#retrieving-logs-by-correlation-id)).
-- **PHP:** the client raises `MockServerException` (it was `InvalidRequestException`).
-- **Rust:** the client raises `Error::UnexpectedStatus` (it was `Error::InvalidRequest`).
-- **Node, Python, Ruby, Go, .NET:** unchanged.
+### Control-plane mTLS trusts only its configured chain
 
-### Control-plane mTLS trusts only the configured CA chain
+With control-plane mTLS and `controlPlaneTLSMutualAuthenticationCAChain` set, both sides used to trust the server's
+own CA (`certificateAuthorityCertificate`, by default the bundled one, whose private key is public) besides the chain.
+They now trust the chain alone:
 
-With control-plane mTLS and a `controlPlaneTLSMutualAuthenticationCAChain` set, both sides used to trust the server's
-own CA certificate (`certificateAuthorityCertificate`, by default the bundled CA, whose private key is published) as
-well as the configured chain. They trust **only** the chain:
+- **The server** accepts only client certificates the chain signs. If the server's own CA signs yours, add it to the
+  chain; if that CA is the bundled one, sign your client certificates with a CA of your own. With control-plane mTLS
+  required and no chain, a server that would fall back to the bundled CA refuses to start: set the chain, or give the
+  server its own CA with `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`.
+- **The Java client** (`MockServerClient`, the JUnit rule and extension, the Spring listener) trusts only the chain
+  for the server's certificate. If the server's default CA signs that certificate, add the CA to the client's chain,
+  or the handshake fails. Where the server reads the same chain (the JUnit rule and extension, the Spring listener,
+  `ClientAndServer`), the server refuses a chain holding the bundled CA: give it its own CA instead, and put that one
+  in the chain.
 
-- **Server:** it accepts only client certificates signed by the chain. If your control-plane client certificates are
-  signed by the server's own CA, add that CA to the chain (or, if it is the bundled default CA, sign your client
-  certificates with your own CA instead). With **no** chain set and control-plane mTLS required, the server refuses to
-  start if it would fall back to the bundled default CA: set the chain, or give the server its own CA with
-  `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`.
-- **Java client** (`MockServerClient`, the JUnit 4 rule, the JUnit 5 extension, the Spring test listener): it trusts
-  only the chain for the server's certificate. If the server's certificate is signed by its default CA, add that CA
-  certificate to the chain the client uses, or the TLS handshake fails. Do not do this where the server reads the same
-  chain (the JUnit rule and extension, the Spring test listener, or `ClientAndServer`): the server refuses to start if
-  its control-plane chain contains the bundled default CA, because its private key is published. Give the server its
-  own CA with `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`, and put that CA in the chain
-  instead.
+Without control-plane mTLS, nothing changes ([Control plane authentication](control-plane-auth.md),
+[HTTPS and TLS](tls.md)).
 
-Without control-plane mTLS, nothing changes. See *Control plane authorisation* and [HTTPS and TLS](tls.md).
+### mTLS never trusts the bundled certificate authority
 
-### mTLS never trusts the bundled default CA
+With mTLS on (`tlsMutualAuthenticationRequired=true`, or a `tlsMutualAuthenticationCertificateChain` set), the server
+used to accept client certificates its own CA signed. By default that is the bundled CA, whose private key is
+public, so anyone could make a certificate the server accepted. It is never trusted for client certificates now:
 
-When mTLS is on (`tlsMutualAuthenticationRequired=true`, or a `tlsMutualAuthenticationCertificateChain` is set), the
-server used to accept client certificates signed by its own CA. By default that is the CA bundled with MockServer,
-whose private key is published, so anyone could create a client certificate the server accepted. The server never
-trusts the bundled CA for client certificates:
+| Set-up | Now |
+| --- | --- |
+| mTLS on, no chain, default CA | the server refuses to start; `PUT /mockserver/configuration` answers `400` naming the fix |
+| a chain that holds the bundled CA | the same |
+| a chain without it, default CA | the server starts and trusts only the chain, so a certificate the default CA signed, such as the one `MockServerClient` presents by default, is refused |
 
-- **mTLS on, no chain, default CA:** the server refuses to start, and `PUT /mockserver/configuration` answers `400`
-  with a message that names the fix.
-- **A chain that contains the bundled CA:** the same.
-- **A chain without the bundled CA, default CA:** the server starts and trusts only the chain. A client certificate
-  signed by the server's default CA, such as the one `MockServerClient` presents by default, is no longer accepted.
+Fix it in one of three ways: give the server its own CA (`certificateAuthorityCertificate`,
+`certificateAuthorityPrivateKey`) and sign client certificates with it; set
+`dynamicallyCreateCertificateAuthorityCertificate=true` so that the server makes its own; or set
+`tlsMutualAuthenticationCertificateChain` to the CA that signs your client certificates. For a throwaway local test
+only, `tlsMutualAuthenticationAllowBundledCa=true`, settable at start-up only, restores the old trust, and the server
+logs a warning each time the bundled CA becomes trusted: at start, on a configuration change, and on each rebuild of
+the TLS context ([HTTPS and TLS](tls.md)).
 
-To fix it, do one of these:
+## Binary proxying
 
-- give the server its own CA with `certificateAuthorityCertificate` and `certificateAuthorityPrivateKey`, and sign your
-  client certificates with it;
-- set `dynamicallyCreateCertificateAuthorityCertificate=true`, so that the server creates a CA of its own;
-- set `tlsMutualAuthenticationCertificateChain` to the CA that signs your client certificates.
+### One upstream connection per client connection
 
-For a throwaway local test only, `tlsMutualAuthenticationAllowBundledCa=true` brings the old behaviour back. Because
-anyone can then create a client certificate the server accepts, a warning is logged whenever the bundled CA becomes
-trusted (at start, when a configuration change makes it trusted, and each time the TLS context is rebuilt to trust
-it). It can only be set at startup. See [HTTPS and TLS](tls.md).
+Proxying a binary (non-HTTP) protocol opened a new upstream connection for every message. Now a client connection
+gets one upstream connection for its whole life: everything the client sends is written to it, whatever the upstream
+sends back is relayed as it arrives, and closing the client's connection closes the upstream one. A client whose
+upstream never answers is no longer cut off after `maxFutureTimeout`.
 
-## Docker and Helm
+Through an upstream proxy, that connection is a tunnel: SOCKS5 through `forwardSocksProxy`, or `CONNECT` through
+`forwardHttpsProxy` or `forwardHttpProxy`, with `forwardProxyAuthenticationUsername` and
+`forwardProxyAuthenticationPassword` when set. MockServer 8 sent the raw bytes to `forwardHttpProxy` as though it were
+the target. Many proxies refuse `CONNECT` to ports other than 443; list such targets in `noProxyHosts`. A refused
+`CONNECT` closes the client's connection with one warning naming the proxy, the setting and the status.
 
-MockServer 9's one Docker- and Helm-specific change was the HTTP/3 image above: from the release that fixed
-[#2869](https://github.com/mock-server/mockserver-monorepo/issues/2869), MockServer's standard image serves HTTP/3, and
-the `-http3` tags (Helm `image.variant=http3`) are deprecated aliases of it. This server's image has no variants: it
-serves HTTP/3 itself. No other image or chart behaviour in this list is breaking on its own; the configuration and
-binary-proxying changes apply alike whether the server runs in a container or not.
+A client that switches to TLS part way through, such as PostgreSQL with `sslmode=require`, has its upstream connection
+upgraded on the same connection, so such a database proxies end to end. SCRAM channel binding needs
+`channelBinding=disable` in the client, or the server given the database's own certificate.
 
-## Binary (non-HTTP) proxying
-
-### One upstream connection per client connection; forwardBinaryRequestsWithoutWaitingForResponse removed
-
-Proxying a binary (non-HTTP) protocol used to open a new upstream connection for every message. A client's connection
-gets **one** upstream connection for its whole life: every message the client sends is written to it, whatever the
-upstream sends back is relayed as it arrives, and when the client closes its connection the upstream connection is
-closed too. A client whose upstream never answers is no longer cut off after `maxFutureTimeout`.
-
-Through an upstream proxy, the one connection is a tunnel: SOCKS5 through `forwardSocksProxy`, or `CONNECT` through
-`forwardHttpsProxy` or `forwardHttpProxy` (with `forwardProxyAuthenticationUsername` and
-`forwardProxyAuthenticationPassword` when set). MockServer 8.0.0 sent the raw bytes to `forwardHttpProxy` as if it were
-the target itself. **Many proxies refuse `CONNECT` to ports other than 443**; if yours does, list the target in
-`noProxyHosts`. A refused `CONNECT` closes the client's connection with one warning naming the proxy, the setting and
-the status it answered.
-
-A client that starts TLS part way through a session (such as PostgreSQL with `sslmode=require`) has its upstream
-connection upgraded to TLS on the same connection, so a database like this can be proxied end to end (SCRAM channel
-binding needs `channelBinding=disable` in the client, or the server must be given the database's own certificate).
-
-**To migrate:** remove `forwardBinaryRequestsWithoutWaitingForResponse` from your configuration. A value still set is
-ignored, with one warning at start:
+`forwardBinaryRequestsWithoutWaitingForResponse` is gone, and nothing brings per-message forwarding back. A value still
+set is ignored with one warning at start:
 
 ```text
 MockServer configuration environment variable [MOCKSERVER_FORWARD_BINARY_REQUESTS_WITHOUT_WAITING_FOR_RESPONSE] was removed in 9.0.0 and is ignored: a proxied binary connection is always relayed
 ```
 
-Nothing brings per-message forwarding back. In Java code, remove calls to the removed
-`forwardBinaryRequestsWithoutWaitingForResponse` methods of `ConfigurationProperties` and `Configuration`, both
-`NettyHttpClient.sendRequest(BinaryMessage, ...)` overloads, and any reference to `MockServerBinaryClientCodec` or its
-encoder and decoder.
+In Java code, remove calls to the `forwardBinaryRequestsWithoutWaitingForResponse` methods of
+`ConfigurationProperties` and `Configuration`, to both `NettyHttpClient.sendRequest(BinaryMessage, ...)` overloads,
+and references to `MockServerBinaryClientCodec` and its encoder and decoder. See also
+[Binary expectations answer on proxied connections](#binary-expectations-answer-on-proxied-connections).
 
-If you do not proxy binary protocols, nothing changes. [Binary expectations match messages on a proxied connection by
-default](#binary-expectations-match-messages-on-a-proxied-connection-by-default), above, interacts with this change.
+## Initialization files
 
-## Expectation initialisation files
+### A repeated id keeps the last entry
 
-### A repeated id keeps the last entry, as PUT /mockserver/expectation does
+Loading an `initializationJsonPath` file, at start or on a `--watch` reload, kept the first expectation of each
+repeated `id` and ignored the later ones, although `PUT /mockserver/expectation`, which upserts each entry in turn,
+always kept the last. Loading a file now keeps the last too, in the place of the first, as an update in place would;
+a file loaded later still replaces an earlier file's expectation with the same id.
 
-Loading an `initializationJsonPath` file, at start or on a `--watch` reload, used to keep the **first** expectation for
-each repeated `id` in a file and ignore the later ones. `PUT /mockserver/expectation` has always kept the **last**,
-because it upserts each entry in turn. Loading a file does the same: the kept expectation serves from the first
-entry's place (as an update in place would), and a file loaded later still replaces an earlier file's expectation with
-the same id.
-
-`mock-server lint` and the WARN logged when a file loads report each replaced expectation as `DUPLICATE_ID`, saying
-whether a later entry in the same file or a later file replaced it. For a file whose two entries share the id `dup`:
+`mock-server lint`, and the WARN logged when a file loads, report each replaced entry as `DUPLICATE_ID`, saying
+whether a later entry in the same file or a later file replaced it:
 
 ```text
 expectations.json [0] any method /dup
@@ -416,184 +348,129 @@ expectations.json [0] any method /dup
 checked 1 expectation(s) in 1 file(s): 0 error(s), 1 warning(s), 0 info
 ```
 
-**To migrate:** if a file relies on its *first* entry for a repeated id being served, remove the repeated ids, or
-reorder so that the entry you want served is last.
+A file that relied on its first entry being served needs its ids made unique, or that entry moved last. Invalid
+entries in the same files are skipped rather than fatal ([A statusCode outside 100–999 is
+refused](#a-statuscode-outside-100999-is-refused)).
 
-[statusCode validation](#a-response-statuscode-outside-100999-is-rejected), above, changes how an invalid entry in the
-same files is handled (skipped with a WARN, not fatal for the whole file).
+## Verification and logs
 
-## Verification and log output
+### A verification that matched too often says "found"
 
-### Over-count verification failures say "found ... but should have been found ..."
-
-When a verification's upper bound is exceeded (`never()`, `exactly(n)`, `atMost(n)`, `between(m, n)`, or
-`verifyZeroInteractions()`), the failure message reads, for example:
+When a verification's upper bound is exceeded (`never()`, `exactly(n)`, `atMost(n)`, `between(m, n)`,
+`verifyZeroInteractions()`), the failure reads:
 
 ```text
-Request found 1 time but should have been found exactly 0 times, expected:<...> but was:<...>
+Request found 1 time but should have been found at most 0 times, expected:<...> but was:<...>
 ```
 
-where it used to read:
-
-```text
-Request not found exactly 0 times, expected:<...> but was:<...>
-```
-
-("Response found ..." likewise for a response verification.) Failures for too *few* matches are unchanged and still
-start with "Request not found" or "Response not found".
+MockServer 8 began such a message `Request not found`, as it does for too few matches. A response verification reads `Response found ...`
+likewise. Failures for too few matches still start with `Request not found` or `Response not found`.
 
 <!-- example-setup
-curl -s "http://localhost:1080/over-count"
+curl -s "http://localhost:1080/inventory/over-count"
 -->
 
 ```bash status=406
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": { "path": "/over-count" },
-    "times": { "atMost": 0 }
+curl -i -X PUT "http://localhost:1080/mockserver/verify" -d '{
+  "httpRequest": { "path": "/inventory/over-count" },
+  "times": { "atMost": 0 }
 }'
 ```
 
-**To migrate:** update any test assertion on the exact text of an over-count failure to the new wording, or assert on
-"found" and the times instead.
+Update assertions on the exact text, or assert on "found" and the counts.
 
-### Response-body verification applies the matcher instead of ignoring it
+### Response-body verification applies its matcher
 
-Verifying a response by body (`httpResponse` in `PUT /mockserver/verify`, `httpResponses` in
-`/mockserver/verifySequence`, or `verify(..., response()..., ...)`) with a regex, JSON path, JSON Schema, XPath, XML
-Schema, form, multipart, fuzzy, GraphQL, JSON-RPC, WASM or allOf matcher, or with `matchType` or `not`, applies the
-matcher. Before, it was ignored, and the verification passed whenever any recorded response had a JSON object body,
-whatever it held.
+A response verification by body (`httpResponse` in `PUT /mockserver/verify`, `httpResponses` in `verifySequence`, or
+`verify(..., response()..., ...)`) with a regex, JSON path, JSON schema, XPath, XML schema, form, multipart, fuzzy,
+GraphQL, JSON-RPC, WASM or `allOf` matcher, or with `matchType` or `not`, now applies the matcher. MockServer 8 ignored
+it, and passed whenever any recorded response had a JSON object body. A verification that starts failing passed by
+accident: fix the matcher or the code. In Java, these matchers go in `response().withBodyMatching(...)`.
 
-**If a response verification starts failing after you move:** it passed only because the matcher was ignored. Fix the
-matcher or the system under test. In Java, use `response().withBodyMatching(...)` for these matcher types.
+### OpenAPI verification counts only the named operation
 
-### OpenAPI request verification counts only matching operations
+`verify` with `specUrlOrPayload` and an `operationId` ignored the specification and counted every recorded request, so
+it could pass when it should not. It counts only requests for that operation. `verifySequence` was not affected.
 
-`PUT /mockserver/verify` (or `verify(openAPI(...), ...)`) with a `specUrlOrPayload` and an `operationId` used to ignore
-the spec and count *every* recorded request, so such a verification could pass when it should have failed. It counts
-only requests for that operation.
+### AsyncAPI verification takes its counts inside count
 
-**If a verification starts failing after you move:** fix the matcher or the system under test; `verifySequence` was
-not affected.
-
-### AsyncAPI verify rejects count constraints at the top level
-
-`PUT /mockserver/asyncapi/verify` (or the Java client's `verifyAsyncMessage`) answers `400` if `atLeast`, `atMost` or
-`exactly` is sent at the top level, or if any field the endpoint does not know is sent, where it used to check "at
-least 1 message" instead:
+`PUT /mockserver/asyncapi/verify` (the Java client's `verifyAsyncMessage`) answers `400` for `atLeast`, `atMost` or
+`exactly` at the top level, or any field it does not know, where it used to check for at least one message:
 
 ```bash status=400
-curl -v -X PUT "http://localhost:1080/mockserver/asyncapi/verify" -d '{ "channel": "orders", "atMost": 0 }'
+curl -i -X PUT "http://localhost:1080/mockserver/asyncapi/verify" -d '{ "channel": "orders", "atMost": 0 }'
 ```
 
-**To migrate:** put count constraints inside `count`:
+Put the counts in `count`:
 
 ```json
 { "channel": "orders", "count": { "atMost": 0 } }
 ```
 
-instead of:
+### LOG_ENTRIES write each body once
 
-```json
-{ "channel": "orders", "atMost": 0 }
-```
+An entry retrieved with `format=LOG_ENTRIES` wrote its request three times: in `httpRequest`, in `arguments`, and in
+the rendered `message`. The full request and response now appear only in `httpRequest` (or `httpRequests`) and
+`httpResponse`. Where `arguments` and `message` refer to that same request or response, they show its method and path
+(`"POST /orders"`) or its status (`"201"`), as `compactLogFormat` writes them on the console; an argument that is a
+different request, such as the one compared with, is still written in full. The MCP tools `retrieve_logs` and
+`raw_retrieve` do the same. Read bodies from `httpRequest` and `httpResponse`.
 
-### LOG_ENTRIES writes each body once; message and arguments show a short form
+### GenAI trace spans have new operation names
 
-A log entry retrieved with `format=LOG_ENTRIES` used to write its request three times: in `httpRequest`, again as an
-element of `arguments`, and again inside the rendered `message`. The full request and response are written only in
-`httpRequest` or `httpRequests` and `httpResponse`; where `arguments` and `message` refer to that same request or
-response, they show a short form: its method and path (for example `"POST /orders"`), or its status code (for example
-`"201"`), as MockServer's `compactLogFormat` shows them on its console. This also applies to the MCP `retrieve_logs` and
-`raw_retrieve` tools. An argument that is a *different* request or response (for example the one a request was
-compared with) is still written in full.
+Following the OpenTelemetry GenAI conventions, spans that are not chat completions are no longer all named `chat`:
+Gemini calls are `generate_content`; legacy, fill-in-the-middle and Ollama `/api/generate` completions, and forwarded
+Bedrock `InvokeModel` calls to prompt-string models, are `text_completion`. Embeddings and rerank spans are
+`embeddings <model>` and `rerank <model>`. Token and cost metrics are labelled by provider and model and do not
+change. A query, dashboard or alert that selects by `gen_ai.operation.name == "chat"` or a `chat` prefix, or picks
+embeddings and rerank spans by name, needs the new names ([Observability](observability.md)).
 
-**To migrate:** read a request or response body from the entry's `httpRequest` or `httpResponse` field, not from
-`message` or `arguments`.
+## Clients
 
-### GenAI trace spans: Gemini and text completions renamed
+**Java.** Besides the [control-plane mTLS chain](#control-plane-mtls-trusts-only-its-configured-chain), the
+[removed binary-forwarding APIs](#one-upstream-connection-per-client-connection), the
+[`500` for internal failures](#an-internal-failure-answers-500-not-400), the
+[AsyncAPI counts](#asyncapi-verification-takes-its-counts-inside-count) and the
+[over-count wording](#a-verification-that-matched-too-often-says-found), all above: `NottableString.withStyle`,
+`withSchemaType` and `Parameter.withStyle` return a new instance instead of changing `this`, so use the returned
+value.
 
-Following the OpenTelemetry GenAI semantic conventions, spans for calls that are not chat completions are no longer all
-named `chat`:
+### mockserver-client/llm has no default export
 
-- Gemini calls are `generate_content`;
-- legacy, fill-in-the-middle and Ollama `/api/generate` completions, and forwarded AWS Bedrock `InvokeModel` calls to
-  prompt-string models, are `text_completion`.
+The typings of the Node client's deep import `mockserver-client/llm` describe a plain object of named exports, as the
+JavaScript always was. Everything imported from `mockserver-client` itself type-checks as before.
 
-Separately, embeddings and rerank spans are named `embeddings <model>` and `rerank <model>` instead of `chat <model>`.
-Token and cost metrics are not affected, as they are labelled by provider and model, not by operation.
-
-**To migrate:** if a trace query, dashboard or alert finds completions by `gen_ai.operation.name == "chat"` (or a `chat`
-span-name prefix), also match `generate_content` and `text_completion`, and update any query or alert that selects
-embeddings or rerank spans by name or operation. See [Observability](observability.md).
-
-## Java client
-
-MockServer's Java client (with the JUnit 4 rule, the JUnit 5 extension and the Spring test listener) is affected by
-several changes covered elsewhere on this page:
-
-- [Control-plane mTLS trusts only the configured CA chain](#control-plane-mtls-trusts-only-the-configured-ca-chain):
-  the client, not only the server.
-- [The removed binary-forwarding APIs](#one-upstream-connection-per-client-connection-forwardbinaryrequestswithoutwaitingforresponse-removed):
-  `ConfigurationProperties` and `Configuration`'s `forwardBinaryRequestsWithoutWaitingForResponse`, both
-  `NettyHttpClient.sendRequest(BinaryMessage, ...)` overloads, and the `MockServerBinaryClientCodec` classes.
-- [An unexpected control-plane failure answers `500`, not `400`](#an-unexpected-control-plane-failure-answers-500-not-400):
-  if your code catches the client's `IllegalArgumentException` as a catch-all for control-plane failures, it no longer
-  sees that exception for an internal fault, only for a request the server rejects. `retrieveLogsByCorrelationId` and
-  `retrieveActiveExpectations(requestDefinition, format)` throw (`IllegalArgumentException` for `400`,
-  `AuthenticationException` for `401`, `ClientException` otherwise) for any status of 400 or above, instead of
-  returning its body as a string.
-- [AsyncAPI verify rejects unknown and top-level count fields](#asyncapi-verify-rejects-count-constraints-at-the-top-level):
-  `verifyAsyncMessage` answers `400` for a top-level `atLeast`, `atMost` or `exactly` or an unknown field, instead of
-  checking "at least 1 message".
-- [The over-count verification wording](#over-count-verification-failures-say-found--but-should-have-been-found-):
-  any test asserting the exact text of a `never()`, `atMost`, `exactly` or `between` failure needs updating.
-
-## Node and TypeScript client
-
-### mockserver-client/llm typings drop their default export
-
-For TypeScript users of the Node client's deep import `mockserver-client/llm`: its typings describe the module as a
-plain object of named exports, as the JavaScript has always behaved. Everything imported from `mockserver-client`
-itself type-checks as it did in 8.0.0.
-
-**To migrate:**
-
-- A **default import without `esModuleInterop` or `allowSyntheticDefaultImports`** no longer compiles. Use
+- A default import without `esModuleInterop` or `allowSyntheticDefaultImports` no longer compiles: use
   `import llm = require('mockserver-client/llm')`, `import * as llm from 'mockserver-client/llm'`,
   `import { llm } from 'mockserver-client'`, or turn on `esModuleInterop`.
-- **Reading the module's `.default` property** is a compile error: drop `.default` from the access.
-- **Named imports, `import * as`, and `require` in type-checked JavaScript** all type-check.
-- **Declaring your own value with the same name as an imported builder type** (`Provider`, `Role`, or one of the ten
-  builder names) is a compile error (`TS2440`) instead of silently shadowing the type import: use the imported value,
-  or rename your import (`import { Provider as ProviderName }`).
-- A **module augmentation of `mockserver-client/llm`** still compiles but reaches less: members added to a builder
-  interface or to `Llm` are no longer visible on the factories and builders or on the object imported from that path.
-  Augment `mockserver-client` or the new `mockserver-client/llmTypes` instead, where the builder types now live.
-  `TurnBuilder` is declared with the other builder constructors.
+- Reading the module's `.default` is a compile error: drop it.
+- Named imports, `import * as` and `require` in type-checked JavaScript work.
+- A value of your own with the name of an imported builder type (`Provider`, `Role`, or one of the ten builders) is
+  error `TS2440` instead of silently shadowing it: use the imported value, or rename the import
+  (`import { Provider as ProviderName }`).
+- An augmentation of `mockserver-client/llm` still compiles but reaches less: members added to a builder interface or
+  to `Llm` are not visible on the factories, the builders or the object that path exports. Augment `mockserver-client`
+  or the new `mockserver-client/llmTypes`, where the builder types now live; `TurnBuilder` is declared with the other
+  builder constructors.
 
-### mockserver-client and mockserver-node have an exports map
+### The Node packages have an exports map
 
-Both packages declare an `exports` map. Importing or requiring a path it does not name (a `.d.ts` file, anything under
-`test/`, or the launcher's `tasks/mockServer.js`) fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`, where before any file
-inside either package could be required. In exchange, an ES module can import a deep path (for example
-`mockserver-client/llm`) without its `.js` extension, which failed with `ERR_MODULE_NOT_FOUND` in 8.0.0.
+`mockserver-client` and `mockserver-node` declare an `exports` map, so requiring a path it does not name (a `.d.ts`
+file, anything under `test/`, the launcher's `tasks/mockServer.js`) fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`. In
+return, an ES module can import a deep path such as `mockserver-client/llm` without `.js`, which failed with
+`ERR_MODULE_NOT_FOUND` before.
 
-The map names the package itself and each client module, with and without `.js`: `index`, `llm`, `setupMockServer`,
+The client's map names the package and each module, with and without `.js`: `index`, `llm`, `setupMockServer`,
 `mockServerClient`, `mcpMockBuilder`, `a2aMockBuilder`, `sendRequest`, `webSocketClient`, and the types-only `llmTypes`
-and `mockServer`; the launcher's map names `index`, `downloadJar` and `downloadBinary`; both name `package.json`.
+and `mockServer`. The launcher's names `index`, `downloadJar` and `downloadBinary`. Both name `package.json`: resolve
+`<package>/package.json` when you need a file by its place on disk.
 
-**To migrate:** import the package itself or one of the listed paths. If you need a file by its place on disk, resolve
-`<package>/package.json` and work from there.
+### Recorded requests are typed as requests
 
-### retrieveRecordedRequests and retrieveRecordedRequestsById typed as requests
-
-These methods were typed `Promise<HttpResponse[]>` in 8.0.0 although they return the *recorded requests*, so reading a
-result's `path` did not compile without a cast. They are typed `Promise<RequestDefinition[]>` (a DNS or binary filter
-can return DNS queries or binary messages, which have no HTTP fields).
-
-**To migrate:** code that reads `.headers`, `.body` or `.cookies` on a result, or declares the results as
-`HttpResponse[]`, no longer compiles. Narrow each result to `HttpRequest` first:
+`retrieveRecordedRequests` and `retrieveRecordedRequestsById` were typed `Promise<HttpResponse[]>` although they
+return requests, so reading `path` needed a cast. They are `Promise<RequestDefinition[]>`, since a DNS or binary
+filter returns DNS queries or binary messages. Code that declares `HttpResponse[]`, or reads `.headers`, `.body` or
+`.cookies` directly, narrows each result first:
 
 ```typescript
 if ('path' in request) {
@@ -601,21 +478,9 @@ if ('path' in request) {
 }
 ```
 
-## Other clients
+### Every public Rust enum is non_exhaustive
 
-### Rust client: every public enum is #[non_exhaustive]
-
-A `match` on any public enum of the Rust crate that lists every variant no longer compiles. This includes
-`LoadThresholdMetric`, which also gains a `CheckFailureRate` variant (what the server sends for a
-`CHECK_FAILURE_RATE` threshold, which the enum could not represent before).
-
-The enums the server sends (`ResponseMode`, `BinaryUpstream`, `CrossProtocolTrigger` and the `Load*` enums) also gain
-an `Unknown` variant: a value this client version does not know, sent by a newer server, reads as `Unknown` instead of
-failing the whole response. `Unknown` cannot be sent back: serialising it, or sending an expectation or load scenario
-that holds it, returns an error and nothing reaches the server. To send the server's JSON back unchanged, use
-`upsert_raw`.
-
-**To migrate:** add a wildcard arm to any exhaustive `match`:
+A `match` that lists every variant of a public enum of the Rust crate no longer compiles; add a wildcard arm:
 
 ```rust
 match metric {
@@ -624,247 +489,81 @@ match metric {
 }
 ```
 
-If you do not use the Rust client, nothing changes.
+`LoadThresholdMetric` gains `CheckFailureRate`, what the server sends for a `CHECK_FAILURE_RATE` threshold. The enums
+the server sends (`ResponseMode`, `BinaryUpstream`, `CrossProtocolTrigger` and the `Load*` enums) gain `Unknown`: a
+value a newer server sends reads as `Unknown` instead of failing the whole response. `Unknown` cannot be sent back;
+serializing it, or sending an expectation or load scenario holding it, is an error and nothing reaches the server.
+`upsert_raw` sends the server's JSON back unchanged.
 
-### Go module path moves to /v9
+Code that builds `Delay` or `HttpTemplate` as a struct literal, rather than with the constructors and builders, needs
+the added fields: `distribution`, `template` and `template_type` on `Delay`; `delay`, `primary`, `response_override`
+and `response_modifier` on `HttpTemplate`.
 
-Following Go's module-versioning rules for a major version, the Go client's module path and the Testcontainers Go
-module's path gain a `/v9` suffix from 9.0.0.
+### The Go modules moved to /v9
 
-**To migrate:** update the import path in your code and fetch the new major version:
+Following Go's rule for major versions, the Go client's module path and the Testcontainers Go module's path end in
+`/v9` from 9.0.0. Change the imports and fetch the new major version:
 
 ```sh
 go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9
 ```
 
-and change the import statements from the old (before 9.0.0) path to the `/v9` path. Do the same for the
-Testcontainers Go module if you use it.
+### Python forward overrides
 
-## Non-breaking changes that can still affect an unmodified setup
+On `HttpOverrideForwardedRequest`, `http_request` and `http_response` are deprecated aliases of `request_override`
+and `response_override`; before, they raised `TypeError`. Use the new names.
 
-None of these is in the `BREAKING` list above, but each changes what a server or client that sets nothing new does:
-worth checking even if the table at the top says you are not affected.
+## The control plane in a browser, and settings fixed at start-up
 
-### Docker image: jar split
+MockServer 9.1.0 and 9.2.0 closed ways in which a web page, or anyone allowed to change the configuration, could
+weaken a running server.
 
-MockServer's images split `/mockserver-netty-jar-with-dependencies.jar` into `/mockserver.jar` and
-`/mockserver-deps.jar`, which matters to anyone who overrides their `ENTRYPOINT` or copies the jar out.
+### Only trusted web pages may call the control plane
 
-> [!WARNING]
-> **Not in this server.** The image holds no jar: its entry point is the static binary, `/mock-server`, which takes
-> MockServer's command-line arguments. An overridden `ENTRYPOINT` or command calls it instead of `java`
-> ([Installation](installation.md#modifying-the-default-command)), and a binary copied out of the image runs on its
-> own ([Installation](installation.md#copy-the-binary-out-of-the-image)).
+From MockServer 7.0.0 to 9.0.0, the control plane (every `/mockserver/...` path), the dashboard's live log and the
+callback WebSocket answered any web page, so any site open in your browser could read recorded traffic from a server
+on your machine, or change it. `controlPlaneCorsAllowOrigin` now decides which pages they answer. Left empty, the
+default, they answer:
 
-### forwardProxyBlockPrivateNetworks: service-name Host headers get 502
+- pages on `localhost`, `127.0.0.1` or `[::1]`, any port, over HTTP or HTTPS;
+- pages the server serves itself, such as the dashboard, at the same host and port, when you reach the server by
+  `localhost`, an IP address, a single-word name such as a Compose service (`inventory`), a Kubernetes service name
+  ending in `.svc` or `.svc.cluster.local`, or a name ending in `.internal` (`host.docker.internal`, an EC2 instance's
+  internal name).
 
-With `forwardProxyBlockPrivateNetworks` on, a request that matches no expectation and whose `Host` header names the
-server itself by a name it does not recognise as its own (a Docker Compose or Kubernetes service name, for example)
-gets `502 Bad Gateway` instead of `404 Not Found`, because that name resolves to a private address. Add the name to
-`noProxyHosts`, or set `attemptToProxyIfNoMatchingExpectation=false` if the server is not used as a proxy, to get the
-`404` back.
-
-### localBoundIP also binds the DNS and HTTP/3 ports
-
-If you set `localBoundIP`, it also keeps the DNS and HTTP/3 UDP ports on that address, where they used to listen on
-every address of the host even when it was set. A DNS query or HTTP/3 request sent to another address of the host is
-no longer answered: send them to the `localBoundIP` address, or leave `localBoundIP` unset.
-
-### HTTP/1.1 request line and header size limits are on by default
-
-`maxInitialLineLength` (64 KB) and `maxHeaderSize` (256 KB) used to be unlimited. A request line longer than the limit
-gets `414`, oversized headers get `431`, and any other request the server cannot read (an invalid header, a chunked
-body with an invalid chunk size) gets `400`, and the connection is then closed; before, such a request was logged as an
-`ERROR` and matched and answered from whatever had been read. Set either property to `2147483647` to remove the limit.
-
-```bash status=414
-curl -i "http://localhost:1080/$(printf '%070000d' 0)"
+```mermaid
+flowchart TD
+    accTitle: Which web pages may call the control plane
+    R[Browser request with an Origin header] --> L{Origin on localhost, 127.0.0.1 or ::1?}
+    L -->|yes| OK[Answered]
+    L -->|no| S{Served by the server itself at a safe name?}
+    S -->|yes| OK
+    S -->|no| A{Listed in controlPlaneCorsAllowOrigin, or its name ends in controlPlaneTrustedHostSuffixes?}
+    A -->|yes| OK
+    A -->|no| F[403 Forbidden]
 ```
 
-### maxEventLogSizeInBytes is on by default
+The names are limited to stop DNS rebinding, where a hostile site points its own name at the server so that its page
+looks like one the server served: a page at `http://evil.example.com:1080` sent with `Host: evil.example.com:1080` is
+refused. A page the server serves at any other name, such as `https://mocks.example.com`, is trusted only when its
+origin is in `controlPlaneCorsAllowOrigin` or its name ends in a suffix listed in `controlPlaneTrustedHostSuffixes`
+(`corp.example`, for a cluster with its own domain), even when `controlPlaneCorsAllowOrigin` lists other origins.
+List only names that public DNS cannot resolve, or turn on control-plane authentication; whoever controls your name
+lookups (a hostile Wi-Fi network, a spoofing host on the network, the cluster's DNS) can still rebind any name but an
+IP address or `localhost`.
 
-The event log is bounded by size as well as by count: `maxEventLogSizeInBytes` defaults to a twentieth of the heap
-budget (a twelfth at `DEBUG` and `TRACE`). Set it to `0` to bound by count alone (`maxLogEntries`), though a value you
-set explicitly before may now keep fewer entries than it did, as it is now enforced rather than ignored.
-
-> [!NOTE]
-> This server has no heap. The defaults MockServer derives from its heap (`maxEventLogSizeInBytes`, `maxLogEntries`,
-> `maxExpectations`) are derived here from the heap MockServer's image would have in the same container, so they come
-> out the same; [Operations](operations.md#memory) says what bounds this server's memory.
-
-### Idle-connection and stalled-write timeouts
-
-Idle client connections close after 5 minutes by default (`inboundConnectionIdleTimeoutMillis`; set `0` for no limit).
-A client that stops reading a response has that response ended as incomplete after 1 minute in which nothing is read
-(`responseWriteStallTimeoutMillis`; set `0` to turn it off): an HTTP/1.1 connection or tunnel is closed, and an HTTP/2
-or HTTP/3 stream is reset while the other streams on the same connection carry on.
-
-### Docker images: the JVM heap cap drops from 75% to 45% of the container memory limit
-
-MockServer's images cap the JVM heap at 45% of the container memory limit, down from 75%, and support 512 MiB as the
-smallest limit (768 MiB for `-clustered`). Because `maxLogEntries` defaults from the heap when it is not set (below
-its 250,000 cap it scales with the heap), its default changed with the cap:
-
-| Container memory limit | 8.0.0 default `maxLogEntries` | 9.x default `maxLogEntries` |
-| --- | --- | --- |
-| 512 MiB | at most about 45,000 (less the heap in use at start) | 27,136 |
-| 1 GiB | at most about 92,500 (less the heap in use at start) | 56,576 |
-| 2 GiB | 100,000 (flat cap) | 115,456 |
-| 4 GiB | 100,000 (flat cap) | 233,472 |
-
-So the default is **lower** in small containers and **higher** in large ones.
-
-> [!NOTE]
-> **Only in this server.** There is no JVM and no heap to size: `-Xmx` and `JAVA_TOOL_OPTIONS` change nothing but the
-> defaults above. This server computes the 9.x column as MockServer's image does, from the container's limit, and its
-> resident memory grows with the log entries it keeps, not with a heap; set `MOCKSERVER_MAX_LOG_ENTRIES` to what the
-> container's limit allows ([Operations](operations.md#memory)).
-
-### Docker images use ZGC by default
-
-> [!WARNING]
-> **Not in this server.** MockServer's images moved from the G1 to the ZGC garbage collector, set through
-> `JAVA_TOOL_OPTIONS` (on Helm, `app.jvmOptions`). This server has no JVM and no garbage collector; a garbage-collector
-> flag in `JAVA_TOOL_OPTIONS` is reported at start and has no effect
-> ([Configuration](configuration.md#settings-that-are-rust-native)).
-
-### JUnit rule and extension default to dev mode
-
-The JUnit 4 rule and the JUnit 5 extension default to `maxLogEntries=1000` and `maxExpectations=1000` instead of
-deriving them from the heap, to save memory across many instances. A suite that relies on a deeper log history should
-raise the caps explicitly or set `mockserver.devMode=false`. With the Java launcher, the rule and extension still set
-`mockserver.devMode`, which the launcher passes on to this server's process with the JVM's other `mockserver.*`
-properties; outside a JVM, `--dev` on the binary's command line sets the same two caps.
-
-### Rust client: Delay and HttpTemplate struct literals need the added fields
-
-Callers that build `Delay` or `HttpTemplate` as a struct literal (not with the constructors and builders) need to set
-the fields added to them: `distribution` and `template` / `template_type` on `Delay`; `delay`, `primary`,
-`response_override` and `response_modifier` on `HttpTemplate` (not WebSocket or SSE settings, which `HttpTemplate`
-does not have); otherwise the struct literal no longer compiles. If you do not use the Rust client, or always build
-these with the constructors, nothing changes.
-
-### Python client: http_request and http_response are deprecated aliases
-
-`http_request` and `http_response` on `HttpOverrideForwardedRequest` work only as deprecated aliases of
-`request_override` and `response_override` (which used to raise `TypeError` if used at all); prefer the non-deprecated
-names in new code. If you do not use the Python client's forward-override builder, nothing changes.
-
-### Other things worth checking
-
-- **Maven plugin:** its `run` and `runForked` goals fail the build when MockServer does not start, instead of logging
-  an error and carrying on. The plugin starts Java MockServer, not this server ([Running the
-  server](running.md#maven-plugin)).
-- **Import ids:** HAR and Postman import (not OpenAPI, which never used this scheme) derive each imported
-  expectation's `id` from the request it matches (`har-2b8b3c539704`), instead of from the entry's position in the
-  file (`har-0`, `har-1`, …). Re-importing the *same* file already updated its own expectations in place under the old
-  scheme; what is fixed is a *different* file importing entries at the same positions, which no longer collides with,
-  and silently overwrites, the first file's expectations. If you re-import a file (or an older export of one) that you
-  imported under MockServer 8.0.0, clear the existing expectations once first, or you may end up with both the old
-  position-keyed and the new request-keyed copies.
-- **Internal `x-http2-*` headers** (`x-http2-scheme` and `x-http2-stream-id` on a request, `x-http2-stream-weight` on a
-  tunnelled response) are no longer leaked into recorded, matched or forwarded requests or responses. If an
-  expectation or verification names one of these headers, remove it: it is no longer there to match.
-- **Log levels that can affect alerting:** an HTTP/1.1 or HTTP/2 upload that its client gives up on part way through
-  the body logs one `INFO` entry naming the stream or request, not an `ERROR`: an alert keyed on `ERROR` entries, or
-  on that message, stops firing for this case, and nothing is logged for it at the `WARN` and `ERROR` levels.
-- **Java API:** `NottableString.withStyle` / `withSchemaType` and `Parameter.withStyle` return a new instance instead
-  of changing and returning `this`; code that relied on the change (rather than using the returned value) no longer
-  sees it.
-- **Event log timing:** a log entry can take up to 10 ms longer to reach the console, disk capture or the dashboard,
-  and disk capture batches its writes: a hard kill (not a graceful stop) can lose up to 8 KB of disk-captured entries
-  not yet flushed.
-- **HTTP/2 and multipart, from MockServer's Netty 4.2.19 upgrade:** an HTTP/2 client whose
-  `SETTINGS_INITIAL_WINDOW_SIZE` change would overflow a stream's flow-control window has its whole **connection**
-  closed with `FLOW_CONTROL_ERROR` (RFC 9113), where before only that one stream was reset; and in a
-  `multipart/form-data` request, a file part whose declared `Content-Type` is not a plausible media type (for example
-  `text`) is read as `application/octet-stream`, so a `partContentTypes` matcher for such a part must name
-  `application/octet-stream` instead of the part's declared type.
-
-  > [!WARNING]
-  > **Differs from MockServer.** This server closes the HTTP/2 connection as MockServer does, but keeps a file part's
-  > declared `Content-Type` as written: a part sent with `Content-Type: text` matches a `partContentTypes` matcher
-  > naming `text`, not one naming `application/octet-stream`. See [the divergences](../divergences.md) ("A
-  > `multipart/form-data` file part whose `Content-Type` is not a plausible media type").
-
-- **Windows binary launchers** (each client's launcher that runs the downloaded `mockserver.bat`): hardened against
-  characters `cmd.exe` would read as commands rather than text, in the launcher's path or its extra arguments. The
-  launchers start Java MockServer, not this server ([Running the
-  server](running.md#run-via-a-client-library-binary-bundle)).
-
-## Changes in 9.1.0 and 9.2.0
-
-### Only trusted web pages can use the server's own API from a browser
-
-From MockServer 7.0.0 to 9.0.0, the server's own API (every `/mockserver/...` path), the dashboard's live log and the
-callback WebSocket answered every web page, so any site open in your browser could read recorded traffic from, or
-change, a server running on your machine. The property `controlPlaneCorsAllowOrigin` decides which pages they answer.
-Left blank (the default), they answer only:
-
-- pages on `localhost`, `127.0.0.1` or `[::1]`, on any port, over http or https; and
-- pages the server serves itself, such as the dashboard, at the same host and port, when you reach the server by
-  `localhost`, an IP address, a single-word name such as a Docker or Compose service name (`mockserver`), a Kubernetes
-  service name ending in `.svc` or `.svc.cluster.local`, or a name ending in `.internal`, such as
-  `host.docker.internal` or an AWS EC2 instance's internal DNS name.
-
-The second rule is limited to those names to stop DNS rebinding by a web site, where a malicious site points its own
-name at the server so that its page looks like one the server served: a page from `http://evil.example.com:1080` sent
-with `Host: evil.example.com:1080` is refused. A page the server serves at any other name, for example
-`https://mockserver.example.com`, is trusted only if you list its origin in `controlPlaneCorsAllowOrigin`, or its name
-ends in a suffix you list in the property `controlPlaneTrustedHostSuffixes` (for example `corp.example`, for a
-Kubernetes cluster with a custom domain). This is so even when `controlPlaneCorsAllowOrigin` is set: listing some
-origins does not make other names trusted. Either one trusts that name, so list only names public DNS cannot resolve,
-or turn on control-plane authentication. Someone who controls your machine's name lookups (a hostile Wi-Fi network, a
-spoofing machine on the local network, your cluster's DNS) can still rebind any of these names except an IP address
-or `localhost`; turn on control-plane authentication if that is a risk for you. `controlPlaneTrustedHostSuffixes` can
-also only be set at startup.
-
-A request the server's own API serves (any `/mockserver/...` path, a legacy path such as `/reset` or `/expectation`
-with a method the API serves there, the liveness path, or a dashboard or callback WebSocket) that comes from any other
-page is refused with `403`, whatever its method, before it is handled and before any expectation can answer it.
-`Origin: null` (a sandboxed iframe, or a page opened from a file) is refused too. The browser's preflight for such a
-request is answered without CORS headers. Clients that are not browsers, such as curl and the client libraries, send
-no `Origin` and are not affected:
+Any other page is refused with `403`, whatever the method, before the request is handled or an expectation can answer
+it; so is `Origin: null`, from a sandboxed frame or a local file. This covers every `/mockserver/...` path, a legacy
+path such as `/reset` or `/expectation` with a method the API serves there, the liveness path, and the dashboard and
+callback WebSockets. Its preflight gets no CORS headers. Clients that are not browsers, `curl` and the client
+libraries, send no `Origin` and are not affected:
 
 ```bash status=403
 curl -i -X PUT "http://localhost:1080/mockserver/status" -H 'Origin: http://evil.example.com'
 ```
 
-`controlPlaneCorsAllowOrigin` can only be set at startup (an environment variable, a `-Dmockserver.` argument or a
-properties file); `PUT /mockserver/configuration` ignores it and logs a warning.
-
-`corsAllowOrigin` no longer affects the server's own API. It, and `enableCORSForAllResponses`, still apply to mocked
-and proxied responses as before, with these differences:
-
-- a preflight for a request the server's own API serves (a legacy path such as `/reset` or `/graphql` counts only with
-  a method the API serves there, `PUT` for most) is answered by the server under `controlPlaneCorsAllowOrigin`, not by
-  an `OPTIONS` expectation or `corsAllowOrigin`;
-- a `respondBeforeBody` expectation no longer answers a request the server's own API serves;
-- a browser request from a page that `controlPlaneCorsAllowOrigin` does not allow is refused with `403` even where a
-  mock, not the control plane, would have answered it, for these requests: `GET` or `DELETE` on `/loadScenario/start`
-  or `/loadScenario/stop`; `PUT /pact`; `GET` or `DELETE` on any deeper path under `/loadScenario/<name>/` other than
-  `GET /loadScenario/<name>/report`; `GET`, `PUT` or `DELETE` under `/chaosExperiment/profiles/<name>/`; `POST` under
-  `/chaosExperiment/apply/<name>/`; and any method on a `/mockserver` or `/_mockserver_` path that is not a route;
-- an unmatched preflight for another method on a legacy path, for example `POST /graphql` to a mocked GraphQL API,
-  allows only the requested method in `Access-Control-Allow-Methods`.
-
-Preflights for mocked paths also no longer carry the stray `deprecated` header.
-
-**Who needs to act:**
-
-- anyone whose browser page on another host calls the server's API, for example a front end on
-  `https://app.example.com` or a browser test served from a CI host name;
-- anyone who points the dashboard at a server on another host, or opens it through a reverse proxy or ingress that
-  changes the `Host` header;
-- anyone who opens the dashboard at a name with a dot in it that is not a `.svc`, `.svc.cluster.local` or `.internal`
-  name, for example `https://mockserver.example.com`: list that address in `controlPlaneCorsAllowOrigin` (even if it
-  already lists other origins), or add a private suffix such as `corp.example` to `controlPlaneTrustedHostSuffixes`;
-- anyone who set `corsAllowOrigin` so that a page could call the server's API;
-- anyone running a Java client older than 9.1.0 behind a proxy that changes the `Host` header: older Java clients send
-  an `Origin` header on their callback and breakpoint WebSockets, built from the address they connect to. Upgrade the
-  client, or add that address (for example `http://mockserver-proxy:1080`) to `controlPlaneCorsAllowOrigin`.
-
-Set `controlPlaneCorsAllowOrigin` on that server to the page's origin, or a comma-separated list of origins:
+`controlPlaneCorsAllowOrigin` and `controlPlaneTrustedHostSuffixes` are read at start-up only;
+`PUT /mockserver/configuration` ignores them with a warning. Set the origin, or a comma-separated list:
 
 ```sh
 -Dmockserver.controlPlaneCorsAllowOrigin=https://app.example.com
@@ -872,187 +571,195 @@ Set `controlPlaneCorsAllowOrigin` on that server to the page's origin, or a comm
 -e MOCKSERVER_CONTROL_PLANE_CORS_ALLOW_ORIGIN=https://app.example.com
 ```
 
+It is needed by anyone whose page on another host calls the API (a front end at `https://app.example.com`, a browser
+test served from a CI host); who opens the dashboard on another host, through a proxy or ingress that rewrites
+`Host`, or at a dotted name that is not `.svc`, `.svc.cluster.local` or `.internal`; who set `corsAllowOrigin` so that
+a page could call the API; and who runs a Java client older than 9.1.0 behind a proxy that rewrites `Host`, since
+those clients send an `Origin` built from the address they connect to on their callback and breakpoint WebSockets
+(upgrade the client, or list that address, such as `http://mocks-proxy:1080`).
+
+`corsAllowOrigin` no longer applies to the control plane. It and `enableCORSForAllResponses` still apply to mocked and
+proxied responses, with these differences:
+
+- a preflight for a request the control plane serves (a legacy path such as `/reset` or `/graphql` counts only with a
+  method the API serves there, `PUT` for most) is answered under `controlPlaneCorsAllowOrigin`, not by an `OPTIONS`
+  expectation or `corsAllowOrigin`;
+- a `respondBeforeBody` expectation no longer answers a request the control plane serves;
+- a browser request from a page `controlPlaneCorsAllowOrigin` does not allow gets `403` even where a mock would have
+  answered, for: `GET` or `DELETE` on `/loadScenario/start` or `/loadScenario/stop`; `PUT /pact`; `GET` or `DELETE`
+  on a deeper path under `/loadScenario/<name>/` other than `GET /loadScenario/<name>/report`; `GET`, `PUT` or
+  `DELETE` under `/chaosExperiment/profiles/<name>/`; `POST` under `/chaosExperiment/apply/<name>/`; and any method on a
+  `/mockserver` or `/_mockserver_` path that is not a route;
+- an unmatched preflight for another method on a legacy path, such as `POST /graphql` to a mocked GraphQL API, allows
+  only the requested method in `Access-Control-Allow-Methods`;
+- preflights for mocked paths no longer carry a stray `deprecated` header.
+
 The same release makes the callback WebSocket require control-plane authentication when it is on, as the dashboard's
-WebSocket already did. The Java, Node, Python, Go, Rust and .NET clients of 9.1.0 and later send their bearer token on
-it, and with mTLS authentication they present their client certificate on it, so upgrade them with the server; a browser
-cannot send a token, so the Node client's browser build and the dashboard need mTLS for callbacks and breakpoints when
-JWT or OIDC authentication is on. A second connection that registers with a client id already in use takes over at once
-from the same authenticated caller, and otherwise only from a connection that no longer answers a ping within 2 seconds;
-while the old connection answers, it is refused with `403` (a different authenticated caller) or `409`. See [CORS](cors.md).
+already did. The Java, Node, Python, Go, Rust and .NET clients from 9.1.0 send their bearer token on it, and their
+client certificate with mTLS, so upgrade them with the server. A browser cannot send a token, so the Node client's
+browser build and the dashboard need mTLS for callbacks and breakpoints when JWT or OIDC authentication is on. A second
+connection registering a client id already in use takes over at once from the same authenticated caller, and from
+anyone else only when the old connection has stopped answering pings for 2 seconds; while it answers, the newcomer
+gets `403` (another caller) or `409` ([CORS](cors.md)).
 
-### forwardProxyBlockPrivateNetworks can only be set at startup
+### Settings fixed at start-up
 
-`forwardProxyBlockPrivateNetworks` stops forward actions, the proxy, replays and webhooks reaching loopback,
-private-network and cloud-metadata addresses. Up to MockServer 9.1.0, `PUT /mockserver/configuration` could switch it
-off on a running server, so anyone who could reach the control plane could turn that protection off. It is fixed at
-startup, like `forwardProxyAllowedHosts` and `forwardProxyDeniedHosts`: a `PUT` that sets a different value is still
-answered, but the value is ignored and a warning is logged. A `PUT` that sends the value already in force, such as one
-that sends back the whole configuration, logs nothing.
+Up to MockServer 9.1.0, `PUT /mockserver/configuration` (or a client's `updateConfiguration`) could change these on a
+running server, so anyone allowed to change the configuration could weaken it. In 9.2.0 they are read at start-up
+only. A `PUT` that sets a different value is still answered, but the value is ignored, a warning is logged (never
+showing a secret) and `GET /mockserver/configuration` reports the value in force; a `PUT` that sends the value already
+in force, such as one returning the whole configuration, logs nothing. Set them before the server starts, as
+environment variables or `-Dmockserver.` properties:
 
-**To fix:** if you turned it on or off at runtime, set it before the server starts instead:
+| Settings | What a runtime change could do |
+| --- | --- |
+| `forwardProxyBlockPrivateNetworks` (like `forwardProxyAllowedHosts` and `forwardProxyDeniedHosts` already) | switch off the block that keeps forwards, the proxy, replays and webhooks off loopback, private and cloud-metadata addresses |
+| `auditLogFile`, `persistedExpectationsPath`, `persistedRecordedExpectationsPath`, `persistedRecordedRequestsPath`, `memoryUsageCsvDirectory`, `directoryToSaveDynamicSSLCertificate`, and `grpcProtocPath` (the `protoc` it runs) | send the audit log, or generated certificates and their private keys, elsewhere; point a `format=recording` import at another file. Most were read at start anyway, so for them only the reported value changes |
+| control-plane mTLS (`controlPlaneTLSMutualAuthenticationRequired`, `controlPlaneTLSMutualAuthenticationCAChain`), JWT (`controlPlaneJWTAuthenticationRequired`, `…JWKSource`, `…ExpectedAudience`, `…MatchingClaims`, `…RequiredClaims`), OIDC (`controlPlaneOidcAuthenticationRequired`, `controlPlaneOidcIssuer`, `…JwksUri`, `…Audience`, `…RequiredScopes`, `…ScopeClaim`), `controlPlaneAuthorizationEnabled`, `controlPlaneScopeMapping`, `controlPlaneAuditEnabled`, `dashboardAnalyticsEndpoint` (like `controlPlaneBasicAuthentication*` already) | switch authentication off, trust another key or identity provider, grant a role, stop auditing before changing things, or send every dashboard viewer's events elsewhere. The dashboard's Audit Trail view shows whether auditing is on instead of switching it; `controlPlaneAuditReads` and `controlPlaneAuditMaxEntries` still change at runtime |
+| `noProxyHosts` | route forwarded traffic around an upstream proxy you rely on for logging or data-loss checks |
+| `clusterVerifyFanInPeers`, `clusterFanInPeerAuthToken` | add a host of one's own to the fan-in peers and collect the token, which can write to every node |
+
+For example:
 
 ```sh
--Dmockserver.forwardProxyBlockPrivateNetworks=true
-# or, in Docker
 -e MOCKSERVER_FORWARD_PROXY_BLOCK_PRIVATE_NETWORKS=true
-```
-
-### File paths the server writes to can only be set at startup
-
-`auditLogFile`, `persistedExpectationsPath`, `persistedRecordedExpectationsPath`, `persistedRecordedRequestsPath`,
-`memoryUsageCsvDirectory` and `directoryToSaveDynamicSSLCertificate` decide where the server writes files. Up to
-MockServer 9.1.0, `PUT /mockserver/configuration` could change them on a running server, so anyone who could reach the
-control plane could, for example, send the audit log, or the generated certificates and their private keys, to another
-directory. `persistedRecordedRequestsPath` also sets which file a `format=recording` import from disk reads, so a `PUT`
-could point that import at another file. `grpcProtocPath`, which names the `protoc` program the server runs, is fixed
-at startup too. They are fixed at startup, like `recordedBodyFilesDirectory`: a `PUT` that sets a different value is
-still answered, but the value is ignored and a warning is logged. A `PUT` that sends the value already in force, such
-as one that sends back the whole configuration, logs nothing. Most of these paths were only used when the server
-started anyway, so for them the change only stops `GET /mockserver/configuration` reporting a path the server was not
-using.
-
-**To fix:** if you set them at runtime, set them before the server starts instead:
-
-```sh
--Dmockserver.auditLogFile=/var/log/mockserver/audit.ndjson
-# or, in Docker
--e MOCKSERVER_AUDIT_LOG_FILE=/var/log/mockserver/audit.ndjson
-```
-
-### Control-plane authentication, authorisation, auditing and the dashboard analytics endpoint can only be set at startup
-
-Up to MockServer 9.1.0, `PUT /mockserver/configuration` could change these settings on a running server, so anyone
-allowed to change the configuration could weaken its security: switch control-plane authentication off, trust their
-own keys or identity provider, give themselves a role, switch the audit log off before making changes, or make every
-dashboard viewer's browser send events to their own server. They are fixed at startup, like the
-`controlPlaneBasicAuthentication*` settings:
-
-- control-plane mTLS: `controlPlaneTLSMutualAuthenticationRequired` and `controlPlaneTLSMutualAuthenticationCAChain`;
-- control-plane JWT: `controlPlaneJWTAuthenticationRequired`, `controlPlaneJWTAuthenticationJWKSource`,
-  `controlPlaneJWTAuthenticationExpectedAudience`, `controlPlaneJWTAuthenticationMatchingClaims` and
-  `controlPlaneJWTAuthenticationRequiredClaims`;
-- control-plane OIDC: `controlPlaneOidcAuthenticationRequired`, `controlPlaneOidcIssuer`, `controlPlaneOidcJwksUri`,
-  `controlPlaneOidcAudience`, `controlPlaneOidcRequiredScopes` and `controlPlaneOidcScopeClaim`;
-- authorisation: `controlPlaneAuthorizationEnabled` and `controlPlaneScopeMapping`;
-- `controlPlaneAuditEnabled` and `dashboardAnalyticsEndpoint`.
-
-A `PUT` that sets a different value is still answered, but the value is ignored, a warning is logged and
-`GET /mockserver/configuration` reports the value in force. A `PUT` that sends the value already in force, such as one
-that sends back the whole configuration, logs nothing. The dashboard's Audit Trail view no longer has a switch for the
-audit log; it shows whether it is on. `controlPlaneAuditReads` and `controlPlaneAuditMaxEntries` can still be changed
-at runtime.
-
-**To fix:** if you set them at runtime, set them before the server starts instead:
-
-```sh
--Dmockserver.controlPlaneAuditEnabled=true
-# or, in Docker
+-e MOCKSERVER_AUDIT_LOG_FILE=/var/log/mock-server/audit.ndjson
 -e MOCKSERVER_CONTROL_PLANE_AUDIT_ENABLED=true
+-e MOCKSERVER_NO_PROXY_HOSTS="*.internal.corp,localhost"
+-e MOCKSERVER_CLUSTER_VERIFY_FAN_IN_PEERS=http://mocks-1:1080,http://mocks-2:1080
 ```
 
-### noProxyHosts can only be set at startup
+### A new LLM endpoint drops the key
 
-`noProxyHosts` lists the hosts the server connects to directly instead of through `forwardHttpProxy`,
-`forwardHttpsProxy` or `forwardSocksProxy`. The server reads those upstream proxies only when it starts, but up to
-MockServer 9.1.0 `PUT /mockserver/configuration` could change `noProxyHosts` on a running server, so anyone allowed to
-change the configuration could route forwarded traffic around an upstream proxy you rely on, for example for logging
-or data-loss checks. It is fixed at startup: a `PUT` that sets a different value is still answered, but the value is
-ignored, a warning is logged and `GET /mockserver/configuration` reports the value in force. A `PUT` that sends the
-value already in force, such as one that sends back the whole configuration, logs nothing.
-
-**To fix:** if you set it at runtime, set it before the server starts instead:
+`llmBaseUrl` can still change at runtime, but up to 9.1.0 the key set earlier then went to the new endpoint, so
+anyone allowed to change the configuration could collect it with a server of their own. A `PUT` that changes where the
+default LLM backend sends requests (another `llmBaseUrl`, or another `llmProvider` while `llmBaseUrl` is empty)
+without `llmApiKey` clears the key and logs a warning; the `***REDACTED***` a `GET` returns does not count as a key. In
+`llmBackendsConfig`, a backend whose `baseUrl` or `provider` changes while its key stays masked is not applied. Send
+both together:
 
 ```sh
--Dmockserver.noProxyHosts="*.internal.corp,localhost"
-# or, in Docker
--e MOCKSERVER_NO_PROXY_HOSTS="*.internal.corp,localhost"
-```
-
-### Changing llmBaseUrl at runtime clears llmApiKey
-
-`llmBaseUrl` can still be changed with `PUT /mockserver/configuration`, but up to MockServer 9.1.0 the key set earlier
-was then sent to the new endpoint, so anyone allowed to change the configuration could collect the LLM API key by
-pointing `llmBaseUrl` at their own server. A `PUT` that changes where the default LLM backend sends requests (a
-different `llmBaseUrl`, or a different `llmProvider` while `llmBaseUrl` is empty) without also supplying `llmApiKey`
-clears the key and logs a warning. The `***REDACTED***` value a `GET` returns does not count as supplying it. A `PUT`
-that supplies both applies both. Likewise, a JSON `llmBackendsConfig` value in which a backend's `baseUrl` or
-`provider` changes while its key is left masked is not applied, and a warning is logged.
-
-**To fix:** send the key in the same request as the new endpoint:
-
-```bash
 curl -X PUT http://localhost:1080/mockserver/configuration \
   -d '{"llmBaseUrl": "https://gateway.example.com", "llmApiKey": "sk-..."}'
 ```
 
-### Cluster fan-in peers and token can only be set at startup
+### Kafka SASL login and brokers are fixed at start-up
 
-With cluster verify and retrieve fan-in, each node sends `clusterFanInPeerAuthToken` to every node listed in
-`clusterVerifyFanInPeers`. Up to MockServer 9.1.0, `PUT /mockserver/configuration` could change that list on a running
-server, so anyone who could reach the control plane could add a host of their own and collect the token, which grants
-write access to every node. Both settings are fixed at startup: a `PUT` that sets a different value is still answered,
-but the value is ignored and a warning is logged (the warning never shows the token). A `PUT` that sends the value
-already in force logs nothing. The token was only read when the server started anyway, so for it the change only
-stops a `PUT` appearing to work.
+Up to 9.1.0, `PUT /mockserver/asyncapi` could carry its own SASL login in `brokerConfig.kafkaSecurity.saslJaasConfig`.
+A JAAS configuration names a Java class for the Kafka client to load, so anyone who could reach the API chose code to
+run in the server. That field, and any `kafkaSecurity` field the server does not know, is refused with `400`; the login
+is `asyncKafkaSaslJaasConfig`, set at start-up, and `PUT /mockserver/configuration` ignores it with a warning.
 
-**To fix:** if you set them at runtime, set them before the server starts instead:
-
-```sh
--Dmockserver.clusterVerifyFanInPeers=http://mockserver-1:1080,http://mockserver-2:1080
-# or, in Docker
--e MOCKSERVER_CLUSTER_VERIFY_FAN_IN_PEERS=http://mockserver-1:1080,http://mockserver-2:1080
-```
-
-### Kafka SASL login and bootstrap servers can only be set at startup
-
-Up to MockServer 9.1.0, a `PUT /mockserver/asyncapi` request could send its own Kafka SASL login in
-`brokerConfig.kafkaSecurity.saslJaasConfig`. A JAAS configuration names a Java class for the Kafka client to load, so
-anyone who could reach the API could choose code to run inside MockServer. That field, and any other `kafkaSecurity`
-field the server does not know, is rejected with a `400`. The login is set once, when the server starts, with
-`asyncKafkaSaslJaasConfig`; `PUT /mockserver/configuration` ignores it with a warning.
-
-Because the server holds the login, it must go only to brokers you chose. A request whose `securityProtocol` is
-`SASL_PLAINTEXT` or `SASL_SSL` must leave out `kafkaBootstrapServers` or name the same brokers as
-`asyncKafkaBootstrapServers` (in any order). Otherwise, or if `asyncKafkaBootstrapServers` is not set, it gets a `400`
-and nothing is sent. `asyncKafkaBootstrapServers` can only be set at startup: a `PUT /mockserver/configuration` that
-sets a different value is ignored and a warning is logged. `PLAINTEXT` and `SSL` requests can still name any brokers.
-
-**To fix:** set both before the server starts, and keep `securityProtocol` and `saslMechanism` in the request:
+Since the server holds the login, it goes only to brokers you chose: a `SASL_PLAINTEXT` or `SASL_SSL` request leaves
+out `kafkaBootstrapServers` or names the same brokers as `asyncKafkaBootstrapServers`, in any order; otherwise, or
+when `asyncKafkaBootstrapServers` is not set, it gets `400` and nothing is sent. `asyncKafkaBootstrapServers` is
+start-up only too. `PLAINTEXT` and `SSL` requests may still name any broker. Set both before the server starts, and
+keep `securityProtocol` and `saslMechanism` in the request:
 
 ```sh
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9093 \
 -e MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="user" password="pass";'
 ```
 
-### retrieve with forwardUnmatchedTo needs a role that may change state
+### Recording through retrieve needs the MUTATE role
 
-`retrieve?type=RECORDED_EXPECTATIONS&forwardUnmatchedTo=<upstream>` changes where the server forwards unmatched
-requests, but control-plane authorisation treated it as a read. With `controlPlaneAuthorizationEnabled`, a principal
-with only the `READ` role is refused with `403` when it sends `forwardUnmatchedTo`; it needs the `MUTATE` role, as
-`extractBodiesLargerThan` already did. A `retrieve` without that parameter is still a read. Without control-plane
-authorisation, nothing changes. See *Control plane authorisation*.
+`retrieve?type=RECORDED_EXPECTATIONS&forwardUnmatchedTo=<upstream>` changes where unmatched requests are forwarded, yet
+authorization counted it as a read. With `controlPlaneAuthorizationEnabled`, a principal with only `READ` gets `403`
+when it sends `forwardUnmatchedTo`, as with `extractBodiesLargerThan`; it needs `MUTATE`. Without the parameter, or
+without control-plane authorization, nothing changes ([Control plane authentication](control-plane-auth.md)).
 
-### A WAR enforces tlsMutualAuthenticationRequired on mocked requests
+### WARs enforce mutual TLS
 
-> [!WARNING]
-> **Not in this server.** MockServer's WARs (`mockserver-war`, `mockserver-proxy-war`) used to ignore
-> `tlsMutualAuthenticationRequired`, and now answer `426 Upgrade Required` over plain HTTP and `401` over HTTPS without
-> a client certificate the servlet container verified. This server is not a WAR
-> ([Running the server](running.md#web-archive-war)); on its own listener, `tlsMutualAuthenticationRequired` is
-> enforced as [mTLS never trusts the bundled default CA](#mtls-never-trusts-the-bundled-default-ca) describes.
+MockServer's WARs (`mockserver-war`, `mockserver-proxy-war`) ignored `tlsMutualAuthenticationRequired`, and now answer
+`426 Upgrade Required` over plain HTTP and `401` over HTTPS without a client certificate the servlet container
+verified. This server is not a WAR ([Running the server](running.md#web-archive-war)); on its own listener the setting
+is enforced as [mTLS never trusts the bundled certificate authority](#mtls-never-trusts-the-bundled-certificate-authority)
+says.
+
+## Quieter changes worth checking
+
+None of these is marked `BREAKING`, but each changes what an unchanged set-up does.
+
+### The image's layout and memory
+
+- **No jar.** MockServer's images split their jar into `/mockserver.jar` and `/mockserver-deps.jar`, which matters if
+  you override `ENTRYPOINT` or copy the jar out. This image holds no jar: its entry point is the static binary
+  `/mock-server`, which takes the same arguments ([Installation](installation.md#modifying-the-default-command)), and
+  copied out it runs on its own ([Installation](installation.md#copy-the-binary-out-of-the-image)).
+- **Smaller heap cap, different log defaults.** MockServer's images cap the heap at 45% of the container's memory
+  limit, down from 75%, with 512 MiB the smallest supported limit (768 MiB for `-clustered`). `maxLogEntries` defaults
+  from the heap below its 250,000 cap, so its default moved: lower in small containers, higher in large ones. This
+  server has no heap; it computes the same defaults from the container's limit, and its memory grows with the entries
+  it keeps. Set `MOCKSERVER_MAX_LOG_ENTRIES` to what the limit allows ([Operations](operations.md#memory)).
+
+| Container memory limit | MockServer 8 default `maxLogEntries` | 9.x default |
+| --- | --- | --- |
+| 512 MiB | about 45,000 at most, less the heap in use at start | 27,136 |
+| 1 GiB | about 92,500 at most, less the heap in use at start | 56,576 |
+| 2 GiB | 100,000 (a flat cap) | 115,456 |
+| 4 GiB | 100,000 (a flat cap) | 233,472 |
+
+- **The event log is bounded by size too.** `maxEventLogSizeInBytes` defaults to a twentieth of the heap budget (a
+  twelfth at `DEBUG` and `TRACE`); `0` bounds by count alone. A value you set before is now enforced, and may keep
+  fewer entries. This server derives it, as the other heap-based defaults, from the heap MockServer's image would have
+  in the same container.
+- **ZGC.** MockServer's images moved from G1 to ZGC through `JAVA_TOOL_OPTIONS` (Helm `app.jvmOptions`). This server
+  has no JVM or garbage collector; a collector flag there is reported at start and does nothing
+  ([Configuration](configuration.md#settings-that-are-rust-native)).
+
+### Network behaviour
+
+- **A service name in `Host` gets `502`.** With `forwardProxyBlockPrivateNetworks` on, an unmatched request whose
+  `Host` names the server by a name it does not take for its own (a Compose or Kubernetes service name) gets
+  `502 Bad Gateway`, not `404`, because the name resolves to a private address. Add the name to `noProxyHosts`, or set
+  `attemptToProxyIfNoMatchingExpectation=false` if the server is not a proxy.
+- **`localBoundIP` binds the UDP ports too.** The DNS and HTTP/3 ports now listen on that address only, where they
+  listened on every address. Send DNS queries and HTTP/3 requests to it, or leave `localBoundIP` unset.
+- **Size limits on HTTP/1.1 requests.** `maxInitialLineLength` (64 KB) and `maxHeaderSize` (256 KB) were unlimited. A
+  longer request line gets `414`, larger headers `431`, and any other unreadable request (an invalid header, a bad
+  chunk size) `400`, and the connection closes; MockServer 8 logged an `ERROR` and answered from what it had read. Set
+  either to `2147483647` to lift it.
+
+```bash status=414
+curl -i "http://localhost:1080/$(printf '%070000d' 0)"
+```
+
+- **Idle and stalled connections close.** An idle client connection closes after 5 minutes
+  (`inboundConnectionIdleTimeoutMillis`, `0` for never). A response nobody reads for 1 minute is ended as incomplete
+  (`responseWriteStallTimeoutMillis`, `0` to turn off): an HTTP/1.1 connection or tunnel closes, an HTTP/2 or HTTP/3
+  stream is reset while the others carry on.
+- **HTTP/2 flow control.** A client whose `SETTINGS_INITIAL_WINDOW_SIZE` change would overflow a stream's window has
+  its whole connection closed with `FLOW_CONTROL_ERROR` (RFC 9113), not just the stream reset, after MockServer's
+  Netty 4.2.19 upgrade. This server does the same.
+- **Multipart parts with an implausible type.** After the same upgrade, MockServer reads a file part declared
+  `Content-Type: text` as `application/octet-stream`. This server keeps the declared type: a `partContentTypes` matcher
+  naming `text` matches it ([divergences](../divergences.md), "A `multipart/form-data` file part whose `Content-Type`
+  is not a plausible media type").
+
+### Tests, logs and imports
+
+- **The JUnit rule and extension default to dev mode**: 1000 log entries and 1000 expectations, not heap-derived.
+  Raise the caps, or set `mockserver.devMode=false`, for a deeper history. The launcher passes `mockserver.devMode` on
+  like the other `mockserver.*` properties; outside a JVM, the binary's `--dev` sets the same caps.
+- **Import ids follow the request.** HAR and Postman imports (not OpenAPI) derive an expectation's `id` from the
+  request it matches (`har-2b8b3c539704`), not from its position (`har-0`). Re-importing one file always updated its
+  own expectations; now a different file no longer overwrites another's at the same positions. Before re-importing a
+  file first imported under MockServer 8, clear the old expectations once, or you get both copies.
+- **No internal `x-http2-*` headers.** `x-http2-scheme`, `x-http2-stream-id` and `x-http2-stream-weight` no longer
+  leak into recorded, matched or forwarded messages; an expectation or verification naming one must drop it.
+- **An abandoned upload logs `INFO`.** An HTTP/1.1 or HTTP/2 upload its client gives up on part way logs one `INFO`
+  entry, not an `ERROR`, and nothing at `WARN` or `ERROR`: an alert keyed on it stops firing.
+- **The event log lags a little.** An entry can reach the console, disk capture or the dashboard up to 10 ms later,
+  and disk capture writes in batches: a hard kill can lose up to 8 KB of entries not yet flushed.
+- **The Maven plugin** fails the build when its server does not start, and **the Windows client launchers** (which run
+  the downloaded `mockserver.bat`) quote their path and arguments against `cmd.exe`. Both start Java MockServer, not
+  this server ([Maven plugin](running.md#maven-plugin),
+  [client launchers](running.md#run-via-a-client-library-binary-bundle)).
 
 ## See also
 
-- MockServer's [full changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md): every
-  change in 9.x, not only the breaking ones
-- [Upgrading](upgrading.md): this server's own changes, release by release
-- [Configuration](configuration.md)
-- [Getting started](getting-started.md)
-- *Debugging*
-
----
-
-*Derived from MockServer's documentation, [Upgrading to MockServer 9.0.0](https://www.mock-server.com/mock_server/upgrading_to_9.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+- MockServer's [changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md): every 9.x
+  change, breaking or not
+- [`docs/divergences.md`](../divergences.md): every known difference from MockServer 9.2.0, with its reason
+- [Compared with MockServer](comparison.md): what the move gains and costs
+- [Upgrading](upgrading.md): this server's own releases
