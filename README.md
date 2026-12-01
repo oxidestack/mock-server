@@ -4,10 +4,20 @@
 **English** · [Русский](README.ru.md) · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
 
+[![CI](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml?query=branch%3Amain)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/oxidestack/mock-server/badge)](https://scorecard.dev/viewer/?uri=github.com/oxidestack/mock-server)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)
+
 A drop-in for [MockServer](https://www.mock-server.com), written in Rust. It answers MockServer's REST API and takes
 its command line, environment variables and properties as the MockServer 9.2.0 image does, so the clients (Java,
 Node, Python, Ruby, raw REST), the Testcontainers modules and the Helm chart that drive MockServer drive it with only
 the image's name changed: one static binary, no JVM.
+
+Under the same load and the same CPU and memory limits, it serves more requests a second than MockServer's image on
+every case measured, from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [38×](https://oxidestack.github.io/mock-server/benchmarks/) as many, and its container peaks at
+[199 MiB](https://oxidestack.github.io/mock-server/benchmarks/) at most where MockServer's reaches [473 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (one run on one amd64 machine).
+[Compared with MockServer](docs/guide/comparison.md) says what is the same and where MockServer's own image is still
+the better choice.
 
 **Documentation: [oxidestack.github.io/mock-server](https://oxidestack.github.io/mock-server/)**
 
@@ -54,6 +64,8 @@ The guide is published at [oxidestack.github.io/mock-server](https://oxidestack.
 release's at the root and every release's under its version; the same pages, as they are on `main`, are in
 `docs/guide/`:
 
+- [Compared with MockServer](docs/guide/comparison.md) — what is the same, speed and memory, and where MockServer's
+  image is still the better choice
 - [Installation](docs/guide/installation.md) — `docker run`, Docker Compose, Kubernetes, from source, and from Java
   tests
 - [Upgrading](docs/guide/upgrading.md) — what each release asks of a deployment, and moving from MockServer's image
@@ -79,8 +91,8 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
 - `cargo build --release` builds the server, `target/release/mock-server`.
 - `make image` builds the container image for your machine's architecture as `mock-server:latest`; it needs Docker.
 - `cargo test` runs the unit tests, the Rust ports of MockServer's own tests and every recorded scenario; it needs no
-  MockServer container. [CONTRIBUTING.md](CONTRIBUTING.md) lists the slower suites and the checks every pull request
-  runs.
+  MockServer container. [CONTRIBUTING.md](CONTRIBUTING.md) lists the slower suites, and
+  [the checks](CONTRIBUTING.md#the-checks) every pull request runs; the CI badge above is their state on `main`.
 
 ## Getting help
 

@@ -29,6 +29,7 @@ export default defineConfig({
           ...t('Getting started', 'Начало работы', '入门', 'Primeros pasos'),
           items: [
             { ...t('Introduction', 'Введение', '简介', 'Introducción'), slug: 'index' },
+            { ...t('Compared with MockServer', 'Сравнение с MockServer', '与 MockServer 对比', 'Comparación con MockServer'), slug: 'comparison' },
             { ...t('Installation', 'Установка', '安装', 'Instalación'), slug: 'installation' },
             { ...t('Upgrading', 'Обновление', '升级', 'Actualización'), slug: 'upgrading' },
           ],

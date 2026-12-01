@@ -3,12 +3,22 @@
 <!-- languages:begin -->
 [English](README.md) · **Русский** · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: cc9078521959 -->
+<!-- translation of README.md: dccbfa67e996 -->
+
+[![CI](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml?query=branch%3Amain)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/oxidestack/mock-server/badge)](https://scorecard.dev/viewer/?uri=github.com/oxidestack/mock-server)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)
 
 Замена [MockServer](https://www.mock-server.com) без изменений в клиентах (drop-in), написанная на Rust. Она отвечает
 на REST API MockServer и принимает его командную строку, переменные окружения и свойства так же, как образ
 MockServer 9.2.0, поэтому клиенты (Java, Node, Python, Ruby, чистый REST), модули Testcontainers и Helm-чарт, которые
 управляют MockServer, управляют и ею — меняется только имя образа. Один статический исполняемый файл, без JVM.
+
+При той же нагрузке и тех же ограничениях CPU и памяти она обслуживает больше запросов в секунду, чем образ MockServer,
+в каждом измеренном случае — от [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) до [38×](https://oxidestack.github.io/mock-server/benchmarks/), а пик памяти её контейнера — не более
+[199 MiB](https://oxidestack.github.io/mock-server/benchmarks/), тогда как у MockServer он достигает от [473 MiB](https://oxidestack.github.io/mock-server/benchmarks/) до [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (один прогон на одной
+машине amd64). [Сравнение с MockServer](docs/guide/comparison.md) рассказывает, что совпадает и где собственный образ
+MockServer всё ещё лучший выбор.
 
 **Документация: [oxidestack.github.io/mock-server](https://oxidestack.github.io/mock-server/)**
 
@@ -55,6 +65,8 @@ SBOM и происхождение сборки (provenance); [Проверка 
 выпуск — в корне, каждый выпуск — под своей версией; те же страницы в том виде, в каком они есть в `main`, лежат в
 `docs/guide/` (переводы — в `docs/i18n/ru/guide/`):
 
+- [Сравнение с MockServer](docs/guide/comparison.md) — что совпадает, скорость и память, и где образ MockServer
+  всё ещё лучший выбор (на английском)
 - [Установка](docs/i18n/ru/guide/installation.md) — `docker run`, Docker Compose, Kubernetes, из исходников и из
   тестов на Java
 - [Обновление](docs/i18n/ru/guide/upgrading.md) — что каждый выпуск требует от развёртывания и как перейти с образа
@@ -83,7 +95,8 @@ git clone --recursive https://github.com/oxidestack/mock-server.git
 - `make image` собирает образ контейнера для архитектуры вашей машины как `mock-server:latest`; нужен Docker.
 - `cargo test` запускает модульные тесты, Rust-порты собственных тестов MockServer и все записанные сценарии;
   контейнер MockServer ему не нужен. [CONTRIBUTING.md](CONTRIBUTING.md) перечисляет более медленные наборы тестов и
-  проверки, которые проходит каждый pull request.
+  [проверки](CONTRIBUTING.md#the-checks), которые проходит каждый pull request; значок CI выше — их состояние в
+  `main`.
 
 ## Помощь
 

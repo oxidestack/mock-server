@@ -7,6 +7,10 @@
 //   node scripts/benchmarks.mjs    the page into src/content/docs/benchmarks.md, after the check
 //
 // package.json's prebuild runs it after scripts/stage.mjs, which empties src/content/docs/; exit 1 on a finding.
+//
+// The README, its translations and the comparison guide quote the run too: every ratio (`1.4×`) or memory figure
+// (`199 MiB`) written there must be one of `figures()`, read from the same results, so a new run that moves a figure
+// fails the build until those pages say what it shows.
 // A new run is published by replacing public/benchmarks/results.json and results-raw.tar.gz with the files
 // `RESULTS=<file> bench/run.sh` writes (site/README.md, "The Benchmarks page").
 
@@ -243,10 +247,69 @@ export function check(results) {
   return findings
 }
 
+/** The repository's root, which holds the pages that quote the comparison's figures. */
+const REPO = join(here, '..', '..')
+
+/**
+ * The pages that quote figures of the run: the README, its translations and the comparison guide with its. Each
+ * figure written there as a ratio (`1.4×`) or as memory (`199 MiB`) must be one of `figures()`.
+ */
+export const QUOTING = ['README.md', 'README.ru.md', 'README.zh-CN.md', 'README.es.md', 'docs/guide/comparison.md']
+  .concat(['ru', 'zh', 'es'].map((l) => `docs/i18n/${l}/guide/comparison.md`))
+
+/**
+ * The comparison's figures, from the default configuration of both servers over every case of the run, each rounded
+ * the way that keeps the sentence true: a lower bound down, an upper bound up.
+ *
+ *   rpsMin, rpsMax   requests a second, ours over MockServer's, the lowest and highest case
+ *   cpuMin, cpuMax   CPU time a request, MockServer's over ours
+ *   oursPeak         the highest peak memory (cgroup memory.peak) of ours in any case
+ *   oracleLow        the lowest peak memory of MockServer's in any case, and oracleHigh its highest
+ */
+export function figures(results) {
+  const ours = results.rows.filter((r) => r.server === 'mock-server' && r.config === 'default')
+  const pairs = ours
+    .map((r) => [r, results.rows.find((o) => o.server !== 'mock-server' && o.config === 'default' && sameCase(o, r))])
+    .filter(([, o]) => o)
+  if (!pairs.length) return null
+  const rps = pairs.map(([r, o]) => r.req_per_sec / o.req_per_sec)
+  const cpu = pairs.map(([r, o]) => o.cpu_us_per_req / r.cpu_us_per_req)
+  const peaks = (rs) => rs.map((r) => r.memory_peak_mib ?? r.rss_mib)
+  const down1 = (x) => `${(Math.floor(x * 10) / 10).toFixed(1)}×`
+  const down0 = (x) => `${Math.floor(x)}×`
+  return {
+    rpsMin: down1(Math.min(...rps)),
+    rpsMax: down0(Math.max(...rps)),
+    cpuMin: down1(Math.min(...cpu)),
+    cpuMax: down0(Math.max(...cpu)),
+    oursPeak: `${Math.ceil(Math.max(...peaks(pairs.map(([r]) => r))))} MiB`,
+    oracleLow: `${Math.floor(Math.min(...peaks(pairs.map(([, o]) => o))))} MiB`,
+    oracleHigh: `${Math.ceil(Math.max(...peaks(pairs.map(([, o]) => o))))} MiB`,
+  }
+}
+
+/** The figure-shaped words of a page: a ratio, `1.4×`, or memory, `199 MiB`. */
+const FIGURE = /\d+(?:\.\d+)?×|\d+(?:[  ]\d{3})* MiB/g
+
+/** Every figure of `text` (the page `name`) that `figures()` does not give: a figure typed by hand, or gone stale. */
+export function quoteFindings(text, name, given) {
+  const allowed = new Set(Object.values(given ?? {}))
+  const out = []
+  for (const m of text.matchAll(FIGURE)) {
+    if (!allowed.has(m[0])) out.push(`${name} quotes ${m[0]}, which the results do not give (they give ${[...allowed].join(', ')})`)
+  }
+  return out
+}
+
 function main() {
   if (!existsSync(RESULTS)) throw new Error(`no results at ${RESULTS}`)
   const results = JSON.parse(readFileSync(RESULTS, 'utf8'))
   const findings = check(results)
+  const given = figures(results)
+  for (const name of QUOTING) {
+    const file = join(REPO, name)
+    if (existsSync(file)) findings.push(...quoteFindings(readFileSync(file, 'utf8'), name, given))
+  }
   if (findings.length) {
     for (const f of findings) console.error(`benchmarks: ${f}`)
     process.exit(1)

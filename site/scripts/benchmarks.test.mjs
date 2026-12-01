@@ -2,7 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { RESULTS, check, page, plain, strays, v } from './benchmarks.mjs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { QUOTING, RESULTS, check, figures, page, plain, quoteFindings, strays, v } from './benchmarks.mjs'
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 const committed = () => JSON.parse(readFileSync(RESULTS, 'utf8'))
 
@@ -106,4 +110,35 @@ test('the integration-test rows are named, ordered after the empty GETs and show
   assert.match(text, /at the end of the window[\s\S]*\| 1 expectation, verify \| 25 MiB \| — \|/)
   results.rows[2].request = 'soap'
   assert.match(check(results).join('\n'), /request is not one of/)
+})
+
+test('the comparison figures are bounds of the committed run, rounded the way that keeps them true', () => {
+  const rows = committed().rows
+  const f = figures(committed())
+  const ours = rows.filter((r) => r.server === 'mock-server' && r.config === 'default')
+  const other = (r) =>
+    rows.find((o) => o.server !== 'mock-server' && o.config === 'default' && o.log_level === r.log_level && o.expectations === r.expectations && o.request === r.request)
+  const lowest = Math.min(...ours.map((r) => r.req_per_sec / other(r).req_per_sec))
+  assert.ok(parseFloat(f.rpsMin) <= lowest && lowest - parseFloat(f.rpsMin) < 0.1, `${f.rpsMin} against ${lowest}`)
+  assert.ok(parseInt(f.oursPeak, 10) >= Math.max(...ours.map((r) => r.memory_peak_mib)))
+})
+
+test('every page that quotes the run quotes only its figures', () => {
+  const given = figures(committed())
+  for (const name of QUOTING) {
+    let text
+    try {
+      text = readFileSync(join(REPO_ROOT, name), 'utf8')
+    } catch {
+      continue
+    }
+    assert.deepEqual(quoteFindings(text, name, given), [])
+  }
+})
+
+test('a ratio or a memory figure the run does not give is a finding', () => {
+  const given = { rpsMin: '1.4×', oursPeak: '199 MiB' }
+  assert.deepEqual(quoteFindings('from 1.4× and at most 199 MiB', 'x.md', given), [])
+  assert.equal(quoteFindings('from 1.5× and at most 200 MiB', 'x.md', given).length, 2)
+  assert.deepEqual(quoteFindings('4.6 KiB a log entry, MockServer 9.2.0', 'x.md', given), [])
 })
