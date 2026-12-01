@@ -177,8 +177,9 @@ String prometheusText = mockServerClient.scrapeMetrics();
 curl -v "http://localhost:1080/mockserver/metrics"
 ```
 
-The full body behind a truncated dashboard update (`GET /mockserver/logEntryBody?id=<log entry id>&part=request|response`)
-has no Java client method; call the endpoint directly if your tool needs an untruncated body by log entry id.
+The full body behind a truncated dashboard update
+(`GET /mockserver/logEntryBody?id=<log entry id>&part=request|response`) has no Java client method; call the endpoint
+directly if your tool needs an untruncated body by log entry id.
 
 ### Control-plane authorisation and lifecycle
 
@@ -547,7 +548,7 @@ mockServer.expect {
 Instead of `respond`, an expectation can `forward` the request or produce an `error`:
 
 ```kotlin
-mockServer.expect { request { path = "/legacy/.*" } forward { host = "legacy.internal"; port = 8080 } }
+mockServer.expect { request { path = "/legacy/.*" } forward { host = "legacy.example.com"; port = 8080 } }
 mockServer.expect { request { path = "/flaky" } error { dropConnection = true } }
 ```
 
