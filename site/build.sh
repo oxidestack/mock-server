@@ -12,5 +12,8 @@ node scripts/licences.mjs
 node --test scripts/benchmarks.test.mjs
 # npm's cache stays in the repository's target/ (SITE_NPM_CACHE overrides), never in the source tree or a home directory.
 npm ci --ignore-scripts --no-audit --no-fund --no-update-notifier --cache "${SITE_NPM_CACHE:-../target/site/npm-cache}" --loglevel=error
+# The diagram plugin's tests: a ```mermaid block is drawn as a themed inline SVG, and one without an accTitle or that
+# does not parse fails (scripts/diagrams.mjs; it needs beautiful-mermaid, so it runs after npm ci).
+node --test scripts/diagrams.test.mjs
 # Astro's telemetry would send a request home on every build, and npm's update check one more.
 ASTRO_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false npm run build

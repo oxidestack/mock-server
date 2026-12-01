@@ -3,6 +3,8 @@ import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 import { LOCALES, t } from './locales.mjs'
+import { satteri } from '@astrojs/markdown-satteri'
+import { diagrams } from './scripts/diagrams.mjs'
 
 // A project page of the organisation's GitHub Pages: `oxidestack.github.io` is shared by every project of the
 // organisation, so this site lives under `/mock-server/`, and every internal link carries that base. The staging
@@ -11,12 +13,16 @@ export default defineConfig({
   site: 'https://oxidestack.github.io',
   base: process.env.SITE_BASE || '/mock-server',
   trailingSlash: 'always',
+  // A ```mermaid block of a page is drawn as an inline SVG at build time (scripts/diagrams.mjs, WRITING.md "Diagrams").
+  // Starlight adds its own plugins (asides, heading links) to this processor.
+  markdown: { processor: satteri({ mdastPlugins: [diagrams] }) },
   integrations: [
     starlight({
       title: 'mock-server',
       // PLACEHOLDER: no logo or favicon yet; they go here
       // (`logo: { src: './src/assets/<mark>.svg' }`, `favicon`) once the artwork exists.
       description: 'A drop-in for MockServer, written in Rust: the same API, the same clients, one static binary and no JVM.',
+      customCss: ['./src/styles/diagrams.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/oxidestack/mock-server' }],
       // Each staged page sets its own editUrl to its source file: the default would point at the staged copy,
       // which the next build deletes.
@@ -24,8 +30,7 @@ export default defineConfig({
       // English at the root, every other language under its directory (locales.mjs, site/README.md "Languages").
       defaultLocale: 'root',
       locales: LOCALES,
-      // The groups and their pages in site/upstream-pages.md's order (site/WRITING.md, "Where a page lives"). A page
-      // not written yet is commented out; writing it uncomments its line.
+      // The groups and their pages in site/upstream-pages.md's order (site/WRITING.md, "Where a page lives").
       sidebar: [
         {
           ...t('Getting started', 'Начало работы', '入门', 'Primeros pasos'),

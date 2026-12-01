@@ -39,6 +39,11 @@ const BUILD_ONLY = [
     why: 'a cache, an XML parser and a path helper of the build (Astro, svgo, the sitemap); none is bundled',
   },
   {
+    name: /^elkjs$/,
+    licence: /^EPL-2\.0$/,
+    why: 'the graph layout beautiful-mermaid runs while the build draws a diagram (scripts/diagrams.mjs); the page gets the SVG it computed, none of its code',
+  },
+  {
     name: /^mdn-data$/,
     licence: /^CC0-1\.0$/,
     why: "CSS syntax data read by css-tree and csso while the build minifies; the site's CSS carries none of it",
