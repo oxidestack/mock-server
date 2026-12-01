@@ -10,7 +10,7 @@ match the expectations made with it.
 
 **Note:** the drawback of this approach is that the logs are harder to read, because they hold many expectation match
 failures. Either run a separate server per test, or run tests in series and clear all expectations before each test
-(*Clearing and resetting*).
+([Clearing and resetting](clearing-and-resetting.md)).
 
 **Cleaner isolation — separate instances:** the simplest way to get complete isolation between parallel tests is to run
 a **separate mock-server instance per test** (a different port, or a separate container). Each test then owns its own

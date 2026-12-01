@@ -10,7 +10,7 @@ Using mock-server follows four steps:
 Most of the work is in step 1. An expectation **matches** a request (by method, path, query, headers, cookies or
 body, or by an OpenAPI operation), takes an **action** (a response, a forward, a callback or an error), and can be
 **sequenced**: matched in order, a percentage of the time, or as one step of a stateful scenario. This page shows the
-first example of each; [Creating expectations](creating-expectations.md) and *Verification* hold every one.
+first example of each; [Creating expectations](creating-expectations.md) and [Verification](verification.md) hold every one.
 
 ![Mocking service dependencies with mock-server](../../site/src/assets/upstream/system_under_test_with_mockserver_cropped.png)
 
@@ -65,7 +65,7 @@ mock-server can be run ([Running the server](running.md) covers each way):
 Every way above serves the control plane (the REST API under `/mockserver/`) and the data plane (the requests your
 code sends) on the one port, over HTTP, HTTPS or SOCKS.
 
-*Fast tests* says how to keep a test suite quick: one server per suite with a `reset` between tests, container reuse,
+[Fast tests](fast-tests.md) says how to keep a test suite quick: one server per suite with a `reset` between tests, container reuse,
 memory limits.
 
 ### Where to get it
@@ -775,7 +775,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
 <!-- /tabs -->
 
 Verifying by expectation id, by OpenAPI operation, never or with zero interactions, verifying responses, the
-timing of verification and its use in parallel tests are on *Verification*.
+timing of verification and its use in parallel tests are on [Verification](verification.md).
 
 ## Advanced sequencing
 
@@ -887,19 +887,19 @@ The flow above covers the common case. The server also handles more specialised 
 
 | Capability | When to use it |
 | --- | --- |
-| *gRPC* | your service talks protobuf over HTTP/2 |
+| [gRPC](grpc.md) | your service talks protobuf over HTTP/2 |
 | *LLM response mocking* | testing an AI application that calls OpenAI, Anthropic, Bedrock or another LLM provider |
 | *Chaos testing* | checking that your system degrades gracefully when its dependencies misbehave |
 | *Load injection* | driving traffic at a target with multi-stage virtual-user or arrival-rate profiles, and asserting SLOs over the results |
-| *Interactive breakpoints* | pausing live requests in the dashboard to inspect or change them before they continue |
-| *Drift detection* | being warned when a mock no longer matches the real API's contract |
-| *WASM rules* | matching or answering with logic written in any language that compiles to WebAssembly |
+| [Interactive breakpoints](interactive-breakpoints.md) | pausing live requests in the dashboard to inspect or change them before they continue |
+| [Drift detection](drift-detection.md) | being warned when a mock no longer matches the real API's contract |
+| [WASM rules](wasm-rules.md) | matching or answering with logic written in any language that compiles to WebAssembly |
 | *AsyncAPI* | publishing or recording Kafka or MQTT messages driven by an AsyncAPI specification |
 
 ## Next steps
 
 - [Creating expectations](creating-expectations.md): every request matcher, and the response, forward, callback and error actions.
-- *Verification*: checking that the code under test sent the requests it should have.
+- [Verification](verification.md): checking that the code under test sent the requests it should have.
 - [Testcontainers](testcontainers.md): a container of this server for your tests, with MockServer's Testcontainers module.
 - *Importing expectations*: expectations in bulk from JSON or an OpenAPI specification, not one at a time.
 

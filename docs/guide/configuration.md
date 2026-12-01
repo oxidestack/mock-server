@@ -1376,7 +1376,7 @@ the log level or setting [`maxLoggedMatchFailures`](#max-logged-match-failures) 
 `between(a,b)`) fails rather than silently passing on discarded evidence. Only these size-based bounds evict; the
 received-request and response entries a verification reads are recorded regardless of log level.
 
-See Proxying LLM / Large-Body Traffic Without OOM (*Performance*) for the recommended combo with disk capture.
+See Proxying LLM / Large-Body Traffic Without OOM ([Performance](performance.md)) for the recommended combo with disk capture.
 
 - **Type:** `long` · **Default:** `heap-based — a twentieth of the ceiling budget at INFO/WARN/ERROR/OFF, a twelfth at
   DEBUG/TRACE`; `0` disables the byte budget
@@ -1625,7 +1625,7 @@ particular are operating-system limits rather than mock-server, and neither is f
 - `Can't assign requested address` / `BindException` — the *client* machine has run out of ephemeral source ports. This
   one is never the server.
 
-See *Performance* for the cause of each and what to change.
+See [Performance](performance.md) for the cause of each and what to change.
 
 ### Why does mock-server slow down?
 
@@ -1870,7 +1870,7 @@ near the container's limit, reduce `maxLogEntries`.
 ### Ongoing optimisation work
 
 This server's throughput, latency and memory, measured against MockServer's image under the same limits, are on the
-[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page; *Performance* says how to tune it.
+[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page; [Performance](performance.md) says how to tune it.
 
 ### Proxying LLM / large-body traffic without OOM
 
@@ -1929,7 +1929,7 @@ original destination address from iptables REDIRECT rules. The official Docker i
 epoll, so there it falls back to the Linux connection-tracking table.
 
 It also applies to the HTTP/3 port (`http3Port`): with epoll, mock-server reads and sends UDP packets in batches, which
-keeps large HTTP/3 downloads from stalling on a Linux host with a small UDP receive buffer. See *HTTP/3*.
+keeps large HTTP/3 downloads from stalling on a Linux host with a small UDP receive buffer. See [HTTP/3](http3.md).
 
 On non-Linux platforms (macOS, Windows) this setting has no effect — mock-server transparently falls back to the Java
 NIO transport regardless. Set to `false` to force the NIO transport on all platforms, including Linux.
@@ -2449,7 +2449,7 @@ example to run a mock on one port and a transparent proxy on another.
 
 Set it when starting the server (CLI argument, system property, environment variable, properties file, or the port
 arguments passed to `ClientAndServer.startClientAndServer(...)` / the `ClientAndServer` and `MockServer` constructors).
-See Running mock-server (*Running the server*) for every way to start it.
+See Running mock-server ([Running the server](running.md)) for every way to start it.
 
 - **Type:** `int` (or comma-separated list) · **Default:** required for `mock-server run`; the image sets it to `1080`
   (`SERVER_PORT=1080`)
@@ -2492,7 +2492,7 @@ port, most often because the UDP port is already in use: it reports one line nam
 earlier versions logged a warning and served only HTTP/1.1 and HTTP/2. The usual holder is another mock-server given the
 same value (two embedded servers in one JVM, parallel test forks sharing one `mockserver.http3Port`, several instances
 on one host from one properties file): give each its own port, or set it only where HTTP/3 is needed (see HTTP/3
-lifecycle (*HTTP/3*)). See HTTP/3 (QUIC) Support (*HTTP/3*) for details and current limitations.
+lifecycle ([HTTP/3](http3.md))). See HTTP/3 (QUIC) Support ([HTTP/3](http3.md)) for details and current limitations.
 
 The HTTP/3 port listens on the address set by [Local Bound IP](#local-bound-ip-for-accepting-socket-connection), as the
 HTTP(S) ports do, or on every address when that is not set.
@@ -3790,7 +3790,7 @@ DNS rebinding. It does not stop:
 - a site visited in a browser that uses mock-server as its proxy, because the page is then same-origin with mock-server.
 
 If any of these applies, for example when you run mock-server on a laptop on public Wi-Fi, or untrusted pages may run in
-a browser that can reach mock-server, also turn on control-plane authentication (*Control plane authentication*).
+a browser that can reach mock-server, also turn on control-plane authentication ([Control plane authentication](control-plane-auth.md)).
 
 ### Enable CORS for mock-server REST API
 
@@ -4568,7 +4568,7 @@ evicts old entries under a byte budget.
 
 This is the recommended pairing with [maxEventLogSizeInBytes](#maximum-event-log-size-in-bytes) for proxying LLM traffic
 or any workload with large bodies: disk holds everything durably; memory stays bounded. See Proxying LLM / Large-Body
-Traffic Without OOM (*Performance*) for the full worked example.
+Traffic Without OOM ([Performance](performance.md)) for the full worked example.
 
 **Note:** disk capture writes the *full* body before any in-memory truncation (`maxLoggedBodyBytes`) is applied, so the
 archive is always complete even when the dashboard shows truncated bodies.
@@ -6125,7 +6125,7 @@ Example:
 
 ### Drift detection
 
-Controls for mock drift detection and semantic drift analysis. See Drift Detection (*Drift detection*) for full details.
+Controls for mock drift detection and semantic drift analysis. See Drift Detection ([Drift detection](drift-detection.md)) for full details.
 
 **Several mock-server instances in one JVM** — when several instances run in one JVM, for example one `ClientAndServer`
 per test, the drift alert webhook, semantic drift analysis and performance drift threshold settings are shared by the
@@ -6473,7 +6473,7 @@ multiple scopes; the highest-ranked role from all matched scopes wins. A princip
 is denied every mutation (and every read unless a `read`-or-higher role is mapped) — fail-closed. A denied mutation
 returns `403` with a generic `Forbidden for control plane` body (the detailed reason is logged server-side only) and is
 recorded in the audit log with `outcome=FORBIDDEN`. Has effect only when control-plane authorization is enabled. See
-Control-Plane Authorization (*Control plane authentication*) for the full behaviour reference.
+Control-Plane Authorization ([Control plane authentication](control-plane-auth.md)) for the full behaviour reference.
 
 - **Type:** `string` · **Default:** `""`
 - **Java:** `ConfigurationProperties.controlPlaneScopeMapping(Map<String, ControlPlaneRole> scopeMapping)`
@@ -6503,7 +6503,7 @@ When a breakpoint-paused exchange is not resolved within the timeout, it is auto
 proceed normally. The implementation is fully non-blocking: paused exchanges do not consume scheduler threads or
 event-loop threads while waiting for resolution.
 
-See Interactive Breakpoints (*Interactive breakpoints*) for the full matcher registration API and usage guide.
+See Interactive Breakpoints ([Interactive breakpoints](interactive-breakpoints.md)) for the full matcher registration API and usage guide.
 
 **Timeout** — maximum time in milliseconds an exchange or frame may be held at a breakpoint before it is automatically
 continued. Shared by request, response, stream frame, and inbound frame breakpoints. Default is `30000` (30 seconds).
@@ -7880,8 +7880,8 @@ Example:
 ### Enable WASM body matching
 
 Enable or disable WASM body matching. When enabled, users can upload WebAssembly modules as custom body matchers. WASM
-modules run inside a pure-Java interpreter (chicory) and are sandboxed from the host. See WASM Custom Rules (*WASM
-rules*) for details.
+modules run inside a pure-Java interpreter (chicory) and are sandboxed from the host. See WASM Custom Rules ([WASM
+rules](wasm-rules.md)) for details.
 
 - **Type:** `boolean` · **Default:** `false`
 - **Java:** `ConfigurationProperties.wasmEnabled(boolean enable)`
@@ -9228,8 +9228,8 @@ The users allowed to use the control plane with Basic authentication, each as `u
   password')`. PBKDF2 needs no extra libraries, so use it when mock-server runs with BouncyCastle FIPS instead of the
   standard BouncyCastle library.
 
-The optional scopes (separated by spaces or commas) give the user roles when control plane authorization (*Control plane
-authentication*) is enabled: they are mapped to roles by `controlPlaneScopeMapping`, just like OIDC scopes.
+The optional scopes (separated by spaces or commas) give the user roles when control plane authorization ([Control plane
+authentication](control-plane-auth.md)) is enabled: they are mapped to roles by `controlPlaneScopeMapping`, just like OIDC scopes.
 
 Work factors must be sensible: bcrypt cost 4 to 16, PBKDF2 10,000 to 10,000,000 iterations, and argon2 at most 256 MiB
 of memory, 16 passes and 16 lanes, because every password check runs while requests wait. mock-server warns at startup
@@ -9759,7 +9759,7 @@ bundled CA. Instead, give mock-server its own CA with
 [dynamicallyCreateCertificateAuthorityCertificate](#dynamically-create-inbound-certificate-authority-x509) to true, or
 set
 [tlsMutualAuthenticationCertificateChain](#fixed-inbound-mtls-client-authentication-x509-certificate-chain-for-trusting-client-x509-certificates)
-to the CA that signs your client certificates. See HTTPS & TLS (*HTTPS and TLS*).
+to the CA that signs your client certificates. See HTTPS & TLS ([HTTPS and TLS](tls.md)).
 
 It can only be set at startup; `PUT /mockserver/configuration` cannot change it.
 

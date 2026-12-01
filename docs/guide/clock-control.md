@@ -14,7 +14,7 @@ The clock is controlled via two endpoints:
 - **PUT `/mockserver/clock`** — freeze, advance, or reset the clock
 - **GET `/mockserver/clock`** — query the current clock status
 
-Both endpoints are protected by *Control plane authentication* (JWT or mTLS) when it is configured.
+Both endpoints are protected by [Control plane authentication](control-plane-auth.md) (JWT or mTLS) when it is configured.
 
 **Limitation:** the controllable clock affects response template date/time helpers and expectation TimeToLive expiry.
 Event-log timestamps and JWT token issuance use a separate time source and are **not** affected by clock control.

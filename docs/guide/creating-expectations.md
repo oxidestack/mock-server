@@ -2996,7 +2996,7 @@ Each entry can be any request matcher — the usual request fields, an OpenAPI d
 conditional, or another `anyOf`. Add `"not": true` beside `anyOf` to match requests that match *none* of them.
 
 This expectation matches a GET to either `/pets` or `/animals`, and nothing else. The same matcher works for
-*Verification* and for retrieving recorded requests. When a request matches none of the entries, explain and
+[Verification](verification.md) and for retrieving recorded requests. When a request matches none of the entries, explain and
 debugMismatch (*Logging and debugging*) report which entry came closest (`anyOf.closestBranch`, counted from 0) and show
 that entry's differences.
 
@@ -16138,7 +16138,7 @@ traffic, not as access control. An IPv4 client reached over an IPv6 socket (`::f
 request whose client address is unknown never matches, even a negated range. HTTP/3 requests do not carry a client
 address yet, so they never match a `clientIp`.
 
-The same field filters *Verification* and the requests retrieved from the event log. Every MockServer client library
+The same field filters [Verification](verification.md) and the requests retrieved from the event log. Every MockServer client library
 supports it: in Java `withClientIp(...)`, and in the other clients the `clientIp` field shown below or their own typed
 setter.
 
@@ -16879,7 +16879,7 @@ An **open api request matcher** can contain any of the following fields:
 
 mock-server creates a set of **[request properties matchers](#request-properties-matchers)** for each **open api
 request matcher**, so that control-plane logic such as [clearing expectations](clearing-and-resetting.md) or
-retrieving expectations (*Logging and debugging*) works the same for both types of request matcher; the *Dashboard*
+retrieving expectations (*Logging and debugging*) works the same for both types of request matcher; the [Dashboard](dashboard.md)
 shows them in its active expectations section.
 
 ### OpenAPI request matcher code examples
@@ -24454,11 +24454,11 @@ The callback class must:
 - have a zero argument constructor
 - be available in the classpath of MockServer
 
-If MockServer is started in the test's JVM (*Running the server*), using the JUnit 4 @Rule, the JUnit 5 Test
+If MockServer is started in the test's JVM ([Running the server](running.md)), using the JUnit 4 @Rule, the JUnit 5 Test
 Extension, ClientAndServer or directly using `org.mockserver.netty.MockServer`, then any class
 present in the main or test classpaths will be visible to MockServer.
 
-If MockServer is started using the maven plugin (*Running the server*) only the non-forked goals (such as runAndWait and
+If MockServer is started using the maven plugin ([Running the server](running.md)) only the non-forked goals (such as runAndWait and
 start) will be able to load classes from the main and test classpaths. It is possible to use classes from a separate
 maven dependency, however, this dependency must be specified in the plugin configuration dependencies section. Any
 dependency added to the plugin configuration dependencies section will then be visible to MockServer run using both
@@ -24502,7 +24502,7 @@ The following configuration shows how to use classes from a separate maven depen
 </plugin>
 ```
 
-If MockServer is started using the command line (*Running the server*) then the callback classes must be added to the
+If MockServer is started using the command line ([Running the server](running.md)) then the callback classes must be added to the
 JVM using the classpath command line switch (**cp** or **classpath**). The **classpath** switch is ignored by the JVM if
 the **jar** switch is used. So to run MockServer from the command line directly (with
 mockserver-netty-9.2.0-no-dependencies.jar) you must specify the **org.mockserver.cli.Main** main class specifically and
@@ -30901,11 +30901,11 @@ The callback class must:
 - have a zero argument constructor
 - be available in the classpath of the mock-server
 
-If MockServer is started in the test's JVM (*Running the server*), using the JUnit 4 @Rule, the JUnit 5 Test
+If MockServer is started in the test's JVM ([Running the server](running.md)), using the JUnit 4 @Rule, the JUnit 5 Test
 Extension, ClientAndServer or directly using `org.mockserver.netty.MockServer`, then any class
 present in the main or test classpaths will be visible to MockServer.
 
-If MockServer is started using the maven plugin (*Running the server*) only the non-forked goals (such as runAndWait and
+If MockServer is started using the maven plugin ([Running the server](running.md)) only the non-forked goals (such as runAndWait and
 start) will be able to load classes from the main and test classpaths. It is possible to use classes from a separate
 maven dependency, however, this dependency must be specified in the plugin configuration dependencies section. Any
 dependency added to the plugin configuration dependencies section will then be visible to MockServer run using both
@@ -30949,7 +30949,7 @@ The following configuration shows how to use classes from a separate maven depen
 </plugin>
 ```
 
-If MockServer is started using the command line (*Running the server*) then the callback classes must be added to the
+If MockServer is started using the command line ([Running the server](running.md)) then the callback classes must be added to the
 JVM using the classpath command line switch (**cp** or **classpath**). The **classpath** switch is ignored by the JVM if
 the **jar** switch is used. So to run MockServer from the command line directly (with
 mockserver-netty-9.2.0-no-dependencies.jar) you must specify the **org.mockserver.cli.Main** main class specifically and
@@ -34722,7 +34722,7 @@ CRUD simulations are independent of regular expectations and are cleared when mo
 
 ## Next steps
 
-- *Verification* — assert that your code under test sent the requests you expected, with the right headers, body, and
+- [Verification](verification.md) — assert that your code under test sent the requests you expected, with the right headers, body, and
   call count
 - *Troubleshooting matching* — work out why a request did not match the expectation you configured
 - *Response templates* — build dynamic responses from the incoming request using Velocity or

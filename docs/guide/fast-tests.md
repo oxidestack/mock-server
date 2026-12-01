@@ -6,7 +6,7 @@ whatever the container's start-up time. The next step for JVM tests is **avoidin
 [Java launcher](../java-launcher.md) starts the server as a process from the test, with no Docker. Start-up options of
 the runtime itself matter only after those two, and with this server there are none to pick: it is one native binary.
 
-The examples below use MockServer's Java Testcontainers module (*Testcontainers*); the same suite-scoped container and
+The examples below use MockServer's Java Testcontainers module ([Testcontainers](testcontainers.md)); the same suite-scoped container and
 reset-between-tests pattern applies to every language MockServer's Testcontainers modules support.
 
 ## Start-up is fast
@@ -142,7 +142,7 @@ round-trip is needed. There are two ways to do it:
 - **JUnit 5 extension** — add MockServer's `mockserver-junit-jupiter` with `mockserver-netty` excluded, plus the
   launcher, and annotate the test class with `@MockServerSettings` (which already includes
   `@ExtendWith(MockServerExtension.class)`). The extension starts the server before any tests run and stops it after
-  all tests complete. *Running the server* covers the extension's options.
+  all tests complete. [Running the server](running.md) covers the extension's options.
 
 **Maven**
 
@@ -224,9 +224,9 @@ network isolation, the [Java launcher](../java-launcher.md) removes the containe
 
 ## See also
 
-- *Testcontainers* — MockServer's Testcontainers modules for Java, .NET, Node.js, Python, Rust and Go, with this image
+- [Testcontainers](testcontainers.md) — MockServer's Testcontainers modules for Java, .NET, Node.js, Python, Rust and Go, with this image
 - [Start-up time](startup-time.md) — what happens at start, the built-in warm-up and how to measure it
-- *Running the server* — every way to run it: the image, the binary, Helm, the Java launcher and Testcontainers
+- [Running the server](running.md) — every way to run it: the image, the binary, Helm, the Java launcher and Testcontainers
 - *Clients* — MockServer's typed client libraries for every supported language
 
 ---

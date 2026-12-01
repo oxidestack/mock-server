@@ -19,7 +19,7 @@ version cannot be found). This image carries the same `mockserver-<version>` tag
 ([Installation](installation.md#pull-the-image)): for a client of version `<version>`, name
 `quay.io/oxidestack/mock-server:mockserver-<version>`.
 
-**Keeping tests fast:** *Fast tests* gives the patterns that keep a container-based suite quick: one container per
+**Keeping tests fast:** [Fast tests](fast-tests.md) gives the patterns that keep a container-based suite quick: one container per
 suite with `reset()` between tests, container reuse, memory limits.
 
 | Language | Package, registry | Add the dependency |
@@ -588,7 +588,7 @@ $container->stop();
 
 Testcontainers' own `GenericContainer` helpers (`withNetwork`, `withEnvironment` and the others) are inherited.
 
-See also *Fast tests*, [Running the server](running.md#testcontainers) and MockServer's clients (*Clients*).
+See also [Fast tests](fast-tests.md), [Running the server](running.md#testcontainers) and MockServer's clients (*Clients*).
 
 ---
 

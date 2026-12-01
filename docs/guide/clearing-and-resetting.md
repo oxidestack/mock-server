@@ -33,11 +33,11 @@ type, including DNS, binary and `not(...)` expectations, just like an empty body
 **How clearing works:** when logLevel (*Logging and debugging*) is INFO or lower (the default), cleared log entries are
 *soft-deleted* rather than physically removed. This means:
 
-- **Verification works correctly** — the verify (*Verification*) endpoint ignores cleared entries, so verifying a
+- **Verification works correctly** — the verify ([Verification](verification.md)) endpoint ignores cleared entries, so verifying a
   request after clearing will behave as if the logs were fully removed
 - **Retrieve works correctly** — the retrieve endpoint for requests, recorded expectations, and log messages filters out
   cleared entries
-- **UI may still show cleared entries** — the *Dashboard* can display soft-deleted entries (marked as deleted) to help
+- **UI may still show cleared entries** — the [Dashboard](dashboard.md) can display soft-deleted entries (marked as deleted) to help
   debug issues
 
 If you want cleared log entries to be physically removed from memory, set the log level to WARN or higher.

@@ -78,7 +78,7 @@ Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and type **MockServer*
 
 The server's side of each is this server's: the dashboard ([Dashboard](dashboard.md)), recorded expectations
 (*Record and replay*), OpenAPI (*OpenAPI and WSDL*), the drift report ([Drift detection](drift-detection.md)) and WASM modules
-(*WASM rules*).
+([WASM rules](wasm-rules.md)).
 
 > [!NOTE]
 > The dashboard needs a server built with it. The image always is; a binary built from source without `make
@@ -240,7 +240,7 @@ Configure the plugin in **Settings > Tools > MockServer**:
 6. Proxy real traffic, then run **Save Recorded Expectations (Java DSL)** to turn captured requests into paste-ready
    test code (or **(JSON)** for a replayable expectation file).
 
-For more, see [Dashboard](dashboard.md) and *Running the server*.
+For more, see [Dashboard](dashboard.md) and [Running the server](running.md).
 
 ---
 

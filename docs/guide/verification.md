@@ -18,7 +18,7 @@ arrived in a given order.
 
 A verification is given as:
 
-- a **request matcher** (*Creating expectations* lists them) and a condition on the number of times the request should
+- a **request matcher** ([Creating expectations](creating-expectations.md) lists them) and a condition on the number of times the request should
   have been matched
 - a **response matcher** (optionally with a request matcher) and a condition on the number of times a matching
   response should have been recorded
@@ -1397,8 +1397,6 @@ curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
 ```
 
 <!-- /tabs -->
-
-[](#verifying_responses?)
 
 ## Verifying responses
 

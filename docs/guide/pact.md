@@ -35,8 +35,8 @@ Importing the same contract again updates the existing expectations in place.
 
 An interaction's provider state — its `providerState` (v2) or `providerStates` (v3) "given ..." precondition — is kept
 on import. The created expectation is gated on a scenario named `pact-provider-state` whose required state is the
-provider state's name, so the interaction only matches once that provider state has been *activated* (*Stateful
-scenarios* says how a scenario's state is set). Interactions without a provider state are not gated and always match.
+provider state's name, so the interaction only matches once that provider state has been *activated* ([Stateful
+scenarios](stateful-scenarios.md) says how a scenario's state is set). Interactions without a provider state are not gated and always match.
 
 During [verification](#verifying-a-pact-contract) the server activates each interaction's provider state before
 matching it, so a contract that uses provider states verifies end to end. Provider states also survive
@@ -465,7 +465,7 @@ The server answers `200` with the contract as JSON:
 A typical workflow using the server with Pact:
 
 1. **Mock the provider** — create expectations for each API endpoint your consumer calls. Give them ids that read well
-   as Pact interaction descriptions (*Creating expectations*).
+   as Pact interaction descriptions ([Creating expectations](creating-expectations.md)).
 2. **Run consumer tests** — run your consumer's test suite against the server. Tests pass because the server returns
    the expected responses.
 3. **Export the contract** — call `PUT /mockserver/pact?consumer=my-consumer&provider=my-provider` to get the Pact JSON.

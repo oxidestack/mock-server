@@ -79,7 +79,7 @@ a name ending in `.svc`, `.svc.cluster.local` or `.internal`. At any other name,
 name or the Kubernetes `service.namespace` short form, the server refuses its API and live log calls with 403 (this
 protects against DNS rebinding) unless you list the dashboard's address in `controlPlaneCorsAllowOrigin` or add the
 name's private suffix to `controlPlaneTrustedHostSuffixes`. See which web pages can use the server's own
-API (*CORS*).
+API ([CORS](cors.md)).
 
 ### MockServerClient or ClientAndServer
 
@@ -208,7 +208,7 @@ it, and are removed when you close or repoint the last one.
 A server on a different host or port from the dashboard is reached cross-origin, so the browser applies CORS. The server
 allows this by default only when the dashboard is on `localhost`, `127.0.0.1` or `[::1]`; for a dashboard on any other
 host, set `controlPlaneCorsAllowOrigin` on the target server to the dashboard's origin (for example
-`http://mockserver-a.internal:1080`). It also fails if `controlPlaneCorsAllowOrigin` lists other origins but not the
+`http://mockserver-a.example.com:1080`). It also fails if `controlPlaneCorsAllowOrigin` lists other origins but not the
 dashboard's, if a proxy in front of the server drops the CORS headers, or if the dashboard is served over https and the
 server is plain http.
 
@@ -217,7 +217,7 @@ server is plain http.
 Click the clear icon in the title bar to access three options:
 
 - **Clear Server Logs** — clears the server's log, which also holds the recorded and proxied requests, so they are
-  removed too (the same as `PUT /mockserver/clear?type=log` (*Clearing and resetting*)).
+  removed too (the same as `PUT /mockserver/clear?type=log` ([Clearing and resetting](clearing-and-resetting.md))).
   Expectations are kept
 - **Clear Server Expectations** — removes all active expectations while keeping logs and request history
 - **Reset Server (all)** — clears everything: logs, expectations, received requests, and proxied requests
@@ -231,7 +231,7 @@ and the title-bar tools to the far right):
 | --- | --- |
 | **the server** | The product wordmark — clicking it has no action; it simply marks the dashboard. |
 | **Connection status** | A chip showing the dashboard's WebSocket connection to the server: *connected* (green), *connecting* (amber), or *disconnected* (grey). The dashboard reconnects automatically, so a brief *connecting*/*disconnected* state during a restart is normal. |
-| **HTTP/3 (H3) chip** | Shown only when HTTP/3 (QUIC) (*HTTP/3*) is enabled. Displays the UDP port and the number of active HTTP/3 connections, e.g. `H3 :1080 (2)`. |
+| **HTTP/3 (H3) chip** | Shown only when HTTP/3 (QUIC) ([HTTP/3](http3.md)) is enabled. Displays the UDP port and the number of active HTTP/3 connections, e.g. `H3 :1080 (2)`. |
 
 ### Title bar tools
 
@@ -242,7 +242,7 @@ pages explain the underlying feature in full:
 | --- | --- | --- |
 | New Workspace | Open another workspace: its own view and search filters, shown as tabs below the title bar once there is more than one | — |
 | Keyboard Shortcuts | List the [keyboard shortcuts](#keyboard-shortcuts) | — |
-| Server Clock | Freeze or advance the server's clock to test time-sensitive behaviour | Clock Control (*Clock control*) |
+| Server Clock | Freeze or advance the server's clock to test time-sensitive behaviour | [Clock control](clock-control.md) |
 | Explain Unmatched Requests | Show why a request did not match any expectation (closest-match diff); **Preview Fix** shows the smallest change that would make an expectation match, and **Apply Fix** makes it only when you select it | *Troubleshooting matching* |
 | Matcher Test Playground | Try a request against a candidate expectation and see whether, and why, it matches | *Troubleshooting matching* |
 | Server Configuration | View and edit configuration properties at runtime. Its **Server Info** tab shows the bound ports (with a control to bind another), the server version, a ready-to-copy proxy setup snippet (HTTPS proxy URL and shell / PowerShell environment variables, with a button to download the proxy's CA certificate), and the full effective configuration grouped by where each value came from (runtime, system property, environment variable, properties file, or default — plus an unrecognised-and-ignored group for any property name the server did not recognise) | [Configuration Properties](configuration.md) |
@@ -263,8 +263,8 @@ The tools (wrench) icon in the title bar opens a menu of import, mocking, and in
 | Mock SAML Provider | Mock a SAML 2.0 identity provider; every field is optional and the server fills in a fully functional IdP when the form is left blank | Mocking SAML (*SAML*) |
 | Mock SCIM Provider | Mock a SCIM 2.0 provider serving `/scim/v2/Users` and `/scim/v2/Groups`: base path, ID strategy (UUID / auto-increment), filter and PATCH enforcement toggles, and optional bearer-token enforcement; every field is optional | Mocking SCIM (*SCIM*) |
 | AsyncAPI Broker Mock | Mock a Kafka / MQTT / AMQP message broker from an AsyncAPI spec — load the spec, or tick **Generate HTTP expectations** to instead create plain HTTP expectations from its channels; a **Verify Messages** section below checks observed broker messages against a channel/count (and optional payload) assertion | AsyncAPI Messaging (*AsyncAPI*) |
-| Register CRUD Resource | Create a CRUD data store backed by mock expectations | CRUD Data Store (*CRUD data store*) |
-| Mock File Store | Serve files from a mock file store | File Storage (*File storage*) |
+| Register CRUD Resource | Create a CRUD data store backed by mock expectations | [CRUD data store](crud-data-store.md) |
+| Mock File Store | Serve files from a mock file store | [File storage](file-storage.md) |
 | Diff Two Requests | Compare two recorded requests side by side (dashboard-only tool) | — |
 | Compare Against Baseline | Paste a known-good array of expectations as a baseline, and optionally a second array as the current state (when omitted, the server diffs the baseline against its own live expectations); reports expectations added, removed, and changed, keyed by `METHOD path` (dashboard-only tool) | — |
 
@@ -714,7 +714,7 @@ conversation predicates and isolation options.
 The **gRPC** kind mocks a gRPC service. The server transcodes gRPC calls to HTTP, so the request matcher is pre-shaped
 with the `POST` method and a `/package.Service/Method` path pattern; otherwise it uses the same matcher fields as a
 Standard HTTP expectation. The response action is a gRPC stream response (for streaming RPCs) or a static response (for
-unary RPCs). See gRPC Support (*gRPC*) for details.
+unary RPCs). See gRPC Support ([gRPC](grpc.md)) for details.
 
 ### DNS
 
@@ -789,7 +789,7 @@ Expectations (*Importing expectations*) for details on each format.
 
 The Scenarios view is a standalone nav tab over the same panel shown as the **Scenarios** tab inside the
 [Mocks](#mocks) composer — use whichever is convenient, they show the same data. It makes the server's
-scenario state machines (*Stateful scenarios*) legible, not just controllable: beyond the existing
+scenario state machines ([Stateful scenarios](stateful-scenarios.md)) legible, not just controllable: beyond the existing
 current-state (refresh) / set-state / trigger controls and a Mermaid diagram of the states actually observed, a
 **Scenario Details** section lists, for every scenario, each of its states and the mocks bound to it.
 
@@ -1034,7 +1034,7 @@ For each loaded service it shows every method with its input → output message 
 server stream, client stream, or bidirectional stream), plus the service's health-check serving status (for example,
 **SERVING**). Load descriptors by uploading a `FileDescriptorSet` in the [Library](#library) view's **gRPC
 Descriptors** sub-tab, by calling `PUT /mockserver/grpc/descriptors`, or by configuring a descriptor / proto directory
-at startup. See gRPC Mocking (*gRPC*) for how to mock gRPC methods.
+at startup. See gRPC Mocking ([gRPC](grpc.md)) for how to mock gRPC methods.
 
 ## Library
 
@@ -1112,7 +1112,7 @@ metadata the UI's List tab reads.
 
 ### WASM modules
 
-The WASM Modules sub-tab uploads and manages WASM custom-rule modules (*WASM rules*). Give the
+The WASM Modules sub-tab uploads and manages WASM custom-rule modules ([WASM rules](wasm-rules.md)). Give the
 module a name, choose a `.wasm` file, and click **Upload**; a table lists the uploaded modules, each with a delete
 action. Uploaded modules become available as the **WASM module** body-matcher type in the
 [Mocks](#mocks) composer. WASM rules are off by default; on a server where they are off, the tab

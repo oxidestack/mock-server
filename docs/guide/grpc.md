@@ -805,7 +805,7 @@ A `grpcBidiResponse` action supports two response mechanisms:
 Each reactive-rule response message can optionally be a **response template** by setting its `templateType` to
 `VELOCITY` or `MUSTACHE`. A templated response is rendered against the matched inbound message (exposed as the request
 body), so the reply can echo or derive fields from the request — for example `{"greeting": "Hi
-\$jsonPath.find(\\"\$.name\\")"}` — and can transition scenario state (*Stateful scenarios*) via
+\$jsonPath.find(\\"\$.name\\")"}` — and can transition scenario state ([Stateful scenarios](stateful-scenarios.md)) via
 `\$scenario.set('name','state')` on an inbound match. Templating is opt-in: response messages with no `templateType` are
 sent exactly as written. `JAVASCRIPT` is not supported for bidi stream responses.
 

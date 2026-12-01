@@ -50,7 +50,7 @@ on one port, over HTTP, HTTPS or SOCKS.
 > module and a Grunt plugin; as a deployable WAR; and as the binary bundle its Node, Python, Ruby, Go, .NET and Rust
 > clients download. Each of those is Java MockServer. Each has its section below, saying what to use instead.
 
-**Keeping tests fast:** *Fast tests* gives the patterns that keep a suite quick: one server per suite with a `reset`
+**Keeping tests fast:** [Fast tests](fast-tests.md) gives the patterns that keep a suite quick: one server per suite with a `reset`
 between tests, container reuse, memory limits.
 
 ### Where to get it
@@ -211,7 +211,7 @@ Add the rule's module, without its `mockserver-netty`, and the launcher:
 ```
 
 Any test method can then use the `mockServerClient` field to
-[create expectations](getting-started.md#1-set-up-expectations) or verify requests (*Verification*).
+[create expectations](getting-started.md#1-set-up-expectations) or verify requests ([Verification](verification.md)).
 
 The rule's constructors:
 
@@ -460,7 +460,7 @@ reset after each test and stopped after all of them, through a shutdown hook. Wi
 path, it starts this server.
 
 The server is shared by every test class, so `@MockServerTest` does not support tests run in parallel, unless each
-test uses a unique value in each request matcher (*Running tests in parallel*).
+test uses a unique value in each request matcher ([Running tests in parallel](running-tests-in-parallel.md)).
 
 Add the listener's module, without its `mockserver-netty`, and the launcher:
 
@@ -1135,7 +1135,7 @@ This builds the executable `target/release/mock-server`. Run it as in
 build the container image (`make image`).
 
 **Next:** once the server is running, [set up expectations](getting-started.md#1-set-up-expectations) to create your
-first mock. Running it in a test suite? *Fast tests* gives the patterns that keep the cost per test down to
+first mock. Running it in a test suite? [Fast tests](fast-tests.md) gives the patterns that keep the cost per test down to
 milliseconds.
 
 ---

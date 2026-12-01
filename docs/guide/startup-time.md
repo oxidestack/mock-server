@@ -31,7 +31,7 @@ unusable and no fallback path: every start runs the same code.
 > **Not in this server.** There is no `-aot` tag: the binary is compiled ahead of time already, so a cache of class
 > metadata has nothing to speed up. `MockServerContainer.aotImage()` from MockServer's Testcontainers module appends
 > `-aot` to MockServer's own image name; with this server, pass its image as
-> *Testcontainers* shows (`asCompatibleSubstituteFor("mockserver/mockserver")`).
+> [Testcontainers](testcontainers.md) shows (`asCompatibleSubstituteFor("mockserver/mockserver")`).
 
 ## First-request warmup
 
@@ -45,7 +45,7 @@ before any request a caller sends. A failure (a timeout, a refused connection) i
 server carries on.
 
 The warm-up request goes through the same path as health checks and Kubernetes readiness probes, so it works when control-plane
-authentication is enabled (*Control plane authentication*): `status` answers without it.
+authentication is enabled ([Control plane authentication](control-plane-auth.md)): `status` answers without it.
 
 **Configuration.** The warm-up is on by default. To turn it off — for example so that a freshly started server has no
 recorded request at all — set:
@@ -120,7 +120,7 @@ of MockServer's class-path extensions.
   process
 - [Performance](performance.md) — throughput and latency once the server is running
 - [Configuration](configuration.md) — `startupWarmup`, `proactivelyInitialiseTLS` and every other property
-- *Running the server* — every way to run it: the image, the binary, Helm, the Java launcher and
+- [Running the server](running.md) — every way to run it: the image, the binary, Helm, the Java launcher and
   Testcontainers
 
 ---

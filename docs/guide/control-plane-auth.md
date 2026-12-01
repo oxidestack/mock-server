@@ -537,7 +537,7 @@ principal, and authorization has nothing to enforce.
 - The health and lifecycle probes `/mockserver/status` and `/mockserver/ready` are **neither authenticated nor
   authorized**: they are always reachable, so health-check infrastructure never needs credentials.
   (`/mockserver/bind` and `/mockserver/stop` *are* authenticated when control-plane authentication is on.)
-- The dashboard (`/mockserver/dashboard`, *Dashboard*) and its live UI WebSocket require the **same control-plane
+- The dashboard (`/mockserver/dashboard`, [Dashboard](dashboard.md)) and its live UI WebSocket require the **same control-plane
   authentication** as every other control-plane endpoint when it is on; otherwise anyone with network reach could read
   all captured traffic. The dashboard is a read, so a `read` role may view it. With no control-plane authentication
   configured (the default) the dashboard stays open. Because a browser cannot attach a bearer token to a WebSocket, a

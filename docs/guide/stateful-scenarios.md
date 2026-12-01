@@ -1758,11 +1758,11 @@ See *LLM response mocking* for the full conversation builder API and per-provide
 
 ## Related pages
 
-- The scenarios view of the *Dashboard* — view and drive a scenario's states and bound mocks from the dashboard,
+- The scenarios view of the [Dashboard](dashboard.md) — view and drive a scenario's states and bound mocks from the dashboard,
   without writing any code
 - *Response templates* — read captured scenario state back into a dynamic response with the
   `scenario` helper (capture → template value reuse)
-- *Verification* — assert the requests your code under test sent at each step of a scenario
+- [Verification](verification.md) — assert the requests your code under test sent at each step of a scenario
 - *LLM response mocking* — use scenarios to script multi-turn AI agent conversations
 
 ---

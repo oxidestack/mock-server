@@ -73,7 +73,7 @@ curl -X PUT http://localhost:1080/mockserver/breakpoint/matcher \
 ```
 
 The `httpRequest` body uses the same matcher fields as an expectation request matcher: `method`, `path` (supports
-regex), `headers`, `queryStringParameters`, `body`, etc. *Creating expectations* has the full matcher reference.
+regex), `headers`, `queryStringParameters`, `body`, etc. [Creating expectations](creating-expectations.md) has the full matcher reference.
 
 The `id` returned is a UUID you can use to remove the matcher later. Registrations persist until explicitly removed or
 until `PUT /mockserver/reset` is called.
@@ -621,7 +621,7 @@ Additional safety behaviours:
 - [Configuration](configuration.md) — full reference for
   `breakpointTimeoutMillis` and `breakpointMaxHeld`
 - [Dashboard](dashboard.md) — includes the Breakpoints panel
-- *Creating expectations* — request matcher field reference
+- [Creating expectations](creating-expectations.md) — request matcher field reference
 - *Clients* — MockServer's clients — client library overview
 
 ---
