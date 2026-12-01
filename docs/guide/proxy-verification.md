@@ -1,7 +1,8 @@
 # Verifying proxied requests
 
 Verifying what passed through the proxy: that your system sent the requests it should, how often and in which order, and
-that the dependencies it calls answered as they should.
+that the dependencies it calls answered as they should. The [API reference](api.md) lists the REST endpoints its
+examples call.
 
 Because mock-server records every request it forwards **and the response the upstream returned**, in proxy mode you can
 verify both sides of an interaction: that your system made the expected calls, and that the dependency replied as
@@ -47,7 +48,7 @@ times, expected:<...> but was:<...>`), followed by a `closest match diff:` for t
 [detailedVerificationFailures](configuration.md) is on (the default) a `verification summary:` block comes last, for
 example:
 
-```
+```text
 verification summary:
   expected exactly 2 times but matched 1 time among 5 recorded requests
   closest non-matching requests (fewest differing fields first):
@@ -67,7 +68,7 @@ A failed **response verification** gets the same block, counting recorded respon
 request and status, for example `1. GET /orders returned 500 differs in: response status`. A failed **verification
 sequence** says which step failed and lists the closest misses for that step, for example:
 
-```
+```text
 verification summary:
   step 2 of 3 not found in the 2 recorded requests after step 1 matched recorded request 1 of 3
   closest non-matching requests for step 2 (fewest differing fields first):
@@ -2755,8 +2756,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
 
 ---
 
-*Derived from MockServer's documentation, [Verifying Proxied Requests &
-Responses](https://www.mock-server.com/proxy/verification.html),
+*Derived from MockServer's documentation, [Verifying Proxied Requests & Responses](https://www.mock-server.com/proxy/verification.html),
 © the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
 changed for mock-server; the changes are licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*

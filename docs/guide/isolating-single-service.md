@@ -1,7 +1,8 @@
 # Isolating a single service
 
 Running one service, or a subset of requests, locally in debug mode while mock-server forwards everything else to a real
-environment; and the operating modes that decide what happens to unmatched requests.
+environment; and the operating modes that decide what happens to unmatched requests. The [API reference](api.md) lists
+the REST endpoints its examples call.
 
 During deployment and debugging it can be helpful to run a single application or service or handle a sub-set of requests
 on a local machine in debug mode. Using mock-server it is easy to selectively forward requests to a local process

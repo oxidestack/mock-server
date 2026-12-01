@@ -2,7 +2,7 @@
 
 Recording live traffic through the proxy once and replaying it as expectations: the one-call recording, consolidating
 and shaping a recording, promoting it to active mocks, exporting it as client code or HAR, persisting it, and retrieving
-what was recorded.
+what was recorded. The [API reference](api.md) lists the REST endpoints its examples call.
 
 <!-- example-env: MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY=/tmp -->
 

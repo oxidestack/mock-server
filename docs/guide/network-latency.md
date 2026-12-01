@@ -171,9 +171,9 @@ explosion.
 ## In-path capture in Kubernetes
 
 To capture latency data for a specific dependency in Kubernetes, deploy mock-server between your application and the
-upstream service using any of the deployment patterns described in *Chaos proxy in Kubernetes*:
+upstream service using any of the deployment patterns described in [Chaos proxy in Kubernetes](chaos-kubernetes.md):
 
-- **Reverse proxy** (pattern 1 of *Chaos proxy in Kubernetes*) — a Kubernetes Service that routes calls to mock-server,
+- **Reverse proxy** (pattern 1 of [Chaos proxy in Kubernetes](chaos-kubernetes.md)) — a Kubernetes Service that routes calls to mock-server,
   which forwards to the real backend.
 - **Egress proxy** (pattern 2) — set `HTTP_PROXY`/`HTTPS_PROXY` on your application to route outbound traffic through
   mock-server.
@@ -219,14 +219,13 @@ tools to get both the application-layer and transport-layer views.
 - [Debugging proxied traffic](debugging-proxied-traffic.md) — inspect and export the content of recorded proxy traffic
   (requests, responses, headers, bodies)
 - *Logging and debugging* — retrieve logs, metrics, and configuration
-- *Chaos proxy in Kubernetes* — deploy mock-server in Kubernetes for fault injection and latency capture
+- [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in Kubernetes for fault injection and latency capture
 - [Configuration](configuration.md) — all properties including `slowRequestThresholdMillis` and
   `metricsRequestDurationRouteLabels`
 
 ---
 
-*Derived from MockServer's documentation, [Network Latency
-Debugging](https://www.mock-server.com/proxy/network_latency_debugging.html),
+*Derived from MockServer's documentation, [Network Latency Debugging](https://www.mock-server.com/proxy/network_latency_debugging.html),
 © the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
 changed for mock-server; the changes are licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*

@@ -472,8 +472,7 @@ System Preferences \> Network \> Advanced \> Proxies, as follows:
 
 ---
 
-*Derived from MockServer's documentation, [Configuring the System Under
-Test](https://www.mock-server.com/proxy/configuring_sut.html),
+*Derived from MockServer's documentation, [Configuring the System Under Test](https://www.mock-server.com/proxy/configuring_sut.html),
 © the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
 changed for mock-server; the changes are licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
