@@ -1,7 +1,7 @@
 IMAGE ?= mock-server
 include oracle.env
 
-.PHONY: cluster-tests test image oracle oracle-stop record conformance container-tests bench plugins dashboard broker-tests blob-tests proxy-resolver-e2e webhook-image java-launcher
+.PHONY: cluster-tests test image image-quickstart oracle oracle-stop record conformance container-tests bench plugins dashboard broker-tests blob-tests proxy-resolver-e2e webhook-image java-launcher
 
 test:
 	cargo test
@@ -108,6 +108,13 @@ dashboard:
 image:
 	docker build --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) -t $(IMAGE):latest -t $(IMAGE):$(ORACLE_VERSION) -t $(IMAGE):mockserver-$(ORACLE_VERSION) .
 	docker build --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) --target clustered -t $(IMAGE):clustered-latest -t $(IMAGE):clustered-$(ORACLE_VERSION) -t $(IMAGE):clustered-mockserver-$(ORACLE_VERSION) .
+
+# README.md's quick start, its `docker run` and its curls as a reader types them, against the image `make image`
+# builds (QUICKSTART_IMAGE overrides): the answer the README's last line names, or a failure (tools/ci/quickstart.sh).
+# CI's image job runs it on both architectures.
+QUICKSTART_IMAGE ?= $(IMAGE):latest
+image-quickstart:
+	sh tools/ci/quickstart.sh $(QUICKSTART_IMAGE)
 
 # The Kubernetes admission webhook's image, upstream's mockserver/mockserver-webhook: its own binary,
 # built from k8s-webhook/Dockerfile.

@@ -4,7 +4,8 @@
 #
 # 1. builds the image from the Dockerfile, with the OCI labels and the commit `mock_server_native_build_info` reports;
 # 2. starts it as a user would (`docker run -p 1080:1080`), waits for its health check, creates an expectation through
-#    the control plane and gets its answer back from the data plane;
+#    the control plane and gets its answer back from the data plane; then replays README.md's quick start against it
+#    as a reader types it (tools/ci/quickstart.sh: its `docker run` and its curls, the answer its last line names);
 # 3. runs MockServer's own Testcontainers module tests against it (conformance/java, `make conformance` without its
 #    rebuild): the image under the MockServer tag those tests pin, so a test written for MockServer's image passes
 #    unchanged with this one;
@@ -85,6 +86,8 @@ got=$(curl -fsS "http://127.0.0.1:$port/hello")
 	exit 1
 }
 docker rm -f -v "$name" > /dev/null
+say "2. the README's quick start"
+sh tools/ci/quickstart.sh "$IMAGE"
 
 if [ "${SKIP_JAVA:-}" = 1 ]; then
 	say "3. skipped (SKIP_JAVA=1)"
