@@ -40,7 +40,9 @@ curl -i localhost:1080/hello                              # 200, world
 
 Панель (dashboard) — по адресу `http://localhost:1080/mockserver/dashboard`. Каждый выпуск подписан и несёт свои
 SBOM и происхождение сборки (provenance); [Проверка образа](docs/i18n/ru/guide/installation.md#проверка-образа)
-проверяет его с помощью `cosign` и `gh attestation verify`.
+проверяет его с помощью `cosign` и `gh attestation verify`. Без Docker: каждый выпуск прикладывает и исполняемый
+файл `mock-server` для Linux (статический) и macOS, подписанный, с суммой SHA-256 и SBOM:
+[Download the binary](docs/guide/installation.md#download-the-binary) (на английском).
 
 ## Что он даёт
 

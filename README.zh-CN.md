@@ -38,7 +38,9 @@ curl -i localhost:1080/hello                              # 200, world
 
 仪表盘位于 `http://localhost:1080/mockserver/dashboard`。每个版本都经过签名，并附带其 SBOM 和构建来源证明
 （provenance）；[验证镜像](docs/i18n/zh/guide/installation.md#验证镜像)介绍如何用 `cosign` 和
-`gh attestation verify` 检查它。
+`gh attestation verify` 检查它。不使用 Docker 时，每个版本还附带 Linux（静态链接）和 macOS 的 `mock-server`
+可执行文件，均已签名，并附 SHA-256 校验和与 SBOM：[Download the binary](docs/guide/installation.md#download-the-binary)
+（英文）。
 
 ## 它提供什么
 

@@ -5,10 +5,10 @@
 <!-- languages:end -->
 
 mock-server is one static executable, `mock-server`, that behaves as MockServer does on the wire. The simplest way to
-get it is its container image, which holds that executable and nothing else; the other ways are its Helm chart and
-building the executable from this repository. This page runs the image, builds the binary and the image from source,
-and says how a Java test suite reaches the server. Every command here is one the repository defines (`Makefile`,
-`Dockerfile`, `Cargo.toml`) or one its release publishes.
+get it is its container image, which holds that executable and nothing else; the other ways are its Helm chart, the
+executable downloaded from a release, and building it from this repository. This page runs the image, downloads the
+binary, builds the binary and the image from source, and says how a Java test suite reaches the server. Every
+command here is one the repository defines (`Makefile`, `Dockerfile`, `Cargo.toml`) or one its release publishes.
 
 What a release publishes:
 
@@ -16,10 +16,8 @@ What a release publishes:
   `ghcr.io/oxidestack/mock-server` ([Run the image](#run-the-image));
 - the **Helm chart**, `oci://quay.io/oxidestack/charts/mock-server`, mirrored to ghcr.io
   ([Helm and Kubernetes](kubernetes.md));
-- on the GitHub release page, the chart's package, the image's SBOMs and their signatures and provenance.
-
-There is no downloadable executable yet: [build it](#build-the-binary), or copy it out of the image
-([Copy the binary out of the image](#copy-the-binary-out-of-the-image)).
+- on the GitHub release page, the **executable** for Linux and macOS ([Download the binary](#download-the-binary)),
+  the chart's package, the SBOMs, and the signatures and provenance of every file.
 
 > [!WARNING]
 > **Not in this server.** MockServer is also published as jars and a WAR on Maven Central, as npm and Grunt modules,
@@ -443,6 +441,56 @@ helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9
 Its values are named as in MockServer's chart, and MockServer's own chart runs this image too.
 [Helm and Kubernetes](kubernetes.md) has the rest: verifying the chart, its configuration, persistence, TLS,
 clustering, and reaching the server.
+
+## Download the binary
+
+Every release attaches the `mock-server` executable to its
+[GitHub release](https://github.com/oxidestack/mock-server/releases): the image's own binary for Linux, static (musl)
+with no runtime dependency, and the same build for macOS, the dashboard embedded in each. It runs without Docker: in
+CI, on a developer's machine, on a VM.
+
+| Target | Platform |
+|---|---|
+| `linux-amd64` | Linux, x86-64 |
+| `linux-arm64` | Linux, ARM64 |
+| `macos-arm64` | macOS 11 or later, Apple silicon |
+| `macos-x86_64` | macOS 11 or later, Intel |
+
+Each archive, `mock-server-<version>-<target>.tar.gz`, holds the executable with its `LICENSE`, `NOTICE` and
+`DASHBOARD-THIRD-PARTY-NOTICES.txt`. Beside it are its SHA-256 sum (`.sha256`), its signature (`.sigstore.json`) and
+its SBOMs (`.spdx.json`, `.cdx.json`, named after the archive without `.tar.gz`). Download the archive, its sum and
+its signature:
+
+```sh nocheck
+VERSION=9.2.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
+BASE=https://github.com/oxidestack/mock-server/releases/download/v$VERSION
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
+curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sigstore.json"
+```
+
+Check the sum, then the signature, as for the image ([Verifying an image](#verifying-an-image)): keyless, made by the
+release workflow at the version's tag. `gh attestation verify` checks the build provenance GitHub keeps for it.
+
+```sh nocheck
+sha256sum -c "mock-server-$VERSION-$TARGET.tar.gz.sha256"   # macOS: shasum -a 256 -c
+cosign verify-blob "mock-server-$VERSION-$TARGET.tar.gz" \
+  --bundle "mock-server-$VERSION-$TARGET.tar.gz.sigstore.json" \
+  --certificate-identity "https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "mock-server-$VERSION-$TARGET.tar.gz" --repo oxidestack/mock-server
+```
+
+Unpack and start it:
+
+```sh nocheck
+tar -xzf "mock-server-$VERSION-$TARGET.tar.gz"
+"./mock-server-$VERSION-$TARGET/mock-server" -serverPort 1080
+```
+
+The command line is MockServer's ([Running the server](running.md#running-from-the-command-line)). The macOS binary
+is not notarized by Apple: downloaded with `curl` it runs as is, while a browser's download is quarantined until
+`xattr -d com.apple.quarantine` is run on the executable.
 
 ## Build the binary
 

@@ -39,7 +39,8 @@ curl -i localhost:1080/hello                              # 200, world
 
 The dashboard is at `http://localhost:1080/mockserver/dashboard`. Every release is signed and carries its SBOMs and
 build provenance; [Verifying an image](docs/guide/installation.md#verifying-an-image) checks one with `cosign` and
-`gh attestation verify`.
+`gh attestation verify`. Without Docker, each release also attaches the `mock-server` executable for Linux (static)
+and macOS, signed, with its SHA-256 sum and SBOMs: [Download the binary](docs/guide/installation.md#download-the-binary).
 
 ## What it gives
 
@@ -66,8 +67,8 @@ release's at the root and every release's under its version; the same pages, as 
 
 - [Compared with MockServer](docs/guide/comparison.md) — what is the same, speed and memory, and where MockServer's
   image is still the better choice
-- [Installation](docs/guide/installation.md) — `docker run`, Docker Compose, Kubernetes, from source, and from Java
-  tests
+- [Installation](docs/guide/installation.md) — `docker run`, Docker Compose, Kubernetes, the binary, from source,
+  and from Java tests
 - [Upgrading](docs/guide/upgrading.md) — what each release asks of a deployment, and moving from MockServer's image
 - [Configuration](docs/guide/configuration.md) — how settings are read, the command line, the properties file
 - [API reference](docs/guide/api.md) — the control plane, health, metrics, the dashboard and the other protocols
