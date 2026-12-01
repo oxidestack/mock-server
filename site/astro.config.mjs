@@ -39,7 +39,7 @@ export default defineConfig({
             { ...t('Testcontainers', 'Testcontainers', 'Testcontainers', 'Testcontainers'), slug: 'testcontainers' },
             { ...t('Dashboard', 'Панель управления', '控制台', 'Panel'), slug: 'dashboard' },
             { ...t('IDE extensions', 'Расширения для IDE', 'IDE 扩展', 'Extensiones de IDE'), slug: 'ide-extensions' },
-            // { ...t('Examples', 'Примеры', '示例', 'Ejemplos'), slug: 'examples' },
+            { ...t('Examples', 'Примеры', '示例', 'Ejemplos'), slug: 'examples' },
             { ...t('Upgrading', 'Обновление', '升级', 'Actualización'), slug: 'upgrading' },
             // { ...t('Moving from MockServer', 'Переход с MockServer', '从 MockServer 迁移', 'Migrar desde MockServer'), slug: 'migrating' },
           ],
