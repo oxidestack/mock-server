@@ -662,9 +662,16 @@ fn bind_std_listener(addr: SocketAddr, config: &Config) -> std::io::Result<(std:
         TproxyBindOutcome::NotRequested
     };
     socket.bind(&addr.into())?;
-    socket.listen(1024)?;
+    socket.listen(listen_backlog(config))?;
     socket.set_nonblocking(true)?;
     Ok((socket.into(), outcome))
+}
+
+/// The accept-queue depth `soBacklog` asks for, as MockServer hands it to Netty's `SO_BACKLOG` when the server starts:
+/// 1024 when unset or not an `int`. A negative value is passed on: Netty refuses it and keeps its default, the kernel's
+/// `somaxconn`, and `listen` with a negative backlog takes the kernel's ceiling too.
+fn listen_backlog(config: &Config) -> i32 {
+    i32::try_from(config.int_startup_property("soBacklog", 1024)).unwrap_or(1024)
 }
 
 /// `LifeCycle.logProxySetup` loading the CA: a dynamic one is generated and written (its files logged when this
@@ -2268,6 +2275,24 @@ mod tests {
     // Expected values are the 9.1.0 oracle's own renderings: a request from a link-local peer on the
     // container's eth0 (interface index 2), read back through a Velocity template's `request.remoteAddress` and
     // `localAddress`, the recorded request and HAR's `serverIPAddress`.
+    fn config(properties: &[(&str, &str)]) -> crate::Config {
+        properties.iter().fold(crate::Config::for_tests(), |c, (k, v)| c.with_property(k, v))
+    }
+
+    // MockServer passes `soBacklog` to Netty's `SO_BACKLOG`: the listener's accept queue is the property's value, 1024
+    // when unset or not an `int`; a negative value is refused by Netty, which keeps its default, the kernel's
+    // `somaxconn`, which `listen` with a negative backlog also asks for.
+    #[test]
+    fn the_listen_backlog_is_the_so_backlog_property() {
+        assert_eq!(super::listen_backlog(&config(&[])), 1024);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", "16")])), 16);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", " 4096 ")])), 4096);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", "0")])), 0);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", "-1")])), -1);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", "4294967296")])), 1024);
+        assert_eq!(super::listen_backlog(&config(&[("soBacklog", "many")])), 1024);
+    }
+
     #[test]
     fn a_scoped_ipv6_peer_renders_with_its_numeric_scope_id() {
         let link_local: Ipv6Addr = "fe80::987a:2bff:fe3e:312c".parse().unwrap();

@@ -302,5 +302,5 @@ environment variable.
 | `maxLoggedBodyBytes` | `0`, whole bodies | the bytes kept of each logged body |
 | `logLevel` | `INFO` | at `WARN`, no per-expectation match entries |
 | `maxInboundConnections` | `0`, no limit | the connections served at once |
-| `soBacklog` | `1024` | reported by the metric `mock_server_accept_queue_backlog_configured`; the queue is 1024 |
+| `soBacklog` | `1024` | the accept queue's depth, read at start |
 | `actionHandlerThreadCount`, `clientNioEventLoopThreadCount`, `webSocketClientEventLoopThreadCount` | — | no effect; the server warns at start when one is set |
