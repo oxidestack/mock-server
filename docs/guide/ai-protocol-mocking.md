@@ -539,7 +539,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inv
 To answer with the caller's own id, as a JSON-RPC server must, answer with a response template and
 `$!{request.jsonRpcRawId}`, as the MCP and A2A examples above do. To match on a parameter's value rather than its shape,
 use a `JSON_PATH` matcher, `$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`.
-[Request matchers](creating-expectations.md) has every body matcher.
+[Body matchers](body-matchers.md) has every one.
 
 ## Stream server-sent events
 
