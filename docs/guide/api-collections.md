@@ -1,28 +1,60 @@
 # Postman and Bruno
 
-MockServer publishes collections of its REST control plane for [Postman](https://www.postman.com/) and
-[Bruno](https://www.usebruno.com/). This server answers the same API, so both drive it as they are, once pointed at it:
-create expectations, verify requests, inspect recorded traffic, inject chaos, drive scenarios, set breakpoints and
-manage the server's state, from the API client. Both are generated from MockServer's OpenAPI document, which this
-server serves too ([API reference](api.md)).
+[Postman](https://www.postman.com/) and [Bruno](https://www.usebruno.com/) can drive mock-server's control plane by
+hand: create expectations, verify requests, look at recorded traffic, inject chaos, step through scenarios and reset
+the server, one request at a time, from a collection. This page gets you such a collection, and shows the other
+direction too: your expectations exported as a collection of the requests they answer.
 
-## Postman
+## A collection of the control plane
 
-MockServer's Postman collection covers its control-plane endpoints, each request with a worked example body and its
-documentation.
+### From the server's OpenAPI document
 
-### Import the collection
+The server describes its own API in an OpenAPI document, and serves it:
 
-Import it from MockServer's public workspace on the Postman API Network, with
-[Run in Postman](https://god.gw.postman.com/run-collection/3256712-63a2d67a-46d6-41fd-a544-0535e7393e7d?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D3256712-63a2d67a-46d6-41fd-a544-0535e7393e7d%26entityType%3Dcollection%26workspaceId%3D1739eeee-5da1-4112-86a7-b6c094f2b527),
-or by hand:
+```bash
+curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-api.yaml
+```
 
-- download
-  [`examples/postman/MockServer.postman_collection.json`](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/postman/MockServer.postman_collection.json)
-  from MockServer's repository, then in Postman click **Import** and select the file;
-- the collection variable `baseUrl` is `http://localhost:1080` by default: change it to point at your server.
+Both tools make a collection from it, a request per endpoint with its parameters and example bodies:
 
-### Quick start
+- **Postman**: **Import**, then choose `mock-server-api.yaml`.
+- **Bruno**: **Import Collection**, choose *OpenAPI V3 Spec*, then the file.
+
+The document names `http://localhost:1080/` as its server; change the collection's base URL to reach a server
+elsewhere. The [API reference](api.md) explains each endpoint, and the same document is in this repository at
+`spec/mockserver/mockserver-openapi.yaml`.
+
+### Ready-made collections
+
+Collections generated from the same document, with a worked body and a description on every request, are in the
+`mock-server/mockserver-monorepo` repository on GitHub:
+
+- Postman: the collection file in
+  [`examples/postman`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/postman). Download it,
+  then **Import** it in Postman. Its collection variable `baseUrl` is `http://localhost:1080`.
+- Bruno: [`examples/bruno`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/bruno), a folder
+  of plain `.bru` files that you can keep in git beside your tests, with no account. Clone the repository, choose
+  **Open Collection** in Bruno and pick the folder, then the **Local** environment, whose `baseUrl` is
+  `http://localhost:1080`.
+
+Their requests are organised in folders by area:
+
+| Folder | Requests |
+| --- | --- |
+| expectation | create expectations from JSON, an OpenAPI or Swagger document or a WSDL; suggest them from unmatched requests |
+| verify | verify a request or a sequence; compare two requests field by field |
+| control | clear, reset, retrieve, status, bind ports, configuration, the clock, the operating mode, cassettes, replay, breakpoints |
+| troubleshooting | why requests did not match, per expectation |
+| chaos | service, TCP and gRPC chaos, changed while it runs, and scheduled experiments |
+| scenario | list, read, set and trigger the state of stateful scenarios |
+| drift | read and clear recorded drift |
+| files, crud, import | the file store, CRUD data stores, HAR and Postman import |
+| oidc, saml, scim, asyncapi, grpc, wasm, pact | the OIDC provider, SAML, SCIM, AsyncAPI brokers, gRPC descriptors and health, WASM rules, Pact export and verification |
+| loadgen, slo, contract, llm, mcp, cluster, metrics, audit | load injection, SLOs, contract tests, LLM and MCP mocking, the cluster, metrics, the audit log |
+
+Each request gets this server's answer, which the guide's page for that feature describes.
+
+## A first run
 
 Start the server:
 
@@ -30,83 +62,40 @@ Start the server:
 docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-A typical first run, folder by folder:
-
-1. **expectation → create expectation** registers a mock endpoint;
-2. **verify → verify a request has been received** asserts that the server saw a request;
-3. **control → retrieve recorded requests** shows what it received;
-4. **control → clears all expectations and recorded requests** resets its state.
-
-The same four requests with `curl`:
+Then send, in order, the requests a first test makes; here they are with `curl`, and in the ready-made collections
+they are **expectation → create expectation**, **verify → verify a request has been received**, **control → retrieve
+recorded requests** and **control → clears all expectations and recorded requests**:
 
 ```bash
-curl -X PUT http://localhost:1080/mockserver/expectation -d '{
-  "httpRequest" : { "path" : "/some/path" },
-  "httpResponse" : { "body" : "some_response_body" }
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": { "body": "{\"sku\": \"42\", \"inStock\": 3}" }
 }'
-curl http://localhost:1080/some/path
-curl -X PUT http://localhost:1080/mockserver/verify -d '{
-  "httpRequest" : { "path" : "/some/path" },
-  "times" : { "atLeast" : 1 }
+curl -s http://localhost:1080/inventory/42
+curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "times": { "atLeast": 1 }
 }'
-curl -X PUT "http://localhost:1080/mockserver/retrieve?type=requests"
-curl -X PUT http://localhost:1080/mockserver/clear
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS"
+curl -s -X PUT http://localhost:1080/mockserver/clear
 ```
 
-## Bruno
+## Your mocks as a collection
 
-MockServer's Bruno collection holds the same requests as the Postman one. Bruno is open source and **git-native**: the
-collection is plain `.bru` files in MockServer's repository, so it is versioned with the code and needs no account.
+The other way round, the server writes its active expectations as a collection: one request per expectation, the
+request its matcher describes, aimed at `{{baseUrl}}`. Hand it to someone who wants to try the mocked API without
+reading expectations:
 
-### Open the collection
-
-The collection is in MockServer's repository, at
-[`examples/bruno`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/bruno):
-
-- clone the repository, then in Bruno click **Open Collection** and select the `examples/bruno` folder;
-- select the **Local** environment (top right). Its `baseUrl` variable is `http://localhost:1080` by default: change it
-  to point at your server.
-
-### Quick start
-
-Start the server as for [Postman](#quick-start), and run the same four requests, in the same folders.
-
-## What the collections cover
-
-The collections are organised into folders by area:
-
-| Folder | What is in it |
-| --- | --- |
-| expectation | create expectations (from JSON, an OpenAPI or Swagger spec, or a WSDL) and suggest them from unmatched requests |
-| verify | verify that a request or a sequence was received; compare two requests field by field |
-| control | clear, reset, retrieve, status, bind ports, configuration, the clock, proxy and mock mode, cassettes, replay, and request breakpoints |
-| troubleshooting | why requests did not match; per-expectation mismatch debugging |
-| chaos | register, list and change service, TCP and gRPC chaos while it runs, and scheduled multi-stage experiments |
-| scenario | list, get, set and trigger the state of stateful scenarios |
-| drift | retrieve and clear recorded mock drift |
-| files, crud, import | the file store, generated CRUD data stores, and HAR and Postman import |
-| oidc, saml, scim, asyncapi, grpc, wasm, pact | the OIDC provider, SAML and SCIM, AsyncAPI broker mocking, gRPC descriptors and health, WASM rule modules, and Pact contract export and verification |
-| loadgen, slo, contract, llm, mcp, cluster, metrics, audit | load injection, SLOs, contract testing, LLM and MCP mocking, the cluster, metrics and the audit log |
-
-The collections are MockServer's: a request for a feature this server does differently gets this server's answer, as
-the guide's page for that feature says. Postman's collection and Bruno's are generated from the same OpenAPI document,
-so they hold the same requests.
-
-## From the server's own OpenAPI document
-
-The OpenAPI document both collections are generated from is MockServer's, vendored in this repository
-(`spec/mockserver/mockserver-openapi.yaml`), and the server serves it:
+<!-- example-setup
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"httpRequest": {"method": "GET", "path": "/inventory/42"}, "httpResponse": {"body": "{\"sku\": \"42\", \"inStock\": 3}"}}'
+-->
 
 ```bash
-curl -s http://localhost:1080/mockserver/openapi.yaml | sed -n '1,5p'
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=ACTIVE_EXPECTATIONS&format=POSTMAN" -o inventory.postman_collection.json
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=ACTIVE_EXPECTATIONS&format=BRUNO" -o inventory-bruno.zip
 ```
 
-Saved to a file, it imports into Postman (**Import**) and Bruno (**Import Collection**, OpenAPI), each of which makes
-a collection from it. The [API reference](api.md) covers the endpoints.
-
----
-
-*Derived from MockServer's documentation, [Postman](https://www.mock-server.com/where/postman.html) and
-[Bruno](https://www.mock-server.com/where/bruno.html), © the MockServer authors, licensed under the
-[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and changed for mock-server; the changes are
-licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+The Postman format is a version 2.1 collection; the Bruno format is a zip of a collection folder, with a `local`
+environment and one `.bru` file per request (`get-inventory-42.bru`). A matcher's finer points, such as a negated
+value or a regular expression for a body, do not carry over into the requests. `format=OPENAPI` writes the same
+expectations as an OpenAPI document instead.
