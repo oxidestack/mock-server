@@ -131,8 +131,7 @@ Docker Compose and Helm cluster cases against the image.
 `PUT /mockserver/stop` closes the listeners and lets requests in progress finish for up to
 [`stopDrainMillis`](configuration.md#graceful-shutdown-connection-drain) (15 seconds by default). `SIGTERM`, which
 `docker stop` sends, and `SIGINT` end the process at once, after the console lines already queued are written, with
-MockServer's exit status (143, 130), as PID 1 of a container too: it does not drain. To drain, send
-`PUT /mockserver/stop` first.
+exit status 143 or 130, as PID 1 of a container too: it does not drain. To drain, send `PUT /mockserver/stop` first.
 
 ## Upgrading
 

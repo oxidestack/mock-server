@@ -81,7 +81,7 @@ upstream.
 ## Detención
 
 `PUT /mockserver/stop` detiene los listeners y deja que las peticiones en curso se drenen hasta `stopDrainMillis`. `SIGTERM` (`docker stop`) y `SIGINT` terminan el proceso en el acto, después de
-escribir las líneas de consola en cola (`src/main.rs`), con el código de salida de MockServer (143, 130), también como
+escribir las líneas de consola en cola (`src/main.rs`), con el código de salida 143 o 130, también como
 PID 1 de un contenedor; no drena.
 
 ## Actualización
