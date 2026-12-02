@@ -208,7 +208,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/contract-testing.md`
 - `docs/guide/drift-detection.md`
 - `docs/guide/interactive-breakpoints.md`
-- `docs/guide/grpc.md`
 - `docs/guide/asyncapi.md`
 - `docs/guide/graphql.md`
 - `docs/guide/oidc-provider.md`

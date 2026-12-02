@@ -1,779 +1,442 @@
-# Mocking gRPC services
+# Mocking gRPC
 
-How to mock gRPC services (unary, server-streaming, client-streaming and bidirectional calls) from proto descriptors,
-with the same JSON expectations as REST.
+mock-server answers gRPC calls on its usual port, from expectations written in JSON. Give it your service's proto
+descriptors, and it turns each call's protobuf message into JSON, matches it like any HTTP request, and encodes the
+JSON you answer with back into protobuf. Unary calls, server streaming, client streaming and bidirectional streaming
+all work, along with the health check, server reflection and gRPC-Web that real gRPC servers offer.
 
-![gRPC mocking](../../site/src/assets/upstream/MockServerGRPC.png)
-
-## See it in action
-
-The server converts gRPC (protobuf over HTTP/2) to JSON internally, so you mock gRPC services with the same
-expectation format as REST. It also handles the rest of a real gRPC stack: [server reflection](#server-reflection)
-(so `grpcurl` and `grpcui` can discover your services), [gRPC-Web](#grpc-web-support) for browser clients, and the
-built-in [gRPC Health Checking Protocol](#grpc-health-checking-protocol) (which works even before any descriptor is
-loaded). The minimal end-to-end flow:
-
-<!-- example-setup
-printf '%s' 'CvgDCg5ncmVldGluZy5wcm90bxIQY29tLmV4YW1wbGUuZ3JwYyIiCgxIZWxsb1JlcXVlc3QSEgoEbmFtZRgBIAEoCVIEbmFtZSIrCg1IZWxsb1Jlc3BvbnNlEhoKCGdyZWV0aW5nGAEgASgJUghncmVldGluZzLWAgoPR3JlZXRpbmdTZXJ2aWNlEksKCEdyZWV0aW5nEh4uY29tLmV4YW1wbGUuZ3JwYy5IZWxsb1JlcXVlc3QaHy5jb20uZXhhbXBsZS5ncnBjLkhlbGxvUmVzcG9uc2USUgoNTGlzdEdyZWV0aW5ncxIeLmNvbS5leGFtcGxlLmdycGMuSGVsbG9SZXF1ZXN0Gh8uY29tLmV4YW1wbGUuZ3JwYy5IZWxsb1Jlc3BvbnNlMAESVQoQQ29sbGVjdEdyZWV0aW5ncxIeLmNvbS5leGFtcGxlLmdycGMuSGVsbG9SZXF1ZXN0Gh8uY29tLmV4YW1wbGUuZ3JwYy5IZWxsb1Jlc3BvbnNlKAESSwoEQ2hhdBIeLmNvbS5leGFtcGxlLmdycGMuSGVsbG9SZXF1ZXN0Gh8uY29tLmV4YW1wbGUuZ3JwYy5IZWxsb1Jlc3BvbnNlKAEwAUIiChBjb20uZXhhbXBsZS5ncnBjQg5HcmVldGluZ1Byb3Rvc2IGcHJvdG8z' | base64 -d > greeting.dsc
-curl -s -X PUT "http://localhost:1080/mockserver/grpc/descriptors" --data-binary @greeting.dsc
--->
-
-1. **Compile your `.proto` to a descriptor set** and mount it into the container (or point
-   `MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY` at the directory):
-
-   ```sh
-   mkdir -p descriptors
-   protoc --descriptor_set_out=descriptors/service.dsc --include_imports service.proto
-
-   # mount the whole descriptors directory and point the server at it
-   docker run -d --rm \
-     -p 1080:1080 \
-     -v $(pwd)/descriptors:/descriptors \
-     -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
-     quay.io/oxidestack/mock-server:9.2.0-rc.1
-   ```
-
-   `MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY` loads compiled `.dsc` descriptor sets (as above). To have the server compile
-   raw `.proto` files at startup instead, use `MOCKSERVER_GRPC_PROTO_DIRECTORY`. See
-   [Loading proto descriptors](#loading-proto-descriptors) for all three ways.
-
-2. **Create a gRPC expectation.** The server adds `x-grpc-service` and `x-grpc-method` headers to the converted
-   request; match on them to target a specific RPC:
-
-   ```bash
-   curl -s -X PUT http://localhost:1080/mockserver/expectation \
-     -H "Content-Type: application/json" \
-     -d '{
-       "httpRequest": {
-         "method": "POST",
-         "path": "/com.example.grpc.GreetingService/Greeting",
-         "headers": {
-           "x-grpc-service": ["com.example.grpc.GreetingService"],
-           "x-grpc-method": ["Greeting"]
-         },
-         "body": { "type": "JSON", "json": "{\"name\": \"World\"}" }
-       },
-       "httpResponse": {
-         "statusCode": 200,
-         "headers": { "grpc-status": ["0"] },
-         "body": "{\"greeting\": \"Hello World\"}"
-       }
-     }'
-   ```
-
-3. **Call the gRPC endpoint** from your application or a gRPC client. The server encodes the JSON response back to
-   protobuf and returns it as a valid gRPC response.
-
-**You only need the gRPC headers on the request matcher.** The server remembers which service and method the call was
-for, so the response above needs no `x-grpc-service` or `x-grpc-method`, only the JSON body. Setting them on the
-response still works and takes precedence, which is useful when one expectation serves calls to more than one RPC.
-
-**Where `grpc-status` ends up.** gRPC clients need the final status in a *trailer* (a terminal trailing HEADERS frame),
-not a normal response header. You still write it as a header on the expectation, as above, and the server moves it to
-the trailer, with `grpc-message` when set. The only real header on the response is `content-type: application/grpc`.
-To return an error status, give `grpc-status` its numeric code (for example `"5"`) or use `grpc-status-name` with the
-name (for example `"NOT_FOUND"`), optionally with a `grpc-message` description. gRPC-Web is the exception: browsers
-cannot read HTTP/2 trailers, so for gRPC-Web requests the server puts the status in a trailer frame at the end of the
-response body instead, with no change to how you write the expectation.
-
-**Skip the response body and let the server make one.** If a matched gRPC expectation has a successful
-(`grpc-status: 0`) response with *no* body, the server builds a schema-valid example message from the loaded
-descriptor's response type and returns that, so the client receives a well-formed, type-correct protobuf message
-instead of an empty frame. Every field gets a deterministic placeholder (strings `"string"`, numbers `0`, booleans
-`true`, enums their first declared value, repeated fields one element, nested messages recursively, and well-known
-types such as `google.protobuf.Timestamp` canonical values). This is handy for stubbing an endpoint when you only care
-that a valid response comes back. Give an explicit body whenever you need specific values: an explicit body is always
-used as it is.
-
-**When no expectation matches.** That example message is made only for a *matched* expectation. A gRPC call that
-matches nothing comes back as `grpc-status: 12` (`UNIMPLEMENTED`), the status a real gRPC server returns for a method
-it does not implement, with a `grpc-message` naming the underlying HTTP 404 (`MockServer returned HTTP 404 Not
-Found`). The server never invents a successful response for a call it has no expectation for, so a typo in the
-service or method name, or a descriptor that does not match your expectations, shows up as a clear client-side error.
-This applies over HTTP/1.1, HTTP/2 and HTTP/3.
-
-That is one case of a general rule: **on a gRPC path, any response with a non-2xx HTTP status and no `grpc-status` of
-its own is returned as a gRPC error**, with the mapping of the gRPC specification: 404 to `UNIMPLEMENTED`, 401 to
-`UNAUTHENTICATED`, 403 to `PERMISSION_DENIED`, 400 to `INTERNAL`, 429, 502, 503 and 504 to `UNAVAILABLE`, anything
-else to `UNKNOWN`. The response body is dropped, since it is not a protobuf message of the method's response type. This
-covers an expectation you deliberately give a non-2xx status, and a non-2xx response from the real server when you use
-the server as a gRPC forward proxy. If you want an error status *and* a body, or want to choose the code yourself, set
-`grpc-status` or `grpc-status-name`: an explicit gRPC status always wins over the HTTP status.
-
-**Client deadlines are honoured.** If your client sets a deadline (for example gRPC-Java's `withDeadlineAfter`, which
-sends a `grpc-timeout` header) and it passes before the server has written the response, the call comes back as
-`grpc-status: 4` (`DEADLINE_EXCEEDED`) and the late response is discarded. This matters when you combine a deadline
-with a delay: an expectation that delays longer than the client's deadline returns `DEADLINE_EXCEEDED` *from the
-server*, rather than the client giving up locally while the server carries on writing. The header is an ordinary
-request header, so you can also match on it. This applies over HTTP/1.1, HTTP/2, HTTP/3 and gRPC-Web.
-
-Deadlines apply to **streaming** calls too, and are enforced *mid-stream*: if the deadline passes part-way through a
-server-streaming, client-streaming or bidirectional call, the server ends the stream there with `grpc-status: 4` and
-sends no further messages, so a long stream of delayed messages is not written after your client has stopped
-listening.
-
-**Error messages can contain anything.** `grpc-message` is percent-encoded on the wire, as the gRPC specification
-requires, so accented characters, other scripts, emoji, newlines and literal `%` signs survive the round trip: write
-the plain text and the server handles the encoding. A conforming client decodes it back to exactly what you wrote.
-
-**Message size limits.** A gRPC request message larger than `maxGrpcMessageSize` (default 4 MB, the default of
-gRPC-Java and gRPC-Go) is rejected with `grpc-status: 8` (`RESOURCE_EXHAUSTED`). Raise the setting if you deliberately
-mock large messages. If your client compresses with an algorithm the server cannot read, the call returns
-`grpc-status: 12` (`UNIMPLEMENTED`) with a `grpc-accept-encoding: identity, gzip` header telling it what to use
-instead.
-
-MockServer's repository has gRPC examples in its
-[examples/bruno/grpc](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/bruno/grpc) and
-[examples/curl/grpc_stream](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/curl/grpc_stream)
-folders. The detailed reference (streaming RPCs, descriptor upload, Docker) follows.
-
-The server supports mocking gRPC services by transparently converting gRPC requests (protobuf over HTTP/2) into
-JSON-over-HTTP requests internally. This allows the standard expectation matching engine to handle gRPC requests using
-the same JSON format used for HTTP mocking.
-
-## How gRPC mocking works
-
-When the server receives a gRPC request:
-
-1.  The protobuf binary body is decoded to JSON using the loaded proto descriptors
-2.  The server adds metadata headers to the converted request:
-    - `x-grpc-service` — the fully-qualified gRPC service name
-    - `x-grpc-method` — the RPC method name
-    - `x-grpc-original-content-type` — the original gRPC content type
-3.  The converted JSON request is matched against active expectations
-4.  The JSON response is encoded back to protobuf binary and returned as a gRPC response
-
-This means you can set up gRPC expectations using the same JSON format and client APIs as HTTP mocking — no special gRPC
-client tooling is needed.
-
-## Loading proto descriptors
-
-The server needs proto descriptors to convert between protobuf binary and JSON. There are three ways to load them:
-
-### 1. Pre-compiled descriptor files
-
-Compile your `.proto` files to descriptor sets and point the server at the directory:
-
-```sh
-protoc --descriptor_set_out=service.dsc --include_imports service.proto
+```mermaid
+sequenceDiagram
+    accTitle: How mock-server answers a gRPC call
+    accDescr: The client sends a protobuf message; mock-server decodes it to JSON with the loaded descriptor, matches an expectation, and encodes the JSON answer back to protobuf.
+    participant C as gRPC client
+    participant M as mock-server
+    participant E as Expectations
+    C->>M: POST /inventory.v1.InventoryService/GetStock, protobuf
+    M->>M: decode with the descriptor: {"sku": "42"}
+    M->>E: match path, headers, JSON body
+    E-->>M: {"sku": "42", "inStock": 3}
+    M-->>C: protobuf message, then trailer grpc-status 0
 ```
 
-Then configure the server:
-
-```sh
--Dmockserver.grpcDescriptorDirectory="/path/to/descriptors"
-```
-
-Or via environment variable:
-
-```sh
-MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/path/to/descriptors
-```
-
-### 2. Proto source files (auto-compiled)
-
-Point the server at a directory of `.proto` source files and they will be compiled at startup using `protoc`:
-
-```sh
--Dmockserver.grpcProtoDirectory="/path/to/protos"
-```
-
-This requires `protoc` to be available on the system PATH. If `protoc` is installed elsewhere, configure its path:
-
-```sh
--Dmockserver.grpcProtocPath="/usr/local/bin/protoc"
-```
-
-### 3. REST API upload
-
-Upload compiled descriptors at runtime via the REST API:
-
-<!-- example-setup
-cat greeting.dsc > service.dsc
--->
-
-```sh
-curl -v -X PUT "http://localhost:1080/mockserver/grpc/descriptors" \
-  --data-binary @service.dsc
-```
-
-The Java client wraps this as `mockServerClient.uploadGrpcDescriptor(descriptorSetBytes)`, which sends the raw
-descriptor set bytes as the request body and returns the client for chaining. A successful upload returns `201 Created`
-with `{"status":"loaded"}`; an empty body returns `400 Bad Request`.
-
-### Inspecting and clearing loaded descriptors
-
-List every service (and its methods) currently loaded from any descriptor source, or clear them all, via the REST API:
-
-```sh
-curl -v -X PUT "http://localhost:1080/mockserver/grpc/services"
-
-curl -v -X PUT "http://localhost:1080/mockserver/grpc/clear"
-```
-
-`PUT /mockserver/grpc/services` returns `200 OK` with a pretty-printed JSON array, one entry per service, each listing
-its methods' names, input/output message types, and whether they are client- or server-streaming:
-
-```json
-[
-  {
-    "name": "com.example.grpc.GreetingService",
-    "methods": [
-      {
-        "name": "Greeting",
-        "inputType": "com.example.grpc.HelloRequest",
-        "outputType": "com.example.grpc.HelloResponse",
-        "clientStreaming": false,
-        "serverStreaming": false
-      }
-    ]
-  }
-]
-```
-
-`PUT /mockserver/grpc/clear` removes every loaded descriptor (from all three loading methods above) and returns `200 OK`
-with no body. The Java client exposes these as `mockServerClient.retrieveGrpcServices()` (returns the JSON as a
-`String`) and `mockServerClient.clearGrpcDescriptors()` (returns the client for chaining). Both endpoints, like the
-upload endpoint, are control-plane operations and are subject to [control plane authentication](control-plane-auth.md)
-when it is enabled.
-
-### Docker
-
-When running the server in Docker, mount your proto files or descriptors into the container:
-
-```sh
-docker run -d --rm \
-  -p 1080:1080 \
-  -v /local/path/to/protos:/protos \
-  -e MOCKSERVER_GRPC_PROTO_DIRECTORY=/protos \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
-```
-
-Neither this image nor MockServer's contains `protoc`, so with the image either load compiled descriptor sets
-(`MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY`) or mount a statically linked `protoc` into the container and name it with
-`MOCKSERVER_GRPC_PROTOC_PATH`.
-
-## Creating gRPC expectations
-
-Given a proto file such as:
+The examples on this page mock an inventory service. The code under test calls `GetStock` to read the stock of an item,
+and `WatchStock` to follow it:
 
 ```proto
 syntax = "proto3";
-package com.example.grpc;
+package inventory.v1;
 
-service GreetingService {
-  rpc Greeting (HelloRequest) returns (HelloResponse);
-  rpc ListGreetings (HelloRequest) returns (stream HelloResponse);
+service InventoryService {
+  rpc GetStock (StockRequest) returns (StockLevel);
+  rpc WatchStock (StockRequest) returns (stream StockLevel);
+  rpc RecordCounts (stream Count) returns (CountSummary);
+  rpc Reconcile (stream Count) returns (stream StockLevel);
 }
 
-message HelloRequest {
-  string name = 1;
-}
-
-message HelloResponse {
-  string greeting = 1;
-}
+message StockRequest { string sku = 1; }
+message StockLevel { string sku = 1; int32 in_stock = 2; }
+message Count { string sku = 1; int32 counted = 2; }
+message CountSummary { int32 skus = 1; }
 ```
 
-You can create expectations that match on the JSON-converted request body and the gRPC metadata headers:
+## Load your service's descriptors
 
-### Unary RPC
+The server needs the compiled descriptors of the services it mocks. Compile the proto file into a descriptor set with
+`protoc`; `--include_imports` puts the files it imports into the same set:
 
-#### Unary RPC code examples
+```sh
+protoc --include_imports --descriptor_set_out=inventory.dsc inventory.proto
+```
+
+<!-- example-setup
+printf '%s' 'Cv0DCg9pbnZlbnRvcnkucHJvdG8SDGludmVudG9yeS52MSIgCgxTdG9ja1JlcXVlc3QSEAoDc2t1GAEgASgJUgNza3UiOQoKU3RvY2tMZXZlbBIQCgNza3UYASABKAlSA3NrdRIZCghpbl9zdG9jaxgCIAEoBVIHaW5TdG9jayIzCgVDb3VudBIQCgNza3UYASABKAlSA3NrdRIYCgdjb3VudGVkGAIgASgFUgdjb3VudGVkIiIKDENvdW50U3VtbWFyeRISCgRza3VzGAEgASgFUgRza3VzMp0CChBJbnZlbnRvcnlTZXJ2aWNlEkAKCEdldFN0b2NrEhouaW52ZW50b3J5LnYxLlN0b2NrUmVxdWVzdBoYLmludmVudG9yeS52MS5TdG9ja0xldmVsEkQKCldhdGNoU3RvY2sSGi5pbnZlbnRvcnkudjEuU3RvY2tSZXF1ZXN0GhguaW52ZW50b3J5LnYxLlN0b2NrTGV2ZWwwARJBCgxSZWNvcmRDb3VudHMSEy5pbnZlbnRvcnkudjEuQ291bnQaGi5pbnZlbnRvcnkudjEuQ291bnRTdW1tYXJ5KAESPgoJUmVjb25jaWxlEhMuaW52ZW50b3J5LnYxLkNvdW50GhguaW52ZW50b3J5LnYxLlN0b2NrTGV2ZWwoATABYgZwcm90bzM=' | base64 -d > inventory.dsc
+-->
+
+Then give the descriptor set to the server, in one of three ways. The first is to **upload it** to the running
+server, which suits tests that start one server for the whole suite:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/com.example.grpc.GreetingService/Greeting")
-            .withHeader("x-grpc-service", "com.example.grpc.GreetingService")
-            .withHeader("x-grpc-method", "Greeting")
-            .withBody(json("{\"name\": \"World\"}"))
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("grpc-status", "0")
-            .withBody("{\"greeting\": \"Hello World\"}")
-    );
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.mockserver.client.MockServerClient;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.uploadGrpcDescriptor(Files.readAllBytes(Path.of("inventory.dsc")));
 ```
 
-The Java examples leave out their static imports; add these when you copy one:
+**JavaScript**
+
+```javascript
+const fs = require('fs');
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+await mockServer.uploadGrpcDescriptor(fs.readFileSync('inventory.dsc'));
+```
+
+**Python**
+
+```python
+from mockserver import MockServerClient
+
+mock_server = MockServerClient("localhost", 1080)
+
+with open("inventory.dsc", "rb") as f:
+    mock_server.upload_grpc_descriptor(f.read())
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/grpc/descriptors --data-binary @inventory.dsc
+```
+
+<!-- /tabs -->
+
+The server answers `201` with `{"status":"loaded"}`, or `400` when the body is empty. The other two ways load
+descriptors when the server starts:
+
+- **Load a directory at start-up**: `grpcDescriptorDirectory` names a directory whose `.dsc` and `.desc` files the
+  server reads when it starts. With the image, mount the directory:
+
+  ```sh
+  docker run --rm -p 1080:1080 \
+    -v "$(pwd)/descriptors:/descriptors" \
+    -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
+    quay.io/oxidestack/mock-server:9.2.0-rc.1
+  ```
+
+- **Compile proto files at start-up**: `grpcProtoDirectory` names a directory of `.proto` files, which the server
+  compiles with `protoc` when it starts. `protoc` must be on the `PATH`, or named by `grpcProtocPath`. The image has
+  no `protoc`: with it, load compiled descriptor sets, or mount a statically linked `protoc` and name it with
+  `MOCKSERVER_GRPC_PROTOC_PATH`.
+
+Ask the server which services it knows. Each method is listed with its message types and whether it streams:
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/grpc/services
+```
+
+```text
+[ {
+  "name" : "inventory.v1.InventoryService",
+  "methods" : [ {
+    "name" : "GetStock",
+    "inputType" : "inventory.v1.StockRequest",
+    "outputType" : "inventory.v1.StockLevel",
+    "clientStreaming" : false,
+    "serverStreaming" : false
+  }, {
+    "name" : "WatchStock",
+    "inputType" : "inventory.v1.StockRequest",
+    "outputType" : "inventory.v1.StockLevel",
+    "clientStreaming" : false,
+    "serverStreaming" : true
+  }, ...
+```
+
+`PUT /mockserver/grpc/clear` removes every loaded descriptor, whichever way it was loaded. The clients have the same
+calls: `retrieveGrpcServices()` and `clearGrpcDescriptors()` in Java and JavaScript, `retrieve_grpc_services()` and
+`clear_grpc_descriptors()` in Python.
+
+## Answer a unary call
+
+A gRPC call arrives as a `POST` to `/<package>.<Service>/<Method>`, and its message becomes a JSON body, with the field
+names of the proto's JSON mapping (`in_stock` is `inStock`). Match on the path and the body, and answer with the JSON
+of the response message:
+
+<!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpRequest.request;
 import static org.mockserver.model.HttpResponse.response;
 import static org.mockserver.model.JsonBody.json;
-import static org.mockserver.model.GrpcStreamResponse.grpcStreamResponse;
-import static org.mockserver.model.Delay.delay;
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
-```
 
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/com.example.grpc.GreetingService/Greeting",
-        "headers": {
-            "x-grpc-service": ["com.example.grpc.GreetingService"],
-            "x-grpc-method": ["Greeting"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"name\": \"World\"}"
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "grpc-status": ["0"]
-        },
-        "body": "{\"greeting\": \"Hello World\"}"
-    }
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import MockServerClient, HttpRequest, HttpResponse, KeyToMultiValue
-
-client = MockServerClient("localhost", 1080)
-client.when(
-    HttpRequest(
-        method="POST",
-        path="/com.example.grpc.GreetingService/Greeting",
-        headers=[
-            KeyToMultiValue(name="x-grpc-service", values=["com.example.grpc.GreetingService"]),
-            KeyToMultiValue(name="x-grpc-method", values=["Greeting"])
-        ],
-        body={"type": "JSON", "json": '{"name": "World"}'}
-    )
-).respond(
-    HttpResponse(
-        status_code=200,
-        headers=[KeyToMultiValue(name="grpc-status", values=["0"])],
-        body='{"greeting": "Hello World"}'
-    )
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-  HttpRequest.new(
-    method: 'POST',
-    path: '/com.example.grpc.GreetingService/Greeting',
-    headers: [
-      { name: 'x-grpc-service', values: ['com.example.grpc.GreetingService'] },
-      { name: 'x-grpc-method', values: ['Greeting'] }
-    ],
-    body: { type: 'JSON', json: '{"name": "World"}' }
-  )
-).respond(
-  HttpResponse.new(
-    status_code: 200,
-    headers: [{ name: 'grpc-status', values: ['0'] }],
-    body: '{"greeting": "Hello World"}'
-  )
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-client.When(
-    mockserver.Request().
-        Method("POST").
-        Path("/com.example.grpc.GreetingService/Greeting").
-        Header("x-grpc-service", "com.example.grpc.GreetingService").
-        Header("x-grpc-method", "Greeting").
-        JSONBody(`{"name": "World"}`),
-).Respond(
-    mockserver.Response().
-        StatusCode(200).
-        Header("grpc-status", "0").
-        Body(`{"greeting": "Hello World"}`),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.When(
-    HttpRequest.Request()
-        .WithMethod("POST")
-        .WithPath("/com.example.grpc.GreetingService/Greeting")
-        .WithHeader("x-grpc-service", "com.example.grpc.GreetingService")
-        .WithHeader("x-grpc-method", "Greeting")
-        .WithJsonBody("{\"name\": \"World\"}")
-).Respond(
-    HttpResponse.Response()
-        .WithStatusCode(200)
-        .WithHeader("grpc-status", "0")
-        .WithBody("{\"greeting\": \"Hello World\"}")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, HttpResponse};
-use serde_json::json;
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.when(
-    HttpRequest::new()
-        .method("POST")
-        .path("/com.example.grpc.GreetingService/Greeting")
-        .header("x-grpc-service", "com.example.grpc.GreetingService")
-        .header("x-grpc-method", "Greeting")
-        .json_body(json!({"name": "World"}))
-).respond(
-    HttpResponse::new()
-        .status_code(200)
-        .header("grpc-status", "0")
-        .body(r#"{"greeting": "Hello World"}"#)
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\HttpResponse;
-
-$client = new MockServerClient('localhost', 1080);
-$client->when(
-    HttpRequest::request()
-        ->method('POST')
-        ->path('/com.example.grpc.GreetingService/Greeting')
-        ->header('x-grpc-service', 'com.example.grpc.GreetingService')
-        ->header('x-grpc-method', 'Greeting')
-        ->jsonBody(['name' => 'World'])
-)->respond(
-    HttpResponse::response()
-        ->statusCode(200)
-        ->header('grpc-status', '0')
-        ->body('{"greeting": "Hello World"}')
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.GreetingService/Greeting",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.GreetingService"],
-      "x-grpc-method": ["Greeting"]
-    },
-    "body": {
-      "type": "JSON",
-      "json": "{\"name\": \"World\"}"
-    }
-  },
-  "httpResponse": {
-    "statusCode": 200,
-    "headers": {
-      "grpc-status": ["0"]
-    },
-    "body": "{\"greeting\": \"Hello World\"}"
-  }
-}'
-```
-
-<!-- /tabs -->
-
-### Server streaming RPC
-
-For server streaming RPCs, use a gRPC stream response to return multiple messages. Each message can have an optional
-delay:
-
-#### Server streaming RPC code examples
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
+mockServer
     .when(
         request()
-            .withMethod("POST")
-            .withPath("/com.example.grpc.GreetingService/ListGreetings")
-            .withHeader("x-grpc-service", "com.example.grpc.GreetingService")
-            .withHeader("x-grpc-method", "ListGreetings")
+            .withPath("/inventory.v1.InventoryService/GetStock")
+            .withBody(json("{\"sku\": \"42\"}"))
     )
-    .respondWithGrpcStream(
-        grpcStreamResponse()
-            .withStatusName("OK")
-            .withMessage("{\"greeting\": \"Hello Alice\"}")
-            .withMessage("{\"greeting\": \"Hello Bob\"}", delay(MILLISECONDS, 100))
-            .withMessage("{\"greeting\": \"Hello Charlie\"}", delay(MILLISECONDS, 200))
+    .respond(
+        response()
+            .withBody("{\"sku\": \"42\", \"inStock\": 3}")
     );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/com.example.grpc.GreetingService/ListGreetings",
-        "headers": {
-            "x-grpc-service": ["com.example.grpc.GreetingService"],
-            "x-grpc-method": ["ListGreetings"]
-        }
-    },
-    "grpcStreamResponse": {
-        "statusName": "OK",
-        "messages": [
-            {"json": "{\"greeting\": \"Hello Alice\"}"},
-            {"json": "{\"greeting\": \"Hello Bob\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 100}},
-            {"json": "{\"greeting\": \"Hello Charlie\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 200}}
-        ]
+await mockServer.mockAnyResponse({
+  httpRequest: {
+    path: '/inventory.v1.InventoryService/GetStock',
+    body: { type: 'JSON', json: JSON.stringify({ sku: '42' }) },
+  },
+  httpResponse: {
+    body: JSON.stringify({ sku: '42', inStock: 3 }),
+  },
+});
+```
+
+**Python**
+
+```python
+from mockserver import Body, HttpRequest, HttpResponse
+
+mock_server.when(
+    HttpRequest(
+        path="/inventory.v1.InventoryService/GetStock",
+        body=Body.json({"sku": "42"}),
+    )
+).respond(
+    HttpResponse(body='{"sku": "42", "inStock": 3}')
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "path": "/inventory.v1.InventoryService/GetStock",
+    "body": { "type": "JSON", "json": "{\"sku\": \"42\"}" }
+  },
+  "httpResponse": {
+    "body": "{\"sku\": \"42\", \"inStock\": 3}"
+  }
+}'
+```
+
+<!-- /tabs -->
+
+With `grpcurl`, which needs no proto file because it asks the server through [reflection](#server-reflection), the
+call is:
+
+```sh nocheck
+grpcurl -plaintext -d '{"sku": "42"}' localhost:1080 inventory.v1.InventoryService/GetStock
+```
+
+The response's status defaults to `OK`: the server sends `grpc-status: 0` as a trailer, after the message; the
+response headers are `content-type: application/grpc` and `grpc-accept-encoding`. A JSON body matcher compares as
+it does for HTTP: a request
+message with more fields than the matcher still matches ([Creating expectations](creating-expectations.md)).
+
+The server also adds headers to the request it matches, so you can match on them instead of the path:
+
+| Header | Value |
+| --- | --- |
+| `x-grpc-service` | the full service name, `inventory.v1.InventoryService` |
+| `x-grpc-method` | the method, `GetStock` |
+| `x-grpc-original-content-type` | the call's content type, `application/grpc` |
+| `x-grpc-client-streaming` | `true`, on a client-streaming call |
+
+Metadata the client sends, such as `x-tenant-id`, is an ordinary request header: match on it as on any header.
+
+### Let the server make up the message
+
+A matched expectation that answers `OK` with no body gets a message built from the response type in the descriptor:
+strings are `"string"`, numbers `0`, booleans `true`, an enum its first value, a repeated field one element, a nested
+message is built the same way, and well-known types such as `google.protobuf.Timestamp` get a valid value. Use it when
+the test needs a well-formed answer and does not care what is in it; a body you give is always sent as it is.
+
+## Return an error
+
+Set the gRPC status as a response header: `grpc-status` with the number, or `grpc-status-name` with the name, and
+optionally `grpc-message`. The server moves both into the trailer. This answers `NOT_FOUND` for an item the warehouse
+does not stock:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+mockServer
+    .when(
+        request()
+            .withPath("/inventory.v1.InventoryService/GetStock")
+            .withBody(json("{\"sku\": \"999\"}"))
+    )
+    .respond(
+        response()
+            .withHeader("grpc-status-name", "NOT_FOUND")
+            .withHeader("grpc-message", "no item 999")
+    );
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.mockAnyResponse({
+  httpRequest: {
+    path: '/inventory.v1.InventoryService/GetStock',
+    body: { type: 'JSON', json: JSON.stringify({ sku: '999' }) },
+  },
+  httpResponse: {
+    headers: { 'grpc-status-name': ['NOT_FOUND'], 'grpc-message': ['no item 999'] },
+  },
+});
+```
+
+**Python**
+
+```python
+mock_server.when(
+    HttpRequest(
+        path="/inventory.v1.InventoryService/GetStock",
+        body=Body.json({"sku": "999"}),
+    )
+).respond(
+    HttpResponse(headers={"grpc-status-name": ["NOT_FOUND"], "grpc-message": ["no item 999"]})
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "path": "/inventory.v1.InventoryService/GetStock",
+    "body": { "type": "JSON", "json": "{\"sku\": \"999\"}" }
+  },
+  "httpResponse": {
+    "headers": {
+      "grpc-status-name": ["NOT_FOUND"],
+      "grpc-message": ["no item 999"]
     }
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
+  }
+}'
+```
+
+<!-- /tabs -->
+
+Write `grpc-message` as plain text: the server percent-encodes it on the wire, so accents, other scripts, newlines and
+`%` reach the client as written.
+
+An answer with an HTTP status outside `2xx` and no `grpc-status` of its own is sent as a gRPC error, and its body is
+dropped, since it is not a message of the method's type:
+
+| HTTP status | gRPC status |
+| --- | --- |
+| `400` | `INTERNAL` (13) |
+| `401` | `UNAUTHENTICATED` (16) |
+| `403` | `PERMISSION_DENIED` (7) |
+| `404` | `UNIMPLEMENTED` (12) |
+| `429`, `502`, `503`, `504` | `UNAVAILABLE` (14) |
+| any other | `UNKNOWN` (2) |
+
+The `grpc-message` names the HTTP status, for example `MockServer returned HTTP 503`. A `grpc-status` you set always
+wins over the HTTP status.
+
+A call that no expectation matches gets the server's `404`, so it fails with `UNIMPLEMENTED` and the message
+`MockServer returned HTTP 404 Not Found`: a misspelt method or a descriptor that does not fit your expectations shows
+up as an error in the client, never as an answer made up for it.
+
+The gRPC status codes, for reference: `OK` 0, `CANCELLED` 1, `UNKNOWN` 2, `INVALID_ARGUMENT` 3, `DEADLINE_EXCEEDED` 4,
+`NOT_FOUND` 5, `ALREADY_EXISTS` 6, `PERMISSION_DENIED` 7, `RESOURCE_EXHAUSTED` 8, `FAILED_PRECONDITION` 9, `ABORTED`
+10, `OUT_OF_RANGE` 11, `UNIMPLEMENTED` 12, `INTERNAL` 13, `UNAVAILABLE` 14, `DATA_LOSS` 15, `UNAUTHENTICATED` 16.
+
+### Deadlines and limits
+
+- **Deadlines.** A client's deadline arrives as the `grpc-timeout` header. When it passes before the server has
+  written the response, for example because the expectation has a longer `delay`, the call ends with
+  `DEADLINE_EXCEEDED` and the message `deadline exceeded after 300ms`, and the late response is dropped. In a stream,
+  the server stops at the deadline and sends no further messages. `grpc-timeout` is also a header you can match on.
+- **Message size.** A request message larger than `maxGrpcMessageSize`, 4 MiB by default, fails with
+  `RESOURCE_EXHAUSTED` and a message such as `gRPC message size 6 exceeds maximum allowed 4`.
+- **Compression.** The server reads `identity` and `gzip`. A message compressed with anything else fails with
+  `UNIMPLEMENTED`, and the response carries `grpc-accept-encoding: identity, gzip`.
+
+## Stream responses
+
+For a server-streaming method, answer with a `grpcStreamResponse`: the messages in order, each with an optional
+delay, and the status to end with. This one sends the stock of item 42 now and again 200 milliseconds later:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static org.mockserver.model.Delay.delay;
+import static org.mockserver.model.GrpcStreamResponse.grpcStreamResponse;
+
+mockServer
+    .when(
+        request()
+            .withPath("/inventory.v1.InventoryService/WatchStock")
+            .withBody(json("{\"sku\": \"42\"}"))
+    )
+    .respondWithGrpcStream(
+        grpcStreamResponse()
+            .withStatusName("OK")
+            .withMessage("{\"sku\": \"42\", \"inStock\": 3}")
+            .withMessage("{\"sku\": \"42\", \"inStock\": 2}", delay(MILLISECONDS, 200))
+    );
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.respondWithGrpcStream(
+  {
+    path: '/inventory.v1.InventoryService/WatchStock',
+    body: { type: 'JSON', json: JSON.stringify({ sku: '42' }) },
+  },
+  {
+    statusName: 'OK',
+    messages: [
+      { json: JSON.stringify({ sku: '42', inStock: 3 }) },
+      { json: JSON.stringify({ sku: '42', inStock: 2 }), delay: { timeUnit: 'MILLISECONDS', value: 200 } },
+    ],
+  },
+  { unlimited: true },
 );
 ```
 
 **Python**
 
 ```python
-from mockserver import MockServerClient, HttpRequest, KeyToMultiValue, GrpcStreamResponse, GrpcStreamMessage, Delay
+from mockserver import Delay, GrpcStreamMessage, GrpcStreamResponse
 
-client = MockServerClient("localhost", 1080)
-client.when(
+mock_server.when(
     HttpRequest(
-        method="POST",
-        path="/com.example.grpc.GreetingService/ListGreetings",
-        headers=[
-            KeyToMultiValue(name="x-grpc-service", values=["com.example.grpc.GreetingService"]),
-            KeyToMultiValue(name="x-grpc-method", values=["ListGreetings"])
-        ]
+        path="/inventory.v1.InventoryService/WatchStock",
+        body=Body.json({"sku": "42"}),
     )
 ).respond_with_grpc_stream(
     GrpcStreamResponse(
         status_name="OK",
         messages=[
-            GrpcStreamMessage(json='{"greeting": "Hello Alice"}'),
-            GrpcStreamMessage(json='{"greeting": "Hello Bob"}', delay=Delay(time_unit="MILLISECONDS", value=100)),
-            GrpcStreamMessage(json='{"greeting": "Hello Charlie"}', delay=Delay(time_unit="MILLISECONDS", value=200))
-        ]
+            GrpcStreamMessage(json='{"sku": "42", "inStock": 3}'),
+            GrpcStreamMessage(json='{"sku": "42", "inStock": 2}', delay=Delay(value=200)),
+        ],
     )
 )
 ```
 
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-  HttpRequest.new(
-    method: 'POST',
-    path: '/com.example.grpc.GreetingService/ListGreetings',
-    headers: [
-      KeyToMultiValue.new(name: 'x-grpc-service', values: ['com.example.grpc.GreetingService']),
-      KeyToMultiValue.new(name: 'x-grpc-method', values: ['ListGreetings'])
-    ]
-  )
-).respond_with_grpc_stream(
-  GrpcStreamResponse.new(
-    status_name: 'OK',
-    messages: [
-      GrpcStreamMessage.new(json: '{"greeting": "Hello Alice"}'),
-      GrpcStreamMessage.new(json: '{"greeting": "Hello Bob"}', delay: Delay.new(time_unit: 'MILLISECONDS', value: 100)),
-      GrpcStreamMessage.new(json: '{"greeting": "Hello Charlie"}', delay: Delay.new(time_unit: 'MILLISECONDS', value: 200))
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.GreetingService/ListGreetings",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.GreetingService"],
-      "x-grpc-method": ["ListGreetings"]
-    }
-  },
-  "grpcStreamResponse": {
-    "statusName": "OK",
-    "messages": [
-      {"json": "{\"greeting\": \"Hello Alice\"}"},
-      {"json": "{\"greeting\": \"Hello Bob\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 100}},
-      {"json": "{\"greeting\": \"Hello Charlie\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 200}}
-    ]
-  }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-  ""httpRequest"": {
-    ""method"": ""POST"",
-    ""path"": ""/com.example.grpc.GreetingService/ListGreetings"",
-    ""headers"": {
-      ""x-grpc-service"": [""com.example.grpc.GreetingService""],
-      ""x-grpc-method"": [""ListGreetings""]
-    }
-  },
-  ""grpcStreamResponse"": {
-    ""statusName"": ""OK"",
-    ""messages"": [
-      {""json"": ""{\""greeting\"": \""Hello Alice\""}""},
-      {""json"": ""{\""greeting\"": \""Hello Bob\""}"", ""delay"": {""timeUnit"": ""MILLISECONDS"", ""value"": 100}},
-      {""json"": ""{\""greeting\"": \""Hello Charlie\""}"", ""delay"": {""timeUnit"": ""MILLISECONDS"", ""value"": 200}}
-    ]
-  }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.GreetingService/ListGreetings",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.GreetingService"],
-      "x-grpc-method": ["ListGreetings"]
-    }
-  },
-  "grpcStreamResponse": {
-    "statusName": "OK",
-    "messages": [
-      {"json": "{\"greeting\": \"Hello Alice\"}"},
-      {"json": "{\"greeting\": \"Hello Bob\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 100}},
-      {"json": "{\"greeting\": \"Hello Charlie\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 200}}
-    ]
-  }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// gRPC stream responses are not supported in the PHP client;
-// use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([[
-        'httpRequest' => [
-            'method' => 'POST',
-            'path' => '/com.example.grpc.GreetingService/ListGreetings',
-            'headers' => [
-                'x-grpc-service' => ['com.example.grpc.GreetingService'],
-                'x-grpc-method' => ['ListGreetings'],
-            ],
-        ],
-        'grpcStreamResponse' => [
-            'statusName' => 'OK',
-            'messages' => [
-                ['json' => '{"greeting": "Hello Alice"}'],
-                ['json' => '{"greeting": "Hello Bob"}', 'delay' => ['timeUnit' => 'MILLISECONDS', 'value' => 100]],
-                ['json' => '{"greeting": "Hello Charlie"}', 'delay' => ['timeUnit' => 'MILLISECONDS', 'value' => 200]],
-            ],
-        ],
-    ]]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
   "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.GreetingService/ListGreetings",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.GreetingService"],
-      "x-grpc-method": ["ListGreetings"]
-    }
+    "path": "/inventory.v1.InventoryService/WatchStock",
+    "body": { "type": "JSON", "json": "{\"sku\": \"42\"}" }
   },
   "grpcStreamResponse": {
     "statusName": "OK",
     "messages": [
-      {"json": "{\"greeting\": \"Hello Alice\"}"},
-      {"json": "{\"greeting\": \"Hello Bob\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 100}},
-      {"json": "{\"greeting\": \"Hello Charlie\"}", "delay": {"timeUnit": "MILLISECONDS", "value": 200}}
+      { "json": "{\"sku\": \"42\", \"inStock\": 3}" },
+      { "json": "{\"sku\": \"42\", \"inStock\": 2}",
+        "delay": { "timeUnit": "MILLISECONDS", "value": 200 } }
     ]
   }
 }'
@@ -781,494 +444,271 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 
 <!-- /tabs -->
 
-### Client streaming RPC
+The Node client's `respondWith…` methods answer once unless given a `times`, hence the `{ unlimited: true }`.
 
-Client streaming requests are converted with the combined stream messages in the request body. The server adds an
-`x-grpc-client-streaming` header to indicate this is a client streaming request. Client streaming support is limited —
-see [Limitations](#limitations) below.
+To end a stream with an error after some messages, set `statusName` to the code's name and `statusMessage` to the
+text: `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` sends the messages, then that status. A
+message can be a [response template](response-templates.md): with `"templateType": "VELOCITY"` or `"MUSTACHE"`, its
+`json` is rendered against the request first, so `"$!jsonPath.find('$.sku')"` echoes the requested item. A
+`grpcStreamResponse` also takes response `headers`, a `delay` before the first message, and `closeConnection`.
 
-### Bidirectional streaming RPC (experimental)
+## Receive a stream from the client
 
-The server supports true bidirectional (bidi) gRPC streaming, where both the client and server can send messages
-independently and interleaved on a single stream. This requires the `grpcBidiStreamingEnabled` configuration flag to be
-set to `true` (default is `false`). See [gRPC configuration](#grpc-configuration).
+A client-streaming call is matched once the client has sent all its messages. The request body is then a JSON array
+of them, and the request carries `x-grpc-client-streaming: true`. `RecordCounts` sends one count per item; this answers
+any such call with a summary:
 
-A `grpcBidiResponse` action supports two response mechanisms:
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "path": "/inventory.v1.InventoryService/RecordCounts"
+  },
+  "httpResponse": {
+    "body": "{\"skus\": 2}"
+  }
+}'
+```
 
-- **Eager messages** — messages sent immediately when the stream is established (before any client message is received)
-- **Reactive rules** — each inbound client message is matched against rules in order; the first rule whose `matchJson`
-  matches emits its responses. The `matchJson` field supports exact string match and a regular expression that must
-  match the whole message
+The recorded request of a call that counted two items has this body, which a body matcher or a verification can test:
 
-Each reactive-rule response message can optionally be a **response template** by setting its `templateType` to
-`VELOCITY` or `MUSTACHE`. A templated response is rendered against the matched inbound message (exposed as the request
-body), so the reply can echo or derive fields from the request — for example `{"greeting": "Hi
-\$jsonPath.find(\\"\$.name\\")"}` — and can transition scenario state ([Stateful scenarios](stateful-scenarios.md)) via
-`\$scenario.set('name','state')` on an inbound match. Templating is opt-in: response messages with no `templateType` are
-sent exactly as written. `JAVASCRIPT` is not supported for bidi stream responses.
+```text
+[{
+  "sku": "42",
+  "counted": 3
+},{
+  "sku": "7",
+  "counted": 5
+}]
+```
 
-#### Bidirectional streaming RPC code examples
+## Talk both ways (bidirectional streaming)
+
+Bidirectional streaming is off until `grpcBidiStreamingEnabled` is `true`. Without it, a `grpcBidiResponse`
+expectation answers HTTP `501`, which the client sees as `UNKNOWN`.
+
+A `grpcBidiResponse` answers as the messages arrive, without waiting for the client to finish:
+
+- `messages` are sent as soon as the call opens;
+- `rules` are tried in order on each message from the client, and the first whose `matchJson` accepts it sends its
+  `responses`. `matchJson` accepts a message equal to it, or one it matches whole as a regular expression, across
+  lines; a leading `!` inverts it. The message is the JSON of the decoded message, formatted as in the recorded
+  requests (`"sku": "42"`, a space after the colon);
+- once the client closes its side, the server ends the call with `statusName`.
+
+`Reconcile` receives counts and answers each count of item 42 with the stock it now records, taken from the count by a
+template:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
+import static org.mockserver.model.GrpcBidiResponse.grpcBidiResponse;
+import static org.mockserver.model.GrpcBidiRule.grpcBidiRule;
+import static org.mockserver.model.GrpcStreamMessage.grpcStreamMessage;
+import static org.mockserver.model.HttpTemplate.TemplateType.VELOCITY;
+
+mockServer
     .when(
-        request()
-            .withMethod("POST")
-            .withPath("/com.example.grpc.ChatService/BidiChat")
-            .withHeader("x-grpc-service", "com.example.grpc.ChatService")
-            .withHeader("x-grpc-method", "BidiChat")
+        request().withPath("/inventory.v1.InventoryService/Reconcile")
     )
     .respondWithGrpcBidi(
         grpcBidiResponse()
             .withStatusName("OK")
-            .withMessage("{\"message\": \"Welcome to the chat!\"}")
-            .withRule(grpcBidiRule("{\"message\": \"hello\"}")
-                .withResponse("{\"message\": \"Hello! How can I help?\"}"))
-            .withRule(grpcBidiRule(".*goodbye.*")
-                .withResponse("{\"message\": \"Goodbye! Have a nice day.\"}"))
+            .withRule(
+                grpcBidiRule(".*\"sku\": \"42\".*")
+                    .withResponse(
+                        grpcStreamMessage("{\"sku\": \"42\", \"inStock\": $!jsonPath.find('$.counted')}")
+                            .withTemplateType(VELOCITY)
+                    )
+            )
     );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/com.example.grpc.ChatService/BidiChat",
-        "headers": {
-            "x-grpc-service": ["com.example.grpc.ChatService"],
-            "x-grpc-method": ["BidiChat"]
-        }
-    },
-    "grpcBidiResponse": {
-        "statusName": "OK",
-        "messages": [
-            {"json": "{\"message\": \"Welcome to the chat!\"}"}
-        ],
-        "rules": [
-            {
-                "matchJson": "{\"message\": \"hello\"}",
-                "responses": [
-                    {"json": "{\"message\": \"Hello! How can I help?\"}"}
-                ]
-            },
-            {
-                "matchJson": ".*goodbye.*",
-                "responses": [
-                    {"json": "{\"message\": \"Goodbye! Have a nice day.\"}"}
-                ]
-            }
-        ]
-    }
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
+await mockServer.mockAnyResponse({
+  httpRequest: { path: '/inventory.v1.InventoryService/Reconcile' },
+  grpcBidiResponse: {
+    statusName: 'OK',
+    rules: [{
+      matchJson: '.*"sku": "42".*',
+      responses: [{
+        json: '{"sku": "42", "inStock": $!jsonPath.find(\'$.counted\')}',
+        templateType: 'VELOCITY',
+      }],
+    }],
+  },
+});
 ```
 
 **Python**
 
 ```python
-from mockserver import (
-    MockServerClient, HttpRequest, KeyToMultiValue,
-    GrpcBidiResponse, GrpcBidiRule, GrpcStreamMessage,
-)
+from mockserver import GrpcBidiResponse, GrpcBidiRule
 
-client = MockServerClient("localhost", 1080)
-client.when(
-    HttpRequest(
-        method="POST",
-        path="/com.example.grpc.ChatService/BidiChat",
-        headers=[
-            KeyToMultiValue(name="x-grpc-service", values=["com.example.grpc.ChatService"]),
-            KeyToMultiValue(name="x-grpc-method", values=["BidiChat"])
-        ]
-    )
+mock_server.when(
+    HttpRequest(path="/inventory.v1.InventoryService/Reconcile")
 ).respond_with_grpc_bidi(
     GrpcBidiResponse(
         status_name="OK",
-        messages=[GrpcStreamMessage(json='{"message": "Welcome to the chat!"}')],
         rules=[
             GrpcBidiRule(
-                match_json='{"message": "hello"}',
-                responses=[GrpcStreamMessage(json='{"message": "Hello! How can I help?"}')]
-            ),
-            GrpcBidiRule(
-                match_json='.*goodbye.*',
-                responses=[GrpcStreamMessage(json='{"message": "Goodbye! Have a nice day."}')]
-            ),
-        ]
+                match_json='.*"sku": "42".*',
+                responses=[
+                    GrpcStreamMessage(
+                        json="""{"sku": "42", "inStock": $!jsonPath.find('$.counted')}""",
+                        template_type="VELOCITY",
+                    )
+                ],
+            )
+        ],
     )
 )
 ```
 
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-  HttpRequest.new(
-    method: 'POST',
-    path: '/com.example.grpc.ChatService/BidiChat',
-    headers: [
-      KeyToMultiValue.new(name: 'x-grpc-service', values: ['com.example.grpc.ChatService']),
-      KeyToMultiValue.new(name: 'x-grpc-method', values: ['BidiChat'])
-    ]
-  )
-).respond_with_grpc_bidi(
-  GrpcBidiResponse.new(
-    status_name: 'OK',
-    messages: [GrpcStreamMessage.new(json: '{"message": "Welcome to the chat!"}')],
-    rules: [
-      GrpcBidiRule.new(
-        match_json: '{"message": "hello"}',
-        responses: [GrpcStreamMessage.new(json: '{"message": "Hello! How can I help?"}')]
-      ),
-      GrpcBidiRule.new(
-        match_json: '.*goodbye.*',
-        responses: [GrpcStreamMessage.new(json: '{"message": "Goodbye! Have a nice day."}')]
-      )
-    ]
-  )
-)
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.ChatService/BidiChat",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.ChatService"],
-      "x-grpc-method": ["BidiChat"]
-    }
-  },
-  "grpcBidiResponse": {
-    "statusName": "OK",
-    "messages": [
-      {"json": "{\"message\": \"Welcome to the chat!\"}"}
-    ],
-    "rules": [
-      {
-        "matchJson": "{\"message\": \"hello\"}",
-        "responses": [
-          {"json": "{\"message\": \"Hello! How can I help?\"}"}
-        ]
-      },
-      {
-        "matchJson": ".*goodbye.*",
-        "responses": [
-          {"json": "{\"message\": \"Goodbye! Have a nice day.\"}"}
-        ]
-      }
-    ]
-  }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-  ""httpRequest"": {
-    ""method"": ""POST"",
-    ""path"": ""/com.example.grpc.ChatService/BidiChat"",
-    ""headers"": {
-      ""x-grpc-service"": [""com.example.grpc.ChatService""],
-      ""x-grpc-method"": [""BidiChat""]
-    }
-  },
-  ""grpcBidiResponse"": {
-    ""statusName"": ""OK"",
-    ""messages"": [
-      {""json"": ""{\""message\"": \""Welcome to the chat!\""}""}
-    ],
-    ""rules"": [
-      {
-        ""matchJson"": ""{\""message\"": \""hello\""}"",
-        ""responses"": [
-          {""json"": ""{\""message\"": \""Hello! How can I help?\""}""}
-        ]
-      },
-      {
-        ""matchJson"": "".*goodbye.*"",
-        ""responses"": [
-          {""json"": ""{\""message\"": \""Goodbye! Have a nice day.\""}""}
-        ]
-      }
-    ]
-  }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.ChatService/BidiChat",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.ChatService"],
-      "x-grpc-method": ["BidiChat"]
-    }
-  },
-  "grpcBidiResponse": {
-    "statusName": "OK",
-    "messages": [
-      {"json": "{\"message\": \"Welcome to the chat!\"}"}
-    ],
-    "rules": [
-      {
-        "matchJson": "{\"message\": \"hello\"}",
-        "responses": [
-          {"json": "{\"message\": \"Hello! How can I help?\"}"}
-        ]
-      },
-      {
-        "matchJson": ".*goodbye.*",
-        "responses": [
-          {"json": "{\"message\": \"Goodbye! Have a nice day.\"}"}
-        ]
-      }
-    ]
-  }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// gRPC bidi responses are not supported in the PHP client;
-// use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([[
-        'httpRequest' => [
-            'method' => 'POST',
-            'path' => '/com.example.grpc.ChatService/BidiChat',
-            'headers' => [
-                'x-grpc-service' => ['com.example.grpc.ChatService'],
-                'x-grpc-method' => ['BidiChat'],
-            ],
-        ],
-        'grpcBidiResponse' => [
-            'statusName' => 'OK',
-            'messages' => [
-                ['json' => '{"message": "Welcome to the chat!"}'],
-            ],
-            'rules' => [
-                [
-                    'matchJson' => '{"message": "hello"}',
-                    'responses' => [['json' => '{"message": "Hello! How can I help?"}']],
-                ],
-                [
-                    'matchJson' => '.*goodbye.*',
-                    'responses' => [['json' => '{"message": "Goodbye! Have a nice day."}']],
-                ],
-            ],
-        ],
-    ]]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/com.example.grpc.ChatService/BidiChat",
-    "headers": {
-      "x-grpc-service": ["com.example.grpc.ChatService"],
-      "x-grpc-method": ["BidiChat"]
-    }
-  },
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "path": "/inventory.v1.InventoryService/Reconcile" },
   "grpcBidiResponse": {
     "statusName": "OK",
-    "messages": [
-      {"json": "{\"message\": \"Welcome to the chat!\"}"}
-    ],
-    "rules": [
-      {
-        "matchJson": "{\"message\": \"hello\"}",
-        "responses": [
-          {"json": "{\"message\": \"Hello! How can I help?\"}"}
-        ]
-      },
-      {
-        "matchJson": ".*goodbye.*",
-        "responses": [
-          {"json": "{\"message\": \"Goodbye! Have a nice day.\"}"}
-        ]
-      }
-    ]
+    "rules": [ {
+      "matchJson": ".*\"sku\": \"42\".*",
+      "responses": [ {
+        "json": "{\"sku\": \"42\", \"inStock\": $!jsonPath.find('\''$.counted'\'')}",
+        "templateType": "VELOCITY"
+      } ]
+    } ]
   }
 }'
 ```
 
 <!-- /tabs -->
 
-#### Supported features (bidi streaming)
+A template here is rendered against the client's message, so it can also move a
+[scenario](stateful-scenarios.md) on with `$scenario.set(...)`. Templates are opt-in, and `VELOCITY` and `MUSTACHE`
+are the engines a bidirectional stream takes.
 
-- **Times-limiting** — `grpcBidiResponse` expectations support `times(n)`; a `times(1)` bidi expectation will match once
-  and then be exhausted, just like other expectation types.
-- **Request logging and verification** — bidi requests are recorded in the request log and are verifiable via the
-  verification API.
-- **Per-message delay** — each eager message and rule response can have a per-message `delay`; messages are written
-  after the configured delay elapses, chained sequentially so ordering is preserved. The top-level action `delay` is
-  applied before the initial response HEADERS frame.
-- **Abandoned stream cleanup** — if a client disconnects or abandons a bidi stream without sending END_STREAM, the
-  expectation is cleaned up automatically (responseInProgress is cleared so the expectation can be removed when
-  exhausted).
+Every message and every rule's response may have its own `delay`; they are sent in order, each after its delay. A
+`delay` on the `grpcBidiResponse` itself holds back the response headers. The call is recorded, and can be verified,
+like any other; `times` limits how many calls the expectation answers. A client that goes away without closing its side
+frees the expectation.
 
-#### Requirements (bidi streaming)
+## Check what the code sent
 
-- Bidi streaming requires the `grpcBidiStreamingEnabled=true` flag. Without it, a `grpcBidiResponse` expectation will
-  return HTTP 501.
+gRPC calls are recorded as the JSON requests they were matched as, so verifications and retrievals work unchanged.
+This verifies that the code under test asked for item 42:
 
-## Matching gRPC requests
-
-Since gRPC requests are converted to JSON, all standard the server matchers work:
-
-- **Path matching** — match on `/package.ServiceName/MethodName`
-- **Header matching** — match on `x-grpc-service` and `x-grpc-method` headers
-- **JSON body matching** — match on the JSON-converted protobuf body using exact match, JSON Schema, JsonPath, etc.
-- **Regex** — use regex matchers on any field
-- **Custom metadata** — any metadata your client sends (for example `x-tenant-id`) is an ordinary header on the
-  converted request, so match on it the same way
-
-## Binary metadata (`-bin` keys)
-
-gRPC treats any metadata key whose name ends in `-bin` as binary: the value travels over the wire base64-encoded. The
-server never encodes or decodes these values — it passes them through exactly as written. **So write the value already
-base64-encoded**, both when matching a request and when setting a response header.
-
-For example, to match metadata that your client sets as the four raw bytes `0x01 0x02 0x03 0x04`, base64-encode them
-first and match on the result:
-
-```text
-metadata key:    x-trace-bin
-raw bytes:       0x01 0x02 0x03 0x04
-value to use:    AQIDBA==   (or AQIDBA — see below)
-```
-
-**Padding does not matter.** Most base64 encoders (including Java's `Base64.getEncoder()`) add `=` padding, producing
-`AQIDBA==`. The gRPC wire format omits that padding, so what actually arrives from a real gRPC client is `AQIDBA`. The
-server compares `-bin` values with the padding ignored, so both spellings match the same request and you do not have to
-know which one your client library produces.
-
-This padding-insensitive comparison applies *only* to header names ending in `-bin` — the padding of any other header
-value is significant, as before.
-
-Apart from the padding, a `-bin` value is compared exactly like any other header value. In particular header matching is
-case-insensitive, so two base64 values differing only in letter case are treated as equal even though they decode to
-different bytes. This is long-standing behaviour for every header, not something specific to `-bin`, but it is worth
-knowing when your metadata is binary.
-
-## gRPC status codes
-
-For unary RPCs, set the gRPC status via the `grpc-status` response header (as shown in the unary example above). For
-server streaming RPCs, use the `statusName` field in the `grpcStreamResponse` action instead. You can also set a
-`grpc-message` header (unary) or `statusMessage` field (streaming) to provide error details. Standard gRPC status codes
-are supported:
-
-| Code | Name                |
-|------|---------------------|
-| 0    | OK                  |
-| 1    | CANCELLED           |
-| 2    | UNKNOWN             |
-| 3    | INVALID_ARGUMENT    |
-| 4    | DEADLINE_EXCEEDED   |
-| 5    | NOT_FOUND           |
-| 6    | ALREADY_EXISTS      |
-| 7    | PERMISSION_DENIED   |
-| 8    | RESOURCE_EXHAUSTED  |
-| 9    | FAILED_PRECONDITION |
-| 10   | ABORTED             |
-| 11   | OUT_OF_RANGE        |
-| 12   | UNIMPLEMENTED       |
-| 13   | INTERNAL            |
-| 14   | UNAVAILABLE         |
-| 15   | DATA_LOSS           |
-| 16   | UNAUTHENTICATED     |
-
-## Forwarding & recording gRPC calls
-
-As well as returning mocked responses, the server can **forward a gRPC call to a real upstream gRPC server** and
-**record the exchange** so it can later be replayed as a mock — the same record-then-mock workflow available for HTTP.
-This is useful for capturing real service behaviour once and then testing offline against the recording.
-
-Forwarding happens when a gRPC request either matches a `forward` expectation, or (in proxy mode) matches no expectation
-at all. The server re-encodes the request back into gRPC protobuf framing, relays it upstream over HTTP/2, then decodes
-the framed response and returns it to your client — all transparently, so your gRPC client is unaware a proxy is in the
-path.
-
-Forward a specific method to an upstream gRPC server:
-
-#### Forward gRPC call code examples
+<!-- example-setup
+curl -s -X POST http://localhost:1080/inventory.v1.InventoryService/GetStock -H 'content-type: application/grpc-web-text' -d 'AAAAAAQKAjQy'
+-->
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
+import org.mockserver.verify.VerificationTimes;
+
+mockServer.verify(
+    request()
+        .withPath("/inventory.v1.InventoryService/GetStock")
+        .withBody(json("{\"sku\": \"42\"}")),
+    VerificationTimes.atLeast(1)
+);
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.verify({
+  path: '/inventory.v1.InventoryService/GetStock',
+  body: { type: 'JSON', json: JSON.stringify({ sku: '42' }) },
+}, 1);
+```
+
+**Python**
+
+```python
+from mockserver import VerificationTimes
+
+mock_server.verify(
+    HttpRequest(path="/inventory.v1.InventoryService/GetStock", body=Body.json({"sku": "42"})),
+    VerificationTimes.at_least(1),
+)
+```
+
+**REST API**
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {
+    "path": "/inventory.v1.InventoryService/GetStock",
+    "body": { "type": "JSON", "json": "{\"sku\": \"42\"}" }
+  },
+  "times": { "atLeast": 1 }
+}'
+```
+
+<!-- /tabs -->
+
+## Binary metadata
+
+Metadata whose name ends in `-bin` carries bytes, base64-encoded on the wire. The server passes such values through as
+they are: write them base64-encoded, in a matcher and in a response header. The bytes `01 02 03 04` are `AQIDBA==`.
+For `-bin` names, `=` padding is ignored when matching, so `AQIDBA==` and `AQIDBA`, which is what clients send, are the
+same value. Otherwise a `-bin` value is compared like any header value: without regard to case, so two values that
+differ only in case match, though they decode to different bytes.
+
+## Call it from a browser (gRPC-Web)
+
+Calls made with gRPC-Web, the variant browsers use, reach the same expectations with nothing to configure. The server
+accepts `application/grpc-web` and `application/grpc-web+proto`, framed as gRPC is, and `application/grpc-web-text`
+and `application/grpc-web-text+proto`, whose body is base64, over HTTP/1.1 and HTTP/2. The answer puts the status in a
+trailer frame at the end of the body, since a browser cannot read HTTP/2 trailers.
+
+That makes a unary call easy to send with `curl`. `AAAAAAQKAjQy` is the framed `StockRequest` for item 42, in base64:
+
+```bash
+curl -s -X POST http://localhost:1080/inventory.v1.InventoryService/GetStock \
+  -H 'content-type: application/grpc-web-text' -d 'AAAAAAQKAjQy'
+```
+
+```text
+AAAAAAYKAjQyEAOAAAAAEGdycGMtc3RhdHVzOiAwDQo=
+```
+
+Decoded, that is the `StockLevel` message, `sku` `42` and `inStock` `3`, then the trailer frame `grpc-status: 0`. The
+health check, reflection and gRPC [chaos](chaos-testing.md) work over gRPC-Web too. Server-streaming answers over
+gRPC-Web are not yet complete: the messages arrive, but with no trailer frame, and not base64-encoded for the `-text`
+content types; test streams over gRPC.
+
+The Connect protocol (`application/connect+proto`, used by connectrpc) is a different framing, and the server does not
+serve it.
+
+## Forward calls to a real server and record them
+
+An expectation that forwards sends a gRPC call on to a real server, and returns its answer; so does a server running as
+a [proxy](proxy.md) for calls no expectation matches. The server re-frames the request, sends it over HTTP/2, and
+decodes the answer:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+import static org.mockserver.model.HttpForward.forward;
+
+mockServer
     .when(
-        request()
-            .withPath("/com.example.grpc.GreetingService/Greeting")
+        request().withPath("/inventory.v1.InventoryService/GetStock")
     )
     .forward(
         forward()
-            .withHost("upstream-grpc.example.com")
+            .withHost("inventory.example.com")
             .withPort(50051)
     );
 ```
@@ -1276,559 +716,144 @@ new MockServerClient("localhost", 1080)
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "path": "/com.example.grpc.GreetingService/Greeting"
-    },
-    "httpForward": {
-        "host": "upstream-grpc.example.com",
-        "port": 50051
-    }
-}).then(
-    function () { console.log("expectation created"); },
-    function (error) { console.log(error); }
-);
-```
-
-**Python**
-
-```python
-from mockserver import MockServerClient, HttpRequest, HttpForward
-
-client = MockServerClient("localhost", 1080)
-client.when(
-    HttpRequest(path="/com.example.grpc.GreetingService/Greeting")
-).forward(
-    HttpForward(host="upstream-grpc.example.com", port=50051)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-  HttpRequest.new(path: '/com.example.grpc.GreetingService/Greeting')
-).forward(
-  HttpForward.new(host: 'upstream-grpc.example.com', port: 50051)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-client.When(
-    mockserver.Request().Path("/com.example.grpc.GreetingService/Greeting"),
-).Forward(
-    mockserver.Forward().
-        Host("upstream-grpc.example.com").
-        Port(50051),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.When(
-    HttpRequest.Request().WithPath("/com.example.grpc.GreetingService/Greeting")
-).Forward(
-    HttpForward.Forward()
-        .WithHost("upstream-grpc.example.com")
-        .WithPort(50051)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, HttpForward};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.when(
-    HttpRequest::new().path("/com.example.grpc.GreetingService/Greeting")
-).forward(
-    HttpForward::new("upstream-grpc.example.com", 50051)
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\HttpForward;
-
-$client = new MockServerClient('localhost', 1080);
-$client->when(
-    HttpRequest::request()
-        ->path('/com.example.grpc.GreetingService/Greeting')
-)->forward(
-    HttpForward::forward()
-        ->host('upstream-grpc.example.com')
-        ->port(50051)
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest": {
-    "path": "/com.example.grpc.GreetingService/Greeting"
-  },
-  "httpForward": {
-    "host": "upstream-grpc.example.com",
-    "port": 50051
-  }
-}'
-```
-
-Provided a [proto descriptor](#loading-proto-descriptors) is loaded, the forwarded exchange is recorded with the decoded
-gRPC method path, status, and message JSON. Retrieve the recording as replayable expectations and re-apply it later to
-serve the same responses without the upstream:
-
-<!-- /tabs -->
-
-#### Record & replay gRPC calls code examples
-
-<!-- tabs -->
-
-**Java**
-
-```java
-// after driving traffic through the proxy, snapshot what was forwarded
-Expectation[] recorded = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request().withPath("/com.example.grpc.GreetingService/Greeting")
-    );
-
-// (later, offline) replay the captured responses as mocks
-new MockServerClient("localhost", 1080).upsert(recorded);
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-var client = mockServerClient("localhost", 1080);
-
-// after driving traffic through the proxy, snapshot what was forwarded
-client.retrieveRecordedExpectations({
-    "path": "/com.example.grpc.GreetingService/Greeting"
-}).then(function (recorded) {
-    // (later, offline) replay the captured responses as mocks
-    recorded.forEach(function (expectation) {
-        client.mockAnyResponse(expectation);
-    });
+await mockServer.mockAnyResponse({
+  httpRequest: { path: '/inventory.v1.InventoryService/GetStock' },
+  httpForward: { host: 'inventory.example.com', port: 50051 },
 });
 ```
 
 **Python**
 
 ```python
-from mockserver import MockServerClient, HttpRequest
+from mockserver import HttpForward
 
-client = MockServerClient("localhost", 1080)
-
-# after driving traffic through the proxy, snapshot what was forwarded
-recorded = client.retrieve_recorded_expectations(
-    HttpRequest(path="/com.example.grpc.GreetingService/Greeting")
+mock_server.when(
+    HttpRequest(path="/inventory.v1.InventoryService/GetStock")
+).forward(
+    HttpForward(host="inventory.example.com", port=50051)
 )
-
-# (later, offline) replay the captured responses as mocks
-client.upsert(*recorded)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-include MockServer
-
-client = MockServer::Client.new('localhost', 1080)
-
-# after driving traffic through the proxy, snapshot what was forwarded
-recorded = client.retrieve_recorded_expectations(
-  request: HttpRequest.new(path: '/com.example.grpc.GreetingService/Greeting')
-)
-
-# (later, offline) replay the captured responses as mocks
-client.upsert(*recorded)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-
-// after driving traffic through the proxy, snapshot what was forwarded
-recorded, _ := client.RetrieveRecordedExpectations(
-    mockserver.Request().Path("/com.example.grpc.GreetingService/Greeting"),
-)
-
-// (later, offline) replay the captured responses as mocks
-client.Upsert(recorded...)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-
-// after driving traffic through the proxy, snapshot what was forwarded
-var recorded = client.RetrieveRecordedExpectations(
-    HttpRequest.Request().WithPath("/com.example.grpc.GreetingService/Greeting")
-);
-
-// (later, offline) replay the captured responses as mocks
-client.Upsert(recorded.ToArray());
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-
-// after driving traffic through the proxy, snapshot what was forwarded
-let recorded = client.retrieve_recorded_expectations(
-    Some(&HttpRequest::new().path("/com.example.grpc.GreetingService/Greeting"))
-).unwrap();
-
-// (later, offline) replay the captured responses as mocks
-client.upsert(&recorded).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\Expectation;
-
-$client = new MockServerClient('localhost', 1080);
-
-// after driving traffic through the proxy, snapshot what was forwarded
-$recorded = $client->retrieveRecordedExpectations(
-    HttpRequest::request()
-        ->path('/com.example.grpc.GreetingService/Greeting')
-);
-
-// (later, offline) replay the captured responses as mocks
-foreach ($recorded as $expectation) {
-    $client->upsertExpectation(Expectation::fromArray($expectation));
-}
 ```
 
 **REST API**
 
-```bash status=200,400
-# after driving traffic through the proxy, snapshot what was forwarded
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" -d '{
-  "path": "/com.example.grpc.GreetingService/Greeting"
-}' > recorded-expectations.json
-
-# (later, offline) replay the captured responses as mocks
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d @recorded-expectations.json
+```sh nocheck
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "path": "/inventory.v1.InventoryService/GetStock" },
+  "httpForward": { "host": "inventory.example.com", "port": 50051 }
+}'
 ```
 
 <!-- /tabs -->
 
-**What is supported:**
+The REST example is not run by the page's check: it would replace the mocked `GetStock` with a forward to a host that
+does not exist.
 
-- **Unary and client-streaming** requests, and **unary and server-streaming** responses, are forwarded and recorded.
-- **Decoding requires a proto descriptor on the proxy.** Load one via `grpcDescriptorDirectory`, `grpcProtoDirectory`,
-  or the `PUT /mockserver/grpc/descriptors` REST API before forwarding. Without a descriptor the gRPC bytes are still
-  forwarded, but the recording is undecoded (binary body only).
-- **Fully bidirectional streaming** forward is not yet supported.
-- **Reach HTTPS/HTTP-2 gRPC servers over TLS.** A plaintext (h2c) upstream may receive the forwarded call over HTTP/1.1;
-  most real gRPC servers require HTTP/2 over TLS, which is reached via ALPN.
+With the descriptor loaded, each forwarded exchange is recorded with its path, status and messages as JSON. Retrieve
+the recording as expectations, and load them later to answer without the real server
+([Record and replay](record-and-replay.md)):
 
-
-## Limitations
-
-- **Unary RPC** — fully supported
-- **Server streaming RPC** — fully supported via `grpcStreamResponse`
-- **Client streaming RPC** — limited support; stream messages are aggregated into a single request body
-- **Bidirectional streaming RPC** — experimental support via `grpcBidiResponse` (requires
-  `grpcBidiStreamingEnabled=true`); see [Bidirectional Streaming](#bidirectional-streaming-rpc-experimental) above for
-  details and known limitations
-
-## gRPC fault injection (chaos)
-
-The server can inject gRPC-level faults — `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED`, and other status
-codes — into matched RPC calls, with optional latency and request-quota controls. Faults are registered per gRPC service
-name via a dedicated control-plane endpoint and apply before the request is converted.
-
-This is separate from the health-check serving-status feature described below. [Chaos testing](chaos-testing.md) has the full profile
-reference and REST API examples.
-
-## gRPC health checking protocol
-
-Kubernetes readiness and liveness probes commonly use the [gRPC Health Checking
-Protocol](https://github.com/grpc/grpc/blob/master/doc/health-checking.md) (`grpc.health.v1.Health/Check`) to verify
-that a service is ready to receive traffic. The server auto-responds to this well-known method **without requiring a
-proto descriptor** — the server encodes and decodes its messages itself, so health checks work out of the box even when
-no descriptors have been loaded.
-
-Health checking is always available — it is built in and cannot be disabled via a configuration property; the server
-answers any gRPC request whose content-type is gRPC and whose path matches the well-known health-check method. You can
-set the status for individual services, and for the overall server, via a REST endpoint.
-
-A `Check` for a service that has never had a status registered **fails with gRPC status `NOT_FOUND`**, as the
-health-checking protocol requires — it does not report `SERVING`. This means a mistyped service name surfaces as an
-error rather than quietly looking healthy. Register each service whose health you want to check:
-
-```sh
-curl -v -X PUT "http://localhost:1080/mockserver/grpc/health" \
-  -H "Content-Type: application/json" \
-  -d '{"service": "my.payments.PaymentService", "status": "SERVING"}'
+```sh nocheck
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" \
+  -d '{ "path": "/inventory.v1.InventoryService/GetStock" }' > recorded.json
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d @recorded.json
 ```
 
-The overall-server health check — the one that uses the **empty service name** (`""`) — always answers and never returns
-`NOT_FOUND`. Its status defaults to `SERVING` and can be overridden. Note that setting the overall status applies *only*
-to that empty-name check; it is not a default inherited by named services.
+What forwarding covers:
 
-**Behaviour change.** A `Check` for an unregistered service name previously returned the overall default status —
-usually `SERVING` — so a mistyped service name reported healthy, and a test asserting that a dependency was unhealthy
-passed without proving anything. If you relied on setting the overall status to cover every service, register each
-service explicitly with the `PUT` above.
+- unary and client-streaming requests, unary and server-streaming answers; bidirectional streams are not forwarded;
+- without a descriptor, the call is still forwarded, but recorded as binary;
+- a real server reached over TLS gets HTTP/2 through ALPN; a plaintext upstream may get the call over HTTP/1.1, which
+  most gRPC servers refuse.
 
-### ServingStatus values
+## Health checks
 
-| Value | Proto code | Meaning |
-|----|----|----|
-| `SERVING` | 1 | The service is healthy and ready to accept requests (default) |
-| `NOT_SERVING` | 2 | The service is temporarily unavailable (probe will fail) |
-| `UNKNOWN` | 0 | Status is unknown |
-| `SERVICE_UNKNOWN` | 3 | The named service is not known to this server. Used by the streaming `Watch` method; a `Check` for an unknown service fails with gRPC status `NOT_FOUND` instead of returning this value |
+The server answers the gRPC health check, `grpc.health.v1.Health/Check`, by itself: it needs no descriptor and no
+expectation, and cannot be turned off, so Kubernetes probes and client health checks work from the start.
 
-### REST API
+The check with an empty service name is the server's overall status, `SERVING` unless you change it. A check for a
+named service fails with `NOT_FOUND` until you register that service, so a misspelt name never looks healthy. Register
+the inventory service, here as not serving, to test how the code under test reacts:
 
-**Override the status for a named service:**
-
-```sh
-curl -v -X PUT "http://localhost:1080/mockserver/grpc/health" \
-  -H "Content-Type: application/json" \
-  -d '{"service": "my.payments.PaymentService", "status": "NOT_SERVING"}'
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/grpc/health -d '{
+  "service": "inventory.v1.InventoryService",
+  "status": "NOT_SERVING"
+}'
 ```
 
-Set `service` to the fully-qualified gRPC service name. Registering a service is also what makes it checkable at all —
-an unregistered name fails with `NOT_FOUND`. Use an empty string (`""`) to set the *overall* server status, which is the
-status reported to a health check that uses the empty service name; it is not inherited by named services. The response
-confirms the registration:
-
-```json
-{ "status": "registered", "service": "my.payments.PaymentService", "servingStatus": "NOT_SERVING" }
-```
-
-**Read all current status overrides:**
-
-```sh
-curl -v "http://localhost:1080/mockserver/grpc/health"
-```
-
-Returns a JSON object mapping service names to their current status. The empty string key (`"_default"`) shows the
-global default:
-
-```json
+```text
 {
-  "_default": "SERVING",
-  "my.payments.PaymentService": "NOT_SERVING"
+  "status" : "registered",
+  "service" : "inventory.v1.InventoryService",
+  "servingStatus" : "NOT_SERVING"
 }
 ```
 
-All status overrides are cleared on server reset. The `GET` endpoint returns only services that have had their status
-explicitly set, plus the global default.
+`status` is one of `SERVING`, `NOT_SERVING`, `UNKNOWN` and `SERVICE_UNKNOWN`. The service `""` sets the overall
+status, which applies to the empty name only; named services do not inherit it. `GET` lists what is set, the overall
+status as `_default`:
 
-### How it works
+```bash
+curl -s http://localhost:1080/mockserver/grpc/health
+```
 
-When the server receives a request whose path is exactly `/grpc.health.v1.Health/Check`, the request is answered before
-any descriptor lookup, so no proto descriptor for the health service is needed. The server decodes the 5-byte gRPC frame
-header, parses the protobuf `HealthCheckRequest` (field 1, the service name) and looks the service up among the
-registered statuses. A named service that has no registered status fails the RPC with gRPC status `NOT_FOUND` and no
-message body; the empty service name always resolves, to the overall status. Otherwise the response is a gRPC-framed
-`HealthCheckResponse` (field 1 = status enum varint). The whole path bypasses the expectation matching engine so health
-checks always respond, even with no expectations registered.
+```text
+{
+  "_default" : "SERVING",
+  "inventory.v1.InventoryService" : "NOT_SERVING"
+}
+```
+
+A reset clears every registration. Faults for a service, such as `UNAVAILABLE` for a share of its calls, latency or a
+request quota, are a [chaos](chaos-testing.md) profile, set apart from the health status.
 
 ## Server reflection
 
-The server supports the **gRPC Server Reflection Protocol** out of the box. Tools such as `grpcurl` and `grpcui` can use
-reflection to discover services and describe message types without needing a local `.proto` file.
-
-Both the v1 and v1alpha reflection service paths are supported:
-
-- `/grpc.reflection.v1.ServerReflection/ServerReflectionInfo`
-- `/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo`
-
-The reflection service answers from the proto descriptors already loaded into the server (via `grpcDescriptorDirectory`,
-`grpcProtoDirectory`, or the REST API upload). No additional configuration is required.
-
-Reflection shows anyone who can call it the services and message types you have loaded. If you turn on data-plane
-authentication (`dataPlaneAuthenticationRequired`, [API security](control-plane-auth.md)), reflection needs the same
-credentials as your mocked methods (with `grpcurl`, pass them with `-H 'authorization: Bearer \<token\>'`); without them
-it answers gRPC status `UNAUTHENTICATED`. The health check described above stays open, so liveness and readiness probes
-keep working.
-
-### Example: listing services with grpcurl
-
-These need `grpcurl`, which the example check does not run.
+The server answers the reflection protocol, `grpc.reflection.v1.ServerReflection` and `v1alpha`, from the loaded
+descriptors, so `grpcurl`, `grpcui` and IDE plugins discover the services without a proto file:
 
 ```sh nocheck
-# List all services known to the server
 grpcurl -plaintext localhost:1080 list
-
-# Describe a specific service
-grpcurl -plaintext localhost:1080 describe com.example.grpc.GreetingService
-
-# Describe a message type
-grpcurl -plaintext localhost:1080 describe com.example.grpc.HelloRequest
+grpcurl -plaintext localhost:1080 describe inventory.v1.InventoryService
+grpcurl -plaintext localhost:1080 describe inventory.v1.StockLevel
 ```
 
-### Limitation
-
-The server's gRPC path is buffered-unary: each HTTP/2 request carries exactly one gRPC message. The reflection handler
-therefore processes a single `ServerReflectionRequest` per call. This is sufficient for `grpcurl list`, single symbol
-lookups, and single file lookups. Fully interactive bidirectional-streaming reflection (a long-lived stream with
-multiple back-and-forth messages) is not supported by the current pipeline.
-
-## gRPC-Web support
-
-The server supports [gRPC-Web](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md), the variant of gRPC
-designed for browser clients and environments that cannot use HTTP/2 trailers. gRPC-Web requests are automatically
-detected and translated to standard gRPC for matching against existing expectations, so no additional configuration or
-separate expectations are needed.
-
-### Supported content types
-
-- `application/grpc-web` and `application/grpc-web+proto` — binary gRPC-Web (same length-prefixed framing as standard
-  gRPC)
-- `application/grpc-web-text` and `application/grpc-web-text+proto` — base64-encoded gRPC-Web (the entire
-  request/response body is base64-encoded)
-
-### How it works
-
-When the server receives a request with a gRPC-Web content type:
-
-1.  The request body is decoded (base64-decoded for the `-text` variant) and the content type is translated to
-    `application/grpc`
-2.  The request is processed through the normal gRPC pipeline — descriptor lookup, protobuf-to-JSON conversion, and
-    expectation matching all work unchanged
-3.  The response is re-framed as gRPC-Web: the message frame(s) are followed by a trailer frame (flag byte `0x80`)
-    containing `grpc-status` and `grpc-message` as ASCII lines in the body, instead of HTTP/2 trailers
-4.  For the `-text` variant, the entire response body is base64-encoded
-
-gRPC-Web works over both HTTP/1.1 and HTTP/2, making it suitable for browser-based gRPC clients such as
-[grpc-web](https://github.com/nicholasgasior/grpc-web) and [Improbable
-grpc-web](https://github.com/nicholasgasior/grpc-web).
-
-### Built-in services via gRPC-Web
-
-The built-in gRPC health check (`/grpc.health.v1.Health/Check`), server reflection, and chaos fault injection all work
-transparently via gRPC-Web. No special configuration is needed.
-
-### Connect protocol (connectrpc)
-
-The [Connect protocol](https://connectrpc.com/docs/protocol/) (used by `connectrpc`) is not currently supported. Connect
-uses a different framing format (JSON or proto over standard HTTP POST with `application/connect+proto` content type and
-trailers in a JSON envelope) that is distinct from gRPC-Web. If you need Connect support, please open a feature request.
+Reflection shows the loaded services to anyone who can call it. With `dataPlaneAuthenticationRequired` on
+([Control plane authentication](control-plane-auth.md)), it needs the same credentials as the mocked methods
+(`grpcurl -H 'authorization: Bearer <token>'`) and answers `UNAUTHENTICATED` without them; the health check stays open.
 
 ## gRPC over HTTP/3
 
-gRPC works over HTTP/3 (QUIC) as well as HTTP/2 — set the `http3Port` configuration property to start the HTTP/3
-listener and clients can make gRPC calls over QUIC. **Unary**, **server-streaming**, and **bidirectional-streaming**
-gRPC all work over HTTP/3 with the correct trailing-HEADERS `grpc-status` framing. As on the TCP path, bidirectional
-streaming requires the `grpcBidiStreamingEnabled=true` flag. Expectations are matched identically regardless of whether
-the call arrives over HTTP/2 or HTTP/3 — no separate or HTTP/3-specific expectations are needed.
+With the [HTTP/3](http3.md) listener on, unary, server-streaming and bidirectional-streaming calls work over QUIC as
+well, with the status in the trailing headers, and match the same expectations. Bidirectional streaming needs
+`grpcBidiStreamingEnabled` there too.
 
-[HTTP/3](http3.md) has the details of enabling and tuning the HTTP/3 listener.
+## Reference
 
-## gRPC configuration
+| Property | Default | What it sets |
+| --- | --- | --- |
+| `grpcEnabled` | `true` | whether gRPC calls are decoded and matched; they are only once a descriptor is loaded. The health check answers either way |
+| `grpcDescriptorDirectory` | none | a directory of descriptor sets (`.dsc`, `.desc`) read at start-up |
+| `grpcProtoDirectory` | none | a directory of `.proto` files compiled at start-up |
+| `grpcProtocPath` | `protoc` | the compiler `grpcProtoDirectory` uses; set at start-up only, `PUT /mockserver/configuration` ignores it with a warning |
+| `grpcBidiStreamingEnabled` | `false` | bidirectional streaming |
+| `maxGrpcMessageSize` | `4194304` | the largest request message, in bytes |
 
-Each property can be set as a system property (`-Dmockserver.<name>=...` on the server's command line), an
-environment variable, or in the properties file ([Configuration](configuration.md)).
+Each is also an environment variable (`MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY` and so on), a system property and a line
+of the properties file ([Configuration](configuration.md)).
 
-### Enable gRPC support
+| Endpoint | Does |
+| --- | --- |
+| `PUT /mockserver/grpc/descriptors` | loads the descriptor set in the body; `201` |
+| `PUT /mockserver/grpc/services` | lists the loaded services and their methods |
+| `PUT /mockserver/grpc/clear` | removes every loaded descriptor; `200` |
+| `PUT /mockserver/grpc/health` | sets a service's health status |
+| `GET /mockserver/grpc/health` | lists the health statuses set |
 
-Turn gRPC support on or off. When on and proto descriptors are loaded (with `grpcDescriptorDirectory`,
-`grpcProtoDirectory` or the `PUT /mockserver/grpc/descriptors` REST API), the server intercepts gRPC requests,
-converts protobuf to JSON, and routes them through the standard expectation matching. Without loaded descriptors,
-gRPC interception is not active even when this property is `true` (the built-in health check still answers).
+These are control-plane endpoints, so [control plane authentication](control-plane-auth.md) applies to them.
 
-- Type: `boolean`, default `true`
-- Java code: `ConfigurationProperties.grpcEnabled(boolean enable)`
-- System property: `-Dmockserver.grpcEnabled=...`
-- Environment variable: `MOCKSERVER_GRPC_ENABLED=...`
-- Property file: `mockserver.grpcEnabled=...`
-- Example: `-Dmockserver.grpcEnabled="false"`
-
-### gRPC descriptor directory
-
-A directory of compiled proto descriptor set files (`.dsc` or `.desc`). The server loads every descriptor file in it at
-startup and registers their services for gRPC mocking.
-
-Generate descriptor files with `protoc --descriptor_set_out=service.dsc --include_imports service.proto`.
-
-- Type: `string`, default none
-- Java code: `ConfigurationProperties.grpcDescriptorDirectory(String directory)`
-- System property: `-Dmockserver.grpcDescriptorDirectory=...`
-- Environment variable: `MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=...`
-- Property file: `mockserver.grpcDescriptorDirectory=...`
-- Example: `-Dmockserver.grpcDescriptorDirectory="/path/to/descriptors"`
-
-### gRPC proto source directory
-
-A directory of `.proto` source files. The server compiles them at startup with `protoc` and registers their services
-for gRPC mocking. It needs `protoc` on the `PATH` (or named by `grpcProtocPath`).
-
-- Type: `string`, default none
-- Java code: `ConfigurationProperties.grpcProtoDirectory(String directory)`
-- System property: `-Dmockserver.grpcProtoDirectory=...`
-- Environment variable: `MOCKSERVER_GRPC_PROTO_DIRECTORY=...`
-- Property file: `mockserver.grpcProtoDirectory=...`
-- Example: `-Dmockserver.grpcProtoDirectory="/path/to/protos"`
-
-### gRPC protoc path
-
-The path of the `protoc` compiler. Needed only when `grpcProtoDirectory` compiles `.proto` files at startup; if
-`protoc` is on the `PATH`, the default works.
-
-This setting is startup-only: set it before the server starts. A `PUT /mockserver/configuration` cannot change it (a
-different value is ignored and a warning is logged), so a caller of the control plane cannot choose which program the
-server runs.
-
-- Type: `string`, default `"protoc"`
-- Java code: `ConfigurationProperties.grpcProtocPath(String path)`
-- System property: `-Dmockserver.grpcProtocPath=...`
-- Environment variable: `MOCKSERVER_GRPC_PROTOC_PATH=...`
-- Property file: `mockserver.grpcProtocPath=...`
-- Example: `-Dmockserver.grpcProtocPath="/usr/local/bin/protoc"`
-
-`grpcBidiStreamingEnabled` (default `false`) turns on [bidirectional
-streaming](#bidirectional-streaming-rpc-experimental),
-and `maxGrpcMessageSize` (default `4194304`) is the largest request message accepted.
-
----
-
-*Derived from MockServer's documentation, [Mocking gRPC
-Services](https://www.mock-server.com/mock_server/grpc_mocking.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| Action | For | Fields |
+| --- | --- | --- |
+| `httpResponse` | unary and client-streaming methods | `body` (the message as JSON), `headers` (`grpc-status`, `grpc-status-name`, `grpc-message`, metadata), `delay` |
+| `grpcStreamResponse` | server-streaming methods | `messages` (`json`, `delay`, `templateType`), `statusName`, `statusMessage`, `headers`, `delay`, `closeConnection` |
+| `grpcBidiResponse` | bidirectional methods | `messages`, `rules` (`matchJson`, `responses`), `statusName`, `statusMessage`, `headers`, `delay`, `closeConnection` |
