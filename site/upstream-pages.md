@@ -210,9 +210,7 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/interactive-breakpoints.md`
 - `docs/guide/grpc.md`
 - `docs/guide/asyncapi.md`
-- `docs/guide/http3.md`
 - `docs/guide/graphql.md`
-- `docs/guide/dns.md`
 - `docs/guide/oidc-provider.md`
 - `docs/guide/oauth2.md`
 - `docs/guide/saml.md`
