@@ -2290,7 +2290,7 @@ of `env` for a system property).
 - It is set at start; `PUT /mockserver/configuration` ignores it with a warning.
 
 Of the system properties a JVM supplies, `user.home`, `user.dir` and `user.name` are worked out as a JVM would; in the
-image, which has no user entry and runs in `/home/nonroot` as MockServer's image does, they read `?` (or `HOME` when
+image, which has no user entry and runs in `/home/nonroot`, they read `?` (or `HOME` when
 set), `/home/nonroot` and `?`.
 
 ## Initialization and persistence configuration
@@ -4455,7 +4455,7 @@ and are made only when they are not there yet, so restarts with the same directo
 ### Directory to save dynamic inbound certificate authority X.509 and private key
 
 Where the generated CA (and, with [`preventCertificateDynamicUpdate`](#prevent-dynamic-inbound-x509-update), the
-generated certificate) are written: the working directory by default, `/home/nonroot` in the image as in MockServer's.
+generated certificate) are written: the working directory by default, `/home/nonroot` in the image.
 Set before start: a `PUT` with another value is ignored with a warning, so a caller cannot choose where the server
 writes.
 
