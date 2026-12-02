@@ -37,6 +37,12 @@ in [Upgrading](docs/guide/upgrading.md).
 - `mock-server migrate` reports and rewrites the configuration, compose files, Helm values and test sources that
   a move from the MockServer image changes.
 
+### Security
+
+- Load-scenario steps apply `forwardProxyBlockPrivateNetworks` and the forward host lists, as MockServer does: a step
+  to a refused destination (a loopback or private address, the cloud metadata endpoint) is not sent and counts as a
+  `blocked` error. A timed-out step counts as `timeout`, no longer `connection`.
+
 ### Other changes
 
 - Console output is Rust-native; the event log and the lines Testcontainers waits for are unchanged.

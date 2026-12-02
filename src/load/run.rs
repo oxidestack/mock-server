@@ -15,6 +15,8 @@ use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 
 use super::{Row, Scenario, StageType, Step};
+use crate::client;
+use crate::forward::SendFailure;
 use crate::state::State;
 
 const CONTROL_TICK: Duration = Duration::from_millis(100);
@@ -203,6 +205,8 @@ pub struct Run {
     verdict: Mutex<Option<bool>>,
     threshold_results: Mutex<Vec<ThresholdResult>>,
     aborted_by_threshold: AtomicBool,
+    /// a refused step has been logged (`blockedLogged`): the WARN is written once a run
+    blocked_logged: AtomicBool,
     rate: Mutex<RateState>,
     /// `RunningScenario.engineFor`'s Velocity engine, the run's own.
     velocity: crate::templates::VelocityEngine,
@@ -255,6 +259,7 @@ impl Run {
             verdict: Mutex::new(None),
             threshold_results: Mutex::new(Vec::new()),
             aborted_by_threshold: AtomicBool::new(false),
+            blocked_logged: AtomicBool::new(false),
             rate: Mutex::new(RateState { active_stage: -1, ..Default::default() }),
             velocity: Default::default(),
         }
@@ -860,12 +865,22 @@ async fn fire(state: &Arc<State>, run: &Arc<Run>, step: &Step, index: usize, vu:
     }
     run.requests_sent.fetch_add(1, Ordering::SeqCst);
     run.in_flight_count.fetch_add(1, Ordering::SeqCst);
-    let result = crate::forward::send_json(state, &rendered).await;
+    let result = crate::forward::send_json_checked(state, &rendered).await;
     drop(permit);
     run.in_flight_count.fetch_sub(1, Ordering::SeqCst);
     let latency = scheduled.elapsed().as_millis() as i64;
-    let response = result.ok();
-    let error = response.as_ref().is_none_or(|r| r.status >= 500);
+    let (response, failure) = match result {
+        Ok(response) => (Some(response), None),
+        Err(failure) => (None, Some(failure)),
+    };
+    let kind = error_kind(failure.as_ref(), response.as_ref().map(|r| r.status));
+    if let Some(SendFailure::Blocked(reason)) = &failure && !run.blocked_logged.swap(true, Ordering::SeqCst) {
+        // once a run: every refused step is counted, as an error of kind `blocked`; on the console only (the
+        // orchestrator's logger has no event log)
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "load scenario:{}request blocked by SSRF policy:{}").args([run.name().to_string(), reason.clone()]);
+        crate::log::entry(state, &entry);
+    }
+    let error = kind.is_some();
     if error {
         run.failed.fetch_add(1, Ordering::SeqCst);
     } else {
@@ -873,7 +888,7 @@ async fn fire(state: &Arc<State>, run: &Arc<Run>, step: &Step, index: usize, vu:
     }
     run.latencies.lock().record(latency);
     if state.load.runs.is_current(run) {
-        record_load_request(state, run, step, &label, &rendered, response.as_ref(), error, latency);
+        record_load_request(state, run, step, &label, &rendered, response.as_ref(), kind, latency);
     }
     let Some(response) = response else { return };
     let body = crate::request::decompress(response.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-encoding")).map(|(_, v)| v.as_str()), &response.body)
@@ -905,7 +920,7 @@ async fn fire(state: &Arc<State>, run: &Arc<Run>, step: &Step, index: usize, vu:
 /// rendered request's `traceparent` as the histogram's exemplar) and, for an error, `incrementLoadError` with
 /// `classifyError`'s kind.
 #[allow(clippy::too_many_arguments)]
-fn record_load_request(state: &State, run: &Run, step: &Step, label: &str, rendered: &Value, response: Option<&crate::client::Upstream>, error: bool, latency_millis: i64) {
+fn record_load_request(state: &State, run: &Run, step: &Step, label: &str, rendered: &Value, response: Option<&client::Upstream>, error_kind: Option<&str>, latency_millis: i64) {
     let request = crate::forward::request_from_json(rendered);
     let route = step.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| crate::metrics::route_of(Some(&request.path)));
     let method = if request.method.is_empty() { "unknown".to_string() } else { request.method.clone() };
@@ -924,10 +939,30 @@ fn record_load_request(state: &State, run: &Run, step: &Step, label: &str, rende
     let allowlist = crate::metrics::load_label_names(&state.config);
     let fixed = [run.name(), run.run_id.as_str(), label, route.as_str(), method.as_str(), status_class.as_str()];
     state.config.metrics.observe_load_request(&allowlist, fixed, &run.custom_labels(step), latency_millis.max(0) as f64 / 1000.0, request_bytes, response_bytes, trace_id.as_deref());
-    if error {
-        // `classifyError`: no response (a failed send) is a connection error; ours never times out separately
-        let kind = if response.is_some() { "http_5xx" } else { "connection" };
+    if let Some(kind) = error_kind {
         run.count(state, "mock_server_load_errors", &[("kind", kind)]);
+    }
+}
+
+/// `classifyError`: the kind a step's outcome is counted under in `mock_server_load_errors`, or `None` for a success.
+/// A send that failed is `timeout` when the exception's simple class name or message says so (`timeout`, `timed out`),
+/// else `connection`; no failure and no response is `null_response`; a 5xx response is `http_5xx`.
+fn error_kind(failure: Option<&SendFailure>, status: Option<u32>) -> Option<&'static str> {
+    match failure {
+        Some(SendFailure::Blocked(_)) => Some("blocked"),
+        Some(SendFailure::NoDestination) => Some("connection"),
+        Some(SendFailure::Failed(error)) => {
+            let class = error.exception_class();
+            let simple = class.rsplit(['.', '$']).next().unwrap_or(class);
+            let message = error.exception_message().unwrap_or_default().to_ascii_lowercase();
+            let timeout = simple.to_ascii_lowercase().contains("timeout") || message.contains("timeout") || message.contains("timed out");
+            Some(if timeout { "timeout" } else { "connection" })
+        }
+        None => match status {
+            None => Some("null_response"),
+            Some(s) if s >= 500 => Some("http_5xx"),
+            Some(_) => None,
+        },
     }
 }
 
@@ -1137,6 +1172,36 @@ mod tests {
         assert_eq!(highest_equivalent(2047), 2047);
         assert_eq!(highest_equivalent(2048), 2049);
         assert_eq!(highest_equivalent(4096), 4099);
+    }
+
+    #[test]
+    fn a_refused_step_is_blocked() {
+        let refused = SendFailure::Blocked("Forward to loopback address blocked: 127.0.0.1".into());
+        assert_eq!(error_kind(Some(&refused), None), Some("blocked"));
+    }
+
+    #[test]
+    fn a_step_that_times_out_is_a_timeout() {
+        for failure in [client::Error::ReadTimeout, client::Error::ConnectTimeout("connection timed out: example.com/203.0.113.1:80".into()), client::Error::FutureTimeout] {
+            assert_eq!(error_kind(Some(&SendFailure::Failed(failure)), None), Some("timeout"));
+        }
+    }
+
+    #[test]
+    fn a_step_that_cannot_connect_is_a_connection_error() {
+        assert_eq!(error_kind(Some(&SendFailure::Failed(client::Error::Refused("localhost/127.0.0.1:9".into()))), None), Some("connection"));
+        assert_eq!(error_kind(Some(&SendFailure::NoDestination), None), Some("connection"));
+    }
+
+    #[test]
+    fn a_step_with_neither_failure_nor_response_is_a_null_response() {
+        assert_eq!(error_kind(None, None), Some("null_response"));
+    }
+
+    #[test]
+    fn only_a_5xx_response_is_an_error() {
+        assert_eq!(error_kind(None, Some(503)), Some("http_5xx"));
+        assert_eq!(error_kind(None, Some(404)), None);
     }
 
     #[test]

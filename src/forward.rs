@@ -1525,16 +1525,53 @@ pub async fn send_json(state: &State, request: &Value) -> Result<client::Upstrea
     send_via(state, &host, port, secure, &out, secure.then(|| state.forward_identity(&host)).flatten(), client::connect_timeout(&state.config)).await
 }
 
+/// Why [`send_json_checked`] got no response.
+#[derive(Debug)]
+pub enum SendFailure {
+    /// The request names no destination (`socketAddressFromHostHeader`'s `IllegalArgumentException`): not sent.
+    NoDestination,
+    /// `forwardProxyBlockPrivateNetworks` or the host lists refused its destination, for this reason: not sent.
+    Blocked(String),
+    /// The send failed.
+    Failed(client::Error),
+}
+
+/// `HttpActionHandler.requestSender`: [`send_json`] after `checkOutboundTarget`, the forward-target check
+/// ([`crate::ws_relay::blocked`]) on the destination the request names (`unresolvedSocketAddressFromHostHeader`); a
+/// request that names none is not sent.
+pub async fn send_json_checked(state: &State, request: &Value) -> Result<client::Upstream, SendFailure> {
+    let target = request_from_json(request);
+    let socket_host = socket_host_of(request);
+    if socket_host.is_none() && !target.first_header("host").is_some_and(|h| !h.trim().is_empty()) {
+        return Err(SendFailure::NoDestination);
+    }
+    if crate::ws_relay::checks_active(state)
+        && let Some(host) = socket_host.map(str::to_string).or_else(|| host_header_host(&target))
+        && let Some(reason) = crate::ws_relay::blocked(state, &host).await
+    {
+        return Err(SendFailure::Blocked(reason));
+    }
+    let (host, port, secure) = destination(&target, Some(request));
+    let out = outbound(&target);
+    send_via(state, &host, port, secure, &out, secure.then(|| state.forward_identity(&host)).flatten(), client::connect_timeout(&state.config)).await.map_err(SendFailure::Failed)
+}
+
+/// The socket address's host a request in input JSON form names.
+fn socket_host_of(request: &Value) -> Option<&str> {
+    request.get("socketAddress").and_then(|s| s.get("host")).and_then(Value::as_str)
+}
+
+/// The host of a request's non-blank `Host` header.
+fn host_header_host(request: &HttpRequest) -> Option<String> {
+    request.first_header("host").filter(|h| !h.trim().is_empty()).map(|h| crate::replay::split_host_port(h).0)
+}
+
 /// `HttpActionHandler.refusedWebhook`: why `InetAddressValidator.validateForwardTarget` refuses a webhook (input JSON
 /// form), checked on the destination it names (`unresolvedSocketAddressFromHostHeader`: the socket address's host,
 /// else the `Host` header's); a webhook that names none is not refused here. The refusal is logged (WARN) as
 /// `<label> webhook blocked by SSRF policy:…` about `trigger`.
 pub async fn refused_webhook(state: &State, webhook: &Value, trigger: &HttpRequest, label: &str) -> Option<String> {
-    let socket_host = webhook.get("socketAddress").and_then(|s| s.get("host")).and_then(Value::as_str).map(str::to_string);
-    let host = socket_host.or_else(|| {
-        let request = request_from_json(webhook);
-        request.first_header("host").filter(|h| !h.trim().is_empty()).map(|h| crate::replay::split_host_port(h).0)
-    })?;
+    let host = socket_host_of(webhook).map(str::to_string).or_else(|| host_header_host(&request_from_json(webhook)))?;
     let reason = crate::ws_relay::blocked(state, &host).await?;
     let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} webhook blocked by SSRF policy:{{}}")).args([reason.clone()]);
     log_about(state, LogLevel::Warn, entry, trigger);

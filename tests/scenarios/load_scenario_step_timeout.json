@@ -1,0 +1,113 @@
+{
+ "properties": {
+  "metricsEnabled": "true",
+  "loadGenerationEnabled": "true",
+  "maxSocketTimeoutInMillis": "1000"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/load/.*"
+    },
+    "httpResponse": {
+     "body": "late",
+     "delay": {
+      "timeUnit": "MILLISECONDS",
+      "value": 3000
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario",
+   "note": "a step whose response comes after maxSocketTimeout",
+   "body": {
+    "name": "self",
+    "steps": [
+     {
+      "request": {
+       "method": "GET",
+       "path": "/load/slow",
+       "socketAddress": {
+        "host": "localhost",
+        "port": "{{port}}",
+        "scheme": "HTTP"
+       },
+       "headers": {
+        "Host": [
+         "localhost:{{port}}"
+        ]
+       }
+      }
+     }
+    ],
+    "profile": {
+     "stages": [
+      {
+       "vus": 1,
+       "durationMillis": 30000
+      }
+     ]
+    },
+    "maxRequests": 2
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario/start",
+   "note": "start",
+   "body": {
+    "names": [
+     "self"
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/loadScenario/self",
+   "note": "status once the run ends",
+   "pollUntil": "\"state\" : \"(COMPLETED|STOPPED)\"",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    {
+     "regex": "\"(startedAt|endedAt|elapsedMillis|p50Millis|p95Millis|p99Millis|p999Millis|observed)\" : [0-9.E-]+",
+     "replace": "\"${1}\" : <varies>"
+    },
+    {
+     "regex": "content-length: \\d+",
+     "replace": "content-length: <varies with the masked values>"
+    }
+   ]
+  },
+  {
+   "note": "the load error counter",
+   "method": "GET",
+   "path": "/mockserver/metrics",
+   "mask": [
+    {
+     "regex": "(?s)\\A.*?(mock_server_load_errors_total\\{[^\\n]*)\\n.*\\z",
+     "replace": "${1}",
+     "reason": "only the load error counter is under test"
+    },
+    "content-length: \\d+"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario/stop",
+   "note": "stop all",
+   "body": {
+    "all": true
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/mockserver/loadScenario",
+   "note": "clear"
+  }
+ ]
+}
