@@ -390,7 +390,7 @@ which would add a top-level action; in Python, `with_steps([...])`.
 | --- | --- |
 | `httpRequest` | sends a webhook, with runtime expressions resolved |
 | `httpRequestTemplate` | sends a webhook a Mustache or Velocity template builds |
-| `httpClassCallback` | calls a class a callback plugin exports ([Creating expectations](creating-expectations.md#class-callback)) |
+| `httpClassCallback` | calls a class a callback plugin exports ([Creating expectations](callbacks.md#answer-from-a-callback-plugin)) |
 | `httpObjectCallback` | calls back a client connected over WebSocket |
 
 A before-action also takes:

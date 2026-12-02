@@ -427,7 +427,7 @@ the provider and, for Bedrock, the path. It also answers embeddings that depend 
 (`"embedding": { "dimensions": 1536, "deterministicFromInput": true }`), checks structured output against a schema
 (`outputSchema`; with `enforceOutputSchema`, a reply that breaks it becomes a `502`), and injects provider errors and
 rate-limit quotas (`chaos`). [LLM response mocking](llm-response-mocking.md) has every field, and
-[Stateful scenarios](stateful-scenarios.md#multi-turn-llm-conversations) multi-turn conversations.
+[Script a conversation](llm-response-mocking.md#script-a-conversation) covers multi-turn conversations.
 
 ## Open a WebSocket
 

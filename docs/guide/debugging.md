@@ -148,7 +148,7 @@ exactly one.
 Query parameters narrow `ACTIVE_EXPECTATIONS` further; an expectation must pass all of those given:
 
 - `metadataKey`, with `metadataValue` or `metadataJsonPath`: expectations whose
-  [metadata](creating-expectations.md#metadata) matches. A text value is compared as text, any other as JSON.
+  [metadata](creating-expectations.md#label-expectations-metadata) matches. A text value is compared as text, any other as JSON.
 - `unmatched=true`: expectations no request has matched since they were created or last changed, which finds mocks
   your tests no longer use. Each server keeps its own count.
 - `offset` and `limit`: one page. The order (priority, then age) holds while the expectations do not change.
@@ -246,7 +246,7 @@ In the clients: Java's `retrieveActiveExpectations(matcher, Format.JAVA)` and
 
 ## Retrieving recorded expectations
 
-Every request the server proxies, by a [forward action](creating-expectations.md#forward-action) or as a proxy, is
+Every request the server proxies, by a [forward action](forward-actions.md) or as a proxy, is
 recorded with the response it got, and can be read back as expectations that answer the same way: a quick way to build
 mocks of a real system ([Record and replay](record-and-replay.md)). They come back in the order they were recorded.
 
@@ -448,9 +448,9 @@ the server could not classify: set [`logLevel`](configuration.md#log-level) to `
 
 ## Retrieving recorded logs
 
-The server logs every step it takes: expectations created, requests [matched](creating-expectations.md#request-matchers)
-or not, actions run ([response](creating-expectations.md#response-action),
-[forward](creating-expectations.md#forward-action), callback, [error](creating-expectations.md#error-action)), responses
+The server logs every step it takes: expectations created, requests [matched](request-matchers.md)
+or not, actions run ([response](response-actions.md),
+[forward](forward-actions.md), callback, [error](error-actions.md)), responses
 returned, clears and resets. When it proxies, the `FORWARDED_REQUEST` entry holds both the request it sent and the
 response it got.
 

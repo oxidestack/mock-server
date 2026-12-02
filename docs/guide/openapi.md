@@ -284,7 +284,7 @@ jq -n --rawfile spec orders.yaml \
 ```
 
 Without `operationId`, the matcher accepts a request for any operation. [Creating
-expectations](creating-expectations.md#openapi-request-matchers) has the matcher in every client, and
+expectations](request-matchers.md#match-the-operations-of-an-openapi-specification) has the matcher in every client, and
 [Verification](verification.md) the verifications.
 
 ## Test a running service against the specification
@@ -466,7 +466,7 @@ To load specifications at start-up, and reload them when they change, see
 
 | To | Read |
 | --- | --- |
-| match requests by operation in every client | [Creating expectations](creating-expectations.md#openapi-request-matchers) |
+| match requests by operation in every client | [Creating expectations](request-matchers.md#match-the-operations-of-an-openapi-specification) |
 | verify the requests your code sent | [Verification](verification.md) |
 | validate proxied traffic against a specification | [Contract testing](contract-testing.md) |
 | create expectations from HAR, Postman or Pact files | [Importing expectations](importing-expectations.md) |

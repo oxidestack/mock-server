@@ -674,7 +674,7 @@ content-length: 112
 - `succeedFirst` and `failRequestCount` limit the errors to a window of requests, for a failure that recovers.
 
 The same profile on a forwarded service, every other chaos field, and the order in which faults apply are on
-[Chaos testing](chaos-testing.md#graphql-error-injection).
+[Chaos testing](chaos-testing.md#return-graphql-errors).
 
 ## Mock a subscription
 
@@ -815,7 +815,7 @@ What the server does on that connection:
 
 Without a `graphqlSubscriptionFilter` the expectation is a plain scripted WebSocket: the server sends the messages as
 they are and closes. That, frame matchers, binary frames and the rest of `httpWebSocketResponse` are on
-[Creating expectations](creating-expectations.md#websocket-response).
+[Creating expectations](response-actions.md#graphql-subscriptions).
 
 ## How the data is built from a schema
 

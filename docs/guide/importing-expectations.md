@@ -284,7 +284,7 @@ content) or a bare array.
 | `fixedDelayMilliseconds`, `delayDistribution` (`fixed`, `uniform`, `lognormal`) | a delay, or a delay distribution; a log-normal one keeps its median and 99th percentile |
 | `chunkedDribbleDelay` | a chunked response with a pause between chunks |
 | `transformers: ["response-template"]` | a Mustache template, when it uses only simple references (below) |
-| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | the connection closed without an answer; the same bytes, then closed (closed only, over HTTP/2); a TCP reset ([Creating expectations](creating-expectations.md#reset-connection-error)) |
+| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | the connection closed without an answer; the same bytes, then closed (closed only, over HTTP/2); a TCP reset ([Creating expectations](error-actions.md#reset-the-connection)) |
 | `proxyBaseUrl` | a forward to that host |
 | `postServeActions`, `serveEventListeners` webhooks | [after-actions](before-and-after-actions.md), with their delay |
 | `scenarioName`, `requiredScenarioState`, `newScenarioState` | a [scenario](stateful-scenarios.md), starting in `Started` |
