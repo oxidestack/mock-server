@@ -215,8 +215,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/oauth2.md`
 - `docs/guide/saml.md`
 - `docs/guide/scim.md`
-- `docs/guide/wasm-rules.md`
-- `docs/guide/extensions.md`
 - `docs/guide/ai-overview.md`
 - `docs/guide/mcp-setup.md`
 - `docs/guide/mcp-tools.md`

@@ -1,122 +1,260 @@
-# WASM custom rules
+# WASM rules
 
-How to match requests, and shape responses, with WebAssembly modules: logic too complex for the built-in matchers,
-written in any language that compiles to WASM and run in a sandbox inside the server.
+A WASM rule is a WebAssembly module you upload to mock-server and name in a request matcher. The server runs it
+against each request the matcher sees, and the module decides whether the request matches; it can also change the
+response the expectation answers with. Use one when the condition is code rather than a pattern: a sum over the items
+of an order, a checksum, a rule shared with the service you are mocking. Write it in any language that compiles to a
+standalone WebAssembly module, such as Rust or TinyGo.
 
 <!-- example-env: MOCKSERVER_WASM_ENABLED=true -->
 
-## WASM custom body matchers
+```mermaid
+sequenceDiagram
+    accTitle: A WASM rule decides whether an order request matches
+    participant T as Your test
+    participant M as mock-server
+    participant W as gift-wrap module
+    participant C as Code under test
+    T->>M: PUT /mockserver/wasm/modules?name=gift-wrap
+    T->>M: PUT /mockserver/expectation, body type WASM
+    C->>M: POST /orders
+    M->>W: match(0, body length)
+    W-->>M: 1
+    M-->>C: 201 Created
+```
 
-The server supports WebAssembly (WASM) modules as custom body matchers. You write the matching logic in any language
-that compiles to WASM (Rust, C, Go, AssemblyScript and others) and upload the compiled module to the server at
-runtime.
+The examples on this page mock an order service. Orders that ask for gift wrapping, `"giftWrap":true` in the body, get
+an answer of their own; a WASM rule recognises them.
 
-The real constraint behind "any language" is the module's shape: it must be a **standalone core-WASM** module with
-**no WASI imports** (the server provides no host functions, so a module that imports WASI, or anything else, does not
-instantiate and the match fails closed). It must export `match` (or `match_request`) and use a single linear memory.
-In practice this means compiling for a freestanding, no-WASI target: for example Rust's `wasm32-unknown-unknown` (not
-`wasm32-wasi`), or a TinyGo `-target=wasm-unknown` build.
+## Turn WASM rules on
 
-The module runs in a WebAssembly interpreter inside the server ([wasmi](https://github.com/wasmi-labs/wasmi)), so no
-native libraries or compilers are involved. It is sandboxed: it cannot reach the host's file system, its network or
-the server's memory.
-
-> [!NOTE]
-> **Only in this server.** MockServer runs the module in chicory, a WebAssembly interpreter written in Java; this
-> server runs it in wasmi. The module ABI, the limits and the fail-closed behaviour below are the same.
-
-### Enabling WASM support
-
-WASM body matching is off by default. Turn it on with:
+WASM rules are off by default. Start the server with `wasmEnabled` set to `true`:
 
 ```sh
-# environment variable
-MOCKSERVER_WASM_ENABLED=true
-
-# system property, on the server's command line
--Dmockserver.wasmEnabled=true
-
-# properties file
-mockserver.wasmEnabled=true
+docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-### Writing a WASM matcher module
+With the binary, set the same environment variable, or pass `-Dmockserver.wasmEnabled=true`. While it is off, every
+`/mockserver/wasm/` endpoint answers `403 Forbidden` with `WASM support is disabled; set wasmEnabled=true to enable`,
+and a WASM matcher matches nothing.
 
-The module must export a function called `match` with this signature:
+## Write a matcher
 
-```text
-;; WAT (WebAssembly Text Format)
-(module
-  (memory (export "memory") 1)
-  (func $match (export "match") (param $ptr i32) (param $len i32) (result i32)
-    ;; Read $len bytes from linear memory starting at $ptr
-    ;; Return 1 for match, 0 for no match
-    i32.const 1  ;; always matches (example)
-  )
-)
-```
+The smallest rule exports a function `match` that takes a pointer and a length and returns an `i32`. Before calling it,
+the server writes the request body, as UTF-8, at offset `0` of the module's memory, and passes `0` and the body's
+length. A non-zero result means the request matches.
 
-**Full runnable examples:** MockServer's repository has
-[WASM custom-rule examples](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm) that
-implement the *same* body matcher in both
-[Rust](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/rust) and
-[Go](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/go), with a prebuilt `.wasm`, the
-WASM ABI contract and build instructions. They run on this server unchanged.
-
-Before calling `match`, the server writes the HTTP request body (UTF-8) into the module's linear memory at offset 0.
-`$ptr` is 0 and `$len` is the byte length of the body.
-
-#### Rust example
+This Rust crate is the gift-wrap rule:
 
 ```rust
-#[no_mangle]
+#![no_std]
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
+}
+
+const GIFT_WRAP: &[u8] = b"\"giftWrap\":true";
+
+/// Called with the request body at `ptr`; 1 means the request matches.
 #[export_name = "match"]
-pub extern "C" fn match_fn(ptr: *const u8, len: usize) -> i32 {
-    let body = unsafe { std::slice::from_raw_parts(ptr, len) };
-    let body_str = std::str::from_utf8(body).unwrap_or("");
-    if body_str.contains("expected_value") { 1 } else { 0 }
+pub extern "C" fn matches(ptr: i32, len: i32) -> i32 {
+    if len <= 0 {
+        return 0;
+    }
+    let body = unsafe { core::slice::from_raw_parts(ptr as *const u8, len as usize) };
+    body.windows(GIFT_WRAP.len()).any(|w| w == GIFT_WRAP) as i32
 }
 ```
 
-> [!NOTE]
-> When compiling Rust to WASM, export the function as `match` (you may need `#[export_name = "match"]`, since `match`
-> is a Rust keyword).
+`match` is a Rust keyword, hence `#[export_name = "match"]`. Build it as a `cdylib` for the `wasm32-unknown-unknown`
+target, with `panic = "abort"` in the release profile:
 
-### Matching on method, path, query parameters, headers and cookies (richer ABI)
+```toml
+[lib]
+crate-type = ["cdylib"]
 
-The body-only `match` export sees only the request body. If you also need the request's **method**, **path**,
-**query-string parameters**, **headers** or **cookies**, export a function called `match_request` instead. The server
-prefers `match_request` when it is there and falls back to `match` otherwise, so body-only modules keep working.
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+```
 
-Instead of the body, the server writes a UTF-8 **JSON envelope** into linear memory at offset 0 and calls
-`match_request(0, len)`:
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/gift_wrap.wasm .
+```
+
+What a module must be, whatever the language:
+
+- a core WebAssembly module, with one linear memory exported as `memory`;
+- **no imports**. The server gives a module no host functions, WASI included, so a module that imports anything cannot
+  be instantiated. Build for a freestanding target: Rust's `wasm32-unknown-unknown` (not a WASI target), TinyGo's
+  `-target=wasm-unknown`.
+
+The `mock-server/mockserver-monorepo` repository has more rules under
+[`examples/wasm`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm), in Rust and Go, each
+with a prebuilt `.wasm`; they run on this server unchanged.
+
+## Upload it and use it
+
+Upload the module under a name. The body of the request is the module's bytes:
+
+<!-- example-setup
+printf 'AGFzbQEAAAABBwFgAn9/AX8DAgEABQMBABAGCQF/AUGAgMAACwcSAgZtZW1vcnkCAAVtYXRjaAAACl0BWwACQCABQQ9IDQAgAUEBaiEBA0ACQCAAKQAAQqLOpbPG7pW54QCFIABBB2opAABC4eCJ0cPO3LrlAIWEUEUNAEEBDwsgAEEBaiEAIAFBf2oiAUEPSw0ACwtBAAs=' | base64 -d > gift_wrap.wasm
+printf 'AGFzbQEAAAABDQJgAn9/AX9gAn9/AX4DAwIAAQUDAQARBgkBfwFBgIDAAAsHIwMGbWVtb3J5AgAFbWF0Y2gAAA5zaGFwZV9yZXNwb25zZQABCm0CWwACQCABQQ9IDQAgAUEBaiEBA0ACQCAAKQAAQqLOpbPG7pW54QCFIABBB2opAABC4eCJ0cPO3LrlAIWEUEUNAEEBDwsgAEEBaiEAIAFBf2oiAUEPSw0ACwtBAAsPAEGAgMCAAK1CIIZCN4QLC0ABAEGAgMAACzd7InN0YXR1c0NvZGUiOjIwMiwiaGVhZGVycyI6eyJYLUdpZnQtV3JhcCI6WyJyaWJib24iXX19' | base64 -d > gift_wrap_shape.wasm
+-->
+
+```bash status=201
+curl -i -X PUT "http://localhost:1080/mockserver/wasm/modules?name=gift-wrap" --data-binary @gift_wrap.wasm
+```
+
+```text
+{"status":"loaded","moduleName":"gift-wrap"}
+```
+
+Uploading under a name that is taken replaces that module. The bytes are not checked on upload: a file that is not a
+module is stored, and then never matches.
+
+Then name the module in a body matcher, `"type": "WASM"`. The matcher's other fields still apply, so this expectation
+answers `POST /orders` with a gift-wrapped order:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+import static org.mockserver.model.HttpRequest.request;
+import static org.mockserver.model.HttpResponse.response;
+import static org.mockserver.model.WasmBody.wasmBody;
+
+import org.mockserver.client.MockServerClient;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer
+    .when(
+        request()
+            .withMethod("POST")
+            .withPath("/orders")
+            .withBody(wasmBody("gift-wrap"))
+    )
+    .respond(
+        response()
+            .withStatusCode(201)
+            .withBody("{\"id\": \"o-17\", \"wrapping\": \"queued\"}")
+    );
+```
+
+**JavaScript**
+
+```javascript
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+await mockServer.mockAnyResponse({
+  httpRequest: {
+    method: 'POST',
+    path: '/orders',
+    body: { type: 'WASM', moduleName: 'gift-wrap' },
+  },
+  httpResponse: {
+    statusCode: 201,
+    body: JSON.stringify({ id: 'o-17', wrapping: 'queued' }),
+  },
+});
+```
+
+**Python**
+
+```python
+from mockserver import MockServerClient, HttpRequest, HttpResponse, WasmBody
+
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.when(
+    HttpRequest(method="POST", path="/orders", body=WasmBody(module_name="gift-wrap"))
+).respond(
+    HttpResponse(status_code=201, body='{"id": "o-17", "wrapping": "queued"}')
+)
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/orders",
+    "body": { "type": "WASM", "moduleName": "gift-wrap" }
+  },
+  "httpResponse": {
+    "statusCode": 201,
+    "body": "{\"id\": \"o-17\", \"wrapping\": \"queued\"}"
+  }
+}'
+```
+
+<!-- /tabs -->
+
+An order with gift wrapping matches; one without does not, and with no other expectation gets `404`:
+
+```bash status=201,404
+curl -i -X POST http://localhost:1080/orders -d '{"sku": "42", "giftWrap":true}'
+curl -i -X POST http://localhost:1080/orders -d '{"sku": "42", "giftWrap":false}'
+```
+
+## Try a module before you use it
+
+`POST /mockserver/wasm/test` runs a module against a sample request and says whether it matched, without storing the
+module or creating an expectation. Give either `module`, the module's bytes in base64, or `moduleName`, a module
+already uploaded:
+
+```bash
+curl -s -X POST http://localhost:1080/mockserver/wasm/test -d "{
+  \"module\": \"$(base64 < gift_wrap.wasm | tr -d '\n')\",
+  \"request\": { \"method\": \"POST\", \"path\": \"/orders\", \"body\": \"{\\\"giftWrap\\\":true}\" }
+}"
+```
+
+```text
+{"matched":true}
+```
+
+`request` takes `method`, `path`, `body`, `headers` and `queryStringParameters` (an array of values, or one value,
+per name) and `cookies` (one value per name); left out, the request is empty. A module that cannot run answers
+`{"matched":false}`, as it would when matching. A `moduleName` that is not uploaded answers `404`, and a request with
+neither field `400`.
+
+## Match on more than the body
+
+A module that exports `match_request` instead of `match` sees the whole request. The server prefers `match_request`
+when a module has both. It writes a JSON **request envelope** at offset `0` and calls `match_request(0, length)`:
 
 ```json
 {
   "version": 2,
   "method": "POST",
   "path": "/orders",
-  "queryStringParameters": { "tenant": ["acme"] },
-  "headers": { "X-Tenant": ["acme"], "Accept": ["application/json"] },
-  "cookies": { "session": "abc123" },
-  "body": "..."
+  "queryStringParameters": { "store": ["berlin"] },
+  "headers": { "X-Tenant": ["acme"], "Content-Type": ["application/json"] },
+  "cookies": { "session": "c1f3" },
+  "body": "{\"sku\": \"42\", \"giftWrap\":true}"
 }
 ```
 
-Each query-parameter and header name maps to an array of values (so repeated parameters and multi-valued headers are
-kept); each cookie name maps to its single value; `body` is the request body, or `null` when there is none. The
-top-level `version` is the envelope's version (2).
+Query parameters and headers map each name to a list of values; a cookie maps to one value; `body` is `null` when the
+request has none. The envelope only gains fields: a later `version` adds top-level fields and keeps these, so a module
+that ignores fields it does not know keeps working.
 
-The envelope is **versioned and backward compatible**: newer versions only *add* top-level fields. Version 2 added
-`version`, `queryStringParameters` and `cookies` to the original `method`, `path`, `headers` and `body`. A module
-written for an older version ignores the fields it does not know, so it keeps working.
-
-#### Authoring SDK
-
-To save you parsing that envelope by hand, MockServer's repository has a small, dependency-free Rust crate,
-`mockserver-wasm-sdk`, with typed accessors (`req.method()`, `req.path()`, `req.query_param("tenant")`,
-`req.header("X-Tenant")`, `req.cookie("session")`, `req.body()`, `req.version()`) and an `export_match_request!` macro
-that wires up the ABI:
+The `mockserver-wasm-sdk` crate in the same
+[`examples/wasm`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/sdk-rust) directory reads
+the envelope for you, with no dependencies and no `std`. `Request` has `method()`, `path()`, `header(name)` (any case),
+`query_param(name)`, `cookie(name)`, `body()`, `field(name)` (a top-level JSON field of the body) and `version()`, and
+`export_match_request!` exports the function. A rule that gift-wraps only for one tenant:
 
 ```rust
 #![no_std]
@@ -125,262 +263,149 @@ use mockserver_wasm_sdk::{export_match_request, Request};
 fn rule(req: &Request) -> bool {
     req.method() == "POST"
         && req.path() == "/orders"
-        && req.query_param("tenant") == Some("acme")
-        && req.cookie("session") == Some("abc123")
+        && req.header("X-Tenant") == Some("acme")
+        && req.body().is_some_and(|b| b.contains("\"giftWrap\":true"))
 }
 
 export_match_request!(rule);
 ```
 
-`query_param` and `cookie` need envelope version 2; against an older server they return `None`, so the rule stays
-backward compatible.
+`query_param` and `cookie` read fields added in envelope version 2; on an envelope without them they return `None`.
 
-See the [SDK crate](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/sdk-rust) and the
-sample modules (each with a prebuilt `.wasm`):
-[method + path + header](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/rust-request)
-and
-[method + path + query parameter + cookie](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/rust-request-v2).
+## Change the response
 
-### Computing the response (response shaping)
-
-A module can also **compute the response**, not only match the request. If it exports an optional `shape_response`
-function, the server calls it *after* a match, passing the response the matched expectation would return, and applies
-what the module returns: dynamic responses generated in WASM. A module without this export stays a pure matcher; a
-module can export **both** `match_request` and `shape_response`, to match first and then shape.
-
-The server writes a JSON **shape envelope** into linear memory and calls `shape_response(0, len)`. It nests the same
-request envelope the matcher sees under `request`, and the response the expectation would return under `response`:
+A module that also exports `shape_response` can change the response of the expectation it matched for. After a match,
+the server writes a **shape envelope**, the request envelope and the response the expectation would send, and calls
+`shape_response(0, length)`:
 
 ```json
 {
   "version": 3,
-  "request":  { "version": 2, "method": "POST", "path": "/shape", "headers": {}, "body": "{}" },
-  "response": { "statusCode": 201, "headers": { "Content-Type": ["application/json"] }, "body": "{\"name\":\"acme\"}" }
+  "request": { "version": 2, "method": "POST", "path": "/orders", "body": "{\"giftWrap\":true}" },
+  "response": { "statusCode": 201, "headers": {}, "body": "{\"id\": \"o-17\", \"wrapping\": \"queued\"}" }
 }
 ```
 
-The module returns a response, possibly partial, `{ "statusCode", "headers", "body" }`: a returned `statusCode`
-replaces the status, each returned header is merged in (replacing a header of the same name, leaving the others), and a
-returned `body` replaces the body. Anything left out is unchanged, and returning nothing leaves the response as it was.
+The function returns an `i64`: the address of a JSON object in its memory in the high 32 bits, its length in the low
+32 bits, or `0` to leave the response alone. The object holds the changes: a `statusCode` replaces the status, each
+header in `headers` replaces the header of that name and leaves the others, a `body` replaces the body. A field left
+out is unchanged.
 
-The `mockserver-wasm-sdk` crate makes this easy with a `ShapeEnvelope` reader and a `ResponseBuilder`. This module
-matches `POST /shape`, adds an `X-Shaped` header and rewrites the JSON body:
+This version of the gift-wrap module answers `202` and adds a header, and keeps the body:
 
 ```rust
-#![no_std]
-use mockserver_wasm_sdk::{export_match_and_shape_response, write_parts, Request, ResponseBuilder, ShapeEnvelope};
+static SHAPED: &[u8] = br#"{"statusCode":202,"headers":{"X-Gift-Wrap":["ribbon"]}}"#;
 
-fn matches(req: &Request) -> bool {
-    req.method() == "POST" && req.path() == "/shape"
-}
-
-fn shape(env: &ShapeEnvelope, out: ResponseBuilder) -> i64 {
-    let mut buf = [0u8; 1024];
-    let original = env.response().body_unescaped(&mut buf).unwrap_or("{}");
-    let name = Request::new(original.as_bytes()).field("name").unwrap_or("world");
-    let mut greeting = [0u8; 256];
-    let body = write_parts(&mut greeting, &["{\"greeting\":\"Hello, ", name, "!\",\"shaped\":true}"]);
-    out.status(200).header("X-Shaped", "true").body(body).finish()
-}
-
-export_match_and_shape_response!(matches, shape);
-```
-
-Response shaping is **fail-safe**: if a module traps, returns invalid JSON, or returns more than 1 MiB, the server
-keeps the original (unshaped) response and logs a warning once per module; a broken module never breaks the request.
-See the
-[response-shaping sample module](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/wasm/rust-shape-response).
-
-### Uploading a WASM module
-
-Upload a compiled module with the REST API. The module here, `my_matcher.wasm`, is the always-matching WAT module
-above, compiled:
-
-<!-- example-setup
-printf 'AGFzbQEAAAABBwFgAn9/AX8DAgEABQMBAAEHEgIGbWVtb3J5AgAFbWF0Y2gAAAoGAQQAQQEL' | base64 -d > my_matcher.wasm
--->
-
-```bash
-# Upload a WASM module named "myMatcher"
-curl -X PUT "http://localhost:1080/mockserver/wasm/modules?name=myMatcher" \
-  --data-binary @my_matcher.wasm
-```
-
-The server answers `201` with `{"status":"loaded","moduleName":"myMatcher"}`.
-
-### Using a WASM body matcher in an expectation
-
-```json expectation
-{
-  "httpRequest": {
-    "method": "POST",
-    "path": "/api/data",
-    "body": {
-      "type": "WASM",
-      "moduleName": "myMatcher"
-    }
-  },
-  "httpResponse": {
-    "statusCode": 200,
-    "body": "matched by WASM rule"
-  }
+#[export_name = "shape_response"]
+pub extern "C" fn shape_response(_ptr: i32, _len: i32) -> i64 {
+    ((SHAPED.as_ptr() as i64) << 32) | SHAPED.len() as i64
 }
 ```
 
-A request the module matches gets that response:
+Upload it under the same name, and the same order now gets the shaped response:
+
+```bash status=201
+curl -i -X PUT "http://localhost:1080/mockserver/wasm/modules?name=gift-wrap" --data-binary @gift_wrap_shape.wasm
+```
+
+```bash status=202
+curl -i -X POST http://localhost:1080/orders -d '{"sku": "42", "giftWrap":true}'
+```
+
+```text
+HTTP/1.1 202 Accepted
+X-Gift-Wrap: ribbon
+connection: keep-alive
+content-length: 33
+
+{"id":"o-17","wrapping":"queued"}
+```
+
+Shaping applies to an `httpResponse` action whose matcher's body is the module. The SDK has `ShapeEnvelope` to read the
+envelope, `ResponseBuilder` to write the changes, and `export_match_and_shape_response!` to export both functions.
+
+To preview shaping, give `/mockserver/wasm/test` a `response` too; the answer adds `shaped`, the changes the module
+returns, or `null` when it does not shape:
 
 ```bash
-curl -X POST "http://localhost:1080/api/data" -d 'any body'
+curl -s -X POST http://localhost:1080/mockserver/wasm/test -d '{
+  "moduleName": "gift-wrap",
+  "request": { "body": "{\"giftWrap\":true}" },
+  "response": { "statusCode": 201, "body": "{\"id\": \"o-17\"}" }
+}'
 ```
 
-### Managing WASM modules
+```text
+{"matched":true,"shaped":{"statusCode":202,"headers":{"X-Gift-Wrap":["ribbon"]},"body":null}}
+```
 
-#### List loaded modules
+## Manage modules
+
+List the uploaded modules:
 
 ```bash
-curl http://localhost:1080/mockserver/wasm/modules
-# Returns: [ "myMatcher" ]
+curl -s http://localhost:1080/mockserver/wasm/modules
 ```
 
-#### Remove a module
+```text
+[ "gift-wrap" ]
+```
+
+Remove one; a name that is not uploaded answers `404`:
 
 ```bash
-curl -X DELETE "http://localhost:1080/mockserver/wasm/modules?name=myMatcher"
+curl -i -X DELETE "http://localhost:1080/mockserver/wasm/modules?name=gift-wrap"
 ```
 
-`PUT /mockserver/reset` also clears every WASM module.
+`PUT /mockserver/reset` removes every module along with the expectations. The [dashboard](dashboard.md) has a page
+that uploads, lists and removes modules.
 
-#### Test a module against a sample request
+## When a module fails
 
-To check what a module does before using it in an expectation, `POST` the module and a sample request to
-`/mockserver/wasm/test`. This suits IDE integrations and quick local iteration: it runs the module against your sample
-and says whether it matched, without storing the module or creating an expectation.
+A WASM rule **fails closed**. A module that is not uploaded, cannot be instantiated, has no `match` or `match_request`,
+traps, or runs out of time does not match, and the server goes on to the next expectation; a broken module never
+answers a request by accident.
 
-```sh nocheck
-curl -X POST "http://localhost:1080/mockserver/wasm/test" \
-  -H "Content-Type: application/json" \
-  -d '{
-        "module": "<base64-encoded .wasm>",
-        "request": {
-          "method": "POST",
-          "path": "/orders",
-          "queryStringParameters": { "tenant": ["acme"] },
-          "headers": { "X-Tenant": ["acme"] },
-          "cookies": { "session": "abc123" },
-          "body": "{}"
-        }
-      }'
-# Returns: {"matched":true}
-```
+Shaping **fails safe**. A module that traps, returns something that is not a JSON object, an address outside its
+memory or more than 1 MiB leaves the response as the expectation had it, and the server logs a warning, once per
+module.
 
-With the module above, base64-encoded:
+Each call has a time limit, `wasmExecutionTimeoutMillis`, 5 seconds by default, counted from instantiating the module
+to the end of the call. A call that runs past it is stopped and counts as no match, so a rule stuck in a loop cannot
+hold up the server. `0` removes the limit.
 
-```bash
-curl -X POST "http://localhost:1080/mockserver/wasm/test" \
-  -H "Content-Type: application/json" \
-  -d '{
-        "module": "AGFzbQEAAAABBwFgAn9/AX8DAgEABQMBAAEHEgIGbWVtb3J5AgAFbWF0Y2gAAAoGAQQAQQEL",
-        "request": { "method": "POST", "path": "/orders", "body": "{}" }
-      }'
-```
+## Sandbox
 
-Give either `module` (the base64-encoded WASM bytes) or `moduleName` (a module already uploaded). The `request` is
-optional and defaults to an empty, body-only request; in it, `queryStringParameters` and `headers` take an array of
-values (or a single value) per name, and `cookies` a single value per name. As in live matching, this fails closed: an
-invalid module returns `{"matched":false}`, not an error.
+Each call runs in a fresh instance in an interpreter inside the server, wasmi. A module has no imports, so it reaches
+nothing outside its own memory: not the file system, not the network, not the server's state. Its memory is limited to
+`wasmMaxMemoryPages` pages of 64 KiB, 16 MiB by default; a module that asks for more is not instantiated.
 
-To also preview **response shaping**, include a candidate `response` (`{ "statusCode", "headers", "body" }`). The
-result then carries a `shaped` field with the response the module would produce, or `null` when the module does not
-shape:
+The `/mockserver/wasm/` endpoints are part of the control plane: with
+[control plane authentication](control-plane-auth.md) on, uploading, listing, removing and testing modules need
+credentials. Anyone who can upload a module can run code in the sandbox on every request its expectations see, so keep
+`wasmEnabled` off where untrusted clients reach the control plane.
 
-```sh nocheck
-curl -X POST "http://localhost:1080/mockserver/wasm/test" \
-  -H "Content-Type: application/json" \
-  -d '{
-        "module": "<base64-encoded .wasm>",
-        "request":  { "method": "POST", "path": "/shape" },
-        "response": { "statusCode": 201, "headers": { "Content-Type": ["application/json"] }, "body": "{\"name\":\"acme\"}" }
-      }'
-# Returns: {"matched":true,"shaped":{"statusCode":200,"headers":{"X-Shaped":["true"]},"body":"{\"greeting\":\"Hello, acme!\",\"shaped\":true}"}}
-```
+## Reference
 
-The two `<base64-encoded .wasm>` examples need a module of your own in place of the placeholder.
+| Property | Default | What it sets |
+| --- | --- | --- |
+| `wasmEnabled` | `false` | whether modules can be uploaded and matched |
+| `wasmMaxMemoryPages` | `256` (16 MiB) | the most 64 KiB memory pages a module may use |
+| `wasmExecutionTimeoutMillis` | `5000` | the time limit of one call, in milliseconds; `0` for none |
 
-### Configuration properties
+Each is also an environment variable (`MOCKSERVER_WASM_ENABLED`, `MOCKSERVER_WASM_MAX_MEMORY_PAGES`,
+`MOCKSERVER_WASM_EXECUTION_TIMEOUT_MILLIS`), a system property and a line of the properties file
+([Configuration](configuration.md)).
 
-| Property | Environment variable | Default | Description |
-| --- | --- | --- | --- |
-| `mockserver.wasmEnabled` | `MOCKSERVER_WASM_ENABLED` | `false` | Turn WASM body matching on. Must be `true` to upload, list, delete or match with WASM modules. When `false`, the control-plane endpoints answer `403` and the matchers return no match. |
-| `mockserver.wasmMaxMemoryPages` | `MOCKSERVER_WASM_MAX_MEMORY_PAGES` | `256` | The most WASM linear memory pages (64 KiB each). The default, 256, is 16 MiB. Enforced when the module is instantiated. |
-| `mockserver.wasmExecutionTimeoutMillis` | `MOCKSERVER_WASM_EXECUTION_TIMEOUT_MILLIS` | `5000` | The longest a single module call may run; [WASM configuration](#wasm-configuration) has the details. |
+| Endpoint | Does | Answers |
+| --- | --- | --- |
+| `PUT /mockserver/wasm/modules?name=<name>` | uploads the body as module `<name>` | `201`, `{"status":"loaded","moduleName":"<name>"}`; `400` without `name` |
+| `GET /mockserver/wasm/modules` | lists the module names | `200`, a JSON array |
+| `DELETE /mockserver/wasm/modules?name=<name>` | removes a module | `200`; `404` when there is none |
+| `POST /mockserver/wasm/test` | runs a module against a sample request | `200`, `{"matched":…}` and `shaped` when a `response` was given |
 
-### Error handling
-
-WASM matching **fails closed**. If anything goes wrong while matching (the module is not found, the WASM binary is
-invalid, the module traps, the `match` export is missing), the matcher returns **no match** rather than an error, so a
-broken module cannot disrupt other expectations.
-
-### Security
-
-- Modules run in the interpreter's sandbox: they cannot reach the host's file system, its network or the server's
-  internals.
-- Linear memory is capped at `wasmMaxMemoryPages` pages (default 256, 16 MiB) to prevent resource exhaustion; the limit
-  is enforced when the module is instantiated.
-- The feature is opt-in (off by default). When `wasmEnabled` is `false`, every WASM control-plane endpoint (upload,
-  list, delete, test) answers **403 Forbidden** with `WASM support is disabled; set wasmEnabled=true to enable`, and
-  WASM body matchers always return **no match**.
-- Every WASM control-plane endpoint is subject to the server's
-  [control plane authentication](control-plane-auth.md#control-plane-authentication).
-
-## WASM configuration
-
-Each property can be set as a system property (`-Dmockserver.<name>=...` on the server's command line), an
-environment variable, or in the properties file ([Configuration](configuration.md)).
-
-### Enable WASM body matching
-
-Turn WASM body matching on or off. When on, users can upload WebAssembly modules as custom body matchers. Modules run
-in an interpreter inside the server and are sandboxed from the host.
-
-- Type: `boolean`, default `false`
-- Java code: `ConfigurationProperties.wasmEnabled(boolean enable)`
-- System property: `-Dmockserver.wasmEnabled=...`
-- Environment variable: `MOCKSERVER_WASM_ENABLED=...`
-- Property file: `mockserver.wasmEnabled=...`
-- Example: `-Dmockserver.wasmEnabled="true"`
-
-### WASM maximum memory pages
-
-The most WASM linear memory pages allowed per module. Each page is 64 KiB, so the default of 256 pages allows up to
-16 MiB of linear memory per module. Raise it if your modules process large request bodies.
-
-- Type: `int`, default `256`
-- Java code: `ConfigurationProperties.wasmMaxMemoryPages(int pages)`
-- System property: `-Dmockserver.wasmMaxMemoryPages=...`
-- Environment variable: `MOCKSERVER_WASM_MAX_MEMORY_PAGES=...`
-- Property file: `mockserver.wasmMaxMemoryPages=...`
-- Example: `-Dmockserver.wasmMaxMemoryPages="512"`
-
-### WASM execution timeout
-
-The longest, in milliseconds, a single module call may run before it is stopped. WASM rules run while the server
-matches a request, so a module with an infinite loop would otherwise hold that request indefinitely and could
-eventually stop the server serving requests at all.
-
-A module that exceeds the limit is stopped and treated as *not* matching, so a runaway rule fails safe rather than
-blocking. The default of `5000` (5 seconds) is far longer than any normal rule needs. Set it to `0` to remove the
-limit.
-
-- Type: `long`, default `5000`
-- Java code: `ConfigurationProperties.wasmExecutionTimeoutMillis(long timeoutMillis)`
-- System property: `-Dmockserver.wasmExecutionTimeoutMillis=...`
-- Environment variable: `MOCKSERVER_WASM_EXECUTION_TIMEOUT_MILLIS=...`
-- Property file: `mockserver.wasmExecutionTimeoutMillis=...`
-- Example: `-Dmockserver.wasmExecutionTimeoutMillis="1000"`
-
----
-
-*Derived from MockServer's documentation, [WASM Custom Rules](https://www.mock-server.com/mock_server/wasm_rules.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| Export | Called with | Returns |
+| --- | --- | --- |
+| `match(ptr, len) -> i32` | the request body | non-zero to match |
+| `match_request(ptr, len) -> i32` | the request envelope; preferred over `match` | non-zero to match |
+| `shape_response(ptr, len) -> i64` | the shape envelope, after a match | address and length of the changes, or `0` |
