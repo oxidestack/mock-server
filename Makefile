@@ -89,7 +89,7 @@ plugins:
 MOCK_SERVER_BIN ?=
 .PHONY: docs-check
 docs-check:
-	$(PY) tools/docs/pages.py
+	$(PY) tools/docs/pages.py --strict
 	@if [ -z "$(MOCK_SERVER_BIN)" ]; then cargo build --locked --release --bin mock-server; fi
 	$(PY) tools/docs/examples.py --bin "$(or $(MOCK_SERVER_BIN),$(or $(CARGO_TARGET_DIR),target)/release/mock-server)"
 
