@@ -39,9 +39,9 @@ pub fn scan(text: &str, prefix: &[String], ctx: &Context) -> Vec<Finding> {
     };
     let mut findings = vec![Finding::new(rules::PACKAGING_HELM, Severity::Info, 1, "mockserver chart values", "the upstream chart works with image.repositoryNameAndTag set to the mock-server image; app.jvmOptions follows the jvm.options rules")];
     if let Some(image) = at(&["image", "repositoryNameAndTag"]) {
-        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string()));
+        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string(), image.value.as_ref().and_then(|v| v.text_span(text))));
     } else if let Some(repository) = at(&["image", "repository"]) {
-        findings.push(Finding::new(rules::IMAGE_REFERENCE, Severity::Rewrite, repository.line, format!("{}/mockserver:mockserver-<appVersion>", repository.text()), "set image.repositoryNameAndTag to the mock-server image once it has a published name").key(repository.path_string()));
+        findings.push(Finding::new(rules::IMAGE_REFERENCE, Severity::Action, repository.line, format!("{}/mockserver:mockserver-<appVersion>", repository.text()), format!("set image.repositoryNameAndTag to {}:{}", rules::IMAGE, crate::control::VERSION)).key(repository.path_string()));
     }
     if let Some(snapshot) = at(&["image", "snapshot"]).filter(|e| e.text() == "true") {
         findings.push(Finding::new(rules::IMAGE_REFERENCE, Severity::Warn, snapshot.line, "image.snapshot: true", "the snapshot variant has no counterpart: the plain image is the target").key(snapshot.path_string()));
@@ -172,6 +172,7 @@ mod tests {
         assert_eq!(found, [
             (rules::PACKAGING_HELM, Severity::Info, 1),
             (rules::IMAGE_REFERENCE, Severity::Rewrite, 2),
+            (rules::IMAGE_REFERENCE, Severity::Warn, 2),
             (rules::JVM_MEMORY, Severity::Info, 4),
             (rules::JVM_PROPERTY, Severity::Rewrite, 4),
             (rules::CONFIG_KEY, Severity::Info, 4),

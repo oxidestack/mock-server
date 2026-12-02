@@ -31,7 +31,7 @@ pub fn container_findings(text: &str, entries: &[Entry], doc: usize, container: 
     };
     let mut findings = Vec::new();
     if let Some(image) = at("image") {
-        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string()));
+        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string(), image.value.as_ref().and_then(|v| v.text_span(text))));
     }
     if let Some(env) = at("env") {
         findings.extend(env_findings(text, entries, env, ctx));
@@ -142,7 +142,7 @@ mod tests {
     fn a_mockserver_container_is_read_and_rewritten() {
         let found = scan(DEPLOYMENT, &Context::default());
         let rules: Vec<(&str, usize)> = found.iter().map(|f| (f.rule, f.line)).collect();
-        assert_eq!(rules, [(rules::IMAGE_REFERENCE, 8), (rules::JVM_PROPERTY, 10), (rules::CONFIG_KEY, 10), (rules::JVM_MEMORY, 10), (rules::CONFIG_KEY, 12), (rules::CLASSPATH_LIBS, 17)]);
+        assert_eq!(rules, [(rules::IMAGE_REFERENCE, 8), (rules::IMAGE_REFERENCE, 8), (rules::JVM_PROPERTY, 10), (rules::CONFIG_KEY, 10), (rules::JVM_MEMORY, 10), (rules::CONFIG_KEY, 12), (rules::CLASSPATH_LIBS, 17)]);
         let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
         let rewritten = super::super::apply_edits(DEPLOYMENT, &edits).unwrap();
         assert!(rewritten.contains("              value: \"-Xmx128m\"\n            - name: MOCKSERVER_SERVER_PORT\n              value: \"1080\"\n            - name: MOCKSERVER_MAX_EXPECTATIONS\n              value: \"100\"\n          args:"), "{rewritten}");
@@ -153,7 +153,7 @@ mod tests {
     fn a_variable_left_empty_is_removed() {
         let text = "kind: Pod\nspec:\n  containers:\n  - image: mockserver/mockserver\n    env:\n    - name: JAVA_OPTS\n      value: -Dmockserver.logLevel=WARN\n";
         let edits: Vec<_> = scan(text, &Context::default()).into_iter().flat_map(|f| f.edits).collect();
-        assert_eq!(super::super::apply_edits(text, &edits).unwrap(), "kind: Pod\nspec:\n  containers:\n  - image: mockserver/mockserver\n    env:\n    - name: MOCKSERVER_LOG_LEVEL\n      value: \"WARN\"\n");
+        assert_eq!(super::super::apply_edits(text, &edits).unwrap(), "kind: Pod\nspec:\n  containers:\n  - image: quay.io/oxidestack/mock-server\n    env:\n    - name: MOCKSERVER_LOG_LEVEL\n      value: \"WARN\"\n");
     }
 
     #[test]

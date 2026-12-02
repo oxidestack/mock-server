@@ -129,7 +129,7 @@ fn write_rewrites_in_place_and_keeps_the_originals() {
     assert_eq!(std::fs::read_to_string(repo.join("pom.xml")).unwrap(), std::fs::read_to_string(Path::new(REPO).join("pom.xml")).unwrap());
     // a second run finds nothing more to rewrite, and skips the .orig copies
     let again = run(&["--write", "--fail-on", "blocker", repo.to_str().unwrap()]);
-    assert!(again.out.contains("summary: 4 rewrite, "), "only the two image references and the two dashboards (not replaced without --replace-dashboards) are left: {}", again.out);
+    assert!(again.out.contains("summary: 2 rewrite, "), "only the two dashboards (not replaced without --replace-dashboards) are left: {}", again.out);
     assert!(!again.out.contains(".orig"));
     assert_eq!(again.code, 1, "the blocker remains");
     let no_backup = copy_of_repo("no-backup");

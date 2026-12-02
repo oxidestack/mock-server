@@ -72,7 +72,8 @@ pub fn scan(text: &str, ctx: &Context) -> Vec<Finding> {
         match key {
             "FROM" => {
                 let image = instruction.args.split_whitespace().next().unwrap_or("");
-                findings.extend(rules::image_reference(image, instruction.line, "FROM"));
+                let span = instruction.args_start.map(|s| (s, s + image.len())).filter(|&(s, e)| text.get(s..e) == Some(image));
+                findings.extend(rules::image_reference(image, instruction.line, "FROM", span));
             }
             "ENV" => findings.extend(env(text, instruction, ctx)),
             "COPY" | "ADD" => findings.extend(copy(instruction, ctx)),
@@ -200,6 +201,7 @@ mod tests {
         let summary: Vec<(&str, Severity, usize)> = found.iter().map(|f| (f.rule, f.severity, f.line)).collect();
         assert_eq!(summary, [
             (rules::IMAGE_REFERENCE, Severity::Rewrite, 1),
+            (rules::IMAGE_REFERENCE, Severity::Warn, 1),
             (rules::JVM_PROPERTY, Severity::Rewrite, 2),
             (rules::CONFIG_KEY, Severity::Info, 2),
             (rules::JVM_MEMORY, Severity::Info, 2),
@@ -212,7 +214,7 @@ mod tests {
         let edits: Vec<_> = found.into_iter().flat_map(|f| f.edits).collect();
         assert_eq!(
             super::super::apply_edits(text, &edits).unwrap(),
-            "FROM mockserver/mockserver:mockserver-8.0.0\nENV JAVA_TOOL_OPTIONS=\"-Xmx128m\" OTHER=1\nENV MOCKSERVER_MAX_EXPECTATIONS=50\nENV MOCKSERVER_LOG_LEVEL DEBUG\nCOPY target/callbacks.jar /libs/\nENV MOCKSERVER_BLOB_STORE_MODULES=s3,gcs\nCMD [\"-serverPort\", \"1080\", \"-Dmockserver.useNativeTransport=false\"]\n"
+            "FROM quay.io/oxidestack/mock-server:9.2.0\nENV JAVA_TOOL_OPTIONS=\"-Xmx128m\" OTHER=1\nENV MOCKSERVER_MAX_EXPECTATIONS=50\nENV MOCKSERVER_LOG_LEVEL DEBUG\nCOPY target/callbacks.jar /libs/\nENV MOCKSERVER_BLOB_STORE_MODULES=s3,gcs\nCMD [\"-serverPort\", \"1080\", \"-Dmockserver.useNativeTransport=false\"]\n"
         );
     }
 

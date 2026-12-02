@@ -439,16 +439,37 @@ pub fn mockserver_image_tag(reference: &str) -> Option<&str> {
     (name == "mockserver/mockserver").then_some(tag)
 }
 
-/// The findings for an image reference that names the upstream image.
-pub fn image_reference(reference: &str, line: usize, key: &str) -> Vec<Finding> {
+/// The image `migrate` moves a project to.
+pub const IMAGE: &str = "quay.io/oxidestack/mock-server";
+
+/// What an upstream image reference with `tag` becomes: an untagged reference stays untagged, `latest` stays
+/// `latest`, and any other tag (a version, a `mockserver-` or a variant tag) becomes this release's version, the tag
+/// every release publishes. A digest is dropped: it names upstream's image.
+pub fn image_replacement(tag: &str) -> String {
+    match tag {
+        "" => IMAGE.to_string(),
+        "latest" => format!("{IMAGE}:latest"),
+        _ => format!("{IMAGE}:{}", crate::control::VERSION),
+    }
+}
+
+/// The findings for an image reference that names the upstream image. `span`, where the file holds `reference`
+/// verbatim, makes the rewrite mechanical.
+pub fn image_reference(reference: &str, line: usize, key: &str, span: Option<(usize, usize)>) -> Vec<Finding> {
     let Some(tag) = mockserver_image_tag(reference) else { return Vec::new() };
     let shown = reference.trim().trim_matches(['"', '\'']).to_string();
     let version = tag.strip_prefix("mockserver-").unwrap_or(tag);
-    let mut verdict = "maps to the mock-server image (same port, environment, arguments and /config layout); the reference is rewritten once the image has a published name, until then use the locally built mock-server".to_string();
+    let replacement = image_replacement(tag);
+    let verdict = "maps to the mock-server image (same port, environment, arguments and /config layout)";
+    let finding = Finding::new(IMAGE_REFERENCE, Severity::Rewrite, line, shown.clone(), verdict).key(key).replacement(replacement.clone());
+    let mut findings = vec![match span {
+        Some((start, end)) => finding.mechanical(vec![super::Edit::replace(start, end, replacement)]),
+        None => finding,
+    }];
     if !version.is_empty() && version != crate::control::VERSION && version.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        verdict.push_str(&format!("; mock-server behaves as MockServer {}, not {version}", crate::control::VERSION));
+        let verdict = format!("mock-server behaves as MockServer {}, not {version}: check the changes in between", crate::control::VERSION);
+        findings.push(Finding::new(IMAGE_REFERENCE, Severity::Warn, line, shown.clone(), verdict).key(key));
     }
-    let mut findings = vec![Finding::new(IMAGE_REFERENCE, Severity::Rewrite, line, shown.clone(), verdict).key(key)];
     let lower = tag.to_ascii_lowercase();
     if let Some(variant) = ["graaljs", "snapshot", "root", "local", "aot"].into_iter().find(|v| lower.contains(v)) {
         findings.push(Finding::new(IMAGE_REFERENCE, Severity::Warn, line, shown, format!("the {variant} variant has no counterpart: the plain image is the target")).key(key));
@@ -623,13 +644,19 @@ mod tests {
         assert_eq!(mockserver_image_tag("\"mockserver/mockserver:8.0.0@sha256:abc\""), Some("8.0.0"));
         assert_eq!(mockserver_image_tag("mockserver/mockserver-webhook:8.0.0"), None);
         assert_eq!(mockserver_image_tag("localhost:5000/mockserver/mockserver"), None);
-        let found = image_reference("mockserver/mockserver:graaljs-8.0.0", 1, "image");
+        let found = image_reference("mockserver/mockserver:graaljs-8.0.0", 1, "image", None);
         assert_eq!(summary(&found).iter().map(|(r, s, _)| (*r, *s)).collect::<Vec<_>>(), [(IMAGE_REFERENCE, Severity::Rewrite), (IMAGE_REFERENCE, Severity::Warn)]);
-        assert!(!found[0].mechanical, "the image tag has no mechanical rewrite");
-        assert!(image_reference("mockserver/mockserver:5.15.0", 1, "image")[0].verdict.ends_with("; mock-server behaves as MockServer 9.2.0, not 5.15.0"));
-        assert!(image_reference("mockserver/mockserver:mockserver-8.0.0", 1, "image")[0].verdict.ends_with("; mock-server behaves as MockServer 9.2.0, not 8.0.0"));
-        assert!(!image_reference("mockserver/mockserver:mockserver-9.2.0", 1, "image")[0].verdict.contains("behaves as"));
-        assert!(!image_reference("mockserver/mockserver:9.2.0", 1, "image")[0].verdict.contains("behaves as"));
+        assert_eq!(found[0].replacement.as_deref(), Some("quay.io/oxidestack/mock-server:9.2.0"));
+        assert!(!found[0].mechanical, "without the reference's place in the file the rewrite is not mechanical");
+        assert!(image_reference("mockserver/mockserver:graaljs-8.0.0", 1, "image", Some((0, 1)))[0].mechanical);
+        let other = |reference: &str| image_reference(reference, 1, "image", None).iter().any(|f| f.severity == Severity::Warn && f.verdict.contains("behaves as MockServer 9.2.0, not"));
+        assert!(other("mockserver/mockserver:5.15.0"));
+        assert!(other("mockserver/mockserver:mockserver-8.0.0"));
+        assert!(!other("mockserver/mockserver:mockserver-9.2.0"));
+        assert!(!other("mockserver/mockserver:9.2.0"));
+        assert_eq!(image_replacement(""), "quay.io/oxidestack/mock-server");
+        assert_eq!(image_replacement("latest"), "quay.io/oxidestack/mock-server:latest");
+        assert_eq!(image_replacement("mockserver-5.15.0"), "quay.io/oxidestack/mock-server:9.2.0");
     }
 
     #[test]

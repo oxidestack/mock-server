@@ -11,7 +11,8 @@ tests/files/migrate/repo/config/mockserver.properties
     4  action   classpath.initializer    mockserver.initializationClass=com.acme.Seed: Java classes are not loaded: an initializer class comes from a callback plugin: build com.acme.Seed as a callback plugin initializer (docs/callback-plugins.md), or move its expectations to initializationJsonPath
     5  warn     config.key               mockserver.typoThing=1: unrecognised MockServer configuration properties-file key [mockserver.typoThing] - it is not a known configuration property and will be ignored (check for a typo)
 tests/files/migrate/repo/docker-compose.yml
-    4  rewrite  image.reference          mockserver/mockserver:mockserver-8.0.0: maps to the mock-server image (same port, environment, arguments and /config layout); the reference is rewritten once the image has a published name, until then use the locally built mock-server; mock-server behaves as MockServer 9.2.0, not 8.0.0
+    4  rewrite  image.reference          mockserver/mockserver:mockserver-8.0.0 -> quay.io/oxidestack/mock-server:9.2.0
+    4  warn     image.reference          mockserver/mockserver:mockserver-8.0.0: mock-server behaves as MockServer 9.2.0, not 8.0.0: check the changes in between
     8  rewrite  jvm.options.property     JAVA_TOOL_OPTIONS -Dmockserver.logLevel=INFO -> MOCKSERVER_LOG_LEVEL=INFO
     8  rewrite  logging.file             JAVA_TOOL_OPTIONS -Djava.util.logging.config.file=/config/logging.properties: logging.properties sets org.mockserver to DEBUG; the console layout is fixed; dropped, MOCKSERVER_LOG_LEVEL is set by another token
    13  action   classpath.libs           ./target/callbacks.jar mounted on /libs/callbacks.jar: /libs takes callback plugins now (a .wasm in the image, MOCKSERVER_CALLBACK_PLUGINS=/libs): build the classes as a plugin (docs/callback-plugins.md); a jar there is ignored with a warning; the sources implement com.acme.Greeter
@@ -32,7 +33,7 @@ tests/files/migrate/repo/grafana/mockserver-server.json
   201  action   metrics.jvm-series       jvm_threads_current -> process_threads: OS threads, not Java threads; tokio_live_tasks_count for concurrency; never rewritten, the meaning changes
   202  action   metrics.jvm-series       jvm_threads_daemon: no counterpart in mock-server: drop the panel or the rule; never rewritten, the meaning changes
 tests/files/migrate/repo/helm/values.yaml
-    4  rewrite  image.reference          mockserver/mockserver:graaljs-8.0.0: maps to the mock-server image (same port, environment, arguments and /config layout); the reference is rewritten once the image has a published name, until then use the locally built mock-server
+    4  rewrite  image.reference          mockserver/mockserver:graaljs-8.0.0 -> quay.io/oxidestack/mock-server:9.2.0
     4  warn     image.reference          mockserver/mockserver:graaljs-8.0.0: the graaljs variant has no counterpart: the plain image is the target
     8  rewrite  jvm.options.cpu          JAVA_TOOL_OPTIONS -XX:ActiveProcessorCount=2 -> MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT=2
     8  rewrite  jvm.options.property     JAVA_TOOL_OPTIONS -Dmockserver.maxLogEntries=5000 -> MOCKSERVER_MAX_LOG_ENTRIES=5000
@@ -47,7 +48,7 @@ tests/files/migrate/repo/src/test/java/com/acme/ApiTest.java
    18  action   packaging.maven          mockServer = startClientAndServer(1080): starts an in-JVM MockServer: use Testcontainers' MockServerContainer with the mock-server image, or the Java launcher (java-launcher/, a mockserver-netty drop-in that runs the binary); the client artifacts stay
 tests/files/migrate/repo/src/test/java/com/acme/Greeter.java
     9  action   classpath.callback       class com.acme.Greeter: Java classes are not loaded: rebuild com.acme.Greeter as a callback plugin (docs/callback-plugins.md); the class name stays the same in the expectation
-summary: 8 rewrite, 8 warn, 21 action, 1 blocker  (run with --write to apply the rewrites)
+summary: 8 rewrite, 9 warn, 21 action, 1 blocker  (run with --write to apply the rewrites)
 next steps:
   - rewrite each JAVASCRIPT template in Velocity or Mustache
   - replace in-JVM servers with Testcontainers' MockServerContainer on the mock-server image, or the Java launcher (java-launcher/)

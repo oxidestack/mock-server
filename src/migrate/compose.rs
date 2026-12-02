@@ -15,7 +15,7 @@ pub fn scan(text: &str, ctx: &Context) -> Vec<Finding> {
         }
         let service = &image.path[..2];
         let at = |key: &str| yaml::find(&entries, image.doc, &[&service[0], &service[1], key]);
-        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string()));
+        findings.extend(rules::image_reference(image.text(), image.line, &image.path_string(), image.value.as_ref().and_then(|v| v.text_span(text))));
         if let Some(environment) = at("environment") {
             findings.extend(environment_findings(text, &entries, environment, ctx));
         }
@@ -125,6 +125,7 @@ mod tests {
         let summary: Vec<(&str, Severity, usize)> = found.iter().map(|f| (f.rule, f.severity, f.line)).collect();
         assert_eq!(summary, [
             (rules::IMAGE_REFERENCE, Severity::Rewrite, 3),
+            (rules::IMAGE_REFERENCE, Severity::Warn, 3),
             (rules::JVM_PROPERTY, Severity::Rewrite, 5),
             (rules::CONFIG_KEY, Severity::Info, 5),
             (rules::JVM_MEMORY, Severity::Info, 5),
@@ -133,8 +134,20 @@ mod tests {
         ]);
         let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
         let rewritten = super::super::apply_edits(text, &edits).unwrap();
-        assert!(rewritten.contains("    image: mockserver/mockserver:mockserver-8.0.0 # pinned\n    environment:\n      JAVA_TOOL_OPTIONS: \"-Xmx256m\"\n      MOCKSERVER_MAX_EXPECTATIONS: 10\n      MOCKSERVER_LOG_LEVEL: INFO\n    ports:"), "{rewritten}");
+        assert!(rewritten.contains("    image: quay.io/oxidestack/mock-server:9.2.0 # pinned\n    environment:\n      JAVA_TOOL_OPTIONS: \"-Xmx256m\"\n      MOCKSERVER_MAX_EXPECTATIONS: 10\n      MOCKSERVER_LOG_LEVEL: INFO\n    ports:"), "{rewritten}");
         assert!(rewritten.ends_with("      JAVA_TOOL_OPTIONS: -Xmx1g\n"));
+    }
+
+    #[test]
+    fn the_image_reference_is_rewritten_to_the_published_image() {
+        let text = "services:\n  a:\n    image: mockserver/mockserver:9.2.0\n  b:\n    image: \"mockserver/mockserver:mockserver-5.15.0@sha256:abc\"\n  c:\n    image: mockserver/mockserver\n";
+        let found = scan(text, &Context::default());
+        let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
+        assert_eq!(
+            super::super::apply_edits(text, &edits).unwrap(),
+            "services:\n  a:\n    image: quay.io/oxidestack/mock-server:9.2.0\n  b:\n    image: \"quay.io/oxidestack/mock-server:9.2.0\"\n  c:\n    image: quay.io/oxidestack/mock-server\n"
+        );
+        assert!(found.iter().any(|f| f.rule == rules::IMAGE_REFERENCE && f.severity == Severity::Warn && f.line == 5 && f.verdict.contains("behaves as MockServer 9.2.0, not 5.15.0")));
     }
 
     #[test]
@@ -142,7 +155,7 @@ mod tests {
         let text = "services:\n  mock:\n    image: mockserver/mockserver\n    environment:\n    - JAVA_OPTS=-Dmockserver.maxExpectations=5\n    - MOCKSERVER_MAX_EXPECTATIONS=1\n    - MOCKSERVER_TYPO=1\n    command: -serverPort 1080 -Dmockserver.useNativeTransport=true\n";
         let found = scan(text, &Context::default());
         let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
-        assert_eq!(super::super::apply_edits(text, &edits).unwrap(), "services:\n  mock:\n    image: mockserver/mockserver\n    environment:\n    - MOCKSERVER_MAX_EXPECTATIONS=5\n    - MOCKSERVER_TYPO=1\n    command: -serverPort 1080 -Dmockserver.useNativeTransport=true\n");
+        assert_eq!(super::super::apply_edits(text, &edits).unwrap(), "services:\n  mock:\n    image: quay.io/oxidestack/mock-server\n    environment:\n    - MOCKSERVER_MAX_EXPECTATIONS=5\n    - MOCKSERVER_TYPO=1\n    command: -serverPort 1080 -Dmockserver.useNativeTransport=true\n");
         assert!(found.iter().any(|f| f.rule == rules::CONFIG_KEY && f.severity == Severity::Warn && f.found == "MOCKSERVER_TYPO=1"));
         assert!(found.iter().any(|f| f.rule == rules::JVM_PROPERTY && f.severity == Severity::Info && f.line == 8));
         assert!(found.iter().any(|f| f.found == "mockserver.useNativeTransport=true" && f.severity == Severity::Info));

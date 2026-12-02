@@ -113,7 +113,8 @@ pub fn scan(text: &str, ctx: &Context) -> Vec<Finding> {
                 findings.extend(rules::env_var(&var, None, ctx));
             }
             if rules::mockserver_image_tag(&w.text).is_some() && words.iter().any(|w| w.text == "docker" || w.text == "podman") {
-                findings.extend(rules::image_reference(&w.text, super::line_of(text, w.start), "docker run"));
+                let span = (text.get(w.start..w.end) == Some(w.text.as_str())).then_some((w.start, w.end));
+                findings.extend(rules::image_reference(&w.text, super::line_of(text, w.start), "docker run", span));
             }
         }
         at = end + 1;
@@ -202,6 +203,6 @@ mod tests {
     fn docker_run_lines_and_maven_goals() {
         let found = scan("docker run -d -e JAVA_TOOL_OPTIONS=-Xmx1g -p 1080:1080 mockserver/mockserver:mockserver-8.0.0\nmvn mockserver:runForked\n", &Context::default());
         let rules: Vec<(&str, usize)> = found.iter().map(|f| (f.rule, f.line)).collect();
-        assert_eq!(rules, [(rules::JVM_MEMORY, 1), (rules::IMAGE_REFERENCE, 1), (rules::PACKAGING_MAVEN, 2)]);
+        assert_eq!(rules, [(rules::JVM_MEMORY, 1), (rules::IMAGE_REFERENCE, 1), (rules::IMAGE_REFERENCE, 1), (rules::PACKAGING_MAVEN, 2)]);
     }
 }
