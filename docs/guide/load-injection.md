@@ -188,8 +188,8 @@ curl -s http://localhost:1080/mockserver/loadScenario/inventory-smoke/report | j
 }
 ```
 
-A request **fails** when it gets no response (a refused connection, a timeout, a host that does not resolve) or a
-`5xx`; every other response counts as succeeded. To check more than that, add [checks](#check-the-responses).
+A request **fails** when it gets no response (a refused connection, a timeout, a host that does not resolve, a
+destination the [forward checks](#aim-the-steps-at-your-service) refuse) or a `5xx`; every other response counts as succeeded. To check more than that, add [checks](#check-the-responses).
 
 ## How a scenario runs
 
@@ -249,11 +249,10 @@ A step's request goes to:
 
 1. its `socketAddress`, when it has one: `{ "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }` (`HTTPS` for
    TLS; the port defaults to 80, or 443 for `HTTPS`);
-2. else the host and port of its `Host` header;
-3. else `localhost`, on port 80 (443 when the request is `secure`).
+2. else the host and port of its `Host` header.
 
-So a step with neither is sent to port 80 of the machine the server runs on, not to the server itself. The examples on
-this page set `"Host": ["localhost:1080"]` to reach the server; for your service, name it:
+A step with neither is not sent: it fails as a `connection` error. The examples on this page set
+`"Host": ["localhost:1080"]` to reach the server; for your service, name it:
 
 ```json
 {
@@ -271,6 +270,12 @@ The requests go out through the server's forwarding client, so its settings appl
 ([Configuration](configuration.md)). A request a step sends to the server's own port is received like any other request:
 it can match an expectation, and it is recorded, so `verify`, `retrieve` and [Generate from recorded
 traffic](#from-recorded-traffic) see it.
+
+A step's destination is checked as a forward's is. With `forwardProxyBlockPrivateNetworks=true`, or
+`forwardProxyAllowedHosts` / `forwardProxyDeniedHosts` set, a step to a destination they refuse (a loopback, private or
+link-local address, the cloud metadata endpoint, a host the lists refuse) is not sent. It fails as a `blocked` error,
+and the first refusal of each run is logged on the console at WARN:
+`load scenario:<name> request blocked by SSRF policy:<reason>`.
 
 ## Shape the load
 
@@ -825,7 +830,7 @@ mock_server_load_requests_total{method="GET",route="/inventory/{id}",run_id="30a
 | `mock_server_load_iterations` | counter | iterations completed (labels `scenario`, `run_id`) |
 | `mock_server_load_checks` | counter | checks evaluated (labels `scenario`, `run_id`, `step`, `outcome`) |
 | `mock_server_load_throttled` | counter | requests a cap held back; `reason` is `inflight_cap` or `rate_limit` |
-| `mock_server_load_errors` | counter | failed requests; `kind` is `connection` (no response), `http_5xx`, or `render` (a template that did not render) |
+| `mock_server_load_errors` | counter | failed requests; `kind` is `timeout` (no connection or response in time), `connection` (another failure to get a response), `blocked` (a destination the forward checks refused, not sent), `http_5xx`, or `render` (a template that did not render) |
 | `mock_server_load_active_vus` | gauge | virtual users running |
 | `mock_server_load_inflight_requests` | gauge | requests awaiting their response |
 
