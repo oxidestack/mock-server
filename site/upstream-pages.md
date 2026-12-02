@@ -197,7 +197,6 @@ README's licence section stop describing derived documentation, the images under
 gone, and `pages.py --strict` passes.
 
 - `docs/guide/persisting-expectations.md`
-- `docs/guide/clearing-and-resetting.md`
 - `docs/guide/troubleshooting-matching.md`
 - `docs/guide/pact.md`
 - `docs/guide/contract-testing.md`
