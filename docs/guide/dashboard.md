@@ -51,8 +51,8 @@ them serves everything else, and `/mockserver/dashboard` answers `404 Not Found`
 
 From Java test code, `MockServerClient.openUI()` opens the dashboard of the server the client talks to, and waits a
 second so that the page is listening before the test goes on; `openUI(TimeUnit, long)` sets that wait. The
-`ClientAndServer` of the [Java launcher](../java-launcher.md) opens nothing: its `openUI()` methods return at once, and
-it does not read `launchUIForLogLevelDebug`. Call `openUI()` on a `MockServerClient` for the same port instead.
+`ClientAndServer` of the [Java launcher](../java-launcher.md) does the same, and opens it when it starts if the log
+level is `DEBUG` and `launchUIForLogLevelDebug` is on.
 
 ### On a host name other than localhost
 

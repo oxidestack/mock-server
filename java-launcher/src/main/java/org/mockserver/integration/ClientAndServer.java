@@ -4,6 +4,7 @@ import org.mockserver.client.MockServerClient;
 import org.mockserver.configuration.Configuration;
 import org.mockserver.lifecycle.ExpectationsListener;
 import org.mockserver.log.model.LogEntry;
+import org.mockserver.logging.MockServerLogger;
 import org.mockserver.netty.MockServer;
 
 import java.net.InetSocketAddress;
@@ -14,6 +15,7 @@ import java.util.function.Consumer;
 
 import static org.mockserver.configuration.ClientConfiguration.clientConfiguration;
 import static org.mockserver.configuration.Configuration.configuration;
+import static org.slf4j.event.Level.DEBUG;
 
 /**
  * MockServer 9.2.0's {@code ClientAndServer}: the same API, with the server started as a separate process by
@@ -64,16 +66,28 @@ public class ClientAndServer extends MockServerClient {
         this.mockServer = remotePort != null
             ? new MockServer(configuration, remotePort, remoteHost, ports)
             : new MockServer(configuration, ports);
+        if (MockServerLogger.isEnabled(DEBUG) && (configuration != null ? configuration : configuration()).launchUIForLogLevelDebug()) {
+            portFuture.whenComplete((port, throwable) -> openUI());
+        }
         portFuture.complete(mockServer.getLocalPort());
     }
 
+    /**
+     * Opens the dashboard in the desktop's default browser and waits the default pause, so the dashboard is collecting
+     * the log before a test's shutdown stops the server.
+     */
     @Override
     public ClientAndServer openUI() {
+        super.openUI();
         return this;
     }
 
+    /**
+     * Opens the dashboard in the desktop's default browser and waits {@code pause} {@code timeUnit}s.
+     */
     @Override
     public ClientAndServer openUI(TimeUnit timeUnit, long pause) {
+        super.openUI(timeUnit, pause);
         return this;
     }
 

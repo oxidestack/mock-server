@@ -581,9 +581,8 @@ request does not. Set it to `false` and such verifications may pass over an inco
 
 ### ClientAndServer launches UI when log level DEBUG
 
-Read by the Java client's `ClientAndServer`, which with the [Java launcher](../java-launcher.md) opens no browser,
-neither for this setting nor from `openUI()`: the setting is accepted and does nothing. Open `/mockserver/dashboard` on
-the server's port, or start the server with `mock-server ui`.
+Read by the Java client's `ClientAndServer`, the [Java launcher](../java-launcher.md)'s too: with the log level at
+`DEBUG`, it opens the dashboard in the default browser when it starts.
 
 - **Type** boolean, **default** `false`
 - **System property and properties-file key:** `mockserver.launchUIForLogLevelDebug`
@@ -2290,8 +2289,7 @@ of `env` for a system property).
 - It is set at start; `PUT /mockserver/configuration` ignores it with a warning.
 
 Of the system properties a JVM supplies, `user.home`, `user.dir` and `user.name` are worked out as a JVM would; in the
-image, which has no user entry and runs in `/home/nonroot`, they read `?` (or `HOME` when
-set), `/home/nonroot` and `?`.
+image, which has no user entry and no working directory, they read `?` (or `HOME` when set), `/` and `?`.
 
 ## Initialization and persistence configuration
 
@@ -4455,9 +4453,9 @@ and are made only when they are not there yet, so restarts with the same directo
 ### Directory to save dynamic inbound certificate authority X.509 and private key
 
 Where the generated CA (and, with [`preventCertificateDynamicUpdate`](#prevent-dynamic-inbound-x509-update), the
-generated certificate) are written: the working directory by default, `/home/nonroot` in the image.
-Set before start: a `PUT` with another value is ignored with a warning, so a caller cannot choose where the server
-writes.
+generated
+certificate) are written: the working directory by default. Set before start: a `PUT` with another value is ignored
+with a warning, so a caller cannot choose where the server writes.
 
 - **Type** string (directory), **default** `.` (the working directory)
 - **System property and properties-file key:** `mockserver.directoryToSaveDynamicSSLCertificate`
@@ -4584,7 +4582,7 @@ A CA certificate of your own, X.509 PEM, matching the key above.
 - **System property and properties-file key:** `mockserver.certificateAuthorityCertificate`
 - **Environment variable:** `MOCKSERVER_CERTIFICATE_AUTHORITY_X509_CERTIFICATE`
 
-Set to a blank value, it names the working directory, which is `/home/nonroot` in the image.
+Set to a blank value, it names the working directory, which is `/` in the image.
 
 #### Fixed (i.e. custom) inbound private key and X.509
 
