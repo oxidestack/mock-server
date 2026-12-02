@@ -280,7 +280,7 @@ curl -sk --cert ci-runner.pem --key ci-runner.key -X PUT https://localhost:1080/
 
 A request with no certificate, or over plain HTTP, gets `401` with
 `no client certificates found`; one with a certificate the CA did not sign gets
-`no client certificates can be validated by control plane CA`. [HTTPS and TLS](tls.md#control-plane-mtls-securing-the-management-api-only)
+`no client certificates can be validated by control plane CA`. [HTTPS and TLS](tls.md#make-a-ca-and-client-certificates)
 shows how to make the CA and the client certificate. The server checks only the certificate whose key the client used:
 
 - it is signed by a CA in the chain, directly or through intermediate CA certificates the client sends after it;

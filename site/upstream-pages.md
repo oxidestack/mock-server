@@ -209,7 +209,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/ai-protocol-mocking.md`
 - `docs/guide/ai-traffic-inspection.md`
 - `docs/guide/ai-optimisation.md`
-- `docs/guide/tls.md`
 - `docs/guide/proxy.md`
 - `docs/guide/configuring-sut.md`
 - `docs/guide/record-and-replay.md`
