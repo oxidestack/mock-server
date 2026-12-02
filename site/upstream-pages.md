@@ -211,7 +211,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/ai-optimisation.md`
 - `docs/guide/tls.md`
 - `docs/guide/control-plane-auth.md`
-- `docs/guide/cors.md`
 - `docs/guide/proxy.md`
 - `docs/guide/configuring-sut.md`
 - `docs/guide/record-and-replay.md`
