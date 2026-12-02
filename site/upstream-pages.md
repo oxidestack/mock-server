@@ -198,4 +198,3 @@ gone, and `pages.py --strict` passes.
 
 - `docs/guide/ai-protocol-mocking.md`
 - `docs/guide/ai-traffic-inspection.md`
-- `docs/guide/ai-optimisation.md`
