@@ -1612,12 +1612,20 @@ pub fn multipart_parts(content_type: Option<&str>, body: &[u8]) -> Option<Vec<Mu
             }
         }
         let name = name?;
-        // Netty gives a file part without a `Content-Type` the default binary type.
-        let content_type = filename.as_ref().map(|_| part_type.unwrap_or_else(|| "application/octet-stream".into()));
+        // Netty gives a file part without a `Content-Type`, or with one it does not accept, the default binary type.
+        let content_type = filename.as_ref().map(|_| part_type.filter(|t| plausible_part_type(t)).unwrap_or_else(|| "application/octet-stream".into()));
         parts.push(MultipartPart { name, filename, content_type, charset, bytes: content.to_vec() });
         at = end + delimiter.len();
     }
     Some(parts)
+}
+
+/// Netty 4.2's `FileUploadUtil.isContentTypeForMultiPartValid` on a part's media type: legal header-value characters and
+/// a `/` with something on both sides of it.
+fn plausible_part_type(media_type: &str) -> bool {
+    let bytes = media_type.as_bytes();
+    let legal = bytes.iter().all(|&b| (b >= 0x20 || b == b'\t') && b != 0x7f);
+    legal && bytes.iter().position(|&b| b == b'/').is_some_and(|slash| slash > 0 && slash + 1 < bytes.len())
 }
 
 /// `StringSimilarity.jaroWinkler`: Jaro similarity plus the common-prefix bonus (scale 0.1, at most 4 characters).
@@ -2771,6 +2779,31 @@ fn with_xpath<R>(expr: &str, body: &str, namespaces: &XPathNamespaces, f: impl F
 
 #[cfg(test)]
 mod tests {
+    // Read from the 9.2.0 oracle: a file part's `Content-Type` that Netty 4.2's `FileUploadUtil` does not accept (no
+    // `/`, or nothing before or after it) matches `partContentTypes` as `application/octet-stream`.
+    #[test]
+    fn a_file_part_with_an_implausible_content_type_reads_as_octet_stream() {
+        let part_type = |declared: &str| {
+            let body = format!("--BB\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: {declared}\r\n\r\nhello\r\n--BB--\r\n");
+            let parts = super::multipart_parts(Some("multipart/form-data; boundary=BB"), body.as_bytes()).unwrap();
+            parts.into_iter().next().unwrap().content_type.unwrap()
+        };
+        for declared in ["text", "text/", "/plain", "text;charset=utf-8", ""] {
+            assert_eq!(part_type(declared), "application/octet-stream", "declared {declared:?}");
+        }
+        for (declared, read) in [
+            ("text/plain", "text/plain"),
+            ("TEXT/PLAIN", "TEXT/PLAIN"),
+            ("a b/c", "a b/c"),
+            ("x/y/z", "x/y/z"),
+            ("text/plain; charset=utf-8", "text/plain"),
+            ("*/*", "*/*"),
+            ("1/2", "1/2"),
+        ] {
+            assert_eq!(part_type(declared), read, "declared {declared:?}");
+        }
+    }
+
     #[test]
     fn json_numbers_compare_as_jackson_reads_them() {
         use super::numbers_match;

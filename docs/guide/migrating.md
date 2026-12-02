@@ -25,7 +25,7 @@ flowchart TD
 
 `mock-server migrate` reads a project (Compose files, Kubernetes manifests, Helm values, properties files,
 Dockerfiles) and reports each setting that only a JVM understands, with what this server does with it. Take a Compose
-file that runs MockServer with a property and a heap size passed through `JAVA_TOOL_OPTIONS`:
+file that runs MockServer with a property passed through `JAVA_TOOL_OPTIONS`:
 
 ```yaml
 services:
@@ -34,7 +34,7 @@ services:
     ports:
       - "1080:1080"
     environment:
-      JAVA_TOOL_OPTIONS: -Dmockserver.logLevel=WARN -Xmx512m
+      JAVA_TOOL_OPTIONS: -Dmockserver.logLevel=WARN
 ```
 
 ```sh
@@ -43,7 +43,7 @@ mock-server migrate .
 
 ```text
 docker-compose.yml
-    3  rewrite  image.reference          mockserver/mockserver:9.2.0 -> quay.io/oxidestack/mock-server:9.2.0
+    3  rewrite  image.reference          mockserver/mockserver:9.2.0: maps to the mock-server image (same port, environment, arguments and /config layout); the reference is rewritten once the image has a published name, until then use the locally built mock-server
     7  rewrite  jvm.options.property     JAVA_TOOL_OPTIONS -Dmockserver.logLevel=WARN -> MOCKSERVER_LOG_LEVEL=WARN
 summary: 2 rewrite, 0 warn, 0 action, 0 blocker  (run with --write to apply the rewrites)
 ```
@@ -62,11 +62,9 @@ an `action` for you, or a `blocker`. The options that matter most:
 
 `mock-server migrate --help` lists the rest. MockServer's own command line has no `migrate`.
 
-What `migrate` flags, the server itself ignores: JVM options (`JAVA_TOOL_OPTIONS`, `JAVA_OPTS` and the rest), Java
-classes in `/libs`, logging configuration files. At start it prints one warning naming those it finds
-([Configuration](configuration.md#settings-that-are-rust-native)). The heap flags are the exception: `-Xmx` and the
-other heap flags in `JAVA_TOOL_OPTIONS` or `JDK_JAVA_OPTIONS` size the server's heap-based defaults as they size
-MockServer's heap, so `migrate` leaves them in place and lists them as `info`, which only `--format json` shows.
+What `migrate` flags, the server itself ignores: JVM options (`JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, `-Xmx` and the
+rest), Java classes in `/libs`, logging configuration files. At start it prints one warning naming those it finds
+([Configuration](configuration.md#settings-that-are-rust-native)).
 
 ## Swap the image
 
@@ -734,9 +732,8 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   its whole connection closed with `FLOW_CONTROL_ERROR` (RFC 9113), not just the stream reset, after MockServer's
   Netty 4.2.19 upgrade. This server does the same.
 - **Multipart parts with an implausible type.** After the same upgrade, MockServer reads a file part declared
-  `Content-Type: text` as `application/octet-stream`. This server keeps the declared type: a `partContentTypes` matcher
-  naming `text` matches it ([divergences](../divergences.md), "A `multipart/form-data` file part whose `Content-Type`
-  is not a plausible media type").
+  `Content-Type: text` as `application/octet-stream`, so a `partContentTypes` matcher for it names
+  `application/octet-stream`. This server does the same.
 
 ### Tests, logs and imports
 
