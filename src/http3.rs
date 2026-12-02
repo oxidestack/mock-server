@@ -132,6 +132,10 @@ fn bind(state: &Arc<State>, port: u16) -> Result<Http3, UdpStartFailure> {
     Ok(Http3 { port, active, endpoint: std::sync::Mutex::new(Some(endpoint)), socket: weak_socket })
 }
 
+/// The receive buffer `Http3Server` asks for on its UDP socket: room for the datagrams that arrive in a burst, client
+/// ACKs among them, while a large response is sent. The operating system caps it (Linux at `net.core.rmem_max`).
+const RECEIVE_BUFFER_BYTES: usize = 4 * 1024 * 1024;
+
 /// `Http3Server.bindExplicitPort` and the check after it: the listener binds `localBoundIP` when it is set
 /// (`Ipv4UdpPortProbe.listenerAddress`), and a port another application holds on the IPv4 wildcard, which macOS would
 /// let this dual-stack socket share while delivering its localhost datagrams to that application, is refused before
@@ -143,6 +147,8 @@ fn bind_port(state: &State, port: u16) -> Result<std::net::UdpSocket, UdpStartFa
         return Err(UdpStartFailure::ipv4_wildcard_conflict(UdpListener::Http3, port));
     }
     let socket = crate::udp_probe::bind(address, port).map_err(|e| unavailable(&e))?;
+    // `Http3Server`'s `SO_RCVBUF`; a size the operating system refuses leaves its default, as Netty only warns
+    let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(RECEIVE_BUFFER_BYTES);
     // a QUIC client resends what reached the listener during the check
     if crate::udp_probe::loopback_reaches_another_socket(&socket, &mut Vec::new()) {
         return Err(UdpStartFailure::ipv4_wildcard_conflict(UdpListener::Http3, port));
@@ -923,6 +929,20 @@ fn matches_allowlist(allowed: &str, host: &str, port: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // `Http3ServerReceiveBufferTest`: the listener holds the receive buffer the operating system grants a socket of its
+    // own kind for the 4 MiB asked for, which is more than the platform's default.
+    #[test]
+    fn the_listener_gets_the_receive_buffer_granted_for_four_mebibytes() {
+        let probe = socket2::Socket::new(socket2::Domain::IPV6, socket2::Type::DGRAM, Some(socket2::Protocol::UDP)).unwrap();
+        let platform_default = probe.recv_buffer_size().unwrap();
+        probe.set_recv_buffer_size(RECEIVE_BUFFER_BYTES).unwrap();
+        let granted = probe.recv_buffer_size().unwrap();
+        assert!(granted > platform_default, "this platform grants more than its default ({platform_default}) for 4 MiB");
+        let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+        let listener = bind_port(&state, 0).unwrap_or_else(|_| panic!("the listener binds"));
+        assert_eq!(socket2::SockRef::from(&listener).recv_buffer_size().unwrap(), granted);
+    }
 
     #[test]
     fn authority_needs_a_port_in_range() {

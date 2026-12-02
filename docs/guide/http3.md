@@ -191,9 +191,9 @@ client closing its tunnel is logged at `DEBUG`.
 
 ## Large responses from a Linux host
 
-The HTTP/3 socket keeps the operating system's default UDP receive buffer. On a Linux host where that default is
-small, packets a client sends back while it downloads a large response can be dropped; most clients recover, but some
-stall on a response of several megabytes ([divergences](../divergences.md), "HTTP/3 UDP receive buffer").
+The HTTP/3 socket asks for a 4 MiB UDP receive buffer, as MockServer's does, and Linux grants no more than
+`net.core.rmem_max`. On a host where that limit is small, packets a client sends back while it downloads a large
+response can be dropped; most clients recover, but some stall on a response of several megabytes.
 
 To see whether packets are dropped, read `RcvbufErrors`, the fifth number on the second `Udp:` line of
 `/proc/net/snmp`, in the server's network namespace; it rises while packets are lost. The image has no shell, so read
@@ -205,13 +205,13 @@ docker run --rm --network container:<mock-server container> alpine grep Udp: /pr
 
 For a server that runs directly on the host, run `grep Udp: /proc/net/snmp` there.
 
-To fix it, raise the default and the limit on the host, and keep them in a file under `/etc/sysctl.d/` across reboots:
+To fix it, raise the limit on the host, and keep it in a file under `/etc/sysctl.d/` across reboots:
 
 ```sh
-sysctl -w net.core.rmem_default=4194304 net.core.rmem_max=4194304
+sysctl -w net.core.rmem_max=4194304
 ```
 
-A container or a pod cannot change these values; on Kubernetes, set them on the node.
+A container or a pod cannot change this value; on Kubernetes, set them on the node.
 
 ## Reference
 
