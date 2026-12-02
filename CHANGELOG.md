@@ -32,8 +32,8 @@ in [Upgrading](docs/guide/upgrading.md).
 - Wire-compatible with MockServer 9.2.0 (control plane, data plane, HTTP/1.1, HTTP/2, TLS, the `version` header and
   the Java, Node, Python, Ruby and REST clients), checked against the 9.2.0 image as oracle and against MockServer's
   own test suites.
-- A static `FROM scratch` image with MockServer's port, environment and `/config` layout, a `clustered` variant, and a
-  Kubernetes admission webhook image.
+- A static `FROM scratch` image with MockServer's port, environment and `/config` layout; every image can run
+  clustered, so there is no separate `clustered` variant.
 - `mock-server migrate` reports and rewrites the configuration, compose files, Helm values and test sources that
   a move from the MockServer image changes.
 
