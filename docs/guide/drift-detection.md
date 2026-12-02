@@ -1,442 +1,305 @@
-# Mock drift detection
+# Drift detection
 
-Drift detection tells you when the real service a mock stands in for has changed and the mock has not: the server
-compares the responses it forwards from the real service with the stubs you wrote for the same requests, and records
-every difference it finds. This page covers what it detects, how to read and clear the records, the opt-in semantic
-and performance analyses, and the offline baseline comparison for CI.
+A mock is a copy of what a service answered when someone wrote it down. When the service changes, a field renamed, a
+number turned into a string, and the mock does not, your tests go on passing against an answer the service no longer
+gives. mock-server notices this **drift** whenever it forwards a request to the real service for which you also have
+a mocked answer: it compares the two and records every difference. A second check compares two sets of expectations
+offline, for a build to fail on.
 
-## What is mock drift?
+The examples follow an orders service. A test suite mocks `GET /orders/7`; the same server also forwards that request
+to the live service:
 
-Mock drift occurs when a real upstream service evolves (adding fields, changing response codes, modifying headers) but
-the mock stubs used in your tests remain unchanged. This leads to tests that pass against stale stubs but fail against
-the real service.
+```mermaid
+sequenceDiagram
+    accTitle: How drift is detected
+    accDescr: A request is forwarded to the live service; mock-server compares its answer with the mocked answer for the same request and records the differences.
+    participant C as Client
+    participant M as mock-server
+    participant S as Live orders service
+    C->>M: GET /orders/7
+    M->>S: GET /orders/7 (forwarded)
+    S-->>M: 200, {"id": "7", "carrier": "DHL"}
+    M-->>C: 200, the live answer
+    Note over M: compared with the mocked answer {"id": 7, "eta": ...}, in the background
+    C->>M: GET /mockserver/drift
+    M-->>C: $.id integer became string, $.eta removed, $.carrier added
+```
 
-Drift detection compares forwarded (real) upstream responses against your stub expectations and flags structural
-differences, giving you early warning that your mocks need updating.
+## See where the live service differs from your mocks
 
-## How it works
+Drift is detected with nothing to configure. The server needs two expectations for the same request: one that
+forwards it to the live service and answers, and one that answers it with a response, which is the mock being checked.
+The forward needs the higher priority, so that it is the one that answers.
 
-When the server forwards a request to an upstream service (in proxy mode) and there are also response-type stub
-expectations matching the same request, it compares the real response against each matching stub and records any
-structural drift. The analysis runs asynchronously and never slows down the response path.
+Here the mock was written when an order's `id` was a number and it had an `eta`; a third expectation stands in for
+the live service on this page, answering the forwarded request as the service does today:
 
-**Structural** drift detection (status, schema and header differences) is automatic and requires no configuration —
-simply have both forwarding expectations and response-type stub expectations for the same requests. The two
-enrichments described later on this page are opt-in: [semantic drift analysis](#semantic-drift-analysis-llm-powered)
-(LLM-powered severity classification) and [performance drift detection](#performance-drift-detection) each need to be
-turned on with a configuration property.
-
-For example, a stub for `/users/1` written when the user's `id` was a number and it had a `role`, a forward of the
-same path (at a higher priority, so it is the one that answers) and, standing in for the real service on this page, an
-expectation that answers the forwarded request the way the service answers today:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '[
+```bash status=201
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '[
   {
-    "id" : "users-stub",
-    "priority" : 0,
-    "httpRequest" : { "path" : "/users/1" },
-    "httpResponse" : {
-      "statusCode" : 200,
-      "headers" : { "x-api-version" : [ "1" ] },
-      "body" : { "type" : "JSON", "json" : { "id" : 7, "role" : "admin" } }
+    "id": "order-7-mock",
+    "httpRequest": { "method": "GET", "path": "/orders/7" },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": { "Content-Type": ["application/json"], "X-Api-Version": ["1"] },
+      "body": { "type": "JSON", "json": { "id": 7, "status": "shipped", "eta": "2026-12-03" } }
     }
   },
   {
-    "id" : "users-forward",
-    "priority" : 10,
-    "httpRequest" : { "path" : "/users/1" },
-    "httpOverrideForwardedRequest" : { "requestOverride" : { "path" : "/real/users/1" } }
+    "id": "orders-forward",
+    "priority": 10,
+    "httpRequest": { "method": "GET", "path": "/orders/7" },
+    "httpOverrideForwardedRequest": { "requestOverride": { "path": "/live/orders/7" } }
   },
   {
-    "id" : "real-service",
-    "httpRequest" : { "path" : "/real/users/1" },
-    "httpResponse" : {
-      "statusCode" : 200,
-      "headers" : { "x-api-version" : [ "2" ] },
-      "body" : { "type" : "JSON", "json" : { "id" : "7", "name" : "Ada" } }
+    "id": "orders-live",
+    "httpRequest": { "path": "/live/orders/7" },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": { "Content-Type": ["application/json"], "X-Api-Version": ["2"] },
+      "body": { "type": "JSON", "json": { "id": "7", "status": "shipped", "carrier": "DHL" } }
     }
   }
 ]'
 ```
 
-A request to `/users/1` is forwarded, and the real response compared with `users-stub`:
+Send the request. It is forwarded, and the answer the client gets is the live one:
 
 ```bash
-curl -v "http://localhost:1080/users/1"
+curl -s http://localhost:1080/orders/7
 ```
 
-## What is detected
+The comparison runs in the background, after the answer has gone, so it never slows a request down. Then ask what
+it found:
 
-| Drift type | Description | Confidence |
-| --- | --- | --- |
-| `STATUS` | HTTP status code differs between stub and real response | 1.0 |
-| `SCHEMA_FIELD_ADDED` | JSON field present in real response but not in stub | 0.9 |
-| `SCHEMA_FIELD_REMOVED` | JSON field present in stub but missing from real response | 0.95 |
-| `SCHEMA_TYPE_CHANGED` | JSON field type changed (e.g. number became string) | 0.95 |
-| `HEADER_ADDED` | HTTP header present in real response but not in stub | 0.9 |
-| `HEADER_REMOVED` | HTTP header present in stub but missing from real response | 0.9 |
-| `HEADER_CHANGED` | HTTP header value differs between stub and real response | 0.85 |
-| `PERFORMANCE` | p95 response time exceeds the configured threshold | 0.8 |
+<!-- tabs -->
 
-For the three schema drift types, `expectedValue` and `actualValue` hold the field's JSON type (`string`, `integer`,
-`number`, `boolean`, `object` or `array`) rather than its value, because schema drift compares the shape of the two
-responses, not their data. For example, a stub returning `{"id": 7}` and a real API returning `{"id": "7"}` gives a
-`SCHEMA_TYPE_CHANGED` drift for `$.id` with expected `integer` and actual `string`.
+**Java**
 
-Non-semantic headers (`date`, `x-request-id`, `content-length`, `transfer-encoding`, `connection`, `keep-alive`,
-`server`) are excluded from the comparison.
+```java
+String drift = mockServer.retrieveDrift();
+```
 
-## Retrieving drift records
+**JavaScript**
 
-Use the `GET /mockserver/drift` endpoint to retrieve detected drifts:
+```javascript
+const { count, drifts } = await mockServer.retrieveDrift();
+```
+
+**Python**
+
+```python
+report = mock_server.retrieve_drift()
+print(report["count"], report["drifts"])
+```
+
+**REST API**
 
 ```bash
-curl "http://localhost:1080/mockserver/drift"
+sleep 1
+curl -s http://localhost:1080/mockserver/drift
 ```
 
-After the request above, it answers:
+<!-- /tabs -->
 
 ```json
 {
-  "count" : 5,
+  "count" : 4,
   "drifts" : [ {
     "actualValue" : "string",
     "confidence" : 0.95,
     "driftType" : "SCHEMA_TYPE_CHANGED",
-    "epochTimeMs" : 1796140924924,
-    "expectationId" : "users-stub",
+    "epochTimeMs" : 1796178532128,
+    "expectationId" : "order-7-mock",
     "expectedValue" : "integer",
     "field" : "$.id"
   }, {
     "confidence" : 0.95,
     "driftType" : "SCHEMA_FIELD_REMOVED",
-    "epochTimeMs" : 1796140924924,
-    "expectationId" : "users-stub",
+    "epochTimeMs" : 1796178532128,
+    "expectationId" : "order-7-mock",
     "expectedValue" : "string",
-    "field" : "$.role"
+    "field" : "$.eta"
   }, {
     "actualValue" : "string",
     "confidence" : 0.9,
     "driftType" : "SCHEMA_FIELD_ADDED",
-    "epochTimeMs" : 1796140924924,
-    "expectationId" : "users-stub",
-    "field" : "$.name"
-  }, {
-    "actualValue" : "application/json; charset=utf-8",
-    "confidence" : 0.9,
-    "driftType" : "HEADER_ADDED",
-    "epochTimeMs" : 1796140924924,
-    "expectationId" : "users-stub",
-    "field" : "header.content-type"
+    "epochTimeMs" : 1796178532128,
+    "expectationId" : "order-7-mock",
+    "field" : "$.carrier"
   }, {
     "actualValue" : "2",
     "confidence" : 0.85,
     "driftType" : "HEADER_CHANGED",
-    "epochTimeMs" : 1796140924924,
-    "expectationId" : "users-stub",
+    "epochTimeMs" : 1796178532128,
+    "expectationId" : "order-7-mock",
     "expectedValue" : "1",
     "field" : "header.x-api-version"
   } ]
 }
 ```
 
-The real service's `content-type` header is reported as added because the stub's response, as written, names none.
+Each record names the mock (`expectationId`) and the field. The mock `order-7-mock` needs `id` as a string, no `eta`,
+and probably a `carrier`. A request that several mocks match is compared with each of them.
 
-### Filtering
+### Read the records
 
-Filter by expectation id:
-
-```bash
-curl "http://localhost:1080/mockserver/drift?expectationId=users-stub"
-```
-
-Limit the number of results (default 50, max 500):
+Narrow the list to one mock with `expectationId`; it then returns all of that mock's records, oldest first. Without
+it, the list holds the most recent records first, `limit` of them (default `50`, at most `500`):
 
 ```bash
-curl "http://localhost:1080/mockserver/drift?limit=10"
+curl -s "http://localhost:1080/mockserver/drift?expectationId=order-7-mock"
 ```
 
-The `limit` parameter applies only to unfiltered queries (most recent first). When you filter by `expectationId`,
-**all** matching records are returned, oldest first, and `limit` is ignored.
+```bash
+curl -s "http://localhost:1080/mockserver/drift?limit=10"
+```
 
-### Using a client library
+The server keeps at most 1,000 records, in memory; past that, the oldest go first.
 
-Each of MockServer's client libraries has a typed method that retrieves the drift report and returns the parsed
-`{ count, drifts }` result (or the raw report JSON, matching how that client returns other control-plane results):
+### Clear the records
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-String driftReport = new MockServerClient("localhost", 1080).retrieveDrift();
+mockServer.clearDrift();
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveDrift().then(
-    function (report) { console.log(report.count + " drift(s)", report.drifts); },
-    function (error) { console.log(error); }
-);
+await mockServer.clearDrift();
 ```
 
 **Python**
 
 ```python
-from mockserver import MockServerClient
-
-report = MockServerClient("localhost", 1080).retrieve_drift()
-print(report["count"], report["drifts"])
+mock_server.clear_drift()
 ```
 
-**Ruby**
+**REST API**
 
-```ruby
-require 'mockserver-client'
-
-report = MockServer::Client.new('localhost', 1080).retrieve_drift
-puts report['count']
-```
-
-**Go**
-
-```go
-client := mockserver.New("localhost", 1080)
-report, err := client.RetrieveDrift()
-```
-
-**.NET**
-
-```csharp
-var client = new MockServerClient("localhost", 1080);
-string driftReport = client.RetrieveDrift();
-```
-
-**Rust**
-
-```rust
-let client = ClientBuilder::new("localhost", 1080).build()?;
-let drift_report = client.retrieve_drift()?;
-```
-
-**PHP**
-
-```php
-$client = new \MockServer\MockServerClient('localhost', 1080);
-$driftReport = $client->retrieveDrift();
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/drift/clear
 ```
 
 <!-- /tabs -->
 
-## Clearing drift records
+A reset of the server (`PUT /mockserver/reset`) clears them too.
 
-To clear all recorded drifts:
+## What counts as drift
 
-```bash
-curl -X PUT "http://localhost:1080/mockserver/drift/clear"
+| `driftType` | The live answer, compared with the mock | `confidence` |
+| --- | --- | --- |
+| `STATUS` | has another status | 1.0 |
+| `SCHEMA_FIELD_ADDED` | has a JSON field the mock lacks | 0.9 |
+| `SCHEMA_FIELD_REMOVED` | lacks a JSON field the mock has | 0.95 |
+| `SCHEMA_TYPE_CHANGED` | has a JSON field of another type | 0.95 |
+| `HEADER_ADDED` | has a header the mock lacks | 0.9 |
+| `HEADER_REMOVED` | lacks a header the mock has | 0.9 |
+| `HEADER_CHANGED` | has another value for a header | 0.85 |
+| `PERFORMANCE` | is slower than the threshold ([below](#flag-a-slower-service)) | 0.8 |
+
+Bodies are compared by shape, not by data: for the three `SCHEMA_` types, `expectedValue` and `actualValue` are JSON
+types (`string`, `integer`, `number`, `boolean`, `object`, `array`), so `{"id": 7}` against `{"id": 8}` is no drift,
+and against `{"id": "7"}` is `SCHEMA_TYPE_CHANGED`. Headers that differ on every answer (`date`, `x-request-id`,
+`content-length`, `transfer-encoding`, `connection`, `keep-alive`, `server`) are not compared. A mock that names no
+`Content-Type` while the service sends one gets a `HEADER_ADDED` for `header.content-type`.
+
+## Get an alert when drift appears
+
+Instead of asking, have the server send each drift to a URL as it is found: a CI job, a chat bot, an alerting
+pipeline. Set these when the server starts:
+
+```sh nocheck
+mock-server run -p 1080 \
+  -Dmockserver.driftAlertWebhookEnabled=true \
+  -Dmockserver.driftAlertWebhookUrl=https://hooks.example.com/mock-drift \
+  -Dmockserver.driftAlertSeverityThreshold=WARNING
 ```
 
-### Using a client library
-
-Each client library has a typed method that clears all recorded drift:
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080).clearDrift();
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).clearDrift();
-```
-
-**Python**
-
-```python
-from mockserver import MockServerClient
-
-MockServerClient("localhost", 1080).clear_drift()
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-MockServer::Client.new('localhost', 1080).clear_drift
-```
-
-**Go**
-
-```go
-client := mockserver.New("localhost", 1080)
-err := client.ClearDrift()
-```
-
-**.NET**
-
-```csharp
-var client = new MockServerClient("localhost", 1080);
-client.ClearDrift();
-```
-
-**Rust**
-
-```rust
-let client = ClientBuilder::new("localhost", 1080).build()?;
-client.clear_drift()?;
-```
-
-**PHP**
-
-```php
-$client = new \MockServer\MockServerClient('localhost', 1080);
-$client->clearDrift();
-```
-
-<!-- /tabs -->
-
-Drift records are also cleared when the server is reset with `PUT /mockserver/reset`.
-
-## Storage
-
-Drift records are kept in memory, at most 1,000 of them; when the store is full, the oldest records are dropped to make
-room for new ones.
-
-## Semantic drift analysis (LLM-powered)
-
-When you have a runtime LLM backend configured ([Configuration](configuration.md)), you can turn on semantic drift
-analysis to classify each structural drift as **BREAKING**, **WARNING** or **INFORMATIONAL**.
-
-Enable it with:
-
-```text
--Dmockserver.driftSemanticAnalysisEnabled=true
-```
-
-(or `MOCKSERVER_DRIFT_SEMANTIC_ANALYSIS_ENABLED=true`). The server then sends the drift details, with the stub's and
-the real response's bodies (secrets redacted, each cut to its first 200 characters), to the configured LLM. The LLM classifies each drift and
-gives a one-sentence explanation, added to the drift records as `semanticSeverity` and `semanticExplanation`.
-
-Semantic analysis is best-effort: if the LLM is unavailable or returns an error, the drift records are stored with
-their structural data only.
-
-### Example response with semantic fields
+Each drift at or above the threshold is sent as a `POST` with a JSON body:
 
 ```json
 {
-  "count": 1,
-  "drifts": [
-    {
-      "expectationId": "abc-123",
-      "driftType": "SCHEMA_FIELD_REMOVED",
-      "field": "$.role",
-      "expectedValue": "string",
-      "confidence": 0.95,
-      "epochTimeMs": 1717145600000,
-      "semanticSeverity": "BREAKING",
-      "semanticExplanation": "Removing the role field will break clients that depend on it for authorization"
-    }
-  ]
+  "event" : "mockserver.drift.alert",
+  "epochTimeMs" : 1796178540336,
+  "severity" : "BREAKING",
+  "drift" : {
+    "actualValue" : "string",
+    "confidence" : 0.95,
+    "driftType" : "SCHEMA_TYPE_CHANGED",
+    "epochTimeMs" : 1796178540335,
+    "expectationId" : "order-7-mock",
+    "expectedValue" : "integer",
+    "field" : "$.id"
+  }
 }
 ```
 
-## Performance drift detection
+The severities, from most to least severe, are `BREAKING`, `WARNING` and `INFORMATIONAL`; the default threshold,
+`BREAKING`, sends the fewest. Without [semantic analysis](#have-an-llm-judge-each-drift), the severity follows the
+type: a status change and a removed or retyped field are `BREAKING`, a removed or changed header and a slower service
+`WARNING`, an added field or header `INFORMATIONAL`. The same drift (same mock, type and field) is sent at most once per `driftAlertCooldownMillis`
+(default 60 seconds), so a drift that recurs on every request does not flood the endpoint. Sending is best effort: an
+endpoint that fails or hangs affects neither detection nor any response.
 
-The server can track response times per expectation and record a drift when the p95 (95th percentile) response time
-exceeds a threshold. This helps detect performance regressions in upstream services.
+## Have an LLM judge each drift
 
-Enable it by setting a threshold in milliseconds:
-
-```text
--Dmockserver.driftResponseTimeThresholdMs=500
-```
-
-(or `MOCKSERVER_DRIFT_RESPONSE_TIME_THRESHOLD_MS=500`). When the p95 response time of any expectation exceeds 500 ms, a
-`PERFORMANCE` drift record is added, its `field` `p95_response_time_ms`. The percentile is taken over a sliding window
-of the last 100 response times of each expectation.
-
-`0` (the default) turns performance drift detection off.
-
-## Baseline traffic comparison
-
-The `GET /mockserver/drift` endpoint detects drift from live forwarded traffic at run time. For offline CI use —
-comparing a committed snapshot of expectations against the current set without running a proxy — use the baseline
-compare endpoint.
-
-Send a `PUT` request to `/mockserver/baseline/compare` with a JSON body holding a `baseline` array of expectations. The
-server compares the baseline with a `current` array (if supplied) or with its own active expectations (if `current` is
-left out), and answers `200` with a structured drift report.
-
-### Request body
-
-```jsonc
-{
-  "baseline": [ <expectations> ],
-  "current":  [ <expectations> ]
-}
-```
-
-The `current` field is optional. When left out, the server uses its active expectations — useful for checking whether
-newly recorded traffic matches a committed baseline.
-
-### Response body
+With a runtime LLM backend configured ([LLM response mocking](llm-response-mocking.md)), set
+`driftSemanticAnalysisEnabled=true` and each drift record gains a `semanticSeverity` (`BREAKING`, `WARNING` or
+`INFORMATIONAL`) and a one-sentence `semanticExplanation`, in the LLM's words, for example:
 
 ```json
 {
-  "hasDrift": false,
-  "added":   [],
-  "removed": [],
-  "changed": []
+  "driftType" : "SCHEMA_FIELD_REMOVED",
+  "field" : "$.eta",
+  "expectedValue" : "string",
+  "semanticSeverity" : "BREAKING",
+  "semanticExplanation" : "Clients that show a delivery date read eta, which the service no longer returns."
 }
 ```
 
-| Field | Description |
-| --- | --- |
-| `hasDrift` | `true` if any interaction was added, removed, or changed; `false` when the sets are structurally identical |
-| `added` | Interactions present in `current` but not in `baseline` (new traffic shapes) |
-| `removed` | Interactions present in `baseline` but not in `current` (dropped endpoints) |
-| `changed` | Interactions present in both whose request fields or response structure differ |
+The server sends the LLM the drift and both bodies, with secrets redacted and each body cut to its first 200
+characters. When the LLM is unavailable or fails, the record is stored without the two fields. Alerts then use the
+LLM's severity.
 
-Each entry in `added` and `removed` holds only the `key` (the matching key, below). Each entry in `changed` also
-carries `requestDiffs` and `responseDiffs` arrays of field-level differences, each with a `field`, a `diffType`
-(`ADDED`, `REMOVED` or `CHANGED`), and `expectedValue`/`actualValue`.
+## Flag a slower service
 
-For example, a baseline with `GET /api/users/` and `DELETE /api/users`, compared with a current set in which the
-user's `id` became a string, the `DELETE` is gone and a `POST` is new:
+Set `driftResponseTimeThresholdMs` to a number of milliseconds, and the server keeps the last 100 response times of
+each expectation and records a `PERFORMANCE` drift, with the field `p95_response_time_ms`, when their 95th percentile
+exceeds it. `0`, the default, turns this off.
+
+## Fail a build when expectations change
+
+The checks above need live traffic. `PUT /mockserver/baseline/compare` compares two sets of expectations instead: a
+`baseline` you committed, and a `current` set, or, without one, the server's active expectations. It answers `200` with
+what was added, removed and changed:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/baseline/compare" -d '{
-  "baseline" : [
-    { "httpRequest" : { "method" : "GET", "path" : "/api/users/" },
-      "httpResponse" : { "statusCode" : 200, "body" : { "type" : "JSON", "json" : { "id" : 1, "name" : "a" } } } },
-    { "httpRequest" : { "method" : "DELETE", "path" : "/api/users" },
-      "httpResponse" : { "statusCode" : 204 } }
+curl -s -X PUT http://localhost:1080/mockserver/baseline/compare -d '{
+  "baseline": [
+    { "httpRequest": { "method": "GET", "path": "/orders/7/" },
+      "httpResponse": { "statusCode": 200, "body": { "type": "JSON", "json": { "id": 7, "status": "shipped" } } } },
+    { "httpRequest": { "method": "DELETE", "path": "/orders/7" },
+      "httpResponse": { "statusCode": 204 } }
   ],
-  "current" : [
-    { "httpRequest" : { "method" : "GET", "path" : "/api/users" },
-      "httpResponse" : { "statusCode" : 200, "body" : { "type" : "JSON", "json" : { "id" : "1", "name" : "b" } } } },
-    { "httpRequest" : { "method" : "POST", "path" : "/api/users" },
-      "httpResponse" : { "statusCode" : 201 } }
+  "current": [
+    { "httpRequest": { "method": "GET", "path": "/orders/7" },
+      "httpResponse": { "statusCode": 200, "body": { "type": "JSON", "json": { "id": "7", "status": "pending" } } } },
+    { "httpRequest": { "method": "POST", "path": "/orders" },
+      "httpResponse": { "statusCode": 201 } }
   ]
 }'
 ```
 
-answers:
-
 ```json
 {
-  "added" : [ { "key" : "POST /api/users" } ],
+  "added" : [ { "key" : "POST /orders" } ],
   "changed" : [ {
-    "key" : "GET /api/users",
+    "key" : "GET /orders/7",
     "responseDiffs" : [ {
       "actualValue" : "string",
       "diffType" : "CHANGED",
@@ -445,75 +308,69 @@ answers:
     } ]
   } ],
   "hasDrift" : true,
-  "removed" : [ { "key" : "DELETE /api/users" } ]
+  "removed" : [ { "key" : "DELETE /orders/7" } ]
 }
 ```
 
-The different `name` is not drift (below), and `GET /api/users/` and `GET /api/users` are one interaction.
+- **Pairing.** Expectations are paired by method and path: the method in capitals, one trailing slash dropped (`/`
+  itself stays), so `GET /orders/7/` and `GET /orders/7` are one.
+- **What differs.** A JSON field added or removed, or of another type; another status; a header added, removed or
+  changed; any change in the request (method, path, headers, query parameters, body). Another value of the same JSON
+  type is not drift, which is why `status` going from `shipped` to `pending` is not listed. A body that is not JSON is
+  compared as text.
+- **The answer.** `hasDrift` is `true` when anything differs. `added` and `removed` hold the `key` of each expectation;
+  `changed` adds `requestDiffs` and `responseDiffs`, each difference with a `field`, a `diffType` (`ADDED`, `REMOVED`,
+  `CHANGED`) and `expectedValue` and `actualValue`.
+- **Errors.** A body that is empty, not JSON, or has no `baseline` array is refused with `400`:
 
-### Matching key
+  ```bash status=400
+  curl -s -X PUT http://localhost:1080/mockserver/baseline/compare -d '{}'
+  ```
 
-Interactions are correlated across the two sets by a stable key of `METHOD normalized-path`: the method is upper-cased,
-and a single trailing slash is stripped from the path (but `/` is kept). For example, `GET /api/users/` and
-`GET /api/users` share the key `GET /api/users`.
+In a pipeline, commit the expectations file beside the tests, run the suite against the server, then compare the
+committed file with what the server holds and fail on drift:
 
-### What counts as drift
-
-The comparison is **value-insensitive for JSON response bodies**: only structural differences are reported. A
-different value at the same field with the same JSON type is not drift. These are:
-
-- a new or removed JSON field in the response body
-- a JSON type change at any field (e.g. `string` became `number`, `object` became `array`)
-- a response status code change
-- a header added, removed, or whose value changed
-- a request field change (method, path, headers, query parameters, body)
-
-Non-JSON response bodies fall back to an exact string comparison.
-
-### CI usage pattern
-
-A typical CI workflow: commit a baseline expectations file beside your tests. In CI, start the server, run your test
-suite (which sets up expectations by recording or explicitly), then call `PUT /mockserver/baseline/compare` with the
-committed baseline as `baseline` and no `current` (so the server uses its active expectations). If `hasDrift` is
-`true`, fail the build:
-
-```bash nocheck
-curl -s -X PUT "http://localhost:1080/mockserver/baseline/compare" \
-  -H "Content-Type: application/json" \
-  -d "{\"baseline\": $(cat baseline-expectations.json)}" \
-  | python3 -c "import sys,json; r=json.load(sys.stdin); sys.exit(1 if r['hasDrift'] else 0)"
+```sh nocheck
+jq '{ baseline: . }' baseline-expectations.json |
+  curl -s -X PUT http://localhost:1080/mockserver/baseline/compare -d @- |
+  jq -e '.hasDrift == false'
 ```
 
-(Not run by the example check: it reads your committed `baseline-expectations.json` and runs Python.)
+`jq -e` exits non-zero when the comparison found drift. The example check does not run this block, as it reads a file
+of yours.
 
-### Response codes
+## Drift of a recorded LLM conversation
 
-| Status | Meaning |
+This page is about HTTP mocks. A recorded LLM conversation (a cassette) is checked against the live provider by the
+MCP tool `detect_llm_drift` instead, which needs a runtime LLM backend and suits a scheduled pipeline rather than every
+commit ([MCP tools](mcp-tools.md)).
+
+## Reference
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `driftDetectionEnabled` | `true` | Compare forwarded answers with matching mocks. `false` skips the comparison and its small cost per request. |
+| `driftSampleRate` | `1.0` | The share of forwarded answers compared, `0.0` to `1.0`. When answers arrive faster than they can be compared, the excess is skipped, counted by the metric `mock_server_dropped_drift_analyses`. |
+| `driftResponseTimeThresholdMs` | `0` | The p95 response time above which a `PERFORMANCE` drift is recorded; `0` is off. |
+| `driftSemanticAnalysisEnabled` | `false` | Have the LLM backend judge each drift. |
+| `driftAlertWebhookEnabled` | `false` | Send each drift to `driftAlertWebhookUrl`. |
+| `driftAlertWebhookUrl` | blank | Where alerts go; blank sends none. |
+| `driftAlertSeverityThreshold` | `BREAKING` | The least severe drift that is sent. |
+| `driftAlertCooldownMillis` | `60000` | How long the same drift waits before it is sent again. |
+
+Each is set as an environment variable (`MOCKSERVER_DRIFT_SAMPLE_RATE` and so on), a `-Dmockserver.<name>=` option or a
+line of the properties file ([Configuration](configuration.md)).
+
+| Endpoint | Does |
 | --- | --- |
-| `200` | Comparison completed. Check `hasDrift` in the body to see whether the traffic shapes match. |
-| `400` | Empty body, invalid JSON, or no `baseline` field. |
+| `GET /mockserver/drift` | lists drift records; `?expectationId=`, `?limit=` |
+| `PUT /mockserver/drift/clear` | clears them, answering `{"status":"cleared"}` |
+| `PUT /mockserver/baseline/compare` | compares two sets of expectations |
 
-A body without `baseline` is refused:
+## Where to go next
 
-```bash status=400
-curl -v -X PUT "http://localhost:1080/mockserver/baseline/compare" -d '{}'
-```
-
-## Not the same as LLM cassette drift
-
-The drift detection on this page is for **HTTP mock stubs** — it compares forwarded upstream responses with your stub
-expectations while the server proxies live traffic. It is **separate** from the LLM-specific `detect_llm_drift` MCP
-tool, a different mechanism: that tool *replays a recorded LLM cassette (fixture) against the live LLM provider* and
-reports structural drift (new or removed fields, type changes) in the provider's responses. It needs a configured
-runtime LLM backend and is meant for an opt-in or scheduled CI lane rather than the per-commit build. If you are
-validating recorded LLM or MCP traffic against a real provider, use `detect_llm_drift` (*MCP tools*); for everything
-else, use the `/mockserver/drift` endpoint documented here.
-
-The [API reference](api.md) lists every endpoint on this page.
-
----
-
-*Derived from MockServer's documentation, [Mock Drift Detection](https://www.mock-server.com/mock_server/drift_detection.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| check a service against its OpenAPI specification | [Contract testing](contract-testing.md) |
+| record the live service and turn its answers into mocks | [Record and replay](record-and-replay.md) |
+| export and verify Pact contracts | [Pact](pact.md) |
