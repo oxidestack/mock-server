@@ -687,7 +687,7 @@ DNS queries and binary messages; `retrieveRecordedRequests` returns HTTP request
 | `times` | `atLeast` and `atMost`; exactly once when left out |
 | `disposition` | `FORWARDED` or `MOCKED`: count only requests handled that way |
 | `timeout` | milliseconds to wait for the verification to hold, at most 60,000; `0` by default |
-| `maximumNumberOfRequestToReturnInVerificationFailure` | how many recorded requests a failure lists in full, `10` by default |
+| `maximumNumberOfRequestToReturnInVerificationFailure` | how many recorded requests a failure lists in full; by default the configuration property of that name, `10` |
 
 ### `PUT /mockserver/verifySequence`
 
