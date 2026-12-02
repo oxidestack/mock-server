@@ -137,7 +137,7 @@ server forwards to it) answering in a way the contract does not allow.
 
 You have just changed the service, which listens on `localhost:8080`. Ask:
 
-> Run a contract test of my service at http://localhost:8080 against /specs/inventory.yaml.
+> Run a contract test of my service at localhost:8080 against /specs/inventory.yaml.
 
 `run_contract_test` builds one request per operation, from the contract's examples, its defaults, or values generated
 from the schemas: path and query parameters, required headers, the body. It sends each to the service and validates
@@ -179,7 +179,7 @@ change and works through the operations that still fail.
 
 Ask:
 
-> Run a resiliency test of reserveStock on http://localhost:8080 against /specs/inventory.yaml.
+> Run a resiliency test of reserveStock on localhost:8080 against /specs/inventory.yaml.
 
 `run_resiliency_test` starts from the same valid request and breaks it in each way the contract makes possible:
 
