@@ -154,9 +154,15 @@ class Server:
     def __init__(self, binary: Path, env: dict[str, str], log: Path):
         self.port = free_port()
         self.log = log.open("wb")
+        # Its own working directory, which the CA files it writes land in, and only the environment a server needs
+        # plus the page's: the caller's environment may hold API keys (OPENAI_API_KEY and the like) that would send a
+        # page's examples to real services.
+        self.cwd = Path(tempfile.mkdtemp(prefix="docs-example-server-"))
+        base = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ") if k in os.environ}
         self.proc = subprocess.Popen(
             [str(binary), "-serverPort", str(self.port)],
-            env={**os.environ, **env},
+            env={**base, **env},
+            cwd=self.cwd,
             stdout=self.log,
             stderr=subprocess.STDOUT,
         )
@@ -188,6 +194,7 @@ class Server:
             self.proc.kill()
             self.proc.wait()
         self.log.close()
+        shutil.rmtree(self.cwd, ignore_errors=True)
 
 
 def tool_dir(tmp: Path) -> Path:
