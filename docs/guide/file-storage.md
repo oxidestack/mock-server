@@ -1,152 +1,195 @@
 # File storage
 
-mock-server provides an in-memory file store accessible through four control-plane endpoints. You can upload any named
-file — text, JSON, binary, certificates — and then reference it by name in response templates or retrieve it directly.
-All stored files are cleared when mock-server is reset.
+The server keeps a small store of named files in memory. A test uploads a file once, by name, and any test, process
+or tool that can reach the control plane reads it back later: a fixture that several test classes share, a
+certificate one step of a pipeline produces and another needs, a large sample document you would rather not paste
+into every test.
 
-Typical use cases include uploading binary fixtures too large to embed in expectations, providing certificate files to
-response templates, and sharing test assets across multiple test classes without touching the filesystem.
+The store lives on the control plane only. The code under test never sees it, and an expectation cannot name a
+stored file. To answer requests with a file's content, give the response a body read from a file on disk
+([Responses](response-actions.md#serve-a-file)), or let the server serve a whole directory to requests no
+expectation matches (`staticFilesDirectory`, [Configuration](configuration.md)).
 
-**Using a stored file as a response body:** the in-memory file store is a standalone control-plane store — it is read
-back through `PUT /mockserver/files/retrieve`, not referenced directly from an expectation. The highest-value pattern is
-to retrieve the stored content and use it as a response body. A static response can serve its body from a file on disk
-(a `FILE` body), optionally rendered as a template — see
-Response templates → Templating a response body file ([Response templates](response-templates.md)) for the
-body-file example, and [Creating expectations](response-actions.md#serve-a-file) for the
-`FILE` body type.
+The examples on this page keep the fixtures of a product catalogue's tests: the label text of item 42 and its
+thumbnail picture.
 
 ## Store a file
 
-Send a `PUT` request to `/mockserver/files/store`. The request body must contain `name` and `content` fields. Set
-`base64` to `true` when uploading binary content.
+A file has a name and content. Text goes in as it is:
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `name` | string | yes | Unique name for the file. Storing a file with an existing name overwrites it. |
-| `content` | string | yes | File content as a UTF-8 string, or as a Base64-encoded string when `base64` is `true`. |
-| `base64` | boolean | no | When `true`, the `content` value is decoded from Base64 before storage. Defaults to `false`. |
+<!-- tabs -->
 
-### Store a text file
+**Java**
 
-```http
-PUT /mockserver/files/store HTTP/1.1
-Content-Type: application/json
+```java
+import org.mockserver.client.MockServerClient;
 
-{
-  "name": "response-body.json",
-  "content": "{\"status\":\"ok\"}"
-}
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.storeFile("label-42.txt", "SKU 42 - blue mug");
 ```
 
-Response (201 Created):
+**JavaScript**
 
-```json
-{"name":"response-body.json","size":15}
+```javascript
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+await mockServer.storeFile('label-42.txt', 'SKU 42 - blue mug');
 ```
 
-### Store a binary file
+**Python**
 
-```http
-PUT /mockserver/files/store HTTP/1.1
-Content-Type: application/json
+```python
+from mockserver import MockServerClient
 
-{
-  "name": "logo.png",
-  "content": "iVBORw0KGgo...",
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.store_file("label-42.txt", "SKU 42 - blue mug")
+```
+
+**REST API**
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/files/store -d '{
+  "name": "label-42.txt",
+  "content": "SKU 42 - blue mug"
+}'
+```
+
+<!-- /tabs -->
+
+The server answers `201 Created` with the name and the size in bytes:
+
+```text
+{"name":"label-42.txt","size":17}
+```
+
+Binary content travels as Base64, with `"base64": true`; the server decodes it and stores the bytes. The clients do
+the encoding for you when you hand them bytes: `storeFile(name, byte[])` in Java, `storeBinaryFile(name, buffer)` in
+JavaScript, `store_file(name, b"...")` in Python. Here is the thumbnail, a PNG of one pixel:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/files/store -d '{
+  "name": "thumb-42.png",
+  "content": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64": true
-}
+}'
 ```
 
-## Retrieve a file
+Storing a name again replaces the file.
 
-Send a `PUT` request to `/mockserver/files/retrieve` with the file name. The response body is the raw file content
-(bytes), not a JSON wrapper.
+## Read it back
 
-```http
-PUT /mockserver/files/retrieve HTTP/1.1
-Content-Type: application/json
+Retrieving a file answers with its bytes exactly as stored, with no JSON around them:
 
-{"name": "response-body.json"}
+<!-- tabs -->
+
+**Java**
+
+```java
+byte[] label = mockServer.retrieveFile("label-42.txt");
 ```
 
-Response (200 OK) — raw file bytes:
+**JavaScript**
 
-```json
-{"status":"ok"}
+```javascript
+const label = await mockServer.retrieveFile('label-42.txt');
 ```
 
-Returns `404 Not Found` if no file with that name exists.
+**Python**
 
-## List stored files
-
-Send a `PUT` request to `/mockserver/files/list` with an empty body. The response is a JSON array of file names.
-
-```http
-PUT /mockserver/files/list HTTP/1.1
+```python
+label = mock_server.retrieve_file("label-42.txt")
 ```
 
-Response (200 OK):
-
-```json
-[
-  "response-body.json",
-  "logo.png"
-]
-```
-
-The response body is pretty-printed JSON (one file name per line). The order of file names is **not guaranteed** — it
-does not necessarily reflect the order in which files were stored. If you need a stable order, sort the returned array
-client-side.
-
-## Delete a file
-
-Send a `PUT` request to `/mockserver/files/delete` with the file name. Returns `200 OK` on success or `404 Not Found` if
-the file does not exist.
-
-```http
-PUT /mockserver/files/delete HTTP/1.1
-Content-Type: application/json
-
-{"name": "response-body.json"}
-```
-
-## Lifecycle
-
-- All stored files are held **in-memory only** — they are not written to disk.
-- Files are **cleared when mock-server is reset** (`PUT /mockserver/reset`). Re-upload files after a reset if needed.
-- Storing a file with a name that already exists **overwrites** the previous content.
-- There is no size limit enforced per file; total storage is bounded by the server's memory.
-
-## Example usage
+**REST API**
 
 ```bash
-# Store a JSON fixture
-curl -s -X PUT http://localhost:1080/mockserver/files/store \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"user.json","content":"{\"id\":1,\"name\":\"Alice\"}"}'
-
-# List stored files
-curl -s -X PUT http://localhost:1080/mockserver/files/list
-
-# Retrieve the file
-curl -s -X PUT http://localhost:1080/mockserver/files/retrieve \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"user.json"}'
-
-# Delete the file
-curl -s -X PUT http://localhost:1080/mockserver/files/delete \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"user.json"}'
+curl -s -X PUT http://localhost:1080/mockserver/files/retrieve -d '{ "name": "label-42.txt" }'
 ```
 
-## Related pages
+<!-- /tabs -->
 
-- [CRUD data store](crud-data-store.md) — a stateful keyed data store for mocking create, read, update, and delete APIs
-- [Persisting expectations](persisting-expectations.md) — save and reload expectations using the files managed here
+```text
+SKU 42 - blue mug
+```
 
----
+A binary file comes back as the bytes it was decoded to, all 70 of the thumbnail (`curl -o thumb-42.png` writes the
+picture to disk):
 
-*Derived from MockServer's documentation, [File Storage](https://www.mock-server.com/mock_server/file_storage.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/files/retrieve -d '{ "name": "thumb-42.png" }' | wc -c
+```
+
+A name the store does not hold answers `404` with `file not found: <name>`; the Java client throws a
+`ClientException`, the Node client
+rejects and the Python client raises `MockServerError` with that message.
+
+## List and delete files
+
+The list is a JSON array of the names, in no particular order; sort it if your test compares it:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+import java.util.Set;
+
+Set<String> names = mockServer.listFiles();
+mockServer.deleteFile("thumb-42.png");
+```
+
+**JavaScript**
+
+```javascript
+const names = await mockServer.listFiles();
+await mockServer.deleteFile('thumb-42.png');
+```
+
+**Python**
+
+```python
+names = mock_server.list_files()
+mock_server.delete_file("thumb-42.png")
+```
+
+**REST API**
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/files/list
+curl -i -X PUT http://localhost:1080/mockserver/files/delete -d '{ "name": "thumb-42.png" }'
+```
+
+<!-- /tabs -->
+
+```text
+[ "label-42.txt", "thumb-42.png" ]
+```
+
+Deleting answers `200` with no body, or `404` when the name is unknown.
+
+## How long files stay
+
+Files are held in memory only and never written to disk, so they last until the server stops or is
+[reset](clearing-and-resetting.md): a reset empties the store. Clearing expectations or recorded requests leaves it
+alone. There is no limit on a file's size beyond the server's memory, so keep large files out of a server that runs
+for a long time.
+
+## Reference
+
+Every call is a `PUT` with a JSON body, under `/mockserver/files/`, and needs the same
+[control-plane credentials](control-plane-auth.md) as the rest of the control plane when they are switched on.
+
+| Call | Body | Answer |
+| --- | --- | --- |
+| `files/store` | `name`, `content`, and `base64` (`false` by default) | `201`, `{"name": …, "size": <bytes>}` |
+| `files/retrieve` | `name` | `200`, the file's bytes; `404` when unknown |
+| `files/list` | none | `200`, a JSON array of names |
+| `files/delete` | `name` | `200`, no body; `404` when unknown |
+
+A body without the fields a call needs answers `400`, with `request body must contain 'name' and 'content' fields`
+(or `'name' field`); content marked `base64` that is not valid Base64 answers `400` with
+`failed to store file: Illegal base64 character …`.
