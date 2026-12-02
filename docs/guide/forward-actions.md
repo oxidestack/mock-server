@@ -10,7 +10,7 @@ sequenceDiagram
     accTitle: A forward action passes a request through to the real service
     participant C as Code under test
     participant M as mock-server
-    participant R as inventory.internal:8080
+    participant R as inventory.svc:8080
     C->>M: GET /inventory/42
     Note over M: an expectation with a forward action matches
     M->>R: GET /inventory/42 (changed, if the action says so)
@@ -19,7 +19,7 @@ sequenceDiagram
 ```
 
 The examples send the inventory requests of [Getting started](getting-started.md) to the real inventory service,
-running at `inventory.internal:8080`. The server records forwarded requests with the responses they got, so you can
+running at `inventory.svc:8080`. The server records forwarded requests with the responses they got, so you can
 [verify](verification.md) and [retrieve](debugging.md) them as any other.
 
 ## Forward a request as it arrived
@@ -44,7 +44,7 @@ mockServer
     .when(request().withPath("/inventory/.*"))
     .forward(
         forward()
-            .withHost("inventory.internal")
+            .withHost("inventory.svc")
             .withPort(8080)
             .withScheme(HttpForward.Scheme.HTTP)
     );
@@ -59,7 +59,7 @@ const mockServer = mockServerClient('localhost', 1080);
 
 await mockServer
   .when({ path: '/inventory/.*' })
-  .forward({ host: 'inventory.internal', port: 8080, scheme: 'HTTP' });
+  .forward({ host: 'inventory.svc', port: 8080, scheme: 'HTTP' });
 ```
 
 **Python**
@@ -72,7 +72,7 @@ mock_server = MockServerClient("localhost", 1080)
 mock_server.when(
     HttpRequest(path="/inventory/.*")
 ).forward(
-    HttpForward(host="inventory.internal", port=8080, scheme="HTTP")
+    HttpForward(host="inventory.svc", port=8080, scheme="HTTP")
 )
 ```
 
@@ -81,7 +81,7 @@ mock_server.when(
 ```bash
 curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
   "httpRequest": { "path": "/inventory/.*" },
-  "httpForward": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" }
+  "httpForward": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }
 }'
 ```
 
@@ -118,7 +118,7 @@ mockServer
         forwardOverriddenRequest(
             request()
                 .withPath("/v2/stock/42")
-                .withSocketAddress("inventory.internal", 8080, SocketAddress.Scheme.HTTP),
+                .withSocketAddress("inventory.svc", 8080, SocketAddress.Scheme.HTTP),
             response().withHeader("X-Served-By", "inventory-v2")
         )
     );
@@ -132,7 +132,7 @@ await mockServer
   .forward({
     requestOverride: {
       path: '/v2/stock/42',
-      socketAddress: { host: 'inventory.internal', port: 8080, scheme: 'HTTP' },
+      socketAddress: { host: 'inventory.svc', port: 8080, scheme: 'HTTP' },
     },
     responseOverride: { headers: { 'X-Served-By': ['inventory-v2'] } },
   });
@@ -147,7 +147,7 @@ mock_server.when(HttpRequest(path="/inventory/42")).forward(
     HttpOverrideForwardedRequest(
         request_override=HttpRequest(
             path="/v2/stock/42",
-            socket_address=SocketAddress(host="inventory.internal", port=8080, scheme="HTTP"),
+            socket_address=SocketAddress(host="inventory.svc", port=8080, scheme="HTTP"),
         ),
         response_override=HttpResponse(headers={"X-Served-By": ["inventory-v2"]}),
     )
@@ -162,7 +162,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
   "httpOverrideForwardedRequest": {
     "requestOverride": {
       "path": "/v2/stock/42",
-      "socketAddress": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" }
+      "socketAddress": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }
     },
     "responseOverride": { "headers": { "X-Served-By": ["inventory-v2"] } }
   }
@@ -173,7 +173,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Fields the override does not name keep the request's or the answer's values; headers named in an override replace
 the ones of that name. Without `socketAddress`, the request goes to the host its `Host` header names, so an override
-can also change only that header: `"headers": { "Host": ["inventory.internal:8080"] }`. In the JSON, `httpRequest` and
+can also change only that header: `"headers": { "Host": ["inventory.svc:8080"] }`. In the JSON, `httpRequest` and
 `httpResponse` are accepted as other names for `requestOverride` and `responseOverride`.
 
 ### Add, replace or remove parts
@@ -188,7 +188,7 @@ it does not carry is not added.
   "httpRequest": { "path": "/inventory/.*" },
   "httpOverrideForwardedRequest": {
     "requestOverride": {
-      "socketAddress": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" }
+      "socketAddress": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }
     },
     "requestModifier": {
       "path": { "regex": "^/inventory/(.+)$", "substitution": "/v2/stock/$1" },
@@ -219,7 +219,7 @@ response as JSON:
   "httpRequest": { "path": "/inventory/42" },
   "httpOverrideForwardedRequest": {
     "requestOverride": {
-      "socketAddress": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" }
+      "socketAddress": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }
     },
     "responseTemplate": {
       "templateType": "VELOCITY",
@@ -242,7 +242,7 @@ received. The rendered request goes to the host its `Host` header names, or its 
   "httpRequest": { "path": "/legacy/.*" },
   "httpForwardTemplate": {
     "templateType": "VELOCITY",
-    "template": "{ \"method\": \"$!request.method\", \"path\": \"$!request.path.substring(7)\", \"headers\": { \"Host\": [ \"inventory.internal:8080\" ] } }",
+    "template": "{ \"method\": \"$!request.method\", \"path\": \"$!request.path.substring(7)\", \"headers\": { \"Host\": [ \"inventory.svc:8080\" ] } }",
     "responseOverride": { "headers": { "X-Rewritten": ["true"] } }
   }
 }
@@ -262,7 +262,7 @@ does, to add latency to the real service:
   "httpRequest": { "path": "/inventory/.*" },
   "httpOverrideForwardedRequest": {
     "requestOverride": {
-      "socketAddress": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" }
+      "socketAddress": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" }
     },
     "delay": { "timeUnit": "MILLISECONDS", "distribution": { "type": "LOG_NORMAL", "median": 200, "p99": 800 } }
   }
@@ -282,7 +282,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
   "httpRequest": { "path": "/inventory/42" },
   "httpForwardWithFallback": {
-    "httpForward": { "host": "inventory.internal", "port": 8080, "scheme": "HTTP" },
+    "httpForward": { "host": "inventory.svc", "port": 8080, "scheme": "HTTP" },
     "fallbackResponse": { "statusCode": 200, "body": "{\"sku\": \"42\", \"inStock\": 3, \"cached\": true}" },
     "fallbackOnStatusCodes": [502, 503, 504],
     "fallbackOnTimeout": true
@@ -290,7 +290,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 }'
 ```
 
-`inventory.internal` cannot be reached from here, so the fallback answers:
+`inventory.svc` cannot be reached from here, so the fallback answers:
 
 ```bash
 curl -s http://localhost:1080/inventory/42

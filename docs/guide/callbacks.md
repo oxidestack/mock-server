@@ -113,7 +113,7 @@ mockServer
     .forward(
         httpRequest -> request()
             .withPath(httpRequest.getPath().getValue().replace("/inventory/", "/v2/stock/"))
-            .withHeader("Host", "inventory.internal:8080"),
+            .withHeader("Host", "inventory.svc:8080"),
         (httpRequest, httpResponse) -> httpResponse.withHeader("X-Served-By", "inventory-v2")
     );
 ```
@@ -126,7 +126,7 @@ await mockServer.mockWithForwardCallback(
   (request) => ({
     ...request,
     path: request.path.replace('/inventory/', '/v2/stock/'),
-    headers: { ...request.headers, Host: ['inventory.internal:8080'] },
+    headers: { ...request.headers, Host: ['inventory.svc:8080'] },
   })
 );
 ```
@@ -138,7 +138,7 @@ def to_v2(request: HttpRequest) -> HttpRequest:
     return HttpRequest(
         method=request.method,
         path=request.path.replace("/inventory/", "/v2/stock/"),
-        headers={"Host": ["inventory.internal:8080"]},
+        headers={"Host": ["inventory.svc:8080"]},
     )
 
 def mark(request: HttpRequest, response: HttpResponse) -> HttpResponse:
