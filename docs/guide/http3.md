@@ -191,7 +191,7 @@ client closing its tunnel is logged at `DEBUG`.
 
 ## Large responses from a Linux host
 
-The HTTP/3 socket asks for a 4 MiB UDP receive buffer, as MockServer's does, and Linux grants no more than
+The HTTP/3 socket asks for a 4 MiB UDP receive buffer, and Linux grants no more than
 `net.core.rmem_max`. On a host where that limit is small, packets a client sends back while it downloads a large
 response can be dropped; most clients recover, but some stall on a response of several megabytes.
 
