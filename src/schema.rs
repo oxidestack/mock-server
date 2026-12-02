@@ -62,8 +62,8 @@ const REQUEST_AND_RESPONSE_DEFINITIONS: &[&str] = &[
     "bodyWithContentType", "delay", "connectionOptions", "recoverAfter", "draft-07",
 ];
 
-const OPENAPI_URL: &str = "OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.2.x";
-const DOCUMENTATION_URL: &str = "Documentation: https://mock-server.com/mock_server/creating_expectations.html";
+const OPENAPI_URL: &str = "OpenAPI Specification: https://oxidestack.github.io/mock-server/api/";
+const DOCUMENTATION_URL: &str = "Documentation: https://oxidestack.github.io/mock-server/creating-expectations/";
 
 const ACTION_ONE_OF: &str = "oneOf of the following must be specified [httpError, httpForward, httpForwardClassCallback, httpForwardObjectCallback, httpForwardTemplate, httpForwardValidateAction, httpForwardWithFallback, httpOverrideForwardedRequest, httpResponse, httpResponseClassCallback, httpResponseObjectCallback, httpResponseTemplate]";
 

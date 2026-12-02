@@ -69,7 +69,7 @@ impl HandshakeFailures {
             return;
         }
         let format = format!(
-            "TLS handshake failed on {} connection from:{{}}reason:{{}}probable cause:{{}}to make a client trust MockServer's Certificate Authority see https://mock-server.com/mock_server/HTTPS_TLS.html, MockServer's certificates are configured as:{{}}{}",
+            "TLS handshake failed on {} connection from:{{}}reason:{{}}probable cause:{{}}to make a client trust MockServer's Certificate Authority see https://oxidestack.github.io/mock-server/tls/, MockServer's certificates are configured as:{{}}{}",
             transport.name(),
             if first { LATER_AT_DEBUG } else { "" }
         );

@@ -946,7 +946,7 @@ const CACHE_DISCOUNT: f64 = 0.9;
 const TRIVIAL_OUTPUT_TOKENS: i64 = 256;
 const MODEL_OVERSPEND_MIN_SAVING_FRACTION: f64 = 0.30;
 const UNUSED_TOOL_MEDIUM_TOKEN_THRESHOLD: i64 = 1_000;
-const DOCS_BASE: &str = "https://www.mock-server.com/mock_server/ai_optimisation.html";
+const DOCS_URL: &str = "https://oxidestack.github.io/mock-server/ai-optimisation/#the-findings";
 
 fn signal(id: &'static str, severity: &'static str, title: String, detail: String, affected: Vec<usize>, recommendation: &str) -> Signal {
     Signal { id, severity, title, detail, affected, wasted: None, saving: None, recommendation: recommendation.into(), urgency: 0.0, fix: None }
@@ -1340,8 +1340,8 @@ fn saving_for_wasted_input(calls: &[Call], affected: &[usize], wasted: i64) -> O
     Some(round4(cost * (wasted as f64 / input as f64).min(1.0)))
 }
 
-fn fix(summary: &str, action: &str, anchor: &str) -> Fix {
-    Fix { summary: summary.into(), action: action.into(), docs_url: format!("{DOCS_BASE}#{anchor}"), ..Fix::default() }
+fn fix(summary: &str, action: &str) -> Fix {
+    Fix { summary: summary.into(), action: action.into(), docs_url: DOCS_URL.into(), ..Fix::default() }
 }
 
 fn fix_for(s: &Signal, providers: &[String]) -> Option<Fix> {
@@ -1350,30 +1350,27 @@ fn fix_for(s: &Signal, providers: &[String]) -> Option<Fix> {
         "LARGE_STATIC_CONTEXT_RESENT" => fix(
             "Cache or retrieve static context",
             "Move the large static context into a retrieval tool, or enable prompt caching so it is sent once, not on every turn.",
-            "repeated-context",
         ),
         "DETERMINISTIC_TOOL_CALL" => Fix {
             example_expectation: Some("{\n  \"httpRequest\": { \"path\": \"/tool/lookup\" },\n  \"httpResponse\": { \"body\": { \"result\": \"...\" } }\n}"),
             ..fix(
                 "Replace tool with direct call",
                 "Call the deterministic endpoint directly (HTTP or MCP) and feed the result back, instead of routing it through the model each time.",
-                "deterministic-tools",
             )
         },
         "OVERSIZED_TOOL_RESULT" => fix(
             "Trim tool output",
             "Summarise or project the tool result to the fields the model actually needs before returning it, so it is not re-sent in full on every turn.",
-            "oversized-tool-results",
         ),
         "OUTPUT_TOKEN_BLOAT" => Fix {
             config_snippet: Some("{\n  \"max_tokens\": 512,\n  \"response_format\": { \"type\": \"json_object\" }\n}"),
-            ..fix("Constrain output length", "Set max_tokens and a strict response_format / JSON schema so the model returns only what is required.", "output-bloat")
+            ..fix("Constrain output length", "Set max_tokens and a strict response_format / JSON schema so the model returns only what is required.")
         },
         "DUPLICATE_CONSECUTIVE_CALL" => {
-            fix("De-duplicate and back off retries", "Cache identical requests and only retry on genuine transient errors with exponential backoff.", "duplicate-calls")
+            fix("De-duplicate and back off retries", "Cache identical requests and only retry on genuine transient errors with exponential backoff.")
         }
-        "MODEL_OVERSPEND" => fix("Use a smaller model", &s.recommendation, "model-overspend"),
-        "UNUSED_TOOL_SCHEMA" => fix("Remove unused tools", &s.recommendation, "unused-tools"),
+        "MODEL_OVERSPEND" => fix("Use a smaller model", &s.recommendation),
+        "UNUSED_TOOL_SCHEMA" => fix("Remove unused tools", &s.recommendation),
         _ => return None,
     })
 }
@@ -1387,14 +1384,12 @@ fn cache_fix(providers: &[String]) -> Fix {
             ..fix(
                 "Enable prompt caching",
                 "Add `cache_control:{type:ephemeral}` to the static system block so Anthropic serves the repeated prefix from cache.",
-                "prompt-caching",
             )
         };
     }
     fix(
         "Enable prompt caching",
         "Automatic prefix caching — keep the static prefix byte-identical and first; do not interleave volatile content before it.",
-        "prompt-caching",
     )
 }
 

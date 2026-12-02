@@ -146,6 +146,8 @@ mod tcp_port;
 mod docker_bind;
 #[path = "support/image_analytics.rs"]
 mod image_analytics;
+#[path = "support/docs_links.rs"]
+mod docs_links;
 
 fn scenarios_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/process_scenarios")
@@ -722,6 +724,8 @@ fn golden_path(file: &std::path::Path, stream: &str) -> PathBuf {
 /// dropped: the console's format is our own, while which events it shows, at which level, with which text, is what
 /// a scenario checks. Other lines (usage text, the proxy setup block) are kept as they are.
 fn console_view(text: &str) -> String {
+    // the oracle's links to upstream's documentation read as ours (`docs/divergences.md`), so one expected text serves both
+    let text = &*docs_links::as_ours(text);
     static HEADERS: std::sync::OnceLock<(regex::Regex, regex::Regex)> = std::sync::OnceLock::new();
     let (oracle, ours) = HEADERS.get_or_init(|| {
         (
@@ -800,6 +804,8 @@ fn compare_body(file: &Path, scenario: &Value, label: &str, answer: &str, scratc
     }
     let want = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: golden {}: {e}", file.display(), path.display()));
     let want = image_analytics::as_ours(&want).into_owned();
+    // upstream's documentation links read as ours (`docs/divergences.md`)
+    let want = docs_links::as_ours(&want).into_owned();
     // `skips-rs.txt`: a listed body that does not match the oracle yet, a to-do that must still differ
     let name = file.file_stem().unwrap().to_string_lossy();
     if let Some(reason) = output_skips().get(&(name.to_string(), format!("body:{label}"))) {
@@ -1126,6 +1132,8 @@ fn run_target(file: &Path, scenario: &Value, target: &str, mode: Mode) {
                 let want = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: golden {}: {e}", file.display(), path.display()));
                 // a golden recorded before analytics values were normalised holds the image's analytics endpoint and key: read as ours
                 let want = image_analytics::as_ours(&want).into_owned();
+                // upstream's documentation links (and the legacy usage text's example host) read as ours
+                let want = docs_links::as_ours(&want).into_owned();
                 // `skips-rs.txt`: a listed output that does not match the oracle yet, a to-do that must
                 // still differ.
                 let name = file.file_stem().unwrap().to_string_lossy();

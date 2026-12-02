@@ -99,7 +99,7 @@ async fn bad_request_matchers_are_answered_with_an_error() {
     let server = common::start(&[]).await;
     let mut socket = connect(server.port).await;
     let _ = next(&mut socket).await;
-    let spec = "OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.2.x\nDocumentation: https://mock-server.com/mock_server/creating_expectations.html";
+    let spec = "OpenAPI Specification: https://oxidestack.github.io/mock-server/api/\nDocumentation: https://oxidestack.github.io/mock-server/creating-expectations/";
     socket.send(Message::text("")).await.unwrap();
     assert_eq!(next(&mut socket).await, json!({"error": format!("1 error:\n - a request is required but value was \"\"\n\n{spec}")}));
     socket.send(Message::text(r#"{"method":1}"#)).await.unwrap();
@@ -478,7 +478,7 @@ async fn null_is_answered_with_the_schema_error_and_the_body_is_echoed_untrimmed
         let error = next(&mut socket).await["error"].as_str().unwrap().to_string();
         assert!(error.starts_with(&format!("incorrect request json format for:\n\n{echoed} schema validation errors:\n\n")), "{sent:?}: {error:?}");
         assert!(error.contains(found), "{sent:?}: {error:?}");
-        assert!(error.ends_with("Documentation: https://mock-server.com/mock_server/creating_expectations.html"), "{sent:?}: {error:?}");
+        assert!(error.ends_with("Documentation: https://oxidestack.github.io/mock-server/creating-expectations/"), "{sent:?}: {error:?}");
     }
 }
 

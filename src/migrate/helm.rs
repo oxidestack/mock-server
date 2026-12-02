@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn prefixes() {
         assert_eq!(prefix_for("apiVersion: v1\nname: mockserver\nversion: 8.0.0\n"), Some(vec![]));
-        assert_eq!(prefix_for("name: app\ndependencies:\n  - name: mockserver\n    alias: mocks\n    repository: https://www.mock-server.com\n"), Some(vec!["mocks".to_string()]));
+        assert_eq!(prefix_for("name: app\ndependencies:\n  - name: mockserver\n    alias: mocks\n    repository: https://charts.example.com\n"), Some(vec!["mocks".to_string()]));
         assert_eq!(prefix_for("name: app\ndependencies:\n  - name: redis\n"), None);
         assert_eq!(guess_prefix("mockserver:\n  app:\n    logLevel: INFO\n"), ["mockserver"]);
     }

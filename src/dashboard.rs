@@ -1448,7 +1448,7 @@ fn jackson_trace(error: &jackson::JacksonError) -> String {
 /// `IllegalArgumentException` upstream sends back as `{"error": …}`. `Ok(None)` is a frame upstream answers with
 /// nothing at all (not JSON).
 pub(crate) fn parse_filter(state: &State, text: &str) -> Result<Option<Value>, String> {
-    const SPECIFICATION: &str = "OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.2.x\nDocumentation: https://mock-server.com/mock_server/creating_expectations.html";
+    const SPECIFICATION: &str = "OpenAPI Specification: https://oxidestack.github.io/mock-server/api/\nDocumentation: https://oxidestack.github.io/mock-server/creating-expectations/";
     if text.trim().is_empty() {
         return Err(format!("1 error:\n - a request is required but value was \"{text}\"\n\n{SPECIFICATION}"));
     }

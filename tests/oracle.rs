@@ -172,6 +172,8 @@ mod docker_bind;
 mod image_analytics;
 #[path = "support/stall_watch.rs"]
 mod stall_watch;
+#[path = "support/docs_links.rs"]
+mod docs_links;
 
 use tcp_port::{dead_port, pick_refusing_port, port_refuses};
 
@@ -2648,22 +2650,27 @@ fn normalise_masks_timing_and_client_port_in_a_multi_megabyte_body() {
 }
 
 /// A golden step result with the oracle image's dashboard analytics endpoint and key read as ours
-/// ([`image_analytics::as_ours`]) in its body, its `content-length` shortened by what that removed; `None` when the
-/// step shows neither.
+/// ([`image_analytics::as_ours`]) and upstream's documentation links read as ours ([`docs_links::as_ours`]) in its
+/// body, its `content-length` changed by what that changed; `None` when the step shows neither.
 fn golden_analytics_as_ours(step: &Value) -> Option<Value> {
     let body = step.get("body")?.as_str()?;
-    let ours = image_analytics::as_ours(body);
+    let analytics = image_analytics::as_ours(body);
+    let ours = docs_links::as_ours(&analytics);
     if ours == body {
         return None;
     }
-    let removed = body.len() - ours.len();
+    if ours != *analytics {
+        static ROW: std::sync::Once = std::sync::Once::new();
+        ROW.call_once(docs_links::assert_row_recorded);
+    }
+    let delta = ours.len() as isize - body.len() as isize;
     let mut step = step.clone();
     step["body"] = Value::String(ours.into_owned());
     if let Some(headers) = step.get_mut("headers").and_then(Value::as_array_mut) {
         for header in headers.iter_mut() {
-            let length = header.as_str().and_then(|h| h.strip_prefix("content-length: ")).and_then(|n| n.parse::<usize>().ok());
-            if let Some(n) = length.filter(|n| *n >= removed) {
-                *header = Value::String(format!("content-length: {}", n - removed));
+            let length = header.as_str().and_then(|h| h.strip_prefix("content-length: ")).and_then(|n| n.parse::<isize>().ok());
+            if let Some(n) = length.filter(|n| n + delta >= 0) {
+                *header = Value::String(format!("content-length: {}", n + delta));
             }
         }
     }

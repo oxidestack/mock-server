@@ -766,7 +766,7 @@ pub fn generate(state: &State, body: &str) -> Result<Vec<Value>, Failure> {
 fn service_provider_config(filter: bool, patch: bool) -> Value {
     json!({
         "schemas": [SERVICE_PROVIDER_CONFIG_SCHEMA],
-        "documentationUri": "https://www.mock-server.com/mock_server/mocking_scim.html",
+        "documentationUri": "https://oxidestack.github.io/mock-server/scim/",
         "patch": {"supported": patch},
         "bulk": {"supported": false, "maxOperations": 0, "maxPayloadSize": 0},
         "filter": {"supported": filter, "maxResults": MAX_ITEMS},

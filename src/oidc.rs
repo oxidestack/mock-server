@@ -23,7 +23,7 @@ const CODE_TTL_MILLIS: i64 = 60_000;
 const DEVICE_CODE_TTL_MILLIS: i64 = 300_000;
 const MAX_OUTSTANDING: usize = 10_000;
 const CLOCK_SKEW_SECONDS: i64 = 60;
-const ERROR_URI: &str = "https://www.mock-server.com/mock_server/mock_openid_connect_provider.html";
+const ERROR_URI: &str = "https://oxidestack.github.io/mock-server/oidc-provider/";
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 const CLASSES: &[(&str, Endpoint)] = &[
