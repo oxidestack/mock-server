@@ -107,7 +107,7 @@ A page that exists only here (no topic of that website) is listed under its grou
 | `mock_server/ai_openapi.html` | `docs/guide/ai-openapi.md` | |
 | `mock_server/ai_protocol_mocking.html` | `docs/guide/ai-protocol-mocking.md` | MCP and A2A. |
 | `mock_server/ai_traffic_inspection.html` | `docs/guide/ai-traffic-inspection.md` | |
-| `mock_server/ai_agent_frameworks.html` | `docs/guide/ai-traffic-inspection.md#3-configure-your-ai-tool-sdk-or-framework` | Upstream redirect to *Inspect AI Agent Traffic*, section *Configure your AI tool, SDK, or framework*. |
+| `mock_server/ai_agent_frameworks.html` | `docs/guide/ai-traffic-inspection.md#route-your-agent-through-it` | Upstream redirect to *Inspect AI Agent Traffic*, section *Configure your AI tool, SDK, or framework*. |
 | `mock_server/ai_optimisation.html` | `docs/guide/ai-optimisation.md` | |
 
 ## Chaos testing
@@ -197,4 +197,3 @@ README's licence section stop describing derived documentation, the images under
 gone, and `pages.py --strict` passes.
 
 - `docs/guide/ai-protocol-mocking.md`
-- `docs/guide/ai-traffic-inspection.md`
