@@ -85,6 +85,13 @@ got=$(curl -fsS "http://127.0.0.1:$port/hello")
 	say "GET /hello answered '$got'"
 	exit 1
 }
+# the working directory is MockServer's image's, writable: the proxy set-up writes its CA certificate there
+ca=$(curl -fsS "http://127.0.0.1:$port/mockserver/proxyConfiguration" | sed -n 's/.*"caCertificatePath" *: *"\([^"]*\)".*/\1/p')
+[ "$ca" = /home/nonroot/mockserver-ca.pem ] || {
+	docker logs "$name" >&2
+	say "GET /mockserver/proxyConfiguration named the CA certificate '$ca'"
+	exit 1
+}
 docker rm -f -v "$name" > /dev/null
 say "2. the README's quick start"
 sh tools/ci/quickstart.sh "$IMAGE"

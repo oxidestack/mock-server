@@ -44,6 +44,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM scratch AS standard
 COPY --from=build /mock-server /mock-server
 COPY --from=build --chown=65532:65532 /tmp /config
+# MockServer's image runs in /home/nonroot, its user's writable home, where `--proxy-setup` and
+# `GET /mockserver/proxyConfiguration` write mockserver-ca.pem and a dynamic CA its key pair
+# (`directoryToSaveDynamicSSLCertificate` defaults to the working directory).
+COPY --from=build --chown=65532:65532 /tmp /home/nonroot
+WORKDIR /home/nonroot
 COPY LICENSE NOTICE DASHBOARD-THIRD-PARTY-NOTICES.txt /licenses/
 USER 65532:65532
 ENV SERVER_PORT=1080
