@@ -12,7 +12,7 @@ back through `PUT /mockserver/files/retrieve`, not referenced directly from an e
 to retrieve the stored content and use it as a response body. A static response can serve its body from a file on disk
 (a `FILE` body), optionally rendered as a template — see
 Response templates → Templating a response body file ([Response templates](response-templates.md)) for the
-body-file example, and [Creating expectations](creating-expectations.md#response-with-body-loaded-from-file) for the
+body-file example, and [Creating expectations](response-actions.md#serve-a-file) for the
 `FILE` body type.
 
 ## Store a file

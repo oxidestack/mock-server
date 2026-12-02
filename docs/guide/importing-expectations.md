@@ -188,7 +188,7 @@ directory), or a bare JSON array. Each WireMock construct maps onto the matching
 | `transformers: ["response-template"]` | a Mustache response template, when the template only uses simple request references (see below) |
 | `fault`: `EMPTY_RESPONSE` | the connection is closed without a response |
 | `fault`: `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE` | the same bytes WireMock sends are written, then the connection is closed (HTTP/1.1; over HTTP/2 the connection is just closed) |
-| `fault`: `CONNECTION_RESET_BY_PEER` | the connection is reset with a TCP reset, so the client sees "connection reset by peer", using the [resetConnection](creating-expectations.md#reset-connection-error) error action |
+| `fault`: `CONNECTION_RESET_BY_PEER` | the connection is reset with a TCP reset, so the client sees "connection reset by peer", using the [resetConnection](error-actions.md#reset-the-connection) error action |
 | `proxyBaseUrl` | a forward to that host and port |
 | `postServeActions` / `serveEventListeners` webhooks | [after-actions](before-and-after-actions.md) that send the webhook request, with its delay |
 | `scenarioName`, `requiredScenarioState`, `newScenarioState` | mock-server scenarios (both tools start in `Started`) |

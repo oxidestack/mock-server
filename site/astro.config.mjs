@@ -53,6 +53,12 @@ export default defineConfig({
           ...t('Creating mocks', 'Создание моков', '创建模拟', 'Crear mocks'),
           items: [
             { ...t('Creating expectations', 'Создание ожиданий', '创建期望', 'Crear expectativas'), slug: 'creating-expectations' },
+            { ...t('Request matchers', 'Сопоставление запросов', '请求匹配器', 'Comparadores de solicitudes'), slug: 'request-matchers' },
+            { ...t('Matching the request body', 'Сопоставление тела запроса', '匹配请求体', 'Comparar el cuerpo de la solicitud'), slug: 'body-matchers' },
+            { ...t('Responses', 'Ответы', '响应', 'Respuestas'), slug: 'response-actions' },
+            { ...t('Forwarding requests', 'Перенаправление запросов', '转发请求', 'Reenviar solicitudes'), slug: 'forward-actions' },
+            { ...t('Callbacks', 'Обратные вызовы', '回调', 'Callbacks'), slug: 'callbacks' },
+            { ...t('Errors and broken connections', 'Ошибки и разрывы соединения', '错误与断开连接', 'Errores y conexiones rotas'), slug: 'error-actions' },
             { ...t('Stateful scenarios', 'Сценарии с состоянием', '有状态场景', 'Escenarios con estado'), slug: 'stateful-scenarios' },
             { ...t('Response templates', 'Шаблоны ответов', '响应模板', 'Plantillas de respuesta'), slug: 'response-templates' },
             { ...t('Before and after actions', 'Действия до и после', '前置与后置动作', 'Acciones antes y después'), slug: 'before-and-after-actions' },

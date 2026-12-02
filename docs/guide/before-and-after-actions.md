@@ -751,7 +751,7 @@ MockServer's JSON format, including a `Host` header naming where to send it.
 > **Not in this server.** A `JAVASCRIPT` template needs a JavaScript engine, which this server never ships (nor does
 > MockServer's own image): the template fails, which is logged, and no webhook is sent. Use Velocity or Mustache.
 > A class callback (`httpClassCallback`) is a class a callback plugin exports, as for a
-> [class callback action](creating-expectations.md#class-callback).
+> [class callback action](callbacks.md#answer-from-a-callback-plugin).
 
 - The rendered request is sent exactly like an `httpRequest` webhook: the same `delay`, `blocking`, `timeout` and
   `failurePolicy` apply, and, when [forwardProxyBlockPrivateNetworks](configuration.md) is enabled (it is off by

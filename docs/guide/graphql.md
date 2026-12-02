@@ -1216,7 +1216,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 
 <!-- /tabs -->
 
-See [GraphQL subscriptions over WebSocket](creating-expectations.md#graphql-subscriptions-over-websocket) in Creating
+See [GraphQL subscriptions over WebSocket](response-actions.md#graphql-subscriptions) in Creating
 expectations for the `httpWebSocketResponse` reference (per-message delays, binary frames, response matchers, and
 `graphqlSubscriptionFilter`).
 

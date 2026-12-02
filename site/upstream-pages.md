@@ -40,9 +40,15 @@ A page that exists only here (no topic of that website) is listed under its grou
 
 | Upstream | Ours | Note |
 | --- | --- | --- |
-| `mock_server/creating_expectations.html` | `docs/guide/creating-expectations.md` | Every request matcher (OpenAPI operations among them) and the response, forward and error actions. |
-| `mock_server/creating_expectations_java_request_matchers.html` | `docs/guide/creating-expectations.md` | Upstream redirect to *Creating Expectations*. |
-| `mock_server/creating_expectations_javascript_callback_actions.html` | `docs/guide/creating-expectations.md` | Upstream redirect to *Creating Expectations*. Its topic, callbacks answered by the Node client over a WebSocket, is covered there; class callbacks are callback plugins (`docs/callback-plugins.md`). |
+| `mock_server/creating_expectations.html` | `docs/guide/creating-expectations.md` | What an expectation is and how to create, limit (`times`, `timeToLive`), order (`priority`, `percentage`), update by id, namespace and label (metadata) one; its matchers and actions are on the six pages below. |
+| — | `docs/guide/request-matchers.md` | Every request matcher but the body: method, path, path and query parameters, headers, cookies, value forms, date-times, protocol, TLS, client address, JWT claims, `anyOf`, if/then/else, OpenAPI operations. |
+| — | `docs/guide/body-matchers.md` | Every body matcher (JSON, JSON Schema, JsonPath, text, regex, fuzzy, XML, XML Schema, XPath, form, multipart, binary, file, GraphQL, `ALL_OF`, `not`), and how bodies are decoded and decompressed. |
+| — | `docs/guide/response-actions.md` | The response action (status, headers, cookies, bodies, file bodies, trailers, delays, `recoverAfter`, connection options), templates in brief, and the LLM, WebSocket, GraphQL-synthesis and CRUD actions. |
+| — | `docs/guide/forward-actions.md` | Forward actions: as received, overridden, modified, templated, delayed, with a fallback. |
+| — | `docs/guide/callbacks.md` | Closure callbacks over the clients' WebSocket, and class callbacks as callback plugins. |
+| — | `docs/guide/error-actions.md` | Error actions: dropped and reset connections, raw bytes, HTTP/2 and HTTP/3 stream resets. |
+| `mock_server/creating_expectations_java_request_matchers.html` | `docs/guide/request-matchers.md` | Upstream redirect to *Creating Expectations*; its topic, request matchers, is here and on `body-matchers.md`. |
+| `mock_server/creating_expectations_javascript_callback_actions.html` | `docs/guide/callbacks.md` | Upstream redirect to *Creating Expectations*. Its topic, callbacks answered by the Node client over a WebSocket, is covered here; class callbacks are callback plugins (`docs/callback-plugins.md`). |
 | `mock_server/stateful_scenarios.html` | `docs/guide/stateful-scenarios.md` | |
 | `mock_server/response_templates.html` | `docs/guide/response-templates.md` | Velocity and Mustache templates; a JavaScript template needs a JavaScript engine, which this server does not ship, and the page says so. |
 | `mock_server/before_and_after_actions.html` | `docs/guide/before-and-after-actions.md` | |
@@ -200,7 +206,6 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/examples.md`
 - `docs/guide/upgrading.md`
 - `docs/guide/migrating.md`
-- `docs/guide/creating-expectations.md`
 - `docs/guide/stateful-scenarios.md`
 - `docs/guide/response-templates.md`
 - `docs/guide/before-and-after-actions.md`

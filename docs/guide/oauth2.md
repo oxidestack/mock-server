@@ -4347,8 +4347,8 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
 <!-- /tabs -->
 
 The `!` prefix on the header name creates a
-[negative matcher](creating-expectations.md#match-request-by-not-matching-headers). Use it with a lower
-[priority](creating-expectations.md#match-requests-using-priority) to create a catch-all 401 response alongside a
+[negative matcher](request-matchers.md#match-headers). Use it with a lower
+[priority](creating-expectations.md#matching-order) to create a catch-all 401 response alongside a
 higher-priority expectation that matches valid tokens.
 
 > [!NOTE]

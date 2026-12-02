@@ -72,14 +72,14 @@ It is possible to retrieve the active expectations, as show below in the code ex
 
 Expectations are returned in the order they are matched: highest priority first, then in the order they were added. The
 expectations returned can be filtered using a [request
-matcher](creating-expectations.md#request-matchers), or narrowed to a single expectation using its
+matcher](request-matchers.md), or narrowed to a single expectation using its
 **expectation id**.
 
 You can also narrow the result with these query parameters on `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS`. An
 expectation is returned only if it matches all of the filters you give:
 
 - `metadataKey`, optionally with `metadataValue`, or `metadataJsonPath`: only expectations whose
-  [metadata](creating-expectations.md#metadata) matches. A text value is compared as text; any other
+  [metadata](creating-expectations.md#label-expectations-metadata) matches. A text value is compared as text; any other
   value as JSON.
 - `unmatched=true`: only expectations that have never matched a request since they were created or last changed. This is
   a quick way to find mocks your tests no longer use. Each server keeps its own count.
@@ -771,14 +771,14 @@ curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=ACTIVE_EXPECTATIO
 ## Retrieving recorded expectations
 
 All proxied requests including those proxied using a [forward
-actions](creating-expectations.md#forward-action) are recorded containing the request received and response
+actions](forward-actions.md) are recorded containing the request received and response
 returned.
 
 It is possible to retrieve the recorded requests and responses as expectations so that they can be easily used as
 expectations to simulation a system.
 
 Expectations are returned in the order they have been recorded. The expectations are returned can be filter using a
-[request matcher](creating-expectations.md#request-matchers).
+[request matcher](request-matchers.md).
 
 ### Retrieve all recorded expectations
 
@@ -1337,7 +1337,7 @@ expectation.
 It is possible to retrieve the recorded requests, as show below in the code examples.
 
 Requests are returned in the order they have been recorded. Which requests are returned can be filter using a [request
-matcher](creating-expectations.md#request-matchers).
+matcher](request-matchers.md).
 
 ### Retrieve all recorded requests
 
@@ -1693,7 +1693,7 @@ expectation.
 It is possible to retrieve the recorded requests and their responses, as show below in the code examples.
 
 Requests and responses are returned in the order they have been recorded. Which requests are returned can be filter
-using a [request matcher](creating-expectations.md#request-matchers).
+using a [request matcher](request-matchers.md).
 
 ### Retrieve all recorded requests and responses
 
@@ -2254,11 +2254,11 @@ tool (*MCP tools*).
 mock-server and the proxy record log messages for all major actions, including:
 
 - adding expectations
-- [matching requests](creating-expectations.md#request-matchers)
-- executing actions ([response](creating-expectations.md#response-action),
-  [forward](creating-expectations.md#forward-action),
+- [matching requests](request-matchers.md)
+- executing actions ([response](response-actions.md),
+  [forward](forward-actions.md),
   [callback](creating-expectations.md) &
-  [error](creating-expectations.md#error-action))
+  [error](error-actions.md))
 - returning responses
 - **forwarded requests and responses when mock-server is used as a proxy** - both the request sent to the destination
   server and the actual response received are logged
@@ -2273,7 +2273,7 @@ programmatically.
 It is possible to retrieve the recorded log messages, as show below in the code examples.
 
 Log messages are returned in the order they have been recorded, and which log messages are returned can be filter using
-a [request matcher](creating-expectations.md#request-matchers).
+a [request matcher](request-matchers.md).
 
 With no request matcher, or an empty one (`{}`), every log message is returned, including those for DNS and binary
 requests. A request matcher that sets any field, such as a path, returns only the log messages for matching requests,

@@ -10,7 +10,7 @@ mock-server has the following internal state:
 State can be **cleared** from mock-server selectively:
 
 - use **type** to select which type of state to clear, supported values are: all, log, expectations
-- use a [**request matcher**](creating-expectations.md#request-matchers) to clear matching items
+- use a [**request matcher**](request-matchers.md) to clear matching items
 - use an **expectation id** to clear matching items
 
 **What each `type` affects:** the `type` parameter is important for memory management. expectations clears *only* the
@@ -1056,11 +1056,11 @@ curl -v -X PUT "http://localhost:1080/mockserver/clear?type=expectations" \
 <!-- /tabs -->
 
 To create an expectation scoped to a namespace in the first place, see
-[`withNamespace(...)`](creating-expectations.md#namespace-multi-tenancy) on the Java client.
+[`withNamespace(...)`](creating-expectations.md#share-one-server-between-teams-namespaces) on the Java client.
 
 ## Clearing by metadata or unused expectations
 
-You can clear only the expectations whose [metadata](creating-expectations.md#metadata)
+You can clear only the expectations whose [metadata](creating-expectations.md#label-expectations-metadata)
 matches, or only the expectations that have **never matched a request**, for example to remove mocks a test suite no
 longer uses. Like a namespace clear, these remove expectations only and leave the event log untouched, even with
 `type=all`.

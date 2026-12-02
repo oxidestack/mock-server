@@ -6,14 +6,14 @@ mock-server can generate mock expectations automatically from two types of API s
   or YAML, including 3.1-specific constructs (`$ref` siblings, `type` as an array such as `type: [string, "null"]`, and
   the `webhooks` top-level key). Use OpenAPI specs both to [generate
   expectations](#generate-expectations-from-openapi) and as [request
-  matchers](creating-expectations.md#openapi-request-matchers) for verification and log filtering.
+  matchers](request-matchers.md#match-the-operations-of-an-openapi-specification) for verification and log filtering.
 - **[WSDL 1.1](https://www.w3.org/TR/wsdl11/)** — SOAP services. Use WSDL specs to [generate SOAP mock
   expectations](#generate-expectations-from-wsdl-soap); one expectation is created per operation.
 
 OpenAPI specifications can be used in [**request
-matchers**](creating-expectations.md#openapi-request-matchers) for:
+matchers**](request-matchers.md#match-the-operations-of-an-openapi-specification) for:
 
-- expectation [**request matchers**](creating-expectations.md#openapi-request-matchers)
+- expectation [**request matchers**](request-matchers.md#match-the-operations-of-an-openapi-specification)
 - **verifying requests** ([Verification](verification.md)) and **verifying request sequences** ([Verification](verification.md))
 - [**clearing logs**](clearing-and-resetting.md)
 - retrieving **logs** ([Logging and debugging](debugging.md)), **recorded requests** ([Logging and debugging](debugging.md)) and **expectations**
@@ -40,7 +40,7 @@ set; WSDL is limited to generating mock expectations.
 | Capability | OpenAPI v3 | WSDL 1.1 (SOAP) |
 | --- | --- | --- |
 | Generate mock expectations | [Yes](#generate-expectations-from-openapi) | [Yes](#generate-expectations-from-wsdl-soap) |
-| Use as a request matcher | [Yes](creating-expectations.md#openapi-request-matchers) | No |
+| Use as a request matcher | [Yes](request-matchers.md#match-the-operations-of-an-openapi-specification) | No |
 | Verify received requests | Yes ([Verification](verification.md)) | No |
 | Clear / filter the request log | [Yes](clearing-and-resetting.md) | No |
 | Contract testing against a live service | [Yes](#contract-testing-against-a-live-service) | No |
@@ -299,12 +299,12 @@ expectations](creating-expectations.md)** as follows:
 
 - **request matcher**
   - each expectation will use an [**open api request
-    matcher**](creating-expectations.md#openapi-request-matchers) to match requests.
+    matcher**](request-matchers.md#match-the-operations-of-an-openapi-specification) to match requests.
 - **action**
-  - a [**response**](creating-expectations.md#response-action) action is added to each
+  - a [**response**](response-actions.md) action is added to each
     expectation using [examples provided in the specification](https://swagger.io/docs/specification/adding-examples/)
   - if no examples are provided in the specification then the
-    [**response**](creating-expectations.md#response-action) is auto-generated from
+    [**response**](response-actions.md) is auto-generated from
     schema definitions for response body and headers of the operation
   - if multiple response bodies are specified for an operation (i.e. different status codes) the first response body is
     used by default, however this can be controlled by using **operationsAndResponses**
