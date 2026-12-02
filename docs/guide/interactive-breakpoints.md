@@ -302,11 +302,27 @@ A held frame is sent as a `PausedStreamFrameDTO`:
 The client answers with a `StreamFrameDecisionDTO`: the same `correlationId`, an `action` from the five above, and a
 Base64 `body` for `MODIFY` and `INJECT`.
 
+### When the server lets a held item go
+
+A client can ask to be told when the server ends a hold without its decision: it names the `breakpointReleased`
+capability when it opens the WebSocket, in an `X-MockServer-Capabilities` header or a `capabilities` query parameter
+(`/_mockserver_callback_websocket?capabilities=breakpointReleased`), among other comma-separated names. The server then
+sends it a `BreakpointReleasedDTO` for each such item:
+
+| Field | Meaning |
+| --- | --- |
+| `correlationId` | the held request, response or frame it is about |
+| `reason` | `TIMEOUT`: no decision came within `breakpointTimeoutMillis`, and the item went on unchanged; `STREAM_ENDED`: the stream a held frame belonged to ended, and the frame was dropped |
+| `message` | the same in words, such as `The paused request was not resolved within the breakpoint timeout (1000 ms), so MockServer continued it unchanged.` |
+
+A decision the client sends afterwards for that `correlationId` is ignored. A client that did not name the capability
+is sent nothing, and the item stays on offer there.
+
 ## Limits
 
 - **Time.** An exchange or frame no one decides on within `breakpointTimeoutMillis` (default 30 seconds) goes on
-  unchanged. The server does not tell the client so: the item stays on offer there, and a decision sent for it later is
-  ignored ([divergences](../divergences.md)).
+  unchanged, and a decision sent for it later is ignored. A client that asked is told so
+  ([When the server lets a held item go](#when-the-server-lets-a-held-item-go)).
 - **How many.** At most `breakpointMaxHeld` (default `50`) exchanges and frames are held at once, across all phases;
   past that, new matches go on without pausing.
 - **Disconnects.** When a client's WebSocket closes, the server removes its breakpoints and lets everything held for
