@@ -1,185 +1,180 @@
 # Network latency
 
-Finding where the time goes in each proxied request: the per-request timing breakdown, HAR timings, slow-request
-flagging and latency percentiles.
+When a service is slow, or slow now and then, the first question is where the time goes: in reaching the service, in
+the service working out its answer, or in the answer's transfer. mock-server, in the path as a proxy, times every
+request it forwards and can flag the slow ones and count them in its metrics. This page finds the slow calls of the
+order service of [Getting started proxying](proxy.md), whose inventory service sometimes takes most of a second to
+answer.
 
-When a service is slow or intermittently slow, the first step is usually to understand **where the time goes** for each
-HTTP request. mock-server can act as an in-path HTTP(S) proxy that records per-request timing breakdowns — connection
-time, time to first byte (TTFB), and total round-trip — so you can identify whether latency is in the network, the
-upstream server's processing, or the response transfer.
+<!-- example-env: MOCKSERVER_METRICS_ENABLED=true MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true -->
 
-This page covers how to use the proxy's timing features for latency diagnosis. It complements [Debugging proxied
-traffic](debugging-proxied-traffic.md) (which focuses on inspecting request/response content) and [Chaos proxy in
-Kubernetes](chaos-kubernetes.md) (which injects faults for resilience testing).
-
-**Scope:** mock-server operates at the HTTP layer (L7). It captures timing from the perspective of the server's own
-outbound connection to the upstream server — TCP connect, TLS handshake (included in connect time), server processing
-(TTFB), and response body transfer. It does **not** capture network-layer (L3/L4) metrics such as packet-level
-round-trip times, retransmissions, or congestion-window behaviour. For those, use dedicated packet-capture or
-TCP-analysis tools alongside mock-server's HTTP-level view.
-
-## Per-request timing breakdown
-
-Every time mock-server forwards a request (in proxy mode or via a forward action), it records a `timing` object on the
-response with these fields:
-
-| Field | What it measures |
-|----|----|
-| `connectionTimeInMillis` | Time to establish the TCP connection (and TLS handshake, if HTTPS) to the upstream server. |
-| `timeToFirstByteInMillis` | Time from the start of the request until the first byte of the response is received. This is the connect time plus the upstream server's processing time. |
-| `totalTimeInMillis` | Total round-trip time from sending the request to receiving the complete response body. |
-
-These fields are available on every recorded request-response pair retrieved via the retrieve API:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON"
+```mermaid
+sequenceDiagram
+    accTitle: The three phases mock-server times for a forwarded request
+    participant M as mock-server
+    participant I as Inventory service
+    Note over M: request started
+    M->>I: TCP connect, TLS handshake
+    Note over M: connection established (connect time)
+    M->>I: GET /inventory/42
+    Note over I: the service works out its answer
+    I-->>M: first byte of the response (time to first byte)
+    I-->>M: rest of the body
+    Note over M: response received (total time)
 ```
 
-Example response with timing:
+## Start the server with timing on
+
+Every forwarded request is timed; nothing needs turning on for that. Flagging slow requests and the latency metrics
+are settings. Start the server with a threshold of 500 ms and metrics on:
+
+```sh
+docker run --rm -p 1080:1080 \
+  -e MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 \
+  -e MOCKSERVER_METRICS_ENABLED=true \
+  -e MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
+```
+
+To reproduce a slow service with the stand-in of [Getting started proxying](proxy.md#start-the-server-and-a-service-to-proxy),
+give its answer a delay of 600 ms, and send a request through the proxy (the example check has no service on port 8081,
+so it does not run this block):
+
+```bash nocheck
+curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": {
+    "body": "{\"sku\": \"42\", \"inStock\": 3}",
+    "delay": { "timeUnit": "MILLISECONDS", "value": 600 }
+  }
+}'
+curl -s -x http://localhost:1080 http://localhost:8081/inventory/42
+```
+
+<!-- example-setup
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "stand-in", "httpRequest": {"path": "/stand-in/inventory/42"}, "httpResponse": {"body": "{\"sku\": \"42\", \"inStock\": 3}", "delay": {"timeUnit": "MILLISECONDS", "value": 600}}}'
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "forward", "httpRequest": {"path": "/inventory/42"}, "httpOverrideForwardedRequest": {"httpRequest": {"path": "/stand-in/inventory/42", "headers": {"Host": ["localhost:1080"]}}}}'
+curl -s -o /dev/null http://localhost:1080/inventory/42
+-->
+
+## See the timing of each request
+
+The server keeps a `timing` with each forwarded response, in the log entry for the forward. Retrieve the log entries of
+the traffic and pick it out:
+
+```bash
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=LOG_ENTRIES" \
+  -d '{ "path": "/inventory/42" }' | jq '.[] | select(.type == "FORWARDED_REQUEST") | .httpResponse.timing'
+```
 
 ```json
 {
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/users"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": "...",
-        "timing": {
-            "connectionTimeInMillis": 12,
-            "timeToFirstByteInMillis": 85,
-            "totalTimeInMillis": 142
-        }
-    }
+  "connectionEstablishedMillis": 1796178700561,
+  "connectionTimeInMillis": 2,
+  "requestStartedMillis": 1796178700559,
+  "responseReceivedMillis": 1796178701164,
+  "timeToFirstByteInMillis": 605,
+  "totalTimeInMillis": 605
 }
 ```
 
-From these numbers you can derive the three phases of the request:
+| Field | What it measures |
+| --- | --- |
+| `requestStartedMillis` | when the server started the forward, in milliseconds since the epoch |
+| `connectionEstablishedMillis` | when the connection to the service was ready |
+| `responseReceivedMillis` | when the whole response had arrived |
+| `connectionTimeInMillis` | from the start to a ready connection: name lookup, TCP connect and, for HTTPS, the TLS handshake |
+| `timeToFirstByteInMillis` | from the start to the first byte of the response: the connection time plus the time the service took to answer |
+| `totalTimeInMillis` | from the start to the last byte of the response |
 
-- **Connect** (12ms) — TCP + TLS setup. High values suggest network latency or DNS resolution delays.
-- **Wait / server processing** (85ms − 12ms = 73ms) — the time the upstream spent processing the request before it
-  started sending the response. This is the "thinking time" and is typically where application-level slowness shows up.
-- **Receive / body transfer** (142ms − 85ms = 57ms) — the time to transfer the response body. High values point to large
-  payloads or bandwidth constraints.
+From those, each phase of the request:
 
-## HAR export with timing breakdown
+- **Connect**, `connectionTimeInMillis`: high values point at the network, name resolution or a slow TLS handshake.
+- **Wait**, `timeToFirstByteInMillis − connectionTimeInMillis`: the time the service spent before it answered; here
+  603 ms, nearly all of it the stand-in's delay. Slowness inside the service shows up here.
+- **Receive**, `totalTimeInMillis − timeToFirstByteInMillis`: the transfer of the body; high values point at a large
+  answer or a slow link.
 
-When you export recorded traffic as a [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) file, mock-server
-populates the standard `timings` object on each entry with `connect`, `wait`, and `receive` values derived from the
-per-request timing fields. This means you can open the HAR file in browser DevTools or any HTTP-analysis tool and see a
-familiar waterfall chart with accurate timing breakdowns.
+The timing is in the log entries (`format=LOG_ENTRIES`, also `GET /mockserver/retrieve?type=LOGS`) and in the
+dashboard's log. The plain JSON of `REQUEST_RESPONSES` leaves it out, and the HAR export leaves each entry's `timings`
+empty (`wait`, `receive` and `send` `0`, the others `-1`), so take the figures from the log entries.
+
+## Flag slow requests
+
+Scanning every timing for the slow ones is slow work. With `slowRequestThresholdMillis` above `0`, the server flags
+each forwarded request whose total time is over it: it logs a `WARN` entry, which the dashboard and the log retrieval
+show, and counts it in the `mock_server_slow_requests_total` metric when metrics are on.
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR" -o recording.har
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=LOGS" | grep -A10 'slow forwarded request'
 ```
 
-You can narrow the export to specific paths or hosts by sending a request matcher in the body:
+The entry names the request, its time and the threshold:
+
+```text
+slow forwarded request
+
+  GET /inventory/42
+
+ took
+
+  605
+
+ ms (threshold
+
+  500
+
+ ms)
+```
+
+The threshold is `0`, off, by default. Set it as an environment variable, `MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS`,
+on the command line, `-Dmockserver.slowRequestThresholdMillis=500`, or in the properties file,
+`mockserver.slowRequestThresholdMillis=500` ([Configuration](configuration.md)). It applies to forwarded and proxied
+requests only.
+
+## Latency percentiles from the metrics
+
+With metrics on (`metricsEnabled`), `GET /mockserver/metrics` serves Prometheus metrics, among them histograms of how
+long requests took:
+
+| Metric | What it times |
+| --- | --- |
+| `mock_server_request_duration_seconds` | every request the server handles, mocked, forwarded or to the control plane, until the response is handed over to be written |
+| `mock_server_request_transport_duration_seconds` | the same requests, from reading the request's headers to writing the response's last byte |
+| `mock_server_request_duration_by_method_seconds` | as the first, with a `method` label; only with `metricsRequestDurationRouteLabels` on |
+| `mock_server_slow_requests_total` | the forwarded requests over `slowRequestThresholdMillis` |
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR" \
-  -d '{"path": "/api/.*"}' -o api-traffic.har
+curl -s http://localhost:1080/mockserver/metrics | grep -E '^mock_server_(slow_requests_total|request_duration_seconds_count)'
 ```
-
-The HAR `timings` section for each entry will look like:
-
-```jsonc
-"timings": {
-    "connect": 12,
-    "wait": 73,
-    "receive": 57
-}
-```
-
-This is especially useful for sharing a capture with teammates or loading it into performance-analysis tools.
-
-## Flagging slow requests
-
-When you are looking for intermittently slow requests rather than inspecting every single one, you can set a threshold
-so that mock-server automatically flags any forwarded request that exceeds it. This saves you from manually scanning
-through hundreds of timing entries.
-
-Set the [`slowRequestThresholdMillis`](configuration.md) property to a value greater than 0. Any forwarded request whose
-total time exceeds this threshold will:
-
-1.  Emit a **WARN-level log entry** in the server's event log, visible in the dashboard UI ([Dashboard](dashboard.md)) and retrievable
-    via the log retrieval API ([Logging and debugging](debugging.md)).
-2.  Increment the `mock_server_slow_requests_total` **Prometheus counter** (when [metrics are
-    enabled](configuration.md)), so you can alert on slow-request rates.
-
-Configuration examples:
 
 ```text
-# Command line (MockServer's system property, which this server's -D accepts)
--Dmockserver.slowRequestThresholdMillis=500
-
-# Environment variable (e.g. Docker / Kubernetes)
-MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500
-
-# Property file
-mockserver.slowRequestThresholdMillis=500
+mock_server_request_duration_seconds_count 7
+mock_server_slow_requests_total 1.0
 ```
 
-When a request exceeds the threshold, a log entry like this appears:
+The `method` label takes the standard HTTP methods only, so it cannot multiply the number of series. Queries for
+Prometheus:
 
 ```text
-WARN - slow forwarded request GET /api/users took 1230ms (threshold 500ms)
-```
-
-The default is `0`, which disables slow-request flagging entirely.
-
-## Latency percentiles via Prometheus
-
-mock-server exposes a `mock_server_request_duration_seconds` histogram via the `GET /mockserver/metrics` Prometheus
-endpoint (when [metrics are enabled](configuration.md)). This histogram records the duration of every request the server
-handles — mocked, proxied/forwarded, and control-plane API calls alike — so you can compute p50, p95, and p99 latency
-percentiles in your monitoring system. (By contrast, the slow-request flagging above is scoped to *forwarded* requests
-only.)
-
-That histogram stops when mock-server hands the response over to be written. To include writing the response to the
-client as well, use `mock_server_request_transport_duration_seconds`, which runs from reading the request's headers to
-the last byte of the response being written; see [Observability](observability.md).
-
-For more granular analysis, enable the [`metricsRequestDurationRouteLabels`](configuration.md) property. This adds a
-per-HTTP-method histogram (`mock_server_request_duration_by_method_seconds`) with a `method` label (GET, POST, PUT,
-etc.), letting you compare latency distributions across different types of requests.
-
-```text
-# Enable per-method latency histogram
--Dmockserver.metricsRequestDurationRouteLabels=true
-
-# or via environment variable
-MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true
-```
-
-Example Prometheus queries:
-
-```text
-# p95 latency across all requests (15-minute window)
+# 95th percentile over every request, in a 15-minute window
 histogram_quantile(0.95, rate(mock_server_request_duration_seconds_bucket[15m]))
 
-# p95 latency for GET requests specifically
+# 95th percentile of GET requests
 histogram_quantile(0.95, rate(mock_server_request_duration_by_method_seconds_bucket{method="GET"}[15m]))
 
-# Slow request rate (per second, 5-minute window)
+# slow forwarded requests per second, in a 5-minute window
 rate(mock_server_slow_requests_total[5m])
 ```
 
-Cardinality is bounded to the set of standard HTTP methods, so enabling route labels does not risk a cardinality
-explosion.
+[Observability](observability.md) lists every metric and how to scrape them.
 
-## In-path capture in Kubernetes
+## In Kubernetes
 
-To capture latency data for a specific dependency in Kubernetes, deploy mock-server between your application and the
-upstream service using any of the deployment patterns described in [Chaos proxy in Kubernetes](chaos-kubernetes.md):
-
-- **Reverse proxy** (pattern 1 of [Chaos proxy in Kubernetes](chaos-kubernetes.md)) — a Kubernetes Service that routes calls to mock-server,
-  which forwards to the real backend.
-- **Egress proxy** (pattern 2) — set `HTTP_PROXY`/`HTTPS_PROXY` on your application to route outbound traffic through
-  mock-server.
-- **Sidecar** (pattern 3) — run mock-server as a sidecar container in the same pod.
-
-In all cases, enable timing and metrics with environment variables on the mock-server container:
+Put the server in the path of the dependency you want to time, by any of the patterns of [Chaos proxy in
+Kubernetes](chaos-kubernetes.md): a Service that sends the calls to mock-server, which forwards them to the real
+backend; `HTTP_PROXY` and `HTTPS_PROXY` on the application; or a sidecar in the application's pod. Then set the same
+environment on the mock-server container:
 
 ```yaml
 env:
@@ -191,41 +186,14 @@ env:
     value: "true"
 ```
 
-Then scrape the `/mockserver/metrics` endpoint from your Prometheus instance and export HAR files or retrieve recorded
-timings via the API as needed.
+and have Prometheus scrape `/mockserver/metrics`. The same server can inject faults into some forwards while it times
+all of them ([Chaos testing](chaos-testing.md)).
 
-The same deployment can serve both latency diagnostics **and** fault injection at the same time — add chaos profiles to
-specific forward expectations to test resilience while simultaneously collecting timing data on all traffic. See [Chaos
-proxy in Kubernetes](chaos-kubernetes.md) for the chaos configuration.
+## What the timing does not show
 
-## What this does not cover
+The server works at the HTTP layer, and times its own connection to the service. It does not show:
 
-mock-server's timing operates at the HTTP layer (L7). This means it captures the timing characteristics visible to an
-HTTP client — connection setup, server processing, and response transfer. It does **not** provide:
-
-- **Packet-level metrics** — TCP retransmissions, congestion window sizes, or packet loss rates. Use a packet-capture
-  tool for these.
-- **Network-layer (L3/L4) visibility** — mock-server does not intercept traffic transparently; it must be explicitly
-  placed in the request path.
-- **Client-side timing** — the timing reflects mock-server's outbound connection to the upstream. It does not include
-  the time between the original client and mock-server itself.
-- **DNS resolution time** — DNS lookups are included in the connect time but not broken out separately.
-
-For a complete network-level investigation, combine mock-server's HTTP timing data with packet-capture or TCP-analysis
-tools to get both the application-layer and transport-layer views.
-
-## Related pages
-
-- [Debugging proxied traffic](debugging-proxied-traffic.md) — inspect and export the content of recorded proxy traffic
-  (requests, responses, headers, bodies)
-- [Logging and debugging](debugging.md) — retrieve logs, metrics, and configuration
-- [Chaos proxy in Kubernetes](chaos-kubernetes.md) — deploy mock-server in Kubernetes for fault injection and latency capture
-- [Configuration](configuration.md) — all properties including `slowRequestThresholdMillis` and
-  `metricsRequestDurationRouteLabels`
-
----
-
-*Derived from MockServer's documentation, [Network Latency Debugging](https://www.mock-server.com/proxy/network_latency_debugging.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+- what happens between the client and mock-server: the timing starts when the server forwards;
+- name resolution on its own: it is part of the connect time;
+- packets: retransmissions, packet loss and congestion need a packet capture or TCP analysis tool, beside this view;
+- traffic not sent to it: the server times only what passes through it.

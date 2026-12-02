@@ -1,134 +1,113 @@
 # Getting started proxying
 
-How to put mock-server in the path of a system's traffic as a proxy, and what you can do with the traffic it records:
-analyse it, record and replay it, verify it.
+mock-server can sit between your code and the real services it calls, as a proxy. Every request passes through to the
+real service, and the server records the request and the response that came back. You can then see what your code
+really sends, verify it in a test, and turn the recording into expectations that answer without the real service.
+This page puts the server in the path once and walks through each of those uses.
 
-This page is an overview; each topic on it has a page of its own, linked from its section.
+```mermaid
+sequenceDiagram
+    accTitle: mock-server as a proxy between the code under test and the inventory service
+    accDescr: The code sends its request to mock-server, which forwards it to the real inventory service, records the request and the response, and passes the response back.
+    participant C as Code under test
+    participant M as mock-server
+    participant I as Inventory service
+    C->>M: GET /inventory/42
+    Note over M: no expectation matches
+    M->>I: GET /inventory/42
+    I-->>M: 200 OK, the stock level
+    Note over M: records the request and the response
+    M-->>C: 200 OK, the stock level
+```
 
-As an in-path HTTP(S) proxy, mock-server records every request and response that flows through it — including HTTPS,
-which it can decrypt transparently with an auto-generated certificate. That means you can **capture how a system really
-behaves and replay it as deterministic mocks without changing a line of application code**: point your clients at
-mock-server, run your scenarios, then analyse, verify, or record and replay the captured traffic.
+The examples on this page, and on the other proxying pages, follow one order service. It asks an inventory service how
+many of an item are in stock (`GET /inventory/42`); here mock-server stands between the two.
 
-To use mock-server to analyse an existing system:
+## Start the server and a service to proxy
 
-0. [Start the server](#0-start-the-server)
-1. [Configure clients](#1-configure-clients)
-2. Run scenarios
-3. [Analyse behaviour](#2-analysing-behaviour)
-
-![Recording requests with the mock-server proxy](../../site/src/assets/upstream/recording_requests_with_mockserver_proxy.png)
-
-To use mock-server to verify requests:
-
-0. [Start the server](#0-start-the-server)
-1. [Configure clients](#1-configure-clients)
-2. Run your test scenarios
-3. [Verify requests](#3-verify-requests)
-
-![Verifying requests with the mock-server proxy](../../site/src/assets/upstream/system_under_test_with_mockserver_proxy_different_numbering.png)
-
-For example code see [Examples](examples.md).
-
-**Inspecting AI agent traffic?** If you want to see the HTTPS calls that Claude Code, OpenCode, or Python AI libraries
-send to LLM APIs and MCP servers, see *Inspecting agent traffic*. It covers proxy setup, CA trust, and per-tool
-configuration for AI tools.
-
-**Proxying WebSockets?** mock-server also proxies WebSocket connections. When a client opens a WebSocket (an HTTP
-`Upgrade: websocket` request) through mock-server and no matching WebSocket expectation exists, mock-server connects to
-the real upstream WebSocket server (over `ws` or `wss`), relays the handshake, and then relays messages in both
-directions until either side closes. The client receives the headers the upstream sent with its handshake response, such
-as `Set-Cookie` and the agreed subprotocol, except connection-level headers such as `Keep-Alive` and `Proxy-*`;
-WebSocket extensions such as compression are not negotiated through the relay. The relayed frames (text, binary, ping,
-pong, close) are recorded alongside the connection so you can inspect them with recorded requests ([Verification](verification.md)) and
-in the dashboard. The number of frames recorded per connection is capped by the `webSocketProxyMaxRecordedFrames`
-[configuration property](configuration.md) (default 1000; set to 0 to record only the handshake). This covers HTTP/1.1
-WebSocket upgrades over plain and TLS upstreams.
-
-**Compressed responses.** When mock-server forwards or proxies a request, it passes on the client's own
-`Accept-Encoding` header, keeping its order and `q` values but leaving out any compression it cannot decompress (it
-decompresses `gzip`, `deflate`, `snappy` and `zstd`; not `br`). That way the server receives the client's real
-preferences, and mock-server can still decompress whatever the server sends back, so recorded responses and the
-dashboard show readable bodies. A client that sends no `Accept-Encoding` has none sent on its behalf; if none of the
-client's choices can be decompressed, the server is asked for `identity` (no compression). A response compressed in one
-of those ways is passed back to the client decompressed, without its `Content-Encoding` header, and with any `Vary`
-header the server sent.
-
-> [!NOTE]
-> MockServer decompresses `br` when the Brotli4j library is on its class path. Its image does not have that library,
-> and neither does this server: a client's `br` is left out of the forwarded `Accept-Encoding`, as on MockServer's
-> image.
-
-## 0. Start the server
-
-The fastest way to run mock-server is its image; the server mocks and proxies HTTP and HTTPS on one port, `1080` by
-default:
+Start the server as in [Getting started](getting-started.md#start-the-server):
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-Confirm it is up; the status endpoint answers `200` once the server is ready:
+One port, `1080`, takes everything: requests to mock, requests to proxy, and the control-plane requests under
+`/mockserver/`, over HTTP, HTTPS, HTTP/2 and SOCKS alike, so the address your code uses as its proxy is the one your
+tests send expectations to.
 
-```bash
-curl -i -X PUT http://localhost:1080/mockserver/status
+To follow the examples without a real inventory service, start a second server on port `8081` as a stand-in for it,
+and give it item 42:
+
+```sh
+docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": {
+    "headers": { "Content-Type": ["application/json"] },
+    "body": "{\"sku\": \"42\", \"inStock\": 3}"
+  }
+}'
 ```
 
-[Running the server](running.md) lists every other way to run it (the binary, Helm, the Java
-launcher, Testcontainers, a centralised deployment) and where to get each. Every one serves the control plane and the
-data plane on one port, over HTTP, HTTPS or SOCKS, so the same port is the proxy your clients are pointed at.
+From here on, `localhost:8081` is "the real service". With one of your own, use its address instead.
 
-## 1. Configure clients
+## Send a request through the proxy
 
-The page on [configuring clients](configuring-sut.md) gives full details on how to configure clients to proxy requests
-via mock-server and includes code examples for the following clients:
+Tell `curl` to use the server as its HTTP proxy and ask the inventory service for item 42. The request reaches the
+service through the proxy, and the answer comes back unchanged (the example check has no service on port 8081, so it
+does not run this block):
 
-- [Java JDK HttpURLConnection](configuring-sut.md#java-jdk-httpurlconnection-http)
-- [Apache HttpClient](configuring-sut.md#apache-httpclient-http)
-- [Spring RestTemplate](configuring-sut.md#spring-resttemplate)
-- [Google HTTP Client](configuring-sut.md#google-http-client-http)
-- [Jetty HttpClient](configuring-sut.md#jetty-httpclient)
-- [Jersey Client](configuring-sut.md#jersey-client)
-- [Grizzly AsyncHttpClient](configuring-sut.md#grizzly-asynchttpclient)
-- [Java Virtual Machine Network Stack](configuring-sut.md#jvm-configuration)
-- [Apple Mac HTTP & HTTPS (i.e. Chrome, Safari, Firefox,
-  etc)](configuring-sut.md#apple-mac-http-and-https-chrome-safari-firefox)
-- [Apple Mac Network Stack (i.e. SOCKS)](configuring-sut.md#apple-mac-network-stack-socks)
-
-## 2. Analysing behaviour
-
-To analyse the requests that a system makes, the proxy records all requests and their corresponding responses. All of
-them can be retrieved as expectations (called recorded expectations) in Java code or JSON, which makes a recording easy
-to replay — and, because it is code or JSON, easy to edit when an API changes, so nothing needs re-recording.
-
-The fastest way to record from a real upstream is a single retrieve call with the `forwardUnmatchedTo` parameter, which
-forwards and records every request no expectation matches:
-
-```bash
-# 1. point mock-server at the upstream (this call arms recording)
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java&forwardUnmatchedTo=https://api.example.com"
-
-# 2. run your application / tests against http://localhost:1080 so real traffic is recorded
-
-# 3. retrieve the recording as ready-to-use code (or JSON)
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
+```bash nocheck
+curl -i -x http://localhost:1080 http://localhost:8081/inventory/42
 ```
 
-[Record and replay](record-and-replay.md) has the rest: consolidating a recording into reusable mocks, response
-sequences, promoting a recording to active mocks, exporting it as client code or HAR, persisting it, and every way to
-retrieve recorded requests, responses and expectations.
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+connection: keep-alive
+content-length: 27
 
-## 3. Verify requests
+{"sku": "42", "inStock": 3}
+```
 
-mock-server verifies the requests and responses it has received, both proxied requests and requests that matched an
-expectation. Because it records the response the upstream returned, in proxy mode you can verify that your system made
-the expected calls and that the dependency replied as expected. A verification is a request matcher and the number of
-times it should have matched, a response matcher (optionally with a request matcher), or a sequence of either; for
-example:
+No expectation matched the request, so the server forwarded it to the host its URL names. That is the default: a
+request for another host that no expectation matches is proxied there, and one addressed to the server itself gets
+`404 Not Found`. An unreachable host gets `502 Bad Gateway`.
+
+Your own code is pointed at the proxy the same way, through its HTTP client, its JVM, or the operating system, without
+changing what it calls. Three kinds of proxy are on the one port:
+
+| Kind | How the client reaches it | Change to the client |
+| --- | --- | --- |
+| **Web proxy** (HTTP, and HTTPS through `CONNECT`) | the client's proxy setting, `HTTP_PROXY` and `HTTPS_PROXY` | its proxy setting |
+| **SOCKS proxy** (SOCKS4 and SOCKS5) | the client's, the JVM's or the system's SOCKS setting | its SOCKS setting |
+| **Port forwarding** | the client calls the server as if it were the service | its base URL, or an `/etc/hosts` entry |
+
+[Configuring the system under test](configuring-sut.md) shows each for common HTTP clients, the JVM and macOS.
+
+## Look at what passed through
+
+Every proxied request is recorded with the response it got. Retrieve them, each request with its response:
+
+```bash
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES" -d '{ "path": "/inventory/42" }'
+```
+
+The dashboard, at `http://localhost:1080/mockserver/dashboard`, shows the same traffic as it arrives.
+[Debugging proxied traffic](debugging-proxied-traffic.md) covers both, and exporting the traffic as HAR or as `curl`
+commands; [Network latency](network-latency.md) shows where the time of each request went.
+
+## Verify what your code sent
+
+A test can verify proxied requests exactly as it verifies mocked ones. This one checks that the order service asked
+for item 42 once, and that the request went through to the real service rather than to an expectation:
 
 <!-- example-setup
-curl -s -o /dev/null http://localhost:1080/some/path
-curl -s -o /dev/null http://localhost:1080/some/path
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "stand-in-42", "priority": 5, "httpRequest": {"path": "/inventory/42", "headers": {"X-Stand-In": ["true"]}}, "httpResponse": {"body": "{\"sku\": \"42\", \"inStock\": 3}"}}'
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "forward-42", "httpRequest": {"path": "/inventory/42"}, "httpOverrideForwardedRequest": {"httpRequest": {"headers": {"Host": ["localhost:1080"], "X-Stand-In": ["true"]}}}}'
+curl -s -o /dev/null http://localhost:1080/inventory/42
+curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/clear?type=EXPECTATIONS" -d '{"id": "stand-in-42"}'
+curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/clear?type=EXPECTATIONS" -d '{"id": "forward-42"}'
 -->
 
 <!-- tabs -->
@@ -136,141 +115,163 @@ curl -s -o /dev/null http://localhost:1080/some/path
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path"),
-        VerificationTimes.atLeast(2)
-    );
+import static org.mockserver.model.HttpRequest.request;
+import static org.mockserver.verify.Verification.verification;
+
+import org.mockserver.client.MockServerClient;
+import org.mockserver.verify.Disposition;
+import org.mockserver.verify.VerificationTimes;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.verify(
+    verification()
+        .withRequest(request().withMethod("GET").withPath("/inventory/42"))
+        .withDisposition(Disposition.FORWARDED)
+        .withTimes(VerificationTimes.exactly(1))
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    {
-      'path': '/some/path'
-    }, 2)
-  .then(
-    function () {
-      console.log("request found at least 2 times");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+// at least once and at most once, forwarded or mocked
+await mockServer.verify({ method: 'GET', path: '/inventory/42' }, 1, 1);
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, VerificationTimes
+from mockserver import MockServerClient, HttpRequest, VerificationTimes
 
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.at_least(2)
+mock_server = MockServerClient("localhost", 1080)
+
+# forwarded or mocked
+mock_server.verify(
+    HttpRequest(method="GET", path="/inventory/42"),
+    VerificationTimes.exactly(1),
 )
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    times: MockServer::VerificationTimes.at_least(2)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.Verify(
-    mockserver.Request().Path("/some/path"),
-    mockserver.AtLeast(2),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    VerificationTimes.AtLeastTimes(2)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify(
-    HttpRequest::new().path("/some/path"),
-    VerificationTimes::at_least(2),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verify(
-    HttpRequest::request()->path('/some/path'),
-    VerificationTimes::atLeast(2)
-);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "times": {
-        "atLeast": 2
-    }
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "disposition": "FORWARDED",
+  "times": { "atLeast": 1, "atMost": 1 }
 }'
 ```
 
 <!-- /tabs -->
 
-[Verifying proxied requests](proxy-verification.md) explains how verification works and verifies proxied responses by
-status, headers and body; [Verification](verification.md) holds every example.
+Because the server also recorded what the inventory service answered, a verification can check the response too: that
+the service answered `200`, or that its body matches a JSON schema. [Verifying proxied
+requests](proxy-verification.md) covers that, and the `disposition` field.
 
-## Next steps and related
+## Replay without the real service
 
-- [Record and replay](record-and-replay.md) — turn captured traffic into reusable mock expectations for offline,
-  deterministic testing.
-- [Debugging proxied traffic](debugging-proxied-traffic.md) — inspect and export recorded requests and responses (JSON,
-  HAR, cURL) in the dashboard or through the API.
-- [Network latency](network-latency.md) — capture per-request timing breakdowns and latency percentiles to find where
-  the time goes.
-- [Isolating a single service](isolating-single-service.md) — use mock-server as a reverse proxy to route one service to
-  a local debug instance while forwarding the rest to the real environment.
+A recording becomes expectations: each recorded request is a request matcher, and the response it got is the action.
+Turn everything the proxy recorded into active expectations in one call:
 
----
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/recordings/promote
+```
 
-*Derived from MockServer's documentation, [Getting Started Proxying](https://www.mock-server.com/proxy/getting_started.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+From then on the server answers those requests itself, and the stand-in service can go:
+
+```sh
+docker stop inventory
+```
+
+[Record and replay](record-and-replay.md) covers recording in one call, merging a recording into a few reusable
+expectations, and exporting it as JSON or as code for your client.
+
+## Mock some requests, proxy the rest
+
+Expectations take precedence over proxying. Add one for the request you want to control, and every other request still
+goes through to the real service. To see how the order service behaves when item 42 is out of stock, while every other
+item comes from the real inventory:
+
+```json expectation
+{
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": {
+    "headers": { "Content-Type": ["application/json"] },
+    "body": "{\"sku\": \"42\", \"inStock\": 0}"
+  },
+  "priority": 10
+}
+```
+
+[Isolating a single service](isolating-single-service.md) takes this further: route one service to a copy running on
+your machine, the rest to a shared environment, and switch between mocking only, proxying unmatched requests and
+capturing all traffic (`SIMULATE`, `SPY`, `CAPTURE`).
+
+## How the server handles proxied traffic
+
+### HTTPS
+
+An HTTPS client sends `CONNECT inventory.example.com:443` and then speaks TLS through the tunnel. The server answers the
+TLS itself, with a certificate for `inventory.example.com` that it signs with its own certificate authority (CA), so it
+can read and record the traffic, and opens its own TLS connection to the real service. The client must trust that CA.
+The server hands it out, with the proxy settings for common tools, at `/mockserver/proxyConfiguration`:
+
+```bash
+curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
+```
+
+Then point the client at it, for example `curl --cacert mock-server-ca.pem -x http://localhost:1080 https://...`, or
+`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` and `REQUESTS_CA_BUNDLE` for most runtimes. The built-in CA's private key is
+public; for anything shared, start the server with `run --proxy-setup` to make a CA of its own ([TLS](tls.md)).
+
+### HTTP/2
+
+A client may speak HTTP/2 to the server over TLS. By default the server forwards every request over HTTP/1.1; two
+[configuration properties](configuration.md#forward-upstream-requests-using-http2) change that:
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `forwardProxyHttp2Enabled` | `false` | a request that arrived over HTTP/2 is forwarded over HTTP/2 |
+| `forwardProxyHttp2Upgrade` | `false` | every TLS forward offers HTTP/2 to the service, falling back to HTTP/1.1 |
+
+HTTP/2 to the service is negotiated over TLS only; plain HTTP is always forwarded over HTTP/1.1. Turn on
+`forwardProxyHttp2Upgrade` for a service that holds back the head of a streamed response over HTTP/1.1.
+
+### WebSockets
+
+A WebSocket upgrade (`Upgrade: websocket`) that no WebSocket expectation matches is relayed to the real service, over
+`ws` or `wss`. The client gets the service's handshake response, with its `Set-Cookie` headers and the agreed
+subprotocol but without connection-level headers such as `Keep-Alive` and `Proxy-*`; extensions such as compression are
+not negotiated through the relay. Then frames flow both ways until either side closes. The server records the
+connection and its frames (text, binary, ping, pong, close), up to `webSocketProxyMaxRecordedFrames` frames per
+connection (`1000`; `0` records only the handshake). This covers HTTP/1.1 upgrades over plain and TLS connections.
+
+### Compressed responses
+
+The server passes the client's `Accept-Encoding` on to the service, in its order and with its `q` values, leaving out
+the encodings it cannot decompress itself: it decompresses `gzip`, `deflate`, `snappy` and `zstd`, not `br`. A client
+that sends no `Accept-Encoding` has none sent for it, and when none of its encodings remain, the service is asked for
+`identity`. A response compressed in one of those encodings is recorded readable, and passed to the client decompressed,
+without its `Content-Encoding` header and with the service's `Vary` header.
+
+### Requests from AI tools
+
+Coding assistants and AI libraries send HTTPS requests to model APIs and MCP servers; [Inspecting AI agent
+traffic](ai-traffic-inspection.md) sets each one up to go through the proxy.
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| point an HTTP client, the JVM or macOS at the proxy | [Configuring the system under test](configuring-sut.md) |
+| turn a recording into expectations, or into client code | [Record and replay](record-and-replay.md) |
+| verify proxied requests and the responses they got | [Verifying proxied requests](proxy-verification.md) |
+| inspect, export and share recorded traffic | [Debugging proxied traffic](debugging-proxied-traffic.md) |
+| find where the time of a slow request went | [Network latency](network-latency.md) |
+| run one service locally and proxy the rest | [Isolating a single service](isolating-single-service.md) |
+| change how the server forwards: timeouts, retries, upstream proxies | [Configuration](configuration.md#proxying-configuration) |

@@ -1,159 +1,172 @@
 # Record and replay
 
-Recording live traffic through the proxy once and replaying it as expectations: the one-call recording, consolidating
-and shaping a recording, promoting it to active mocks, exporting it as client code or HAR, persisting it, and retrieving
-what was recorded. The [API reference](api.md) lists the REST endpoints its examples call.
+Record what a real service answers once, then let mock-server answer the same requests from the recording, with the
+service switched off. A replayed recording is fast, works offline, and gives the same answers on every run, whatever
+happens to the service or its data. Because the recording is a list of ordinary expectations, in JSON or as code for
+your client, you can read it, edit it when the API changes, and keep it in version control beside the tests.
+
+```mermaid
+flowchart LR
+    accTitle: Recording traffic once and replaying it as expectations
+    A[Proxy traffic to the real service] --> B[Recorded requests and responses]
+    B --> C[Promote to active expectations]
+    B --> D[Retrieve as JSON or client code]
+    D --> E[Load them in a test or at start-up]
+    C --> F[Replay with the service switched off]
+    E --> F
+```
+
+The examples follow the order service of [Getting started proxying](proxy.md): it asks the inventory service, here a
+stand-in on `localhost:8081`, for item 42.
 
 <!-- example-env: MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY=/tmp -->
 
-**Record & replay** means proxying live HTTP(S) traffic through mock-server once, capturing the real requests and the
-responses the upstream returned, then serving those captured responses back as mock expectations — so the same
-interactions can be replayed on demand with the real dependency switched off.
+## Record a service in one call
 
-This turns a one-off recording into a reusable, deterministic test fixture. Unlike re-recording against the live service
-on every run, a replayed recording is fast, offline, repeatable, and immune to upstream outages, rate limits, or
-drifting data — which is exactly what you want for CI and for reproducing a specific scenario. The steps below cover
-recording the traffic and retrieving it as expectations ready to replay.
-
-## Analysing behaviour
-
-To analyse the requests that a system makes the proxy can be used to record all requests and their corresponding
-responses.
-
-All requests and responses can be retrieved as expectations (called recorded expectations) in Java code or JSON. This
-allows an easy way to replay a recording from the proxy.
-
-Unlike conventional record-replay approaches typically provided by other proxies, mock-server allows easy editing of the
-recorded requests because the recording is provided as Java code or JSON. This ensures that if minor changes are made to
-an API the recording can easily be modified and no re-recording required avoiding the need to update test assertions.
-
-Recorded expectations never require the headers that only describe how the recording client connected: `Content-Length`,
-`Connection` (and any header it names), `Keep-Alive`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` and every
-`Proxy-*` header such as the `Proxy-Connection` that `curl -x` sends. They are left out of every recorded expectation
-(retrieved in any format, promoted to mocks, written to a cassette or persisted to a file), so a recording replays for a
-different client, not only for the client that made it. The `Host` header is kept, so recordings of two upstreams that
-share a path stay distinct; promoting a recording to active mocks (from the dashboard, the promote endpoint or the
-`promote_recordings` and `create_expectations_from_recorded_traffic` MCP tools) drops it as well, so an application that
-calls mock-server directly matches the promoted mock. The recorded requests themselves still show every header.
-
-## One-command record and replay
-
-The fastest way to record from a real upstream is a single retrieve call with the optional **forwardUnmatchedTo**
-parameter. It arms record-and-forward in one step — any request that does not match an existing expectation is forwarded
-to the upstream and recorded — so you no longer need to separately configure `proxyRemoteHost` / `proxyRemotePort` and
-`attemptToProxyIfNoMatchingExpectation` before you start:
+Tell the server where the real service is, and it forwards every request that no expectation matches there and
+records the request and the answer. One retrieve call with `forwardUnmatchedTo` does it:
 
 ```bash
-# 1. point mock-server at the upstream (this call arms recording for the session)
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java&forwardUnmatchedTo=https://api.example.com"
-
-# 2. run your application / tests against http://localhost:1080 so real traffic is recorded
-
-# 3. retrieve the recording as ready-to-use code (or JSON) — in any supported format
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&forwardUnmatchedTo=http://localhost:8081"
 ```
 
-The **forwardUnmatchedTo** value accepts a bare host (`api.example.com`), a host and port (`api.example.com:9090`), or a
-full URL (`http://api.example.com:9090` / `https://api.example.com`, which default to port 80/443). The upstream host is
-validated against the same private-network / cloud-metadata [SSRF protection](configuration.md) as the normal forward
-and replay paths before any connection is made — a blocked upstream returns **403** and a malformed value returns
-**400**, in both cases leaving the configuration untouched. Because it changes where unmatched requests are forwarded, a
-retrieve with this parameter needs a role that may change expectations when [control-plane
-authorization](configuration.md) is on.
+The call answers with what is recorded so far, an empty list. Now run the code under test, or your test suite, against
+`http://localhost:1080` instead of the service. Here, two requests for item 42 stand in for it (the example check has
+no service on port 8081, so it does not run this block):
 
-Recording is traffic-driven: the first call only arms recording, it does not generate any traffic itself. Combine with
-the `deduplicateRecordedExpectations` property to collapse structurally-identical calls (e.g. `/users/1` and `/users/2`)
-into a single templatized `/users/{id}` expectation in the retrieved output.
+```bash nocheck
+curl -s http://localhost:1080/inventory/42
+curl -s http://localhost:1080/inventory/42
+```
 
-By default only id-like *path segments* are templatized. Enable the `templatizeRecordedValues` property (in addition to
-`deduplicateRecordedExpectations`) to also generalize volatile-looking **query parameter**, **header** and **JSON body**
-values — UUIDs, long ids, ISO-8601 / epoch-millis timestamps, JWTs and long opaque tokens — into regex matchers, so the
-recorded expectation matches future requests instead of being pinned to one captured value. It is conservative: stable
-values (short strings, words, booleans, small numbers such as a page size or status code) are kept verbatim. Both
-properties are off by default, so recorded output is unchanged unless you opt in.
+<!-- example-setup
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration -d '{"proxyRemoteHost": ""}'
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "stand-in", "priority": 5, "httpRequest": {"path": "/inventory/.*", "headers": {"X-Stand-In": ["true"]}}, "httpResponse": {"headers": {"Content-Type": ["application/json"]}, "body": "{\"sku\": \"42\", \"inStock\": 3}"}}'
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "forward", "httpRequest": {"path": "/inventory/.*"}, "httpOverrideForwardedRequest": {"httpRequest": {"headers": {"Host": ["localhost:1080"], "X-Stand-In": ["true"]}}}}'
+curl -s -o /dev/null http://localhost:1080/inventory/42
+curl -s -o /dev/null http://localhost:1080/inventory/42
+curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/clear?type=EXPECTATIONS" -d '{"id": "stand-in"}'
+curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/clear?type=EXPECTATIONS" -d '{"id": "forward"}'
+-->
 
-## Consolidate a recording into reusable mocks
-
-Without any options, a recording is a verbatim one-to-one dump: recording 50 hits to `GET /users/123` gives you 50
-identical single-use expectations. Add **consolidate=true** to the retrieve call to collapse a recording into a compact,
-reusable mock set in one step — without having to set any server property first:
+Every request that went through is now a **recorded expectation**: the request as a matcher, the service's answer as
+its response. Ask for them:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&consolidate=true"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS"
 ```
 
-With `consolidate=true` mock-server groups recorded calls by request shape and, for each shape, returns a **single
-unlimited-use expectation** (so it keeps matching instead of expiring after one call). Calls that differ only in an id
-path segment (`/users/123`, `/users/456`) collapse into one `/users/{id}` expectation; volatile request headers
-(`Authorization`, `User-Agent`, tracing headers, …) are dropped from the matcher; and when the same request returned
-*different* responses over time, those responses are attached as a **sequence** (the first call gets the first response,
-the next call the second, and so on). Add **parameterize=true** as well to also generalize volatile query-parameter,
-header and JSON-body values (UUIDs, timestamps, tokens) into matchers.
+`forwardUnmatchedTo` takes a host (`localhost`), a host and port (`localhost:8081`) or a URL (`https://api.example.com`,
+port 443; `http://...`, port 80). The server checks the host against the same private-network and cloud-metadata
+protection as every forward ([Configuration](configuration.md#block-forwarding-to-private-networks-ssrf-protection))
+before it connects: a blocked host answers `403`, a malformed value `400`, and neither changes anything. With
+control-plane authorisation on, the call needs a role that may change expectations.
 
-Recording with no query parameter is unchanged, so existing scripts keep working.
+The call sets the `proxyRemoteHost` and `proxyRemotePort` properties, so the server keeps forwarding unmatched
+requests until you turn it off; a reset does not. Turn it off when you have recorded enough:
 
-## Shape a recording: response sequences, headers and body files
+```bash
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration -d '{ "proxyRemoteHost": "" }'
+```
 
-Three more options on the same retrieve call control what a recording turns into. Each is off unless you add it, and
-each only changes the expectations returned; the recorded traffic itself is not changed.
+Any way of putting the server in the path records the same way: a client's proxy setting, port forwarding, or a
+forward action ([Configuring the system under test](configuring-sut.md)).
 
-- **repeatsAsScenarios=true** — when the same request was recorded several times with *different* responses (for example
-  a job status that goes `pending`, `running`, `done`), you get one expectation that replays those responses in the
-  order they were recorded, then keeps returning the last one. Two recordings count as the same request only when
-  everything the expectation would match on is the same, every header included, so calls to different hosts, from
-  different users (`Authorization`) or asking for different formats (`Accept`) stay separate expectations. If your
-  client sends a header that changes on every call, such as `traceparent` or `x-request-id`, add `captureHeaders` to say
-  which headers matter. A request that got the same response every time is left as it was; response headers that change
-  on every call, such as `Date`, are ignored when comparing responses.
-- **captureHeaders=X-Tenant,Accept** — keeps only the request headers you name (the case of the names does not matter)
-  in each recorded expectation, so it matches on the headers that matter rather than every header the client happened to
-  send. An empty value (`captureHeaders=`) keeps no headers. Without it every recorded header is kept, except connection
-  headers such as `Connection`. When you combine it with `repeatsAsScenarios`, only the headers you name are used to
-  tell requests apart.
-- **extractBodiesLargerThan=1024** — writes each recorded response body larger than this many bytes to a file and
-  returns a file body ([Creating expectations](creating-expectations.md)) that points at it, so a recording with large payloads stays small and
-  readable. Files are written only to the directory set by the [`recordedBodyFilesDirectory`](configuration.md)
-  configuration property; the retrieve call cannot choose the directory, and it is rejected with a 400 when the property
-  is not set. Each file is named after a hash of its contents (for example `3f2a…9c.json`), so the same body is stored
-  once, and an existing file with that name is reused or replaced. Files are readable only by the user mock-server runs
-  as, and MockServer never deletes them, not even on reset, so clear the directory yourself when you no longer need
-  them. One retrieve writes at most 1,000 files and 256 MB, and stops starting new files after `maxFutureTimeout` (90
-  seconds by default); bodies beyond that stay in the expectations. Because it writes files, a retrieve with this option
-  needs a role that may change expectations when [control-plane authorization](configuration.md) is on.
+## Replay the recording
 
-Every client library takes the same options when retrieving recorded expectations:
+### Promote it to active expectations
 
-### Retrieve recorded expectations as response sequences, with chosen headers and large bodies in files
+One call turns the recording into active expectations on the running server:
+
+```bash status=201
+curl -s -X PUT http://localhost:1080/mockserver/recordings/promote
+```
+
+The server answers `201 Created` with the expectations it added. On the way it masks credentials (the
+`Authorization` header and other secrets), merges repeated requests (`consolidate`) and generalises volatile values
+(`parameterize`), as [Turn a recording into reusable expectations](#turn-a-recording-into-reusable-expectations)
+describes; each of the expectations answers any number of times. Add `?consolidate=false` or `?parameterize=false` to
+leave a step out, and send a request matcher as the body to promote only part of the recording:
+
+```bash status=201
+curl -s -X PUT http://localhost:1080/mockserver/recordings/promote -d '{ "path": "/inventory/.*" }'
+```
+
+The service can go now. Item 42 comes from the recording:
+
+```bash
+curl -i http://localhost:1080/inventory/42
+```
+
+### Keep it with your tests
+
+To replay in another run, save the recording and load it there. Retrieve it as JSON:
+
+```bash
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON&consolidate=true" \
+  -o inventory-recording.json
+```
+
+then load the file into a server at start-up with the `initializationJsonPath` property
+([Initializing expectations](initializing-expectations.md)), or send it to `PUT /mockserver/expectation`, which takes a
+list. Without `consolidate`, each recorded expectation answers once (`"times": { "remainingTimes": 1 }`), in the order
+the requests were recorded, which replays a run exactly as it happened.
+
+To keep the recording on disk as it grows, turn on `persistRecordedExpectations`: the server writes every recorded
+expectation to `persistedRecordedExpectationsPath` (`persistedRecordedExpectations.json` by default) each time it
+forwards a request, so a restart loses nothing ([Configuration](configuration.md)). Load the file the same way.
+
+## Turn a recording into reusable expectations
+
+Recorded as it is, a recording holds one single-use expectation per request: fifty requests for item 42 are fifty
+expectations. The retrieve call takes options that turn it into a compact set; each is off unless you add it, and each
+changes only what the call returns, not what is recorded.
+
+| Option | What it does |
+| --- | --- |
+| `consolidate=true` | One expectation per request shape, answering any number of times. Requests that differ only in an id in the path (`/inventory/42`, `/inventory/7`) become one `/inventory/{id}` expectation; volatile request headers (`Authorization`, `User-Agent`, tracing headers) leave the matcher; a request that got different answers over time replays them as a sequence. |
+| `parameterize=true` | Also turns volatile values in query parameters, headers and JSON bodies (UUIDs, long ids, timestamps, JWTs, long tokens) into regular-expression matchers, so the expectation matches the next request, not only the recorded one. Short strings, words, booleans and small numbers stay as they were. |
+| `repeatsAsScenarios=true` | A request recorded several times with different answers (an order going `pending`, `packed`, `shipped`) becomes one expectation that replays the answers in the recorded order and then keeps giving the last. Requests are the same only when everything the matcher holds is the same, every header included; a request that got the same answer each time stays as it is, and response headers that change on every call, such as `Date`, are ignored. |
+| `captureHeaders=X-Tenant,Accept` | Keeps only the request headers you name (in any case) in each matcher; `captureHeaders=` keeps none. With `repeatsAsScenarios`, only these headers tell requests apart, so name them when a client sends a header that changes on every call (`traceparent`, `x-request-id`). |
+| `extractBodiesLargerThan=1024` | Writes each response body larger than this many bytes to a file and answers with a file body that names it, so a recording with large payloads stays readable. |
+
+Combine them as you need. A request that `repeatsAsScenarios` made into a sequence stays that sequence under
+`consolidate`. This retrieves the recorded inventory requests as sequences, matching on the `X-Tenant` header only,
+with large bodies in files:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-Expectation[] recorded = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request().withPath("/jobs/.*"),
-        recordedExpectationsOptions()
-            .withRepeatsAsScenarios(true)
-            .withCaptureHeaders("X-Tenant")
-            .withExtractBodiesLargerThan(1024L)
-    );
+import static org.mockserver.client.RecordedExpectationsOptions.recordedExpectationsOptions;
+import static org.mockserver.model.HttpRequest.request;
+
+import org.mockserver.client.MockServerClient;
+import org.mockserver.mock.Expectation;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+Expectation[] recorded = mockServer.retrieveRecordedExpectations(
+    request().withPath("/inventory/.*"),
+    recordedExpectationsOptions()
+        .withRepeatsAsScenarios(true)
+        .withCaptureHeaders("X-Tenant")
+        .withExtractBodiesLargerThan(1024L)
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
+const { mockServerClient } = require('mockserver-client');
 
-mockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations("/jobs/.*", {
-        repeatsAsScenarios: true,
-        captureHeaders: ["X-Tenant"],
-        extractBodiesLargerThan: 1024
-    })
-    .then(function (recorded) {
-        console.log(JSON.stringify(recorded, null, "  "));
-    });
+const mockServer = mockServerClient('localhost', 1080);
+
+const recorded = await mockServer.retrieveRecordedExpectations(
+  { path: '/inventory/.*' },
+  { repeatsAsScenarios: true, captureHeaders: ['X-Tenant'], extractBodiesLargerThan: 1024 },
+);
 ```
 
 **Python**
@@ -161,9 +174,10 @@ mockServerClient("localhost", 1080)
 ```python
 from mockserver import MockServerClient, HttpRequest, RecordedExpectationsOptions
 
-client = MockServerClient("localhost", 1080)
-recorded = client.retrieve_recorded_expectations(
-    HttpRequest.request("/jobs/.*"),
+mock_server = MockServerClient("localhost", 1080)
+
+recorded = mock_server.retrieve_recorded_expectations(
+    HttpRequest(path="/inventory/.*"),
     options=RecordedExpectationsOptions()
     .with_repeats_as_scenarios()
     .with_capture_headers("X-Tenant")
@@ -171,1597 +185,289 @@ recorded = client.retrieve_recorded_expectations(
 )
 ```
 
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded = client.retrieve_recorded_expectations(
-  request: MockServer::HttpRequest.new(path: '/jobs/.*'),
-  options: MockServer::RecordedExpectationsOptions.new
-                                                  .with_repeats_as_scenarios
-                                                  .with_capture_headers('X-Tenant')
-                                                  .with_extract_bodies_larger_than(1024)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-recorded, err := client.RetrieveRecordedExpectationsWithOptions(
-    mockserver.Request().Path("/jobs/.*"),
-    mockserver.NewRecordedExpectationsOptions().
-        WithRepeatsAsScenarios(true).
-        WithCaptureHeaders("X-Tenant").
-        WithExtractBodiesLargerThan(1024),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-var recorded = client.RetrieveRecordedExpectations(
-    HttpRequest.Request().WithPath("/jobs/.*").Build(),
-    RecordedExpectationsOptions.Options()
-        .WithRepeatsAsScenarios()
-        .WithCaptureHeaders("X-Tenant")
-        .WithExtractBodiesLargerThan(1024));
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, RecordedExpectationsOptions};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let recorded = client
-    .retrieve_recorded_expectations_with_options(
-        Some(&HttpRequest::new().path("/jobs/.*")),
-        &RecordedExpectationsOptions::new()
-            .repeats_as_scenarios(true)
-            .capture_headers(["X-Tenant"])
-            .extract_bodies_larger_than(1024),
-    )
-    .unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\RecordedExpectationsOptions;
-
-$client = new MockServerClient('localhost', 1080);
-$recorded = $client->retrieveRecordedExpectationsWithOptions(
-    HttpRequest::request()->path('/jobs/.*'),
-    RecordedExpectationsOptions::recordedExpectationsOptions()
-        ->withRepeatsAsScenarios()
-        ->withCaptureHeaders('X-Tenant')
-        ->withExtractBodiesLargerThan(1024),
-);
-```
-
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&repeatsAsScenarios=true&captureHeaders=X-Tenant&extractBodiesLargerThan=1024" -d '{
-    "path": "/jobs/.*"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&repeatsAsScenarios=true&captureHeaders=X-Tenant&extractBodiesLargerThan=1024" -d '{
+  "path": "/inventory/.*"
 }'
 ```
 
 <!-- /tabs -->
 
-These options work together with `consolidate`, `parameterize` and the recording configuration properties. A request
-turned into a response sequence by `repeatsAsScenarios` is kept as that sequence and is not merged again by
-`consolidate`.
+### Bodies in files
 
-**Extracted bodies are written exactly as recorded, secrets included.** `redactSecretsInRecordedExpectations` masks
-headers, cookies and query parameters only; it does not redact response bodies, so a recorded token response or personal
-data lands in the file as it was sent. Use a private directory, treat it as sensitive, and do not commit or share its
-files without reviewing them. Files are readable only by the user mock-server runs as, so a mock-server replaying them
-under a different user (for example in another container) needs them made readable first.
+`extractBodiesLargerThan` writes only to the directory the `recordedBodyFilesDirectory` property names; the call cannot
+choose another, and without the property it answers `400`. Each file is named after a hash of its content (such as
+`3f2a…9c.json`), so a body is stored once and a file of that name is reused or replaced. One call writes at most 1,000
+files and 256 MB, and starts no new file after `maxFutureTimeout` (90 seconds by default); the bodies past that stay in
+the expectations. With control-plane authorisation on, the call needs a role that may change expectations.
 
-## Promote a recording to active mocks
+> [!WARNING]
+> Body files hold the responses exactly as recorded, tokens and personal data included:
+> `redactSecretsInRecordedExpectations` masks headers, cookies and query parameters, not bodies. Keep the directory
+> private and review its files before you share or commit them. The server never deletes them, not even on reset.
+> They are readable only by the user the server runs as, so a server that replays them as another user (in another
+> container, say) needs them made readable first.
 
-To turn a recording directly into **active mocks** on the running server — consolidated, parameterized, secret-redacted
-and ready to serve — call the promote endpoint after recording:
+### Settings for every retrieval
 
-```bash
-# promote all recorded traffic to active mocks
-curl -v -X PUT "http://localhost:1080/mockserver/recordings/promote"
+Two properties apply the same shaping to every retrieval, without query parameters: `deduplicateRecordedExpectations`
+collapses requests that differ only in an id path segment into one `/inventory/{id}` expectation, and
+`templatizeRecordedValues`, with it, generalises volatile query, header and JSON body values as `parameterize` does.
+Both are off by default ([Configuration](configuration.md)).
 
-# or promote only traffic matching a request filter (JSON body)
-curl -v -X PUT "http://localhost:1080/mockserver/recordings/promote" \
-  -d '{ "path": "/users/.*" }'
-```
+### Headers a recording leaves out
 
-The promote endpoint retrieves the matching recorded traffic, redacts credentials (on by default), consolidates and
-parameterizes it (both on by default — add `?consolidate=false` or `?parameterize=false` to turn either off), then
-**activates** the resulting unlimited-use expectations and returns them as JSON with a **201 Created** status. After
-that you can switch the real dependency off and serve the recording back with no further configuration.
+A recorded expectation never matches on the headers that describe only how the recording client connected:
+`Content-Length`, `Connection` and the headers it names, `Keep-Alive`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`,
+and every `Proxy-*` header, such as the `Proxy-Connection` that `curl -x` sends. They are left out of every recorded
+expectation, whatever the format, promoted, written to a file or persisted, so a recording replays for another client.
+`Host` stays, so recordings of two services with the same paths stay apart; promoting drops it too, so code that calls
+mock-server directly matches the promoted expectations. The recorded requests themselves keep every header.
 
-## Export recorded expectations as client code
+## Export a recording as code
 
-Recorded (and active) expectations can be exported as ready-to-paste client code so you can drop a recording straight
-into a test. Use the retrieve API with **type=RECORDED_EXPECTATIONS** (or **type=ACTIVE_EXPECTATIONS**) and a code
-**format**:
+A recording, or the active expectations, can come back as code for your client, ready to paste into a test: one client
+call per expectation, with the imports it needs. Set `format`:
 
-- **format=java** — MockServer Java client builder DSL
-- **format=javascript** — Node.js client calls (`mockServerClient(...).mockAnyResponse(…)`)
-- **format=python** — Python client calls (`client.upsert(Expectation.from_dict(…))`)
-- **format=go** — Go client calls (`client.Upsert(…)`)
-- **format=csharp** — C# client calls (`client.Upsert(…)`)
-- **format=ruby** — Ruby client calls (`client.upsert(…)`)
-- **format=rust** — Rust client calls (`client.upsert(…)`)
-- **format=php** — PHP client calls (`$client->upsertExpectation(…)`)
-- **format=json** — round-trippable MockServer JSON (the format every client and this server read)
+| `format` | Code for |
+| --- | --- |
+| `java` | the Java client's builder DSL |
+| `javascript` | the Node client, `mockserver-client` (`mockAnyResponse`) |
+| `python` | the Python client, `mockserver` (`upsert`) |
+| `go` | the Go client (`Upsert`) |
+| `csharp` | the .NET client, `MockServer.Client` (`Upsert`) |
+| `ruby` | the Ruby client, the `mockserver-client` gem (`upsert`) |
+| `rust` | the Rust client, the `mockserver-client` crate (`upsert`) |
+| `php` | the PHP client, `mock-server/mockserver-client` (`upsertExpectation`) |
+| `json` | the JSON every client and the server read |
 
-One client call is generated per expectation. For example, to export the recorded expectations as JavaScript:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=javascript"
-```
-
-or as Python:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=python"
-```
-
-or as Go, C#, Ruby, Rust or PHP — e.g. Go:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=go"
-```
-
-Every language's output embeds the expectation's JSON inside a real client call, so it is correct for the published
-client packages (`mockserver-client` for Node.js, `mockserver` for Python, `mockserver-client-go` for Go,
-`MockServer.Client` for C#, the `mockserver-client` gem for Ruby, the `mockserver-client` crate for Rust, and
-`mock-server/mockserver-client` for PHP) and round-trips back into mock-server. In the dashboard, all of these formats
-are available under **Library → Export**, each with a **Copy as code** button; the same Export tab can also generate
-**verification code** from the recorded requests in Java, JavaScript, Python, Go, C#, Ruby and Rust.
-
-## HAR export
-
-Recorded requests and responses can be exported as a [HAR (HTTP Archive)
-1.2](http://www.softwareishard.com/blog/har-12-spec/) file, which is a standard format supported by browser DevTools and
-other HTTP analysis tools.
-
-To export as HAR, use the retrieve API with **type=REQUEST_RESPONSES** and **format=HAR**:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR"
-```
-
-## Automatic persistence of recorded expectations
-
-By default, recorded proxy traffic is only held in memory and lost when mock-server restarts. To automatically persist
-recorded expectations to a JSON file, configure the following properties:
-
-- **persistRecordedExpectations** - set to `true` to enable automatic persistence of recorded expectations
-- **persistedRecordedExpectationsPath** - file path for saving the recorded expectations (default:
-  `persistedRecordedExpectations.json`)
-
-The file is updated whenever a new request is forwarded through the proxy. The saved file can be loaded back into
-mock-server using the **initializationJsonPath** property to replay the recorded traffic.
-
-## Retrieving recorded expectations
-
-All proxied requests including those proxied using [forward actions](getting-started.md) are recorded containing the
-request received and response returned.
-
-It is possible to retrieve the recorded requests and responses as expectations so that they can be easily used as
-expectations to simulate a system.
-
-Expectations are returned in the order they have been recorded. The expectations returned can be filtereded using a
-[request matcher](getting-started.md).
-
-### Retrieve all recorded expectations
+Every language but Java embeds the expectation's JSON in the client call, so the code works with the published client
+and creates the same expectation. `type=ACTIVE_EXPECTATIONS` exports the active expectations the same way.
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-Expectation[] recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-    );
+import org.mockserver.model.Format;
+
+String code = mockServer.retrieveRecordedExpectations(
+    request().withPath("/inventory/42"),
+    Format.JAVA
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations({})
-    .then(
-        function (recordedExpectations) {
-            console.log(JSON.stringify(recordedExpectations));
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
+const code = await mockServer.retrieveRecordedExpectationsAsCode('javascript', { path: '/inventory/42' });
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-
-client = MockServerClient("localhost", 1080)
-recorded_expectations = client.retrieve_recorded_expectations()
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded_expectations = client.retrieve_recorded_expectations
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-recordedExpectations, err := client.RetrieveRecordedExpectations(nil)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-
-using var client = new MockServerClient("localhost", 1080);
-var recordedExpectations = client.RetrieveRecordedExpectations();
-```
-
-**Rust**
-
-```rust
-use mockserver_client::ClientBuilder;
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let recorded_expectations = client.retrieve_recorded_expectations(None).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-
-$client = new MockServerClient('localhost', 1080);
-$recordedExpectations = $client->retrieveRecordedExpectations();
+code = mock_server.retrieve_recorded_expectations_as_code("python", HttpRequest(path="/inventory/42"))
 ```
 
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java" -d '{
+  "path": "/inventory/42"
+}'
 ```
 
 <!-- /tabs -->
 
-### Retrieve recorded expectations using request matcher
+For the recording above, the Java format gives:
+
+```java
+new MockServerClient("localhost", 1080)
+.when(
+        request()
+                .withMethod("GET")
+                .withPath("/inventory/42")
+                .withHeaders(
+                        new Header("Host", "localhost:1080"),
+                        new Header("User-Agent", "curl/8.7.1"),
+                        new Header("Accept", "*/*")
+                )
+                .withSecure(false)
+                .withKeepAlive(true)
+                .withProtocol(Protocol.HTTP_1_1),
+        Times.once(),
+        TimeToLive.unlimited(),
+        0
+)
+.respond(
+        response()
+                .withStatusCode(200)
+                .withReasonPhrase("OK")
+                .withHeaders(
+                        new Header("Content-Type", "application/json"),
+                        new Header("x-mockserver-response-time-ms", "13")
+                )
+                .withBody("{\"sku\": \"42\", \"inStock\": 3}")
+);
+```
+
+In the [dashboard](dashboard.md), **Library → Export** offers the same formats, each with **Copy as code**, and makes
+verification code from the recorded requests in Java, JavaScript, Python, Go, C#, Ruby and Rust.
+
+## Retrieve what was recorded
+
+The server records every request it receives, proxied or matched by an expectation, and every response it gave or
+passed on. Three types of retrieval read them, oldest first, filtered by a request matcher sent as the body:
+
+| `type` | What comes back | `format` |
+| --- | --- | --- |
+| `RECORDED_EXPECTATIONS` | each proxied or forwarded request and its response, as an expectation | `json` (default), and the code formats above |
+| `REQUESTS` | every received request | `json` (default), `log_entries`, `curl` |
+| `REQUEST_RESPONSES` | every received request with its response | `json` (default), `log_entries`, `har`, `curl` |
+
+The options of [Turn a recording into reusable expectations](#turn-a-recording-into-reusable-expectations) apply to
+`RECORDED_EXPECTATIONS`.
+
+### Retrieving recorded expectations
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-Expectation[] recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST")
-    );
+Expectation[] recorded = mockServer.retrieveRecordedExpectations(
+    request().withMethod("GET").withPath("/inventory/.*")
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedExpectations({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (recordedExpectations) {
-        console.log(JSON.stringify(recordedExpectations));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
+const recorded = await mockServer.retrieveRecordedExpectations({ method: 'GET', path: '/inventory/.*' });
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-recorded_expectations = client.retrieve_recorded_expectations(
-    HttpRequest(path="/some/path", method="POST")
-)
+recorded = mock_server.retrieve_recorded_expectations(HttpRequest(method="GET", path="/inventory/.*"))
 ```
 
-**Ruby**
+**REST API**
 
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded_expectations = client.retrieve_recorded_expectations(
-    request: MockServer::HttpRequest.new(path: '/some/path', method: 'POST')
-)
+```bash
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS" -d '{
+  "method": "GET",
+  "path": "/inventory/.*"
+}'
 ```
 
-**Go**
+<!-- /tabs -->
 
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
+### Retrieving recorded requests
 
-client := mockserver.New("localhost", 1080)
-recordedExpectations, err := client.RetrieveRecordedExpectations(
-    mockserver.Request().Path("/some/path").Method("POST"),
-)
-```
+<!-- tabs -->
 
-**.NET**
+**Java**
 
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
+```java
+import org.mockserver.model.HttpRequest;
 
-using var client = new MockServerClient("localhost", 1080);
-var recordedExpectations = client.RetrieveRecordedExpectations(
-    HttpRequest.Request().WithPath("/some/path").WithMethod("POST")
+HttpRequest[] requests = mockServer.retrieveRecordedRequests(
+    request().withPath("/inventory/.*")
 );
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let filter = HttpRequest::new().path("/some/path").method("POST");
-let recorded_expectations = client.retrieve_recorded_expectations(Some(&filter)).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-
-$client = new MockServerClient('localhost', 1080);
-$recordedExpectations = $client->retrieveRecordedExpectations(
-    HttpRequest::request()->path('/some/path')->method('POST')
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS" -d '{
-    "path": "/some/path",
-    "method": "POST"
-}'
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as Java
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.JAVA
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JAVA" -d '{
-    "path": "/some/path"
-}'
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as JavaScript
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.JAVASCRIPT
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JAVASCRIPT" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the Node.js (`mockserver-client`) client, embedding each expectation's JSON in a
-`mockAnyResponse(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as Python
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.PYTHON
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=PYTHON" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the Python (`mockserver`) client, embedding each expectation's JSON in a
-`client.upsert(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as Go
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.GO
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=GO" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the Go (`mockserver-client-go`) client, embedding each expectation's JSON in a
-`client.Upsert(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as C#
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.CSHARP
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=CSHARP" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the C# (`MockServer.Client`) client, embedding each expectation's JSON in a
-`client.Upsert(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as Ruby
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.RUBY
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=RUBY" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the Ruby (`mockserver-client`) client, embedding each expectation's JSON in a
-`client.upsert(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as Rust
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.RUST
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=RUST" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the Rust (`mockserver-client`) crate, embedding each expectation's JSON in a
-`client.upsert(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as PHP
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.PHP
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=PHP" -d '{
-    "path": "/some/path"
-}'
-```
-
-Returns copy-paste-ready code for the PHP (`mock-server/mockserver-client`) client, embedding each expectation's JSON in
-a `$client->upsertExpectation(...)` call. Also available for `type=ACTIVE_EXPECTATIONS`.
-
-<!-- /tabs -->
-
-### Retrieve recorded expectations as JSON
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedExpectations = new MockServerClient("localhost", 1080)
-    .retrieveRecordedExpectations(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.JSON
-    );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedExpectations({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (recordedExpectations) {
-        console.log(JSON.stringify(recordedExpectations));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
+const requests = await mockServer.retrieveRecordedRequests({ path: '/inventory/.*' });
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-# retrieve returns JSON by default
-recorded_expectations = client.retrieve_recorded_expectations(
-    HttpRequest(path="/some/path", method="POST")
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-# retrieve returns JSON by default
-recorded_expectations = client.retrieve_recorded_expectations(
-    request: MockServer::HttpRequest.new(path: '/some/path', method: 'POST')
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-// RetrieveRecordedExpectations returns JSON-parsed expectations
-recordedExpectations, err := client.RetrieveRecordedExpectations(
-    mockserver.Request().Path("/some/path").Method("POST"),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-// RetrieveRecordedExpectations returns JSON-parsed expectations
-var recordedExpectations = client.RetrieveRecordedExpectations(
-    HttpRequest.Request().WithPath("/some/path").WithMethod("POST")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let filter = HttpRequest::new().path("/some/path").method("POST");
-// retrieve_recorded_expectations returns JSON-parsed expectations
-let recorded_expectations = client.retrieve_recorded_expectations(Some(&filter)).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-
-$client = new MockServerClient('localhost', 1080);
-// retrieveRecordedExpectations returns JSON-parsed expectations
-$recordedExpectations = $client->retrieveRecordedExpectations(
-    HttpRequest::request()->path('/some/path')->method('POST')
-);
+recorded_requests = mock_server.retrieve_recorded_requests(HttpRequest(path="/inventory/.*"))
 ```
 
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" -d '{
-    "path": "/some/path",
-    "method": "POST"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{
+  "path": "/inventory/.*"
 }'
 ```
 
 <!-- /tabs -->
 
-## Retrieving recorded requests
-
-All requests mock-server receives are recorded, including both proxied requests and requests that have matched an
-expectation.
-
-It is possible to retrieve the recorded requests, as shown below in the code examples.
-
-Requests are returned in the order they have been recorded. Which requests are returned can be filtered using a [request
-matcher](getting-started.md).
-
-### Retrieve all recorded requests
+### Retrieving requests with their responses
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-HttpRequest[] recordedRequests = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequests(
-        request()
-    );
+import org.mockserver.model.LogEventRequestAndResponse;
+
+LogEventRequestAndResponse[] exchanges = mockServer.retrieveRecordedRequestsAndResponses(
+    request().withPath("/inventory/.*")
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .retrieveRecordedRequests({})
-    .then(
-        function (recordedRequests) {
-            console.log(JSON.stringify(recordedRequests));
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
+const exchanges = await mockServer.retrieveRecordedRequestsAndResponses({ path: '/inventory/.*' });
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-
-client = MockServerClient("localhost", 1080)
-recorded_requests = client.retrieve_recorded_requests()
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded_requests = client.retrieve_recorded_requests
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-recordedRequests, err := client.RetrieveRecordedRequests(nil)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-
-using var client = new MockServerClient("localhost", 1080);
-var recordedRequests = client.RetrieveRecordedRequests();
-```
-
-**Rust**
-
-```rust
-use mockserver_client::ClientBuilder;
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let recorded_requests = client.retrieve_recorded_requests(None).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-
-$client = new MockServerClient('localhost', 1080);
-$recordedRequests = $client->retrieveRecordedRequests();
+exchanges = mock_server.retrieve_recorded_requests_and_responses(HttpRequest(path="/inventory/.*"))
 ```
 
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS"
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded requests using request matcher
-
-<!-- tabs -->
-
-**Java**
-
-```java
-HttpRequest[] recordedRequests = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequests(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST")
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedRequests({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (recordedRequests) {
-        console.log(JSON.stringify(recordedRequests));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-recorded_requests = client.retrieve_recorded_requests(
-    HttpRequest(path="/some/path", method="POST")
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded_requests = client.retrieve_recorded_requests(
-    request: MockServer::HttpRequest.new(path: '/some/path', method: 'POST')
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-recordedRequests, err := client.RetrieveRecordedRequests(
-    mockserver.Request().Path("/some/path").Method("POST"),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-var recordedRequests = client.RetrieveRecordedRequests(
-    HttpRequest.Request().WithPath("/some/path").WithMethod("POST")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let filter = HttpRequest::new().path("/some/path").method("POST");
-let recorded_requests = client.retrieve_recorded_requests(Some(&filter)).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-
-$client = new MockServerClient('localhost', 1080);
-$recordedRequests = $client->retrieveRecordedRequests(
-    HttpRequest::request()->path('/some/path')->method('POST')
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{
-    "path": "/some/path",
-    "method": "POST"
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES" -d '{
+  "path": "/inventory/.*"
 }'
 ```
 
 <!-- /tabs -->
 
-### Retrieve recorded requests as Java
+### Retrieving them as HAR
+
+A [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) file opens in browser developer tools and other HTTP
+tools:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-String recordedRequests = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequests(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.JAVA
-    );
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS&format=JAVA" -d '{
-    "path": "/some/path"
-}'
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded requests as JSON
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String recordedRequests = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequests(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.JSON
-    );
+String har = mockServer.retrieveRecordedRequestsAndResponses(
+    request().withPath("/inventory/.*"),
+    Format.HAR
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedRequests({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (recordedRequests) {
-        console.log(JSON.stringify(recordedRequests));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-# retrieve returns JSON by default
-recorded_requests = client.retrieve_recorded_requests(
-    HttpRequest(path="/some/path", method="POST")
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-# retrieve returns JSON by default
-recorded_requests = client.retrieve_recorded_requests(
-    request: MockServer::HttpRequest.new(path: '/some/path', method: 'POST')
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-// RetrieveRecordedRequests returns JSON-parsed requests
-recordedRequests, err := client.RetrieveRecordedRequests(
-    mockserver.Request().Path("/some/path").Method("POST"),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-// RetrieveRecordedRequests returns JSON-parsed requests
-var recordedRequests = client.RetrieveRecordedRequests(
-    HttpRequest.Request().WithPath("/some/path").WithMethod("POST")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let filter = HttpRequest::new().path("/some/path").method("POST");
-// retrieve_recorded_requests returns JSON-parsed requests
-let recorded_requests = client.retrieve_recorded_requests(Some(&filter)).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-
-$client = new MockServerClient('localhost', 1080);
-// retrieveRecordedRequests returns JSON-parsed requests
-$recordedRequests = $client->retrieveRecordedRequests(
-    HttpRequest::request()->path('/some/path')->method('POST')
-);
+const har = await mockServer.retrieveRecordedRequestsAndResponsesAsHar({ path: '/inventory/.*' });
 ```
 
 **REST API**
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS&format=JSON" -d '{
-    "path": "/some/path",
-    "method": "POST"
-}'
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR" -d '{
+  "path": "/inventory/.*"
+}' -o inventory.har
 ```
 
 <!-- /tabs -->
 
-## Retrieving recorded requests and responses
-
-All requests mock-server receives are recorded, including both proxied requests and requests that have matched an
-expectation.
-
-It is possible to retrieve the recorded requests and their responses, as shown below in the code examples.
-
-Requests and responses are returned in the order they have been recorded. Which requests are returned can be filtered
-using a [request matcher](getting-started.md).
-
-### Retrieve all recorded requests and responses
-
-<!-- tabs -->
-
-**Java**
-
-```java
-HttpRequestAndHttpResponse[] httpRequestAndHttpResponse = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponses(
-        request()
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponses({})
-    .then(
-        function (recordedRequestsAndResponses) {
-            console.log(JSON.stringify(recordedRequestsAndResponses));
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-
-client = MockServerClient("localhost", 1080)
-recorded = client.retrieve_recorded_requests_and_responses()
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded = client.retrieve_recorded_requests_and_responses
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-// use the raw Retrieve method for request/response pairs
-data, err := client.Retrieve(nil, mockserver.RetrieveRequestResponses, mockserver.FormatJSON)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-
-using var client = new MockServerClient("localhost", 1080);
-var recorded = client.RetrieveRecordedRequests();
-// note: .NET client retrieves requests; for full request/response pairs use the REST API
-```
-
-**Rust**
-
-```rust
-use mockserver_client::ClientBuilder;
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let recorded = client.retrieve_request_responses(None).unwrap();
-```
-
-**PHP**
-
-```php
-// no built-in request/response pair retrieve method; use curl
-$ch = curl_init('http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-$recorded = json_decode(curl_exec($ch), true);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES"
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded requests and responses using request matcher
-
-<!-- tabs -->
-
-**Java**
-
-```java
-HttpRequestAndHttpResponse[] httpRequestAndHttpResponse = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponses(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST")
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedRequestsAndResponses({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (recordedRequestsAndResponses) {
-        console.log(JSON.stringify(recordedRequestsAndResponses));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-recorded = client.retrieve_recorded_requests_and_responses(
-    HttpRequest(path="/some/path", method="POST")
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-recorded = client.retrieve_recorded_requests_and_responses(
-    request: MockServer::HttpRequest.new(path: '/some/path', method: 'POST')
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-data, err := client.Retrieve(
-    mockserver.Request().Path("/some/path").Method("POST"),
-    mockserver.RetrieveRequestResponses,
-    mockserver.FormatJSON,
-)
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""path"": ""/some/path"",
-    ""method"": ""POST""
-}";
-var response = await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-var recorded = await response.Content.ReadAsStringAsync();
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-let filter = HttpRequest::new().path("/some/path").method("POST");
-let recorded = client.retrieve_request_responses(Some(&filter)).unwrap();
-```
-
-**PHP**
-
-
-```php
-// no built-in request/response pair retrieve method; use curl
-$ch = curl_init('http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode(['path' => '/some/path', 'method' => 'POST']),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-$recorded = json_decode(curl_exec($ch), true);
-curl_close($ch);
-```
-
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES" -d '{
-    "path": "/some/path",
-    "method": "POST"
-}'
-```
-
-<!-- /tabs -->
-
-### Retrieve all recorded requests and responses as HAR
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String har = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponses(
-        request(),
-        Format.HAR
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponsesAsHar({})
-    .then(
-        function (har) {
-            console.log(JSON.stringify(har));
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-import requests
-
-# no built-in HAR retrieve method; use the REST API directly
-response = requests.put(
-    "http://localhost:1080/mockserver/retrieve",
-    params={"type": "REQUEST_RESPONSES", "format": "HAR"}
-)
-har = response.json()
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# no built-in HAR retrieve method; use the REST API directly
-uri = URI("http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR")
-response = Net::HTTP.start(uri.host, uri.port) do |http|
-    http.put(uri, '')
-end
-har = JSON.parse(response.body)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-// use raw Retrieve with empty format to get HAR via query params
-data, err := client.Retrieve(nil, "request_responses", "har")
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-
-// no built-in HAR retrieve method; use the REST API directly
-using var httpClient = new HttpClient();
-var response = await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR",
-    new StringContent("", System.Text.Encoding.UTF8, "application/json")
-);
-var har = await response.Content.ReadAsStringAsync();
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// no built-in HAR retrieve method; use the REST API directly
-let client = Client::new();
-let response = client.put("http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR")
-    .header("Content-Type", "application/json")
-    .body("")
-    .send()
-    .unwrap();
-let har = response.text().unwrap();
-```
-
-**PHP**
-
-```php
-// no built-in HAR retrieve method; use curl
-$ch = curl_init('http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-$har = json_decode(curl_exec($ch), true);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR"
-```
-
-<!-- /tabs -->
-
-### Retrieve recorded requests and responses as HAR using request matcher
-
-<!-- tabs -->
-
-**Java**
-
-```java
-String har = new MockServerClient("localhost", 1080)
-    .retrieveRecordedRequestsAndResponses(
-        request()
-            .withPath("/some/path")
-            .withMethod("POST"),
-        Format.HAR
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).retrieveRecordedRequestsAndResponsesAsHar({
-    "path": "/some/path",
-    "method": "POST"
-}).then(
-    function (har) {
-        console.log(JSON.stringify(har));
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-import requests
-
-# no built-in HAR retrieve method; use the REST API directly
-response = requests.put(
-    "http://localhost:1080/mockserver/retrieve",
-    params={"type": "REQUEST_RESPONSES", "format": "HAR"},
-    json={"path": "/some/path", "method": "POST"}
-)
-har = response.json()
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# no built-in HAR retrieve method; use the REST API directly
-uri = URI("http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR")
-response = Net::HTTP.start(uri.host, uri.port) do |http|
-    req = Net::HTTP::Put.new(uri)
-    req['Content-Type'] = 'application/json'
-    req.body = JSON.generate({ path: '/some/path', method: 'POST' })
-    http.request(req)
-end
-har = JSON.parse(response.body)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-data, err := client.Retrieve(
-    mockserver.Request().Path("/some/path").Method("POST"),
-    "request_responses",
-    "har",
-)
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// no built-in HAR retrieve method; use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{
-    ""path"": ""/some/path"",
-    ""method"": ""POST""
-}";
-var response = await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-var har = await response.Content.ReadAsStringAsync();
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// no built-in HAR retrieve method; use the REST API directly
-let client = Client::new();
-let response = client.put("http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR")
-    .header("Content-Type", "application/json")
-    .body(r#"{"path": "/some/path", "method": "POST"}"#.to_string())
-    .send()
-    .unwrap();
-let har = response.text().unwrap();
-```
-
-**PHP**
-
-
-```php
-// no built-in HAR retrieve method; use curl
-$ch = curl_init('http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode(['path' => '/some/path', 'method' => 'POST']),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-$har = json_decode(curl_exec($ch), true);
-curl_close($ch);
-```
-
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES&format=HAR" -d '{
-    "path": "/some/path",
-    "method": "POST"
-}'
-```
-
-<!-- /tabs -->
-
----
-
-*Derived from MockServer's documentation, [Record & Replay](https://www.mock-server.com/proxy/record_and_replay.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+[Debugging proxied traffic](debugging-proxied-traffic.md) shows what to do with these: the dashboard, `curl` commands
+to replay a single request, and what each format holds.

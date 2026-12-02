@@ -1,478 +1,325 @@
 # Configuring the system under test
 
-How to send a system under test's traffic through mock-server: as a port-forwarding proxy, a web proxy (HTTP and
-HTTPS) or a SOCKS proxy, and how to configure common Java HTTP clients, the JVM and macOS for each.
+To record or verify what your code sends, its requests must reach mock-server. This page shows how to send them there:
+by pointing the code at the server as if it were the service, or by setting the server as the proxy of an HTTP client,
+a JVM or a whole machine. It continues the order service of [Getting started proxying](proxy.md), whose requests to
+the inventory service on `localhost:8081` should pass through the server on `localhost:1080`.
 
-mock-server provides the following types of proxy:
+## Choose how the traffic gets there
 
-- [**Port Forwarding**](#port-forwarding)
-  - all requests for a specific local port are forwarded to a different (local or remote) port and hostname for the
-    system being proxied
-- [**Web Proxy**](#web-proxy-and-secure-web-proxy) (i.e. HTTP proxy)
-  - each request is forwarded dynamically using its Host header
-- [**Secure Web Proxy**](#web-proxy-and-secure-web-proxy) (i.e. HTTPS tunneling proxying)
-  - requests are forwarded using a CONNECT request that sets up an HTTP tunnel
-  - an SSL certificate is auto-generated allowing encrypted HTTPS traffic to be recorded transparently
-- [**SOCKS Proxy**](#socks-proxy) (i.e. dynamic port forwarding)
-  - requests are forwarded using a SOCK CONNECT CMD request that establishes a socket tunnel
-  - if the traffic is encrypted an SSL certificate is auto-generated allowing SSL traffic to be recorded transparently
+```mermaid
+flowchart TD
+    accTitle: Choosing how the code under test reaches mock-server
+    Q1{Can you change the address the code calls?} -->|yes| PF[Port forwarding: call the server instead of the service]
+    Q1 -->|no| Q2{Does the client or its runtime take a proxy setting?}
+    Q2 -->|an HTTP proxy| WP[Web proxy, HTTP and HTTPS]
+    Q2 -->|only SOCKS| SP[SOCKS proxy]
+    Q2 -->|neither| HOSTS[Port forwarding with an /etc/hosts entry]
+```
 
-## Proxy types
+All three are served on the server's one port, at the same time:
 
-| Proxy type | Code changes in client? | Proxies multiple hosts? |
-|----|----|----|
-| [Port Forwarding](#port-forwarding) | No — change the destination host/port or add an `/etc/hosts` entry | No — one remote host per instance |
-| [Web Proxy (HTTP)](#web-proxy-and-secure-web-proxy) | Yes — configure the HTTP proxy in your HTTP client or OS | Yes |
-| [Secure Web Proxy (HTTPS)](#web-proxy-and-secure-web-proxy) | Yes — configure the HTTPS proxy in your HTTP client | Yes |
-| [SOCKS Proxy](#socks-proxy) | No — configure at the OS or JVM level | Yes |
+| | Port forwarding | Web proxy | SOCKS proxy |
+| --- | --- | --- | --- |
+| What the client changes | the address it calls | its HTTP proxy setting | its SOCKS setting |
+| Services per server | one | any | any |
+| HTTPS | the client calls the server over TLS | tunnelled through `CONNECT` | tunnelled through SOCKS |
+| Typical use | a service URL in configuration | an HTTP client, a JVM, a browser | a JVM or a machine, every socket |
 
-The port forwarding and the SOCKS proxy are the most transparent and typically don't require any code changes. However
-the Web Proxy and Secure Web Proxy ensure only configured clients are proxied and that multiple services can be
-simultaneously proxied.
+Whichever you choose, expectations still come first: a request that one matches is answered by it, and only the rest
+reach the real service.
 
 ## Port forwarding
 
-### Client
+The server forwards every request that no expectation matches to one fixed service. Start it with that service's
+address:
 
-Port forwarding is very simple as it does not require any code changes. The port forwarding proxy is configured to send
-all received requests to remote port and host.
+```sh
+mock-server proxy -p 1080 --to localhost:8081
+```
 
-Although the port forwarding proxy is the simplest proxy, it can only proxy a single remote port and host. To forward
-multiple ports, multiple port forwarding proxies, should be run as separate processes.
+`--to` sets the properties `proxyRemoteHost` and `proxyRemotePort`, which the image and the other ways of starting the
+server take as well ([Configuration](configuration.md#proxy-remote-host)):
 
-There are two main approaches for routing requests via the port forwarding proxy.
+```sh
+docker run --rm -p 1080:1080 \
+  -e MOCKSERVER_PROXY_REMOTE_HOST=host.docker.internal -e MOCKSERVER_PROXY_REMOTE_PORT=8081 \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
+```
 
-1.  Update the remote service host and port used by the client, typically this is either hard coded or in a
-    configuration file. Change the remote service host and port to the host and port where the proxy is running.
-2.  Add entry to the **/etc/hosts** file to map one or more remote domain names to the machine where the proxy is
-    running. This approach will not require any configuration file changes as the operating system will resolve the
-    remote domain name to matching where the proxy is running. However, this approach will only work if it is possible
-    to start mock-server locally on the same port the client is connecting to on the remote machine.
+Then make the code call `http://localhost:1080` where it called `http://localhost:8081`: change the base URL in its
+configuration, or, when the address is fixed, add a line to `/etc/hosts` that sends the service's name to the machine
+the server runs on, and run the server on the port the code calls. The control plane stays under `/mockserver/`, so
+tests set expectations and verify on the same address.
 
-### Proxy
+One server forwards to one service. For several, run one server per service, or use [proxyPass
+mappings](configuration.md#proxypass-mappings), which forward by path prefix.
 
-To run the Port Forwarding Proxy the following values need to be provided to mock-server:
+## Web proxy
 
-- **serverPort** - specifies the HTTP and HTTPS port for mock-server.
-- **proxyRemotePort** - specifies the port to forward all proxy requests to.
-- **proxyRemoteHost** - specifies the host to forward all proxy requests to as a domain name or ip address. The default
-  is an empty value (`""`), so a host **must** be provided alongside **proxyRemotePort** — without an explicit host
-  nothing is forwarded.
+A client with an HTTP proxy setting sends each request to the server with the full URL of the service, and the server
+forwards it there. For HTTPS, the client opens a tunnel with `CONNECT`, and the server reads the traffic inside it with a
+certificate it signs itself; the client must trust the server's certificate authority (CA), as [Trust the server's
+CA](#trust-the-servers-ca) shows.
 
-[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
-property](configuration.md).
+### Command-line tools and runtimes
 
-## Web proxy and secure web proxy
+Most tools take the proxy from an option or from the `HTTP_PROXY` and `HTTPS_PROXY` environment variables:
 
-### Client
+```bash nocheck
+curl -x http://localhost:1080 http://localhost:8081/inventory/42
+export HTTP_PROXY=http://localhost:1080 HTTPS_PROXY=http://localhost:1080
+```
 
-To use the Web Proxy and Secure Web Proxy HTTP clients must be configured correctly.
+(The example check has no service on port 8081, so it does not run this block.) Check how your runtime treats local
+addresses: Go's `net/http` never proxies a request for `localhost` or a loopback address, and `NO_PROXY` turns the
+proxy off for the hosts it lists.
 
-The Java examples below read the `http.proxyHost` and `http.proxyPort` system properties to locate mock-server. Set them
-when launching the JVM (or via `System.setProperty(...)` before the client is created), for example pointing at a
-mock-server running locally on port **1080**:
+### The whole JVM
+
+Set the JDK's proxy properties when you start the JVM:
 
 ```text
 -Dhttp.proxyHost=localhost -Dhttp.proxyPort=1080
+-Dhttps.proxyHost=localhost -Dhttps.proxyPort=1080
+-Dhttp.nonProxyHosts=
 ```
 
-Example code or screen-shots is shown below explaining how to configure the following clients:
+`HttpURLConnection`, the `java.net.http.HttpClient` and every library that asks the default `ProxySelector` then use
+the server. The JDK skips the proxy for `localhost` and `127.*` by default; the empty `http.nonProxyHosts` turns that
+off, which you need while the service runs on your machine. Clients with their own connection code (Apache HttpClient,
+Jetty, Reactor Netty) ignore these properties unless told otherwise, and are configured as below.
 
-- [Java JDK HttpURLConnection](#java-jdk-httpurlconnection-http)
-- [Apache HttpClient](#apache-httpclient-http)
-- [Spring RestTemplate](#spring-resttemplate)
-- [Spring WebClient](#spring-webclient)
-- [Google HTTP Client](#google-http-client-http)
-- [Jetty HttpClient](#jetty-httpclient)
-- [Jersey Client](#jersey-client)
-- [Grizzly AsyncHttpClient](#grizzly-asynchttpclient)
-- [Apple Mac HTTP & HTTPS (i.e. Chrome, Safari, Firefox, etc)](#apple-mac-http-and-https-chrome-safari-firefox)
+### Java's built-in clients
 
-### Proxy
-
-To run the Web Proxy or Secure Web Proxy the following values need to be provided to mock-server:
-
-- **serverPort** - specifies the HTTP and HTTPS port for mock-server.
-
-[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
-property](configuration.md).
-
-### Java JDK HttpURLConnection (HTTP)
-
-Configure the Web or Secure Web Proxy with an
-[HttpURLConnection](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/net/HttpURLConnection.html) from
-the Java JDK, as follows:
+`java.net.http.HttpClient`, from Java 11:
 
 ```java
-private HttpURLConnection sendRequestViaProxy(URL url) throws IOException {
-    Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort"))));
-    return (HttpURLConnection) url.openConnection(proxy);
-}
-```
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
+import java.net.http.HttpClient;
 
-### Apache HttpClient (HTTP)
-
-Configure the Web or Secure Web Proxy with an [Apache HttpClient](https://hc.apache.org/httpcomponents-client-ga/), as
-follows:
-
-```java
-HttpHost httpHost = new HttpHost(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort")));
-DefaultProxyRoutePlanner defaultProxyRoutePlanner = new DefaultProxyRoutePlanner(httpHost);
-HttpClient httpClient = HttpClients.custom().setRoutePlanner(defaultProxyRoutePlanner).build();
-```
-
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the Web Proxy (i.e. HTTP Proxy) with a Apache HttpClient called
-[BookServiceApacheHttpClient](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/apacheclient/BookServiceApacheHttpClient.java)
-that demonstrates a fully working example.
-
-### Spring RestTemplate
-
-Configure the Web or Secure Web Proxy with a [Spring
-RestTemplate](https://docs.spring.io/spring/docs/current/javadoc-api/org/springframework/web/client/RestTemplate.html),
-as follows:
-
-```java
-RestTemplate restTemplate = new RestTemplate();
-HttpHost httpHost = new HttpHost(
-        System.getProperty("http.proxyHost"),
-        Integer.parseInt(System.getProperty("http.proxyPort"))
-);
-DefaultProxyRoutePlanner defaultProxyRoutePlanner = new DefaultProxyRoutePlanner(httpHost);
-HttpClient httpClient = HttpClients.custom().setRoutePlanner(defaultProxyRoutePlanner).build();
-restTemplate.setRequestFactory(new HttpComponentsClientHttpRequestFactory(httpClient));
-```
-
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the Web Proxy (i.e. HTTP Proxy) with a Spring RestTemplate called
-[BookServiceSpringRestTemplate](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/springresttemplate/BookServiceSpringRestTemplate.java)
-that demonstrates a fully working example.
-
-### Spring WebClient
-
-Configure the Web or Secure Web Proxy with a [Spring
-WebClient](https://docs.spring.io/spring-framework/docs/current/reference/html/web-reactive.html#webflux-client), as
-follows:
-
-```java
-SslContext sslContext = new NettySslContextFactory(Configuration.configuration(), new MockServerLogger(getClass()), false).createClientSslContext(false, false);
-return WebClient.builder()
-    .clientConnector(
-        new ReactorClientHttpConnector(
-            HttpClient
-                .create()
-                .secure(SslProvider.builder().sslContext(sslContext).build())
-                .proxy(proxy -> proxy
-                    .type(ProxyProvider.Proxy.HTTP)
-                    .host(System.getProperty("http.proxyHost"))
-                    .port(Integer.parseInt(System.getProperty("http.proxyPort")))
-                )
-        )
-    )
-    .baseUrl(baseUrl)
+HttpClient client = HttpClient.newBuilder()
+    .proxy(ProxySelector.of(new InetSocketAddress("localhost", 1080)))
     .build();
 ```
 
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the Web Proxy (i.e. HTTP Proxy) with a Spring WebClient called
-[BookServiceSpringWebClient](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/springwebclient/https/BookServiceSpringWebClient.java)
-that demonstrates a fully working example.
-
-### Google HTTP Client (HTTP)
-
-Configure the Web or Secure Web Proxy with a [Google HTTP Client](https://github.com/google/google-http-java-client), as
-follows:
+`HttpURLConnection`:
 
 ```java
-private HttpResponse sendRequestViaProxy(URL url, String method, @Nullable HttpContent content) throws IOException {
-    ProxySelector defaultProxySelector = ProxySelector.getDefault();
-    try {
-        ProxySelector.setDefault(new ProxySelector() {
-            @Override
-            public List<Proxy> select(URI uri) {
-                return Arrays.asList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort")))));
-            }
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.URL;
 
-            @Override
-            public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-                System.out.println("Connection could not be established to proxy at socket [" + sa + "]");
-                ioe.printStackTrace();
-            }
-        });
-        HttpRequestFactory requestFactory = new NetHttpTransport().createRequestFactory();
-        return requestFactory.buildRequest(method, new GenericUrl(url), content).execute();
-    } finally {
-        ProxySelector.setDefault(defaultProxySelector);
-    }
-}
+Proxy proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("localhost", 1080));
+HttpURLConnection connection =
+    (HttpURLConnection) new URL("http://localhost:8081/inventory/42").openConnection(proxy);
+```
+
+### Apache HttpClient
+
+The builder takes the proxy as a host, in versions 4 and 5:
+
+```java
+import org.apache.http.HttpHost;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
+
+CloseableHttpClient client = HttpClients.custom()
+    .setProxy(new HttpHost("localhost", 1080))
+    .build();
+```
+
+In version 5 the classes are in `org.apache.hc.core5.http.HttpHost` and `org.apache.hc.client5.http.impl.classic`.
+
+### Spring RestTemplate
+
+The default request factory takes a `java.net.Proxy`:
+
+```java
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestTemplate;
+
+SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+factory.setProxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("localhost", 1080)));
+RestTemplate restTemplate = new RestTemplate(factory);
+```
+
+A `RestTemplate` built on Apache HttpClient takes the client above through `HttpComponentsClientHttpRequestFactory`.
+
+### Spring WebClient
+
+`WebClient` on Reactor Netty sets the proxy on the Netty client:
+
+```java
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.transport.ProxyProvider;
+
+HttpClient httpClient = HttpClient.create()
+    .proxy(proxy -> proxy.type(ProxyProvider.Proxy.HTTP).host("localhost").port(1080));
+
+WebClient webClient = WebClient.builder()
+    .clientConnector(new ReactorClientHttpConnector(httpClient))
+    .baseUrl("http://localhost:8081")
+    .build();
+```
+
+For HTTPS, add `.secure(ssl -> ssl.sslContext(sslContext))` to the Netty client, with an `SslContext` from Netty's
+`SslContextBuilder.forClient().trustManager(new File("mock-server-ca.pem")).build()`.
+
+### Google HTTP Client
+
+`NetHttpTransport` takes a `java.net.Proxy`:
+
+```java
+import com.google.api.client.http.HttpRequestFactory;
+import com.google.api.client.http.javanet.NetHttpTransport;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+
+NetHttpTransport transport = new NetHttpTransport.Builder()
+    .setProxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("localhost", 1080)))
+    .build();
+HttpRequestFactory requestFactory = transport.createRequestFactory();
 ```
 
 ### Jetty HttpClient
 
-Configure the Web or Secure Web Proxy with a [Jetty
-HttpClient](https://www.eclipse.org/jetty/documentation/current/http-client.html), as follows:
-
-**Jetty HttpClient 9.x**
-
 ```java
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpProxy;
+
 HttpClient httpClient = new HttpClient();
-try {
-    httpClient.getProxyConfiguration().getProxies().add(new HttpProxy(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort"))));
-    httpClient.start();
-} catch (Exception e) {
-    throw new RuntimeException("Exception creating HttpClient", e);
-}
+httpClient.getProxyConfiguration().addProxy(new HttpProxy("localhost", 1080));
+httpClient.start();
 ```
 
-**Jetty HttpClient 8.x**
+Jetty 9 adds the proxy with `getProxyConfiguration().getProxies().add(...)`.
+
+### Jersey client
+
+Jersey's proxy setting needs a connector that supports it, such as the Apache connector:
 
 ```java
-HttpClient httpClient = new HttpClient();
-try {
-    httpClient.setProxy(new Address(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort"))));
-    httpClient.start();
-} catch (Exception e) {
-    throw new RuntimeException("Exception creating HttpClient", e);
-}
+import javax.ws.rs.client.Client;
+import javax.ws.rs.client.ClientBuilder;
+import org.glassfish.jersey.apache.connector.ApacheConnectorProvider;
+import org.glassfish.jersey.client.ClientConfig;
+import org.glassfish.jersey.client.ClientProperties;
+
+ClientConfig config = new ClientConfig()
+    .connectorProvider(new ApacheConnectorProvider())
+    .property(ClientProperties.PROXY_URI, "http://localhost:1080");
+Client client = ClientBuilder.newClient(config);
 ```
 
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the Web Proxy (i.e. HTTP Proxy) with a Jetty HttpClient called
-[BookServiceJettyHttpClient](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/jettyclient/BookServiceJettyHttpClient.java)
-that demonstrates a fully working example.
+On Jakarta EE, `ClientBuilder` and `Client` are in `jakarta.ws.rs.client`.
 
-### Jersey Client
-
-Configure the Web or Secure Web Proxy with a [Jersey Client](https://jersey.java.net/documentation/latest/client.html),
-as follows:
+### AsyncHttpClient
 
 ```java
-ClientConfig clientConfig = new ClientConfig().register(new JacksonFeature())
-                                              .connectorProvider(new ApacheConnectorProvider());
-clientConfig.property(ClientProperties.PROXY_URI, "http://" + System.getProperty("http.proxyHost") + ":" + System.getProperty("http.proxyPort"));
-Client client = ClientBuilder.newClient(clientConfig);
+import static org.asynchttpclient.Dsl.asyncHttpClient;
+import static org.asynchttpclient.Dsl.config;
+import static org.asynchttpclient.Dsl.proxyServer;
+
+import org.asynchttpclient.AsyncHttpClient;
+
+AsyncHttpClient client = asyncHttpClient(config().setProxyServer(proxyServer("localhost", 1080)));
 ```
 
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the Web Proxy (i.e. HTTP Proxy) with a Jersey Client called
-[BookServiceJerseyClient](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/jerseyclient/BookServiceJerseyClient.java)
-that demonstrates a fully working example.
+### A Mac and its browsers
 
-### Grizzly AsyncHttpClient
+macOS sends the traffic of Safari, Chrome and every app that uses the system's settings through a proxy set in
+**System Settings → Network**: choose the network service (Wi-Fi, say), then **Details… → Proxies**, and turn on
 
-Configure the Web or Secure Web Proxy with a [Grizzly
-AsyncHttpClient](https://github.com/AsyncHttpClient/async-http-client), as follows:
+- **Web proxy (HTTP)**, server `localhost`, port `1080`;
+- **Secure web proxy (HTTPS)**, the same server and port.
 
-```java
-AsyncHttpClientConfig.Builder clientConfigBuilder = new AsyncHttpClientConfig.Builder();
-clientConfigBuilder.setProxyServerSelector(ProxyUtils.createProxyServerSelector(HttpProxy.proxySelector()));
-AsyncHttpClient asyncHttpClient = new AsyncHttpClient(clientConfigBuilder.build());
-```
-
-The [mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java) project contains
-an example of using the Web Proxy (i.e. HTTP Proxy) with a Grizzly AsyncHttpClient called
-[BookServiceGrizzlyHttpClient](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java) that
-demonstrates a fully working example.
-
-### Apple Mac HTTP and HTTPS (Chrome, Safari, Firefox)
-
-The Apple Mac can be configure to send all HTTP or HTTPS request via a proxy. This is done in the proxy settings in
-System Preferences \> Network \> Advanced \> Proxies, as follows:
-
-**1. System Preferences**
-
-![Apple Mac System Preferences](../../site/src/assets/upstream/mac_proxy_configuration/system_preferences.png)
-
-**2. Network Preferences**
-
-![Apple Mac Network Preferences](../../site/src/assets/upstream/mac_proxy_configuration/system_preferences_network.png)
-
-**3. Web Proxy Settings (HTTP requests)**
-
-![Web Proxy Configuration](../../site/src/assets/upstream/mac_proxy_configuration/network_web_proxy.png)
-
-**4. Secure Web Proxy Settings (HTTPS requests)**
-
-![Secure Web Proxy Configuration](../../site/src/assets/upstream/mac_proxy_configuration/network_secure_web_proxy.png)
+On macOS 12 and earlier the same settings are in **System Preferences → Network → Advanced… → Proxies**. Firefox has
+its own, under **Settings → Network Settings**, and can use the system's. For HTTPS, add the server's CA to the
+keychain (or to Firefox's certificate store) and trust it.
 
 ## SOCKS proxy
 
-### Client
+A SOCKS proxy carries any TCP connection, so it can take every socket of a JVM or of a machine. The server reads SOCKS4
+and SOCKS5 on its one port; inside the tunnel it reads HTTP, and HTTPS as for the web proxy.
 
-The SOCKS Proxy operates at the socket level, therefore, it is possible to configure a single client, an entire JVM or
-an entire operating system to send all network requests via the SOCKS Proxy.
-
-Example code or screen-shots is shown below explaining how to configure the following clients:
-
-- [Apache HttpClient](#apache-httpclient-socks)
-- [Java JDK HttpURLConnection](#java-jdk-httpurlconnection-socks)
-- [Google HTTP Client](#google-http-client-socks)
-- [Java Virtual Machine Network Stack](#jvm-configuration)
-- [Apple Mac Network Stack (i.e. SOCKS)](#apple-mac-network-stack-socks)
-
-### Proxy
-
-To run the SOCKS Proxy the following values need to be provided to mock-server:
-
-- **serverPort** - specifies the SOCKS port for mock-server.
-
-[Running the server](running.md) says how to start mock-server with these values; each is also a [configuration
-property](configuration.md).
-
-### Apache HttpClient (SOCKS)
-
-Configure the SOCKS Proxy with an [Apache HttpClient](https://hc.apache.org/httpcomponents-client-ga/), as follows:
-
-```java
-Registry<ConnectionSocketFactory> socketFactoryRegistry = RegistryBuilder.<ConnectionSocketFactory>create()
-        .register("http", new ConnectionSocketFactory() {
-
-            public Socket createSocket(final HttpContext context) throws IOException {
-                return new Socket(
-                        java.net.Proxy.Type.SOCKS,
-                        new InetSocketAddress(
-                                System.getProperty("http.proxyHost"),
-                                Integer.parseInt(System.getProperty("http.proxyPort"))
-                        )));
-            }
-
-            public Socket connectSocket(
-                    final int connectTimeout,
-                    final Socket socket,
-                    final HttpHost host,
-                    final InetSocketAddress remoteAddress,
-                    final InetSocketAddress localAddress,
-                    final HttpContext context) throws IOException {
-                Socket sock;
-                if (socket != null) {
-                    sock = socket;
-                } else {
-                    sock = createSocket(context);
-                }
-                if (localAddress != null) {
-                    sock.bind(localAddress);
-                }
-                try {
-                    sock.connect(remoteAddress, connectTimeout);
-                } catch (SocketTimeoutException ex) {
-                    throw new ConnectTimeoutException(ex, host, remoteAddress.getAddress());
-                }
-                return sock;
-            }
-
-        })
-        .build();
-
-PoolingHttpClientConnectionManager clientConnectionManager = new PoolingHttpClientConnectionManager(socketFactoryRegistry);
-HttpClient httpClient = HttpClients.custom()
-        .setConnectionManager(clientConnectionManager)
-        .build();
+```bash nocheck
+curl --socks5-hostname localhost:1080 http://localhost:8081/inventory/42
 ```
 
-### Java JDK HttpURLConnection (SOCKS)
+### The whole JVM, over SOCKS
 
-Configure the SOCKS Proxy with an
-[HttpURLConnection](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/net/HttpURLConnection.html) from
-the Java JDK, as follows:
-
-```java
-private HttpURLConnection sendRequestViaProxy(URL url) throws IOException {
-    Proxy proxy = new Proxy(Proxy.Type.SOCKS, new InetSocketAddress(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort"))));
-    return (HttpURLConnection) url.openConnection(proxy);
-}
+```text
+-DsocksProxyHost=localhost -DsocksProxyPort=1080
 ```
 
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the SOCKS Proxy with a HttpURLConnection called
-[BookServiceJavaHttpClient](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/javaclient)
-that demonstrates a fully working example.
+Every socket the JVM opens without a proxy of its own then goes through the server.
 
-### Google HTTP Client (SOCKS)
+### Java clients over SOCKS
 
-Configure the SOCKS Proxy with a [Google HTTP Client](https://github.com/google/google-http-java-client), as follows:
+A `java.net.Proxy` of type `SOCKS` works wherever a client takes one, such as `HttpURLConnection` and the Google HTTP
+Client's `NetHttpTransport`:
 
 ```java
-private HttpResponse sendRequestViaProxy(URL url, String method, @Nullable HttpContent content) throws IOException {
-    ProxySelector defaultProxySelector = ProxySelector.getDefault();
-    try {
-        ProxySelector.setDefault(new ProxySelector() {
-            @Override
-            public List<Proxy> select(URI uri) {
-                return Arrays.asList(new Proxy(Proxy.Type.SOCKS, new InetSocketAddress(System.getProperty("http.proxyHost"), Integer.parseInt(System.getProperty("http.proxyPort")))));
-            }
-
-            @Override
-            public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-                System.out.println("Connection could not be established to proxy at socket [" + sa + "]");
-                ioe.printStackTrace();
-            }
-        });
-        HttpRequestFactory requestFactory = new NetHttpTransport().createRequestFactory();
-        return requestFactory.buildRequest(method, new GenericUrl(url), content).execute();
-    } finally {
-        ProxySelector.setDefault(defaultProxySelector);
-    }
-}
+Proxy proxy = new Proxy(Proxy.Type.SOCKS, new InetSocketAddress("localhost", 1080));
+HttpURLConnection connection =
+    (HttpURLConnection) new URL("http://localhost:8081/inventory/42").openConnection(proxy);
 ```
 
-The
-[mockserver-example](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/java/src/test/java/org/mockserver/examples/proxy/web/controller)
-project contains an example of using the SOCKS Proxy with a Google HTTP Client called
-[BookServiceGoogleHttpClient](https://github.com/mock-server/mockserver-monorepo/blob/master/examples/java/src/main/java/org/mockserver/examples/proxy/service/googleclient/http/BookServiceGoogleHttpClient.java)
-that demonstrates a fully working example.
+Apache HttpClient has no SOCKS setting: register a `ConnectionSocketFactory` whose `createSocket` returns
+`new Socket(proxy)` for that `proxy`, or use the JVM-wide properties above.
 
-### JVM configuration
+### A Mac, over SOCKS
 
-It is possible to enable the SOCK proxy for the entire JVM, as follows:
+In **System Settings → Network → (the service) → Details… → Proxies**, turn on **SOCKS proxy**, server `localhost`,
+port `1080`. Every app that follows the system's settings then connects through the server.
 
-```java
-ProxySelector.setDefault(new ProxySelector() {
-    @Override
-    public List<java.net.Proxy> select(URI uri) {
-        return Arrays.asList(
-                new java.net.Proxy(
-                            java.net.Proxy.Type.SOCKS,
-                        new InetSocketAddress(
-                                System.getProperty("http.proxyHost"),
-                                Integer.parseInt(System.getProperty("http.proxyPort"))
-                        )
-                )
-        );
-    }
+## Trust the server's CA
 
-    @Override
-    public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-        logger.error("Connection could not be established to proxy at socket [" + sa + "]", ioe);
-    }
-});
+To read HTTPS, the server answers each tunnelled TLS connection with a certificate for the requested host, signed by
+its certificate authority. Fetch the CA certificate from the server:
+
+```bash
+curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
 ```
 
-### Apple Mac network stack (SOCKS)
+Then trust it where the client looks:
 
-The Apple Mac can be configure to send all network requests via a SOCKS proxy. This is done in the proxy settings in
-System Preferences \> Network \> Advanced \> Proxies, as follows:
+| Client | How it trusts `mock-server-ca.pem` |
+| --- | --- |
+| `curl` | `--cacert mock-server-ca.pem` |
+| Python (`requests`) | `REQUESTS_CA_BUNDLE=mock-server-ca.pem` |
+| Node.js | `NODE_EXTRA_CA_CERTS=mock-server-ca.pem` |
+| OpenSSL-based tools | `SSL_CERT_FILE=mock-server-ca.pem` |
+| a JVM | a trust store holding it, below |
+| macOS and its browsers | Keychain Access: import it and set it to *Always Trust* |
 
-**1. System Preferences**
+For a JVM, import it into a trust store and point the JVM at that store:
 
-![Apple Mac System Preferences](../../site/src/assets/upstream/mac_proxy_configuration/system_preferences.png)
+```sh
+keytool -importcert -noprompt -alias mock-server -file mock-server-ca.pem \
+  -keystore mock-server-truststore.p12 -storepass changeit
+java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit ...
+```
 
-**2. Network Preferences**
+The built-in CA is the same in every copy of the server, and its private key is public: trust it only on a machine
+used for tests. `mock-server run --proxy-setup` makes a CA of the server's own and prints the variables above ready to
+paste; [TLS](tls.md) covers every certificate setting.
 
-![Apple Mac Network Preferences](../../site/src/assets/upstream/mac_proxy_configuration/system_preferences_network.png)
+## Check that it works
 
-**3. SOCKS Proxy Settings**
+Send a request the way the code under test does, then ask the server what it saw:
 
-![SOCKS Proxy Configuration](../../site/src/assets/upstream/mac_proxy_configuration/network_socks_proxy.png)
+```bash
+curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "path": "/inventory/.*" }'
+```
 
----
-
-*Derived from MockServer's documentation, [Configuring the System Under Test](https://www.mock-server.com/proxy/configuring_sut.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+An empty list (`[]`) means the request did not come through the server: the client skipped the proxy (a
+`localhost` exception, `NO_PROXY`), or it calls another address. [Debugging proxied
+traffic](debugging-proxied-traffic.md) goes on from here.
