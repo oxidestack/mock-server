@@ -1,2778 +1,722 @@
-# Verification
+# Verifying requests
 
-The server verifies the requests and responses it has received, both the requests it proxied and the ones that
-matched an expectation: that a request arrived a number of times, that a response was returned, or that requests
-arrived in a given order.
+A test that mocks a service usually needs to know what the code under test sent it: that it charged the card once,
+never asked for a refund, reserved the stock before it took the payment. The server records every request it
+receives, and a **verification** asks whether the recorded requests include the ones you expect, as often as you
+expect and, when you ask, in the order you expect.
 
-**What you can verify:**
+```mermaid
+flowchart TD
+    accTitle: How the server decides a verification
+    accDescr: The server counts the recorded requests that match, compares the count with the expected times, and answers 202 or 406; with a timeout it waits for more requests before it fails.
+    V[PUT /mockserver/verify] --> C[Count the recorded requests that match]
+    C --> Q{Count within the expected times?}
+    Q -->|yes| A[202 Accepted]
+    Q -->|no| W{Time left in the timeout?}
+    W -->|yes, a request arrives| C
+    W -->|no| F[406 Not Acceptable, with what was recorded]
+```
 
-- **Responses while proxying a system under test (SUT)** — assert not just that the right requests were sent, but that
-  the SUT returned the expected status codes, headers and bodies (see [Verifying responses](#verifying-responses)).
-- **Whether a request was forwarded or mocked** — `withDisposition(Disposition.FORWARDED)` counts only requests proxied
-  upstream, `withDisposition(Disposition.MOCKED)` only requests served by an expectation.
-- **Asynchronous requests, with a timeout** — MockServer's Java client's `verify(request, times, Duration)` polls until
-  a request eventually arrives, and `verifyNever(request, Duration)` asserts none arrives within a window; the REST API
-  takes a `timeout`.
-- **All failures at once** — `verifyAll(...)` evaluates every verification it is given and reports every mismatch
-  together rather than failing on the first.
+The examples on this page test a checkout service. To place order `o-17` it reserves item 42 at the inventory service
+and then captures the payment at the payment service; mock-server stands in for both. Set up the two services, giving
+the payment expectation an id the later examples use:
 
-A verification is given as:
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '[
+  {
+    "httpRequest": { "method": "POST", "path": "/inventory/42/reserve" },
+    "httpResponse": { "statusCode": 200, "body": "{\"reserved\": 1}" }
+  },
+  {
+    "id": "capture-payment",
+    "httpRequest": { "method": "POST", "path": "/payments" },
+    "httpResponse": { "statusCode": 201, "body": "{\"paymentId\": \"p-1\", \"status\": \"CAPTURED\"}" }
+  }
+]'
+```
 
-- a **request matcher** ([Creating expectations](creating-expectations.md) lists them) and a condition on the number of times the request should
-  have been matched
-- a **response matcher** (optionally with a request matcher) and a condition on the number of times a matching
-  response should have been recorded
-- a sequence of **request matchers** that is matched in order
-- a sequence of **request and response matcher pairs** that is matched in order
+Then play the checkout service's part, as the code under test would when it places the order:
 
-The examples show each of MockServer's clients and the REST API; the [API reference](api.md) lists the `verify` and
-`verifySequence` endpoints. The Java examples leave out their static imports; add these when you copy one:
+```bash
+curl -s -X POST http://localhost:1080/inventory/42/reserve \
+  -H 'Content-Type: application/json' -d '{"orderId": "o-17", "qty": 1}'
+curl -s -X POST http://localhost:1080/payments \
+  -H 'Content-Type: application/json' -d '{"orderId": "o-17", "amount": "19.90"}'
+```
+
+## Check that a request was sent
+
+Give a request matcher and how many times it should have matched. This checks that the payment was captured exactly
+once:
+
+<!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpRequest.request;
-import static org.mockserver.model.HttpResponse.response;
-import static org.mockserver.model.OpenAPIDefinition.openAPI;
+
+import org.mockserver.client.MockServerClient;
+import org.mockserver.verify.VerificationTimes;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.verify(
+    request()
+        .withMethod("POST")
+        .withPath("/payments"),
+    VerificationTimes.exactly(1)
+);
 ```
 
-## How verification works
+**JavaScript**
 
-The server records every request it receives in its event log (separate from its console log). A verification checks
-that log:
+```javascript
+const { mockServerClient } = require('mockserver-client');
 
-**For request matcher count verification:** the server finds every received request in the log that matches your
-request matcher, counts them, and compares the count with your constraint (`atLeast(n)`, `exactly(n)`, and so on). It
-answers `202` if the count satisfies it, or `406` with an error message if it does not.
+const mockServer = mockServerClient('localhost', 1080);
 
-**Reading a failed verification:** the `406` message starts with the count that failed (for example
-`Request not found exactly 2 times, expected:<...> but was:<...>`), followed by a `closest match diff:` for the nearest
-recorded request. When `detailedVerificationFailures` is on (the default) a `verification summary:` block comes last.
-After `POST /orders`, `GET /orderz` and `POST /other`, verifying `GET /orders` exactly twice ends with:
-
-```text
-verification summary:
-  expected exactly 2 times but matched 0 times among 3 recorded requests
-  closest non-matching requests (fewest differing fields first):
-    1. GET /orderz differs in: path
-    2. POST /orders differs in: method
-    3. POST /other differs in: method, path
+// at least once and at most once
+await mockServer.verify({ method: 'POST', path: '/payments' }, 1, 1);
 ```
 
-The closest requests are listed only when the request was found too few times; the server ranks the 500 most recent
-recorded requests. A last line appears when a request arrived after the verification started, or whenever the
-verification waited (`timeout`), where `0 requests arrived` means nothing reached the server during the wait. For a
-verification by disposition it also says how many recorded requests matched but were handled the other way (for
-example `2 recorded requests matched but were mocked, not forwarded`). The block is left out when it would only repeat
-the count.
+**Python**
 
-A failed **response verification** gets the same block, counting recorded responses and naming each near miss by its
-request and status, for example `1. GET /orders returned 500 differs in: response status`. A failed **verification
-sequence** says which step failed and lists the closest misses for that step. After `GET /a`, `GET /x` and
-`POST /b`, verifying the sequence `/a`, `GET /b`, `/c` ends with:
+```python
+from mockserver import MockServerClient, HttpRequest, HttpResponse, VerificationTimes
 
-```text
-verification summary:
-  step 2 of 3 not found in the 2 recorded requests after step 1 matched recorded request 1 of 3
-  closest non-matching requests for step 2 (fewest differing fields first):
-    1. POST /b differs in: method
-    2. GET /x differs in: path
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.verify(
+    HttpRequest(method="POST", path="/payments"),
+    VerificationTimes.exactly(1),
+)
 ```
 
-When a request that matches the failed step arrived before the previous step's match, the block says so
-(`1 recorded request matched step 2 but came before step 1's match`), which usually means the requests were sent in a
-different order. The summary names only methods, paths, status codes and field names, never header or body values.
+**REST API**
 
-**Verifying DNS queries and binary messages:** the server records each DNS query and binary message it receives, so
-you can verify them with a DNS or binary request matcher, for example `verify(dnsRequest("api.example.com."), once())`
-or `verify(binaryRequest(bytes), never())`, and use them as steps in a verification sequence. You can also verify them
-by the id of the DNS or binary expectation, for example `verify("dns-mock", once())` or a sequence of expectation ids:
-this counts the DNS queries and binary messages that expectation answered, not ones it matched without a DNS or binary
-response. A verification with no request matcher, or with an empty HTTP request matcher, still counts only HTTP
-requests. Two kinds of verification cannot count DNS queries or binary messages and are refused as invalid (`400`) with
-the reason: verifying with a response, and verifying by disposition. With `maxLoggedBodyBytes` set, only the first
-bytes of a binary message are recorded, so match those; with `redactSecretsInLog` on, retrieved binary messages show
-`***REDACTED***` in place of their bytes, but verification, including each step of a verification sequence, still
-matches the real bytes and the real values of redacted headers. To retrieve DNS queries or binary messages from the
-Java client use `retrieveRecordedRequestDefinitions(dnsRequest(...))`; `retrieveRecordedRequests` returns HTTP requests
-only.
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "method": "POST", "path": "/payments" },
+  "times": { "atLeast": 1, "atMost": 1 }
+}'
+```
 
-**Verifying by disposition (forwarded vs mocked):** by default a request-count verification counts every matching
-received request, however it was handled. `withDisposition(Disposition.FORWARDED)` (`"disposition": "FORWARDED"` in
-the REST API) counts only requests the server forwarded or proxied to an upstream server, and
-`withDisposition(Disposition.MOCKED)` only requests that matched an expectation and got a mocked response. This is
-useful when the server proxies some paths and mocks others, and you want to assert that a particular request was (or
-was not) sent upstream. Disposition applies to request-count verification only — it is ignored for response and
-expectation-id verifications.
+<!-- /tabs -->
 
-**Collecting all failures with `verifyAll(...)`:** a plain `verify(...)` call throws on the first verification that
-fails. MockServer's Java client's `verifyAll(...)` instead evaluates every verification it is given and, if any fail,
-throws a single `AssertionError` that lists all the failures together — so a test reports every mismatch at once
-instead of one per run. If all verifications pass, nothing is thrown.
+A verification that holds answers `202 Accepted`. One that does not answers `406 Not Acceptable` with a message that
+says why ([Read a failed verification](#read-a-failed-verification)); the Java client throws an `AssertionError` with
+that message, the Node client rejects with it, and the Python client raises `MockServerVerificationError`.
 
-**Waiting for asynchronous requests:** a plain `verify(...)` checks the event log once. When your system under test
-sends requests asynchronously (fire-and-forget, background workers), the request may not have reached the server at
-the instant you verify. MockServer's Java client has two timeout-aware variants, so you need no retry helper of your
-own:
+The matcher is any request matcher: method, path, query parameters, headers, cookies, body
+([Creating expectations](creating-expectations.md) has them all). This one checks that the payment carried the
+order's id, matching the body as JSON that contains this field:
 
-- **Eventual verification** — `verify(request, VerificationTimes.once(), Duration.ofSeconds(5))` (or the
-  `verify(Verification, Duration)` overload) polls the event log with a small backoff and passes as soon as the
-  condition holds, throwing the last failure only if the timeout expires first. Use it to wait for a request that
-  should eventually arrive.
-- **Negative-within-timeout verification** — `verifyNever(request, Duration.ofSeconds(2))` (or the
-  `verifyNever(Verification, Duration)` overload) asserts that no matching request arrives for the whole window. It
-  fails the moment a matching request is seen and returns normally if the window passes with no match — useful for
-  asserting "no request was made within N seconds".
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/payments",
+    "body": { "type": "JSON", "json": { "orderId": "o-17" } }
+  },
+  "times": { "atLeast": 1 }
+}'
+```
 
-Both are implemented in the Java client by polling the standard verify endpoint. The REST API can also wait on the
-server: a verification with a `timeout`, in milliseconds (at most 60,000), is retried until it passes or the time is
-up, and its summary then says how many requests arrived meanwhile:
+The **times** say how many matching requests are allowed. Over the REST API they are `atLeast` and `atMost`; leave
+one out for no bound on that side, and leave `times` out for exactly once:
+
+| Java `VerificationTimes` | Python `VerificationTimes` | JavaScript | REST API `times` |
+| --- | --- | --- | --- |
+| `once()` | `once()` | `verify(m, 1, 1)` | `{ "atLeast": 1, "atMost": 1 }`, or no `times` |
+| `exactly(2)` | `exactly(2)` | `verify(m, 2, 2)` | `{ "atLeast": 2, "atMost": 2 }` |
+| `atLeast(2)` | `at_least(2)` | `verify(m, 2)` | `{ "atLeast": 2 }` |
+| `atMost(2)` | `at_most(2)` | `verify(m, 0, 2)` | `{ "atMost": 2 }` |
+| `between(1, 3)` | `between(1, 3)` | `verify(m, 1, 3)` | `{ "atLeast": 1, "atMost": 3 }` |
+| `never()` | `exactly(0)` | `verify(m, 0, 0)` | `{ "atMost": 0 }` |
+
+## Check that a request was never sent
+
+A checkout that succeeds must not refund the payment. Verify the refund with no request allowed:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+mockServer.verify(
+    request()
+        .withMethod("POST")
+        .withPath("/payments/p-1/refund"),
+    VerificationTimes.never()
+);
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.verify({ method: 'POST', path: '/payments/p-1/refund' }, 0, 0);
+```
+
+**Python**
+
+```python
+mock_server.verify(
+    HttpRequest(method="POST", path="/payments/p-1/refund"),
+    VerificationTimes.exactly(0),
+)
+```
+
+**REST API**
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "method": "POST", "path": "/payments/p-1/refund" },
+  "times": { "atMost": 0 }
+}'
+```
+
+<!-- /tabs -->
+
+To check that the server received **no requests at all**, call `verifyZeroInteractions()` (Java and JavaScript) or
+`verify_zero_interactions()` (Python). Over the REST API it is an empty request matcher, which matches every request,
+with `"atMost": 0`. After the checkout it fails, of course, since the server holds two requests:
 
 ```bash status=406
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/never/sent"
-    },
-    "times": {
-        "atLeast": 1
-    },
-    "timeout": 300
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {},
+  "times": { "atMost": 0 }
 }'
 ```
 
-**For response verification:** when a **response matcher** is part of the verification, the server takes every
-recorded request-response pair (the responses of expectations and of forwarded requests — the server's own `404` for a
-request no expectation matched is not one) and filters them by the response matcher. If a request matcher is also
-given, both must match the same pair. The count of matching pairs is then checked against the times. On failure, the
-server answers `406` with a `"Response not found ..."` message listing the responses recorded, or, when an upper bound
-was exceeded (for example `atMost(1)` with two matching responses), a
-`"Response found 2 times but should have been found at most once ..."` message. Request verification words its
-failures the same way (`"Request not found ..."` / `"Request found ... but should have been found ..."`). When
-`detailedVerificationFailures` is on, a field-level diff against the closest recorded response is added to the
-message.
+## Read a failed verification
 
-**For expectation id verification:** the server takes every event of the expectation with that id (the responses it
-returned and the requests it forwarded) and verifies their count.
+Ask whether the payment was captured twice, as a checkout that retries too eagerly would do:
 
-An expectation id keeps working after its expectation has been removed — for example once an `exactly(2)` expectation
-has served both of its responses, or after it was cleared — so you can verify a used-up expectation by id. The server
-remembers the matchers of removed expectations until the next reset. An expectation evicted because `maxExpectations`
-(or `maxExpectationsSizeInBytes`) was reached is forgotten, and its id is then refused with
-`No expectation found with id ...` (`400`), as an id that never existed is.
+```bash status=406
+curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "method": "POST", "path": "/payments" },
+  "times": { "atLeast": 2 }
+}'
+```
 
-**For sequence verification:** the server scans the recorded requests in order, checking that each expected request
-appears after the previous match. This is not a count comparison — order matters. When `httpResponses` are part of a
-sequence verification, each step checks both the request and the response matcher against the same recorded exchange.
+The message has three parts. It starts with what failed and the matcher, `Request not found at least 2 times,
+expected:<{ "method" : "POST", "path" : "/payments" }>`; then `but was:<[ … ]>` with every recorded request in full,
+headers and bodies included; and it ends with a summary:
 
-**Important notes for parallel testing:**
+```text
+verification summary:
+  expected at least 2 times but matched 1 time among 2 recorded requests
+  closest non-matching requests (fewest differing fields first):
+    1. POST /inventory/42/reserve differs in: path
+```
 
-- The event log is bounded by the `maxLogEntries` configuration property (the default is derived from the memory
-  available, as MockServer's is from its heap, at most 250,000 entries — [Configuration](configuration.md)). When the
-  limit is reached, the oldest entries are dropped. If you run many parallel tests sending thousands of requests,
-  consider raising it. The number of expectations held is likewise bounded by `maxExpectations` (at most 15,000 by
-  default).
-- Once entries have been dropped, a verification that rests on an upper bound (`never()`, `atMost`, `exactly`) can no
-  longer be proven, since the dropped entries may have matched, and fails saying so; `failVerificationOnEvictedLog=false`
-  turns that off.
-- The server records a request in its event log as it handles it, with no queue in between, so a request that has
-  reached the server and been answered is visible to every verification that follows. Intermittent failures are more
-  commonly caused by:
-  - your application under test sending requests asynchronously — make sure it has finished sending before you verify
-  - cross-test interference — one test's requests appearing in another test's verification
-  - entries dropped because the request volume exceeded `maxLogEntries`
-- **Best practices for parallel tests:**
-  - Use separate server instances (different ports or containers) per test for complete isolation.
-  - If sharing an instance, use unique paths per test (e.g. `/test/{testId}/...`) or unique headers or query parameters
-    in matchers ([Running tests in parallel](running-tests-in-parallel.md)).
-  - Avoid broad matchers like only `path("/api")` in parallel tests.
-  - Be careful with `clear()` or `reset()` — they affect every test sharing the instance.
-  - If verification fails intermittently because your system under test is asynchronous, wait for the requests to
-    arrive (a `timeout`, or the Java client's `Duration` overloads) rather than retrying blindly.
-- To retrieve the recorded requests for debugging, use `PUT /mockserver/retrieve?type=REQUESTS` or
-  `mockServerClient.retrieveRecordedRequests(null)`.
+- When **no** request matched, a `closest match diff:` comes before the summary and shows, field by field, how the
+  nearest recorded request differs from the matcher.
+- The **closest requests** are listed when too few requests matched, ranked from the 500 most recently recorded by
+  how many fields differ. They name methods, paths, status codes and field names, never header or body values.
+- When more requests were recorded than the failure may list (ten by default; set
+  `maximumNumberOfRequestToReturnInVerificationFailure` in the verification to change it), the middle part only counts
+  them: `but was found 1 time among 2 total requests`.
+- A verification that matched **too many** requests says so: `Request found 3 times but should have been found at
+  most 2 times`.
+- A verification that waited ([Wait for requests sent in the background](#wait-for-requests-sent-in-the-background))
+  adds how many requests arrived meanwhile, `0 requests arrived after verification started`.
 
-> [!NOTE]
-> MockServer's page links its event-system design notes here. This server's event log is its own; *Debugging* covers
-> retrieving and reading it.
+The summary is on while `detailedVerificationFailures` is on, as it is by default ([Configuration](configuration.md)).
+[Troubleshooting matching](troubleshooting-matching.md) takes a request that did not match apart field by field.
 
-## Verification timing
+## Check by expectation id
 
-MockServer hands log entries to a ring buffer that processes them asynchronously, and advises a short delay (about
-100 ms) before retrying a verification that fails right after the requests were sent. This server writes each entry as
-the request is handled, so no such delay is needed: a verification that fails right after your client got its
-responses fails because the requests did not match. A system under test that sends its requests in the background
-still needs waiting for, as above.
-
-## Verifying repeating requests
-
-Verify that a request has been received a specific number of times with a **verification**.
-
-### Verify requests received at least twice
+An expectation's id stands for its request matcher: verifying by id counts the requests that expectation answered or
+forwarded. The payment was captured through `capture-payment` once:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path"),
-        VerificationTimes.atLeast(2)
-    );
+mockServer.verify("capture-payment", VerificationTimes.once());
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    {
-      'path': '/some/path'
-    }, 2)
-  .then(
-    function () {
-      console.log("request found at least 2 times");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
+await mockServer.verifyById({ id: 'capture-payment' }, 1, 1);
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.at_least(2)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    times: MockServer::VerificationTimes.at_least(2)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.Verify(
-    mockserver.Request().Path("/some/path"),
-    mockserver.AtLeast(2),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    VerificationTimes.AtLeastTimes(2)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify(
-    HttpRequest::new().path("/some/path"),
-    VerificationTimes::at_least(2),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verify(
-    HttpRequest::request()->path('/some/path'),
-    VerificationTimes::atLeast(2)
-);
+# the Python client has no call to verify by expectation id: use the REST API
 ```
 
 **REST API**
 
-<!-- example-setup
-curl "http://localhost:1080/some/path"
-curl "http://localhost:1080/some/path"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "times": {
-        "atLeast": 2
-    }
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "expectationId": { "id": "capture-payment" },
+  "times": { "atLeast": 1, "atMost": 1 }
 }'
 ```
 
 <!-- /tabs -->
 
-### Verify requests received at most twice
+The id keeps working after the expectation is gone, used up or cleared, until the next reset: the server remembers the
+matchers of removed expectations. An id the server never had, or one of an expectation evicted because
+`maxExpectations` was reached, answers `400` with `No expectation found with id …`.
+
+## Check against an OpenAPI operation
+
+When the payment service has an OpenAPI specification, verify by its operations instead of writing matchers. A
+request matches when it is a valid request for the operation named by `operationId`; without `operationId`, when it is
+valid for any operation of the specification. The specification is a URL, a file the server can read, or the document
+itself, as here:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-.verify(
-    request()
-        .withPath("/some/path"),
-    VerificationTimes.atMost(2)
+import static org.mockserver.model.OpenAPIDefinition.openAPI;
+
+mockServer.verify(
+    openAPI("payments-api.yaml", "capturePayment"),
+    VerificationTimes.once()
 );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-.verify(
-{
-  'path': '/some/path'
-}, 0, 2)
-.then(
-function () {
-  console.log("request found at most 2 times");
-},
-function (error) {
-  console.log(error);
-}
+await mockServer.verify(
+  { specUrlOrPayload: 'payments-api.yaml', operationId: 'capturePayment' },
+  1, 1,
 );
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.at_most(2)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    times: MockServer::VerificationTimes.at_most(2)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.Verify(
-    mockserver.Request().Path("/some/path"),
-    mockserver.AtMost(2),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    VerificationTimes.AtMostTimes(2)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify(
-    HttpRequest::new().path("/some/path"),
-    VerificationTimes::at_most(2),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verify(
-    HttpRequest::request()->path('/some/path'),
-    VerificationTimes::atMost(2)
-);
+# the Python client verifies HTTP request matchers only: use the REST API
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "times": {
-        "atMost": 2
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Verify requests received exactly twice
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path"),
-        VerificationTimes.exactly(2)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    {
-      'path': '/some/path'
-    }, 2, 2)
-    .then(
-        function () {
-            console.log("request found exactly 2 times");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.exactly(2)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    times: MockServer::VerificationTimes.exactly(2)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.Verify(
-    mockserver.Request().Path("/some/path"),
-    mockserver.ExactlyTimes(2),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    VerificationTimes.ExactlyTimes(2)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify(
-    HttpRequest::new().path("/some/path"),
-    VerificationTimes::exactly(2),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verify(
-    HttpRequest::request()->path('/some/path'),
-    VerificationTimes::exactly(2)
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "times": {
-        "atLeast": 2,
-        "atMost": 2
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Verifying with an OpenAPI request matcher counts only requests for the **matched operation** — the operation the
-request actually resolved to (and, when `operationId` is given, only requests matching that specific operation), as
-MockServer has since 9.0.0. Before 9.0.0 MockServer ignored the OpenAPI matcher in a verification and counted *every*
-recorded request, whether it matched the spec or not. `verifySequence` was not affected by that change. The spec's
-`servers` URL sets a base path: this spec's is `/v1`, so its `listPets` operation is `GET /v1/pets`. The two examples
-below show the un-scoped form (every request matching the spec) and the `operationId`-scoped form (only that one
-operation).
-
-### Verify requests received at least twice by openapi
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        openAPI(
-            "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-        ),
-        VerificationTimes.atLeast(2)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verify(
-        {
-            'specUrlOrPayload': 'https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json'
-        }, 2)
-    .then(
-        function () {
-            console.log("request found exactly 2 times");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-import requests
-
-# OpenAPI matchers are not supported in the Python client verify method;
-# use the REST API directly
-requests.put("http://localhost:1080/mockserver/verify", json={
-    "httpRequest": {
-        "specUrlOrPayload": "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-    },
-    "times": {
-        "atLeast": 2
-    }
-})
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# OpenAPI matchers are not supported in the Ruby client verify method;
-# use the REST API directly
-uri = URI("http://localhost:1080/mockserver/verify")
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = JSON.generate({
-    "httpRequest" => {
-        "specUrlOrPayload" => "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-    },
-    "times" => { "atLeast" => 2 }
-})
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // OpenAPI matchers are not supported in the Go client;
-    // use the REST API directly
-    body := []byte(`{
-    "httpRequest": {
-        "specUrlOrPayload": "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-    },
-    "times": {
-        "atLeast": 2
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verify",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// OpenAPI matchers are not supported in the .NET client;
-// use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""specUrlOrPayload"": ""https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json""
-    },
-    ""times"": {
-        ""atLeast"": 2
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/verify",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// OpenAPI matchers are not supported in the Rust client;
-// use the REST API directly
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "specUrlOrPayload": "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-    },
-    "times": {
-        "atLeast": 2
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/verify")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// OpenAPI matchers are not supported in the PHP client;
-// use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/verify');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([
-        'httpRequest' => [
-            'specUrlOrPayload' => 'https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json',
-        ],
-        'times' => ['atLeast' => 2],
-    ]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear?type=log"
-curl "http://localhost:1080/v1/pets"
-curl "http://localhost:1080/v1/pets"
--->
-
-This example fetches the spec from GitHub:
-
-```bash nocheck
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "specUrlOrPayload": "https://raw.githubusercontent.com/mock-server/mockserver-monorepo/master/mockserver/mockserver-integration-testing/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json"
-    },
-    "times": {
-        "atLeast": 2
-    }
-}'
-```
-
-<!-- example-setup
-curl -f -X PUT "http://localhost:1080/mockserver/verify" -d '{"httpRequest": {"specUrlOrPayload": {"openapi":"3.0.0","info":{"version":"1.0.0","title":"Swagger Petstore","license":{"name":"MIT"}},"servers":[{"url":"http://petstore.swagger.io/v1"}],"paths":{"/pets":{"get":{"summary":"List all pets","operationId":"listPets","tags":["pets"],"parameters":[{"name":"limit","in":"query","description":"How many items to return at one time (max 100)","required":false,"schema":{"type":"integer","format":"int32"}}],"responses":{"200":{"description":"A paged array of pets","headers":{"x-next":{"description":"A link to the next page of responses","schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pets"}}}},"500":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"default":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}},"post":{"summary":"Create a pet","operationId":"createPets","tags":["pets"],"requestBody":{"description":"a pet","required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pet"}},"*/*":{"schema":{"$ref":"#/components/schemas/Pet"}}}},"responses":{"201":{"description":"Null response"},"400":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"500":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"default":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},"/pets/{petId}":{"get":{"summary":"Info for a specific pet","operationId":"showPetById","tags":["pets"],"parameters":[{"name":"petId","in":"path","required":true,"description":"The id of the pet to retrieve","schema":{"type":"string"}},{"in":"header","name":"X-Request-ID","schema":{"type":"string","format":"uuid"},"required":true}],"responses":{"200":{"description":"Expected response to a valid request","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pet"}}}},"400":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"500":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"default":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},"/some/path":{"get":{"summary":"Additional request with extra matchers","operationId":"somePath","tags":["pets"],"parameters":[{"name":"limit","in":"query","description":"How many items to return at one time (max 100)","required":false,"schema":{"type":"integer","format":"int32"}},{"in":"header","name":"X-Request-ID","schema":{"type":"string","format":"uuid"},"required":true}],"responses":{"200":{"description":"Expected response to a valid request","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pet"}}}},"default":{"description":"unexpected error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}}},"components":{"schemas":{"Pet":{"type":"object","required":["id","name"],"properties":{"id":{"type":"integer","format":"int64"},"name":{"type":"string"},"tag":{"type":"string"}}},"Pets":{"type":"array","items":{"$ref":"#/components/schemas/Pet"}},"Error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"integer","format":"int32"},"message":{"type":"string"}}}}}}}, "times": {"atLeast": 2}}'
--->
-
-<!-- /tabs -->
-
-### Verify requests received at exactly once by openapi and operation
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        openAPI(
-            "org/mockserver/openapi/openapi_petstore_example.json",
-            "showPetById"
-        ),
-        VerificationTimes.once()
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verify(
-        {
-            'specUrlOrPayload': 'org/mockserver/openapi/openapi_petstore_example.json',
-            'operationId': 'showPetById'
-        }, 1, 1)
-    .then(
-        function () {
-            console.log("request found exactly 1 time");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-import requests
-
-# OpenAPI matchers are not supported in the Python client verify method;
-# use the REST API directly
-requests.put("http://localhost:1080/mockserver/verify", json={
-    "httpRequest": {
-        "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-        "operationId": "showPetById"
-    },
-    "times": {
-        "atLeast": 1,
-        "atMost": 1
-    }
-})
-```
-
-> [!WARNING]
-> **Differs from MockServer.** `org/mockserver/openapi/openapi_petstore_example.json` is a class-path resource:
-> MockServer reads it from its JVM's class path. This server reads class-path resources only from the roots
-> `mockServer.classPath` names, which the [Java launcher](../java-launcher.md) sets from the test JVM's class path;
-> otherwise give a file path or a URL. See [the divergences](../divergences.md) ("Where class-path resources come
-> from"). The example check does not run this block, for that reason.
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# OpenAPI matchers are not supported in the Ruby client verify method;
-# use the REST API directly
-uri = URI("http://localhost:1080/mockserver/verify")
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = JSON.generate({
-    "httpRequest" => {
-        "specUrlOrPayload" => "org/mockserver/openapi/openapi_petstore_example.json",
-        "operationId" => "showPetById"
-    },
-    "times" => { "atLeast" => 1, "atMost" => 1 }
-})
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // OpenAPI matchers are not supported in the Go client;
-    // use the REST API directly
-    body := []byte(`{
-    "httpRequest": {
-        "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-        "operationId": "showPetById"
-    },
-    "times": {
-        "atLeast": 1,
-        "atMost": 1
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verify",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// OpenAPI matchers are not supported in the .NET client;
-// use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""specUrlOrPayload"": ""org/mockserver/openapi/openapi_petstore_example.json"",
-        ""operationId"": ""showPetById""
-    },
-    ""times"": {
-        ""atLeast"": 1,
-        ""atMost"": 1
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/verify",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// OpenAPI matchers are not supported in the Rust client;
-// use the REST API directly
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-        "operationId": "showPetById"
-    },
-    "times": {
-        "atLeast": 1,
-        "atMost": 1
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/verify")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// OpenAPI matchers are not supported in the PHP client;
-// use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/verify');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([
-        'httpRequest' => [
-            'specUrlOrPayload' => 'org/mockserver/openapi/openapi_petstore_example.json',
-            'operationId' => 'showPetById',
-        ],
-        'times' => ['atLeast' => 1, 'atMost' => 1],
-    ]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-
-**REST API**
-
-```bash nocheck
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-        "operationId": "showPetById"
-    },
-    "times": {
-        "atLeast": 1,
-        "atMost": 1
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Verify requests received at exactly once by expectation id
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        "31e4ca35-66c6-4645-afeb-6e66c4ca0559",
-        VerificationTimes.once()
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verifyById(
-        {
-            'id': '31e4ca35-66c6-4645-afeb-6e66c4ca0559'
-        }, 1, 1)
-    .then(
-        function () {
-            console.log("request found exactly 1 time");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-import requests
-
-# verify by expectation ID is not supported in the Python client;
-# use the REST API directly
-requests.put("http://localhost:1080/mockserver/verify", json={
-    "expectationId": {
-        "id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"
-    }
-})
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# verify by expectation ID is not supported in the Ruby client;
-# use the REST API directly
-uri = URI("http://localhost:1080/mockserver/verify")
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = JSON.generate({
-    "expectationId" => {
-        "id" => "31e4ca35-66c6-4645-afeb-6e66c4ca0559"
-    }
-})
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // verify by expectation ID is not supported in the Go client;
-    // use the REST API directly
-    body := []byte(`{"expectationId": {"id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"}}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verify",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// verify by expectation ID is not supported in the .NET client;
-// use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{""expectationId"": {""id"": ""31e4ca35-66c6-4645-afeb-6e66c4ca0559""}}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/verify",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// verify by expectation ID is not supported in the Rust client;
-// use the REST API directly
-let client = Client::new();
-client.put("http://localhost:1080/mockserver/verify")
-    .header("Content-Type", "application/json")
-    .body(r#"{"expectationId": {"id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"}}"#.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// verify by expectation ID is not supported in the PHP client;
-// use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/verify');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode(['expectationId' => ['id' => '31e4ca35-66c6-4645-afeb-6e66c4ca0559']]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/expectation" -d '{ "id" : "31e4ca35-66c6-4645-afeb-6e66c4ca0559", "httpRequest" : { "path" : "/some/expectation" }, "httpResponse" : { "body" : "some_response_body" } }'
-curl "http://localhost:1080/some/expectation"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "expectationId": {
-        "id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Verify requests never received
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path"),
-        VerificationTimes.exactly(0)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    {
-      'path': '/some/path'
-    }, 0, 0)
-  .then(
-    function () {
-      console.log("request found zero times");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.exactly(0)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    times: MockServer::VerificationTimes.at_most(0)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.Verify(
-    mockserver.Request().Path("/some/path"),
-    mockserver.AtMost(0),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    VerificationTimes.AtMostTimes(0)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify(
-    HttpRequest::new().path("/some/path"),
-    VerificationTimes::exactly(0),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verify(
-    HttpRequest::request()->path('/some/path'),
-    VerificationTimes::exactly(0)
-);
-```
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear?type=log"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "times": {
-        "atMost": 0
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Verify no requests received at all (zero interactions)
-
-Unlike *verify requests never received* above (which checks a specific request matcher was matched zero times),
-`verifyZeroInteractions()` verifies that **no requests of any kind** have been received by the server. It is equivalent
-to verifying a match-all request matcher with `exactly(0)`.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verifyZeroInteractions();
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verifyZeroInteractions()
-  .then(
-    function () {
-      console.log("no requests received");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-
-client = MockServerClient("localhost", 1080)
-client.verify_zero_interactions()
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify_zero_interactions
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-// verify that no requests were received
-err := client.Verify(
-    mockserver.Request(),
-    mockserver.AtMost(0),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-// verify that no requests were received
-client.Verify(
-    HttpRequest.Request(),
-    VerificationTimes.AtMostTimes(0)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-// verify that no requests were received
-client.verify(
-    HttpRequest::new(),
-    VerificationTimes::at_most(0),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-// verify that no requests were received
-$client->verify(
-    HttpRequest::request(),
-    VerificationTimes::exactly(0)
-);
-```
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/reset"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {},
-    "times": {
-        "atMost": 0
-    }
-}'
-```
-
-<!-- /tabs -->
-
-## Verifying responses
-
-The server can verify the **responses** it recorded from proxied or forwarded upstream systems, or from the
-expectations it served. This is especially useful when it acts as a **proxy in front of a system under test (SUT)** —
-you can assert not only that the right requests were sent, but that the SUT returned the expected responses.
-
-When a **response matcher** is part of a verification, the server switches from counting received requests to
-counting **recorded request-response pairs** whose response matches. The response matcher can match by:
-
-- **Status code** — exact match (e.g., `200`, `404`), or a **status-code range / operator** using the `statusCodeRange`
-  field:
-  - **Class range**: `"2XX"` matches 200–299, `"5xx"` matches 500–599 (case-insensitive).
-  - **Numeric operator**: `">= 400"`, `"> 200"`, `"< 300"`, `"<= 204"`, `"== 201"`.
-  - When `statusCodeRange` is set it takes priority over an exact `statusCode`.
-- **Reason phrase** — string or regex match. When the `matchExactCase` configuration property is enabled, this
-  comparison is case-sensitive (matching the request-side behaviour for path and method).
-- **Headers** — same header matching as request matchers (subset match, multi-value, notted values supported).
-- **Cookies** — structured cookie matching (subset match, extra cookies allowed, notted values supported), the same as
-  request cookie matching.
-- **Body** — the same body matchers available for request bodies: JSON, JSON Schema, JSONPath, XML, XML Schema, XPath,
-  regex, sub-string, form parameters, multipart, binary, etc., with the same options (such as `not`, `subString` and
-  `matchType`). An `optional` body template matches a response with no body. In Java, set any of these with
-  `response().withBodyMatching(...)`, for example `response().withBodyMatching(regex("order-[0-9]+"))`; such a response
-  can only be used to verify, not returned by an expectation.
-
-If both a request matcher and a response matcher are given, **both must match the same recorded exchange**.
-`VerificationTimes` (`atLeast`, `atMost`, `exactly`; exactly once when no `times` is given) applies to the count of matching pairs, exactly like request
-verification.
-
-**REST API:** `PUT /mockserver/verify` with body `{ "httpRequest": {...}, "httpResponse": {...}, "times": {...} }`.
-It answers `202` on a pass, or `406` with a `"Response not found ..."` error message on failure. The request matcher is
-optional — omit it to match responses regardless of which request produced them.
-
-### Verify response with request and response matcher
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path"),
-        response()
-            .withStatusCode(200)
-            .withBody(json("{\"status\": \"ok\"}")),
-        VerificationTimes.atLeast(1)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    {
-      'path': '/some/path'
-    },
-    {
-      'statusCode': 200,
-      'body': JSON.stringify({status: 'ok'})
-    }, 1)
-  .then(
-    function () {
-      console.log("matching request-response pair found at least once");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, HttpResponse, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/some/path"),
-    VerificationTimes.at_least(1),
-    response=HttpResponse(status_code=200, body='{"status": "ok"}')
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/some/path'),
-    response: MockServer::HttpResponse.new(status_code: 200, body: '{"status": "ok"}'),
-    times: MockServer::VerificationTimes.at_least(1)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.VerifyResponse(
-    mockserver.Request().Path("/some/path"),
-    mockserver.Response().StatusCode(200).Body(`{"status": "ok"}`),
-    mockserver.AtLeast(1),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/some/path"),
-    HttpResponse.Response().WithStatusCode(200).WithBody("{\"status\": \"ok\"}"),
-    VerificationTimes.AtLeastTimes(1)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, HttpResponse, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify_request_and_response(
-    HttpRequest::new().path("/some/path"),
-    HttpResponse::new().status_code(200).body(r#"{"status": "ok"}"#),
-    VerificationTimes::at_least(1),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\HttpResponse;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verifyRequestAndResponse(
-    HttpRequest::request()->path('/some/path'),
-    HttpResponse::response()->statusCode(200)->body('{"status": "ok"}'),
-    VerificationTimes::atLeast(1)
-);
-```
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/expectation" -d '{ "httpRequest" : { "path" : "/some/path" }, "httpResponse" : { "statusCode" : 200, "headers" : { "Content-Type" : [ "application/json" ] }, "body" : "{\"status\": \"ok\"}" } }'
-curl "http://localhost:1080/some/path"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/some/path"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": "{\"status\": \"ok\"}"
-    },
-    "times": {
-        "atLeast": 1
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Verify response without request matcher (response-only)
-
-When no request matcher is given, the server matches responses from **all** recorded request-response pairs. This is
-useful when you want to verify that a particular response was returned regardless of which request produced it.
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        response()
-            .withStatusCode(200)
-            .withHeaders(
-                header("Content-Type", "application/json")
-            ),
-        VerificationTimes.atLeast(1)
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verify(
-    null,
-    {
-      'statusCode': 200,
-      'headers': {
-        'Content-Type': ['application/json']
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {
+    "specUrlOrPayload": {
+      "openapi": "3.0.0",
+      "info": { "title": "Payments", "version": "1" },
+      "paths": {
+        "/payments": { "post": { "operationId": "capturePayment", "responses": { "201": { "description": "captured" } } } },
+        "/payments/{id}/refund": { "post": { "operationId": "refundPayment", "responses": { "200": { "description": "refunded" } } } }
       }
-    }, 1)
-  .then(
-    function () {
-      console.log("matching response found at least once");
     },
-    function (error) {
-      console.log(error);
-    }
-  );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpResponse, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    response=HttpResponse(status_code=200, headers={"Content-Type": "application/json"}),
-    times=VerificationTimes.at_least(1)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    response: MockServer::HttpResponse.new(
-        status_code: 200,
-        headers: { 'Content-Type' => 'application/json' }
-    ),
-    times: MockServer::VerificationTimes.at_least(1)
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.VerifyResponse(
-    nil,
-    mockserver.Response().StatusCode(200).
-        Header("Content-Type", "application/json"),
-    mockserver.AtLeast(1),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    null,
-    HttpResponse.Response().WithStatusCode(200)
-        .WithHeader("Content-Type", "application/json"),
-    VerificationTimes.AtLeastTimes(1)
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpResponse, VerificationTimes};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify_response(
-    HttpResponse::new().status_code(200)
-        .header("Content-Type", "application/json"),
-    VerificationTimes::at_least(1),
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpResponse;
-use MockServer\VerificationTimes;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verifyResponse(
-    HttpResponse::response()->statusCode(200)
-        ->header('Content-Type', 'application/json'),
-    VerificationTimes::atLeast(1)
-);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        }
-    },
-    "times": {
-        "atLeast": 1
-    }
+    "operationId": "capturePayment"
+  },
+  "times": { "atLeast": 1, "atMost": 1 }
 }'
 ```
 
 <!-- /tabs -->
 
-### Verify response body matches JSON Schema
+A `servers` URL in the specification puts its path in front of every operation's: with
+`"servers": [{ "url": "https://payments.example.com/v1" }]`, `capturePayment` is `POST /v1/payments`.
 
-Response body matchers support the same matching types as request body matchers, including JSON Schema. This example
-verifies that a response was recorded whose body conforms to a given JSON Schema.
+## Check the responses
+
+Add a **response matcher**, and the verification counts recorded exchanges, a request with the response the server
+gave it, instead of requests. The responses are those of expectations and of forwarded requests; the `404` the server
+answers when nothing matches is not one. This checks that the payment request got a success with a captured payment:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/api/users"),
-        response()
-            .withStatusCode(200)
-            .withBodyMatching(jsonSchema("{" +
-                "  \"type\": \"object\"," +
-                "  \"required\": [\"id\", \"name\"]," +
-                "  \"properties\": {" +
-                "    \"id\": { \"type\": \"integer\" }," +
-                "    \"name\": { \"type\": \"string\" }" +
-                "  }" +
-                "}")),
-        VerificationTimes.atLeast(1)
-    );
+import static org.mockserver.model.HttpResponse.response;
+import static org.mockserver.model.JsonBody.json;
+
+mockServer.verify(
+    request().withPath("/payments"),
+    response()
+        .withStatusCodeRange("2XX")
+        .withBodyMatching(json("{\"status\": \"CAPTURED\"}")),
+    VerificationTimes.once()
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verifyRequestAndResponse(
-    {
-      'path': '/api/users'
-    },
-    {
-      'statusCode': 200,
-      'body': {
-        'type': 'JSON_SCHEMA',
-        'jsonSchema': JSON.stringify({
-          type: 'object',
-          required: ['id', 'name'],
-          properties: {
-            id: {type: 'integer'},
-            name: {type: 'string'}
-          }
-        })
-      }
-    }, 1)
-  .then(
-    function () {
-      console.log("matching request-response pair found at least once");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
+await mockServer.verifyRequestAndResponse(
+  { path: '/payments' },
+  { statusCodeRange: '2XX', body: { type: 'JSON', json: { status: 'CAPTURED' } } },
+  1, 1,
+);
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, HttpResponse, VerificationTimes
-
-client = MockServerClient("localhost", 1080)
-client.verify(
-    HttpRequest(path="/api/users"),
-    VerificationTimes.at_least(1),
-    response=HttpResponse(
-        status_code=200,
-        body={
-            "type": "JSON_SCHEMA",
-            "jsonSchema": "{\"type\":\"object\",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"}}}"
-        }
-    )
+mock_server.verify(
+    HttpRequest(path="/payments"),
+    VerificationTimes.once(),
+    response=HttpResponse(status_code_range="2XX"),
 )
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify(
-    MockServer::HttpRequest.new(path: '/api/users'),
-    times: MockServer::VerificationTimes.at_least(1),
-    response: MockServer::HttpResponse.new(
-        status_code: 200,
-        body: {
-            'type' => 'JSON_SCHEMA',
-            'jsonSchema' => '{"type":"object","required":["id","name"],"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}'
-        }
-    )
-)
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // the Go ResponseBuilder body is a plain string, so a JSON_SCHEMA
-    // response-body matcher is sent via the REST API directly
-    body := []byte(`{
-    "httpRequest": {
-        "path": "/api/users"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": {
-            "type": "JSON_SCHEMA",
-            "jsonSchema": "{\"type\":\"object\",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"}}}"
-        }
-    },
-    "times": {
-        "atLeast": 1
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verify",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Collections.Generic;
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.Verify(
-    HttpRequest.Request().WithPath("/api/users"),
-    new HttpResponse
-    {
-        StatusCode = 200,
-        Body = new Dictionary<string, object>
-        {
-            ["type"] = "JSON_SCHEMA",
-            ["jsonSchema"] = "{\"type\":\"object\",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"}}}"
-        }
-    },
-    VerificationTimes.AtLeastTimes(1)
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// the Rust HttpResponse body is a plain string, so a JSON_SCHEMA
-// response-body matcher is sent via the REST API directly
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "path": "/api/users"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": {
-            "type": "JSON_SCHEMA",
-            "jsonSchema": "{\"type\":\"object\",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"}}}"
-        }
-    },
-    "times": {
-        "atLeast": 1
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/verify")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-// the PHP HttpResponse body() setter takes a string, so a JSON_SCHEMA
-// response-body matcher is sent via the REST API directly
-$json = json_encode([
-    'httpRequest' => ['path' => '/api/users'],
-    'httpResponse' => [
-        'statusCode' => 200,
-        'body' => [
-            'type' => 'JSON_SCHEMA',
-            'jsonSchema' => '{"type":"object","required":["id","name"],"properties":{"id":{"type":"integer"},"name":{"type":"string"}}}',
-        ],
-    ],
-    'times' => ['atLeast' => 1],
-]);
-
-$ch = curl_init('http://localhost:1080/mockserver/verify');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
 ```
 
 **REST API**
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "path": "/payments" },
+  "httpResponse": {
+    "statusCodeRange": "2XX",
+    "body": { "type": "JSON", "json": { "status": "CAPTURED" } }
+  }
+}'
+```
+
+<!-- /tabs -->
+
+With both matchers, the request and the response must belong to the same exchange. Leave the request matcher out to
+count responses whatever the request was: no exchange of the checkout got a server error, for example
+(`verifyResponse` in JavaScript, `verify(response, times)` in Java):
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpResponse": { "statusCodeRange": ">= 500" },
+  "times": { "atMost": 0 }
+}'
+```
+
+A response matcher tests:
+
+- **the status**: `statusCode` for one code, or `statusCodeRange` for a class (`2XX`, `5xx`) or a comparison (`>= 400`,
+  `> 200`, `< 300`, `<= 204`, `== 201`); a range wins over a code;
+- **the reason phrase**, as text or a regular expression, its case significant when `matchExactCase` is on;
+- **headers and cookies**, as a request matcher tests them: the ones named must be there, others may be;
+- **the body**, with every body matcher a request matcher has (JSON, JSON Schema, JSONPath, XML, XPath, a regular
+  expression, a substring, and the rest) and their options. In Java, `withBodyMatching(…)` takes any of them; a
+  response built that way only verifies, it cannot be returned by an expectation. An `optional` body matcher also
+  matches a response with no body.
+
+A failed response verification starts `Response not found …` (or `Response found 2 times but should have been found at
+most once …`), lists the recorded responses, and its summary names each near miss by its request and status, such as
+`1. GET /payments returned 500 differs in: response status`.
+
+## Check the order of requests
+
+A **verification sequence** checks that requests arrived in the given order: each matcher must match a request
+recorded after the one the matcher before it matched. Other requests may come between them. The checkout reserves the
+stock before it takes the payment:
+
+<!-- tabs -->
+
+**Java**
+
+```java
+mockServer.verify(
+    request().withPath("/inventory/42/reserve"),
+    request().withPath("/payments")
+);
+```
+
+**JavaScript**
+
+```javascript
+await mockServer.verifySequence(
+  { path: '/inventory/42/reserve' },
+  { path: '/payments' },
+);
+```
+
+**Python**
+
+```python
+mock_server.verify_sequence(
+    HttpRequest(path="/inventory/42/reserve"),
+    HttpRequest(path="/payments"),
+)
+```
+
+**REST API**
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verifySequence -d '{
+  "httpRequests": [
+    { "path": "/inventory/42/reserve" },
+    { "path": "/payments" }
+  ]
+}'
+```
+
+<!-- /tabs -->
+
+The other order fails, and the summary says which step was not found and that a matching request came too early:
+
+```bash status=406
+curl -s -X PUT http://localhost:1080/mockserver/verifySequence -d '{
+  "httpRequests": [
+    { "path": "/payments" },
+    { "path": "/inventory/42/reserve" }
+  ]
+}'
+```
+
+```text
+verification summary:
+  step 2 of 2 not found in the 0 recorded requests after step 1 matched recorded request 2 of 2
+  1 recorded request matched step 2 but came before step 1's match
+```
+
+A sequence can also check the responses: `httpResponses` pairs with `httpRequests` by position, and a step matches an
+exchange whose request and response both match. A `null` on either side matches any. In Java that is
+`verify(verificationSequence().withRequests(…).withResponses(…))`, in JavaScript `verifySequenceWithResponses([{ request,
+response }, …])`, in Python `verify_sequence(*requests, responses=[…])`:
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verifySequence -d '{
+  "httpRequests": [
+    { "path": "/inventory/42/reserve" },
+    { "path": "/payments" }
+  ],
+  "httpResponses": [
+    { "statusCode": 200 },
+    { "statusCode": 201 }
+  ]
+}'
+```
+
+Steps can be expectation ids as well, `"expectationIds": [{ "id": "…" }, …]` (`verify(String...)` in Java,
+`verifySequenceById` in JavaScript), and OpenAPI operations, as in [Check against an OpenAPI
+operation](#check-against-an-openapi-operation).
+
+## Wait for requests sent in the background
+
+A request the code under test sends from a background task may not have reached the server when the test verifies.
+Give the verification a `timeout` in milliseconds, at most 60,000: the server checks again each time a request arrives,
+answers `202` as soon as the verification holds, and `406` when the time is up. The checkout sends the confirmation
+e-mail from a queue:
 
 <!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/expectation" -d '{ "httpRequest" : { "path" : "/api/users" }, "httpResponse" : { "statusCode" : 200, "body" : { "type" : "JSON", "json" : { "id" : 1, "name" : "Ada" } } } }'
-curl "http://localhost:1080/api/users"
+curl -s -X POST http://localhost:1080/notifications -d '{"orderId": "o-17", "template": "order-confirmed"}'
 -->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verify" -d '{
-    "httpRequest": {
-        "path": "/api/users"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "body": {
-            "type": "JSON_SCHEMA",
-            "jsonSchema": "{\"type\":\"object\",\"required\":[\"id\",\"name\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"}}}"
-        }
-    },
-    "times": {
-        "atLeast": 1
-    }
-}'
-```
-
-<!-- /tabs -->
-
-## Verifying request sequences
-
-Verify that a sequence of requests has been received in the specified order with a **verification sequence**. Each
-request in the sequence is verified to have been received at least once, in the exact order given.
-
-### Verify request sequence received
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/some/path/one"),
-        request()
-            .withPath("/some/path/two"),
-        request()
-            .withPath("/some/path/three")
-    );
+import java.time.Duration;
+
+mockServer.verify(
+    request().withPath("/notifications"),
+    VerificationTimes.once(),
+    Duration.ofSeconds(5)
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-  .verifySequence(
-    {
-      'path': '/some/path/one'
-    },
-    {
-      'path': '/some/path/two'
-    },
-    {
-      'path': '/some/path/three'
-    }
-  )
-  .then(
-    function () {
-      console.log("request sequence found in the order specified");
-    },
-    function (error) {
-      console.log(error);
-    }
-  );
+// the Node client has no timeout: retry the verification until it passes or your limit is reached
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest
-
-client = MockServerClient("localhost", 1080)
-client.verify_sequence(
-    HttpRequest(path="/some/path/one"),
-    HttpRequest(path="/some/path/two"),
-    HttpRequest(path="/some/path/three"),
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify_sequence(
-    MockServer::HttpRequest.new(path: '/some/path/one'),
-    MockServer::HttpRequest.new(path: '/some/path/two'),
-    MockServer::HttpRequest.new(path: '/some/path/three'),
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.VerifySequence(
-    mockserver.Request().Path("/some/path/one"),
-    mockserver.Request().Path("/some/path/two"),
-    mockserver.Request().Path("/some/path/three"),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.VerifySequence(
-    HttpRequest.Request().WithPath("/some/path/one"),
-    HttpRequest.Request().WithPath("/some/path/two"),
-    HttpRequest.Request().WithPath("/some/path/three")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify_sequence(vec![
-    HttpRequest::new().path("/some/path/one"),
-    HttpRequest::new().path("/some/path/two"),
-    HttpRequest::new().path("/some/path/three"),
-]).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verifySequence(
-    HttpRequest::request()->path('/some/path/one'),
-    HttpRequest::request()->path('/some/path/two'),
-    HttpRequest::request()->path('/some/path/three')
-);
+# the Python client has no timeout: retry the verification until it passes or your limit is reached
 ```
 
 **REST API**
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "path": "/notifications" },
+  "times": { "atLeast": 1 },
+  "timeout": 5000
+}'
+```
+
+<!-- /tabs -->
+
+A sequence takes a `timeout` the same way. The Java client's `verify(request, times, Duration)` and
+`verify(Verification, Duration)` wait on the client side, verifying again with a short pause until the verification
+holds or the time is up.
+
+The opposite question, *no* request within a time, is `verifyNever` in Java: it fails as soon as a matching request
+arrives and returns once the window has passed without one. Here it checks that no second e-mail goes out within two
+seconds:
+
+```java
+mockServer.verifyNever(
+    request().withPath("/notifications").withBody(json("{\"template\": \"order-cancelled\"}")),
+    Duration.ofSeconds(2)
+);
+```
+
+`verifyNever(Verification, Duration)` takes a whole verification. Without a timeout, a verification looks at the
+requests recorded at that moment, and every request the server has answered is already among them, so a request your
+test sent itself and got a response to needs no waiting.
+
+## Forwarded or mocked
+
+When the server [forwards](proxy.md) some requests to real services and answers others itself, a verification can
+count one kind only: `"disposition": "FORWARDED"` counts the requests it forwarded or proxied, `"MOCKED"` the ones an
+expectation answered with a response. Without it, both count. Say the checkout's fraud check, `GET /fraud/check`, goes
+to the real fraud service through a forwarding expectation:
 
 <!-- example-setup
-curl "http://localhost:1080/some/path/one"
-curl "http://localhost:1080/some/path/two"
-curl "http://localhost:1080/some/path/three"
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{"httpRequest": {"path": "/fraud/check", "headers": {"!x-forwarded": [".*"]}}, "httpOverrideForwardedRequest": {"httpRequest": {"path": "/fraud/service", "headers": {"x-forwarded": ["yes"]}}}}'
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{"httpRequest": {"path": "/fraud/service"}, "httpResponse": {"body": "clean"}}'
+curl -s http://localhost:1080/fraud/check
 -->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
-   "httpRequests":[
-      {
-         "path":"/some/path/one"
-      },
-      {
-         "path":"/some/path/two"
-      },
-      {
-         "path":"/some/path/three"
-      }
-   ]
-}'
-```
-
-<!-- /tabs -->
-
-### Verify request sequence received using openapi
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        request()
-            .withPath("/status"),
-        openAPI(
-            "org/mockserver/openapi/openapi_petstore_example.json",
-            "listPets"
-        ),
-        openAPI(
-            "org/mockserver/openapi/openapi_petstore_example.json",
-            "showPetById"
-        )
-    );
+import static org.mockserver.verify.Verification.verification;
+
+import org.mockserver.verify.Disposition;
+
+mockServer.verify(
+    verification()
+        .withRequest(request().withPath("/fraud/check"))
+        .withDisposition(Disposition.FORWARDED)
+        .withTimes(VerificationTimes.once())
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verifySequence(
-        {
-            'path': '/status'
-        },
-        {
-            'specUrlOrPayload': 'org/mockserver/openapi/openapi_petstore_example.json',
-            'operationId': 'listPets'
-        },
-        {
-            'specUrlOrPayload': 'org/mockserver/openapi/openapi_petstore_example.json',
-            'operationId': 'showPetById'
-        }
-    )
-    .then(
-        function () {
-            console.log("request sequence found in the order specified");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
+// the Node client has no disposition: use the REST API
 ```
 
 **Python**
 
 ```python
-import requests
-
-# OpenAPI matchers in verification sequences are not supported in the
-# Python client; use the REST API directly
-requests.put("http://localhost:1080/mockserver/verifySequence", json={
-    "httpRequests": [
-        {"path": "/status"},
-        {
-            "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-            "operationId": "listPets"
-        },
-        {
-            "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-            "operationId": "showPetById"
-        }
-    ]
-})
+# the Python client has no disposition: use the REST API
 ```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# OpenAPI matchers in verification sequences are not supported in the
-# Ruby client; use the REST API directly
-uri = URI("http://localhost:1080/mockserver/verifySequence")
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = JSON.generate({
-    "httpRequests" => [
-        { "path" => "/status" },
-        {
-            "specUrlOrPayload" => "org/mockserver/openapi/openapi_petstore_example.json",
-            "operationId" => "listPets"
-        },
-        {
-            "specUrlOrPayload" => "org/mockserver/openapi/openapi_petstore_example.json",
-            "operationId" => "showPetById"
-        }
-    ]
-})
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // OpenAPI matchers are not supported in the Go client;
-    // use the REST API directly
-    body := []byte(`{
-   "httpRequests":[
-      {"path": "/status"},
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "listPets"
-      },
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "showPetById"
-      }
-   ]
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verifySequence",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// OpenAPI matchers are not supported in the .NET client;
-// use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{
-   ""httpRequests"":[
-      {""path"": ""/status""},
-      {
-         ""specUrlOrPayload"": ""org/mockserver/openapi/openapi_petstore_example.json"",
-         ""operationId"": ""listPets""
-      },
-      {
-         ""specUrlOrPayload"": ""org/mockserver/openapi/openapi_petstore_example.json"",
-         ""operationId"": ""showPetById""
-      }
-   ]
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/verifySequence",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-// OpenAPI matchers are not supported in the Rust client;
-// use the REST API directly
-let client = Client::new();
-let body = r#"{
-   "httpRequests":[
-      {"path": "/status"},
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "listPets"
-      },
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "showPetById"
-      }
-   ]
-}"#;
-client.put("http://localhost:1080/mockserver/verifySequence")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-
-```php
-// OpenAPI matchers in verification sequences are not supported in the
-// PHP client; use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/verifySequence');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([
-        'httpRequests' => [
-            ['path' => '/status'],
-            [
-                'specUrlOrPayload' => 'org/mockserver/openapi/openapi_petstore_example.json',
-                'operationId' => 'listPets',
-            ],
-            [
-                'specUrlOrPayload' => 'org/mockserver/openapi/openapi_petstore_example.json',
-                'operationId' => 'showPetById',
-            ],
-        ],
-    ]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
 
 **REST API**
 
-```bash nocheck
-curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
-   "httpRequests":[
-      {
-         "path": "/status"
-      },
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "listPets"
-      },
-      {
-         "specUrlOrPayload": "org/mockserver/openapi/openapi_petstore_example.json",
-         "operationId": "showPetById"
-      }
-   ]
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "path": "/fraud/check" },
+  "disposition": "FORWARDED",
+  "times": { "atLeast": 1, "atMost": 1 }
 }'
 ```
 
-> [!WARNING]
-> **Differs from MockServer.** `org/mockserver/openapi/openapi_petstore_example.json` is a class-path resource:
-> MockServer reads it from its JVM's class path. This server reads class-path resources only from the roots
-> `mockServer.classPath` names, which the [Java launcher](../java-launcher.md) sets from the test JVM's class path;
-> otherwise give a file path or a URL. See [the divergences](../divergences.md) ("Where class-path resources come
-> from"). The example check does not run this block, for that reason.
-
 <!-- /tabs -->
 
-### Verify request sequence received using expectation ids
+The payment was mocked, not forwarded, so the same question about it fails, and its summary says why:
+`1 recorded request matched but was mocked, not forwarded`.
 
-<!-- tabs -->
+```bash status=406
+curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": { "path": "/payments" },
+  "disposition": "FORWARDED",
+  "times": { "atLeast": 1 }
+}'
+```
 
-**Java**
+A disposition applies to request counts only; a verification with a response matcher or an expectation id ignores it.
+
+## Report every failure at once
+
+`verify` stops at the first verification that fails. The Java client's `verifyAll` runs every verification it is given
+and throws one `AssertionError` listing all the failures, so a test run shows everything that is wrong:
 
 ```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        "31e4ca35-66c6-4645-afeb-6e66c4ca0559",
-        "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559",
-        "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559"
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verifySequenceById(
-        {
-            'id': '31e4ca35-66c6-4645-afeb-6e66c4ca0559'
-        },
-        {
-            'id': '66c6ca35-ca35-66f5-8feb-5e6ac7ca0559'
-        },
-        {
-            'id': 'ca3531e4-23c8-ff45-88f5-4ca0c7ca0559'
-        }
-    )
-    .then(
-        function () {
-            console.log("request sequence found in the order specified");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-import requests
-
-# verify sequence by expectation IDs is not supported in the Python
-# client; use the REST API directly
-requests.put("http://localhost:1080/mockserver/verifySequence", json={
-    "expectationIds": [
-        {"id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"},
-        {"id": "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559"},
-        {"id": "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559"}
-    ]
-})
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-
-# verify sequence by expectation IDs is not supported in the Ruby
-# client; use the REST API directly
-uri = URI("http://localhost:1080/mockserver/verifySequence")
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = JSON.generate({
-    "expectationIds" => [
-        { "id" => "31e4ca35-66c6-4645-afeb-6e66c4ca0559" },
-        { "id" => "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559" },
-        { "id" => "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559" }
-    ]
-})
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    // verify sequence by expectation IDs is not supported in the Go
-    // client; use the REST API directly
-    body := []byte(`{
-    "expectationIds": [
-        {"id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"},
-        {"id": "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559"},
-        {"id": "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559"}
-    ]
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/verifySequence",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-// verify sequence by expectation IDs is not supported in the .NET
-// client; use the REST API directly
-using var httpClient = new HttpClient();
-var json = @"{
-    ""expectationIds"": [
-        {""id"": ""31e4ca35-66c6-4645-afeb-6e66c4ca0559""},
-        {""id"": ""66c6ca35-ca35-66f5-8feb-5e6ac7ca0559""},
-        {""id"": ""ca3531e4-23c8-ff45-88f5-4ca0c7ca0559""}
-    ]
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/verifySequence",
-    new StringContent(json, Encoding.UTF8, "application/json")
+mockServer.verifyAll(
+    verification().withRequest(request().withPath("/inventory/42/reserve")).withTimes(VerificationTimes.once()),
+    verification().withRequest(request().withPath("/payments")).withTimes(VerificationTimes.once()),
+    verification().withRequest(request().withPath("/notifications")).withTimes(VerificationTimes.once())
 );
 ```
 
-**Rust**
+## DNS queries and binary messages
 
-```rust
-use reqwest::blocking::Client;
+The server records the [DNS](dns.md) queries and the binary messages it receives as well, so a DNS or binary request
+matcher verifies them, alone or as a step of a sequence: `verify(dnsRequest("payments.example.com."), once())`, or
+`verify(binaryRequest(bytes), never())`. Verifying by the id of a DNS or binary expectation counts the queries and
+messages it answered. A verification with no request matcher, or an empty HTTP one, counts HTTP requests only, and a
+verification with a response matcher or a disposition cannot count DNS queries or binary messages: it is refused with
+`400` and the reason.
 
-// verify sequence by expectation IDs is not supported in the Rust
-// client; use the REST API directly
-let client = Client::new();
-let body = r#"{
-    "expectationIds": [
-        {"id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"},
-        {"id": "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559"},
-        {"id": "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559"}
-    ]
-}"#;
-client.put("http://localhost:1080/mockserver/verifySequence")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
+When `maxLoggedBodyBytes` is set, only the first bytes of a binary message are recorded, so match those. With
+`redactSecretsInLog` on, retrieved binary messages show `***REDACTED***`, but verification still matches the real
+bytes and the real values of redacted headers. In Java, `retrieveRecordedRequestDefinitions(dnsRequest(…))` retrieves
+DNS queries and binary messages; `retrieveRecordedRequests` returns HTTP requests only.
 
-**PHP**
+## How it works
 
+- **What is recorded.** Every request the server receives on the data plane goes into its event log, whatever
+  happened to it: answered by an expectation, forwarded, answered by a [CRUD resource](crud-data-store.md), or answered
+  `404`. Requests to the control plane (`/mockserver/…`) are not recorded. The request is recorded while it is handled,
+  before its response goes out.
+- **What a verification sees.** The requests recorded since the last reset or clear of the log
+  ([Clearing and resetting](clearing-and-resetting.md)), from every test that used the server. Tests that share a
+  server in parallel keep their verifications apart by what their requests carry
+  ([Running tests in parallel](running-tests-in-parallel.md)).
+- **How far back.** The log holds at most `maxLogEntries` entries, the oldest dropped first
+  ([Configuration](configuration.md)). Once entries have been dropped, a verification with an upper bound (`never`,
+  `atMost`, `exactly`) cannot be proven, since a dropped request may have matched, and fails saying so; set
+  `failVerificationOnEvictedLog` to `false` to let it pass on what is left.
+- **Seeing the requests.** To look at what was recorded instead of asserting on it, retrieve it:
+  `PUT /mockserver/retrieve?type=REQUESTS` with a request matcher as the body, or `retrieveRecordedRequests` in the
+  clients ([Getting started](getting-started.md#check-what-your-code-sent), [API reference](api.md)).
 
-```php
-// verify sequence by expectation IDs is not supported in the PHP
-// client; use the REST API directly
-$ch = curl_init('http://localhost:1080/mockserver/verifySequence');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => 'PUT',
-    CURLOPT_POSTFIELDS => json_encode([
-        'expectationIds' => [
-            ['id' => '31e4ca35-66c6-4645-afeb-6e66c4ca0559'],
-            ['id' => '66c6ca35-ca35-66f5-8feb-5e6ac7ca0559'],
-            ['id' => 'ca3531e4-23c8-ff45-88f5-4ca0c7ca0559'],
-        ],
-    ]),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8'],
-]);
-curl_exec($ch);
-curl_close($ch);
-```
+## Reference
 
+### `PUT /mockserver/verify`
 
-**REST API**
+| Field | Meaning |
+| --- | --- |
+| `httpRequest` | the request matcher; an OpenAPI matcher (`specUrlOrPayload`, `operationId`), a DNS or binary matcher also |
+| `httpResponse` | a response matcher; the verification then counts exchanges |
+| `expectationId` | `{ "id": … }`, in place of `httpRequest`: the requests that expectation handled |
+| `times` | `atLeast` and `atMost`; exactly once when left out |
+| `disposition` | `FORWARDED` or `MOCKED`: count only requests handled that way |
+| `timeout` | milliseconds to wait for the verification to hold, at most 60,000; `0` by default |
+| `maximumNumberOfRequestToReturnInVerificationFailure` | how many recorded requests a failure lists in full, `10` by default |
 
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/reset"
-curl -X PUT "http://localhost:1080/mockserver/expectation" -d '[ { "id" : "31e4ca35-66c6-4645-afeb-6e66c4ca0559", "httpRequest" : { "path" : "/one" }, "httpResponse" : { "body" : "one" } }, { "id" : "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559", "httpRequest" : { "path" : "/two" }, "httpResponse" : { "body" : "two" } }, { "id" : "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559", "httpRequest" : { "path" : "/three" }, "httpResponse" : { "body" : "three" } } ]'
-curl "http://localhost:1080/one"
-curl "http://localhost:1080/two"
-curl "http://localhost:1080/three"
--->
+### `PUT /mockserver/verifySequence`
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
-    "expectationIds": [
-        {
-            "id": "31e4ca35-66c6-4645-afeb-6e66c4ca0559"
-        },
-        {
-            "id": "66c6ca35-ca35-66f5-8feb-5e6ac7ca0559"
-        },
-        {
-            "id": "ca3531e4-23c8-ff45-88f5-4ca0c7ca0559"
-        }
-    ]
-}'
-```
+| Field | Meaning |
+| --- | --- |
+| `httpRequests` | the request matchers, in the order the requests must have arrived |
+| `httpResponses` | response matchers, paired with `httpRequests` by position; `null` matches any |
+| `expectationIds` | `[{ "id": … }, …]`, in place of `httpRequests` |
+| `timeout`, `maximumNumberOfRequestToReturnInVerificationFailure` | as for `verify` |
 
-<!-- /tabs -->
+### Answers
 
-### Verify request and response sequence received
+| Status | Means |
+| --- | --- |
+| `202 Accepted` | the verification holds; no body |
+| `406 Not Acceptable` | it does not; the body says why, as text |
+| `400 Bad Request` | the verification is not valid (JSON the server cannot read, an unknown expectation id) |
 
-You can verify that a sequence of request-response **pairs** was recorded in order. Each step in the sequence can
-include a request matcher, a response matcher, or both. The `httpRequests` and `httpResponses` arrays are matched by
-index — `httpRequests[0]` is paired with `httpResponses[0]`, and so on. Either array element can be omitted (or null) to
-act as a wildcard for that side of the pair.
+### The calls in each client
 
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .verify(
-        verificationSequence()
-            .withRequests(
-                request().withPath("/api/login"),
-                request().withPath("/api/data")
-            )
-            .withResponses(
-                response().withStatusCode(200),
-                response().withStatusCode(200)
-                    .withBody(json("{\"result\": \"success\"}"))
-            )
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080)
-    .verifySequence(
-        {
-            httpRequests: [
-                { 'path': '/api/login' },
-                { 'path': '/api/data' }
-            ],
-            httpResponses: [
-                { 'statusCode': 200 },
-                { 'statusCode': 200, 'body': JSON.stringify({result: 'success'}) }
-            ]
-        }
-    )
-    .then(
-        function () {
-            console.log("request-response sequence found in the order specified");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, HttpResponse
-
-client = MockServerClient("localhost", 1080)
-client.verify_sequence(
-    HttpRequest(path="/api/login"),
-    HttpRequest(path="/api/data"),
-    responses=[
-        HttpResponse(status_code=200),
-        HttpResponse(status_code=200, body='{"result": "success"}'),
-    ]
-)
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.verify_sequence(
-    MockServer::HttpRequest.new(path: '/api/login'),
-    MockServer::HttpRequest.new(path: '/api/data'),
-    responses: [
-        MockServer::HttpResponse.new(status_code: 200),
-        MockServer::HttpResponse.new(status_code: 200, body: '{"result": "success"}'),
-    ]
-)
-```
-
-**Go**
-
-```go
-import mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-
-client := mockserver.New("localhost", 1080)
-err := client.VerifyResponseSequence(
-    []*mockserver.RequestBuilder{
-        mockserver.Request().Path("/api/login"),
-        mockserver.Request().Path("/api/data"),
-    },
-    []*mockserver.ResponseBuilder{
-        mockserver.Response().StatusCode(200),
-        mockserver.Response().StatusCode(200).Body(`{"result": "success"}`),
-    },
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-using var client = new MockServerClient("localhost", 1080);
-client.VerifySequence(
-    new HttpRequest[] {
-        HttpRequest.Request().WithPath("/api/login"),
-        HttpRequest.Request().WithPath("/api/data")
-    },
-    new HttpResponse[] {
-        HttpResponse.Response().WithStatusCode(200),
-        HttpResponse.Response().WithStatusCode(200).WithBody("{\"result\": \"success\"}")
-    }
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, HttpResponse};
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.verify_sequence_with_responses(
-    vec![
-        HttpRequest::new().path("/api/login"),
-        HttpRequest::new().path("/api/data"),
-    ],
-    vec![
-        HttpResponse::new().status_code(200),
-        HttpResponse::new().status_code(200).body(r#"{"result": "success"}"#),
-    ],
-).unwrap();
-```
-
-**PHP**
-
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\HttpResponse;
-
-$client = new MockServerClient('localhost', 1080);
-$client->verifySequenceWithResponses(
-    [
-        HttpRequest::request()->path('/api/login'),
-        HttpRequest::request()->path('/api/data'),
-    ],
-    [
-        HttpResponse::response()->statusCode(200),
-        HttpResponse::response()->statusCode(200)->body('{"result": "success"}'),
-    ]
-);
-```
-
-
-**REST API**
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/expectation" -d '[ { "httpRequest" : { "path" : "/api/login" }, "httpResponse" : { "statusCode" : 200 } }, { "httpRequest" : { "path" : "/api/data" }, "httpResponse" : { "statusCode" : 200, "body" : "{\"result\": \"success\"}" } } ]'
-curl "http://localhost:1080/api/login"
-curl "http://localhost:1080/api/data"
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/verifySequence" -d '{
-    "httpRequests": [
-        {
-            "path": "/api/login"
-        },
-        {
-            "path": "/api/data"
-        }
-    ],
-    "httpResponses": [
-        {
-            "statusCode": 200
-        },
-        {
-            "statusCode": 200,
-            "body": "{\"result\": \"success\"}"
-        }
-    ]
-}'
-```
-
-<!-- /tabs -->
-
----
-
-*Derived from MockServer's documentation, [Verifying Requests & Responses](https://www.mock-server.com/mock_server/verification.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Java | JavaScript | Python |
+| --- | --- | --- | --- |
+| count requests | `verify(request, times)` | `verify(matcher, atLeast, atMost)` | `verify(request, times)` |
+| count by expectation id | `verify(id, times)` | `verifyById({ id }, atLeast, atMost)` | REST API |
+| count exchanges | `verify(request, response, times)`, `verify(response, times)` | `verifyRequestAndResponse`, `verifyResponse` | `verify(request, times, response=…)` |
+| no requests at all | `verifyZeroInteractions()` | `verifyZeroInteractions()` | `verify_zero_interactions()` |
+| check the order | `verify(request, request, …)`, `verify(VerificationSequence)` | `verifySequence`, `verifySequenceWithResponses` | `verify_sequence(*requests, responses=…)` |
+| order by expectation ids | `verify(id, id, …)` | `verifySequenceById` | REST API |
+| wait | `verify(request, times, Duration)`, `verify(Verification, Duration)` | REST API `timeout` | REST API `timeout` |
+| none within a window | `verifyNever(request, Duration)` | — | — |
+| by disposition | `verify(verification().withDisposition(…))` | REST API | REST API |
+| every failure at once | `verifyAll(Verification...)` | — | — |

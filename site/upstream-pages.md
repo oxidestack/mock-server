@@ -198,9 +198,7 @@ gone, and `pages.py --strict` passes.
 
 - `docs/guide/persisting-expectations.md`
 - `docs/guide/clearing-and-resetting.md`
-- `docs/guide/verification.md`
 - `docs/guide/troubleshooting-matching.md`
-- `docs/guide/running-tests-in-parallel.md`
 - `docs/guide/pact.md`
 - `docs/guide/contract-testing.md`
 - `docs/guide/drift-detection.md`

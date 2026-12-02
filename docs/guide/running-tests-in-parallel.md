@@ -1,257 +1,216 @@
 # Running tests in parallel
 
-To run tests in parallel with completely isolated data, give each test a unique value and put that value in every
-request matcher of that test's expectations. Expectations one test creates then never match another test's requests,
-which keeps the tests isolated without needing a separate server for each.
+Tests that run at the same time against one server see each other: one test's expectation can answer another test's
+request, one test's requests count in another's verification, and a reset in one wipes out the others' setup. This
+page shows the three ways to keep parallel tests apart, from the simplest to the most economical.
 
-For example, if each test generates a unique value (a UUID, say) for a `sessionId` cookie or a `correlationId` header,
-that cookie or header can be named in each expectation's request matcher, so only requests carrying that value can
-match the expectations made with it.
+The examples on this page run two tests of a shop at the same time against one inventory mock. Test A needs item 42 in
+stock; test B needs it sold out.
 
-**Note:** the drawback of this approach is that the logs are harder to read, because they hold many expectation match
-failures. Either run a separate server per test, or run tests in series and clear all expectations before each test
-([Clearing and resetting](clearing-and-resetting.md)).
+```mermaid
+flowchart TD
+    accTitle: Two parallel tests share one server through namespaces
+    accDescr: Each test's requests carry its namespace header, so each sees only its own expectation for the same path.
+    A["Test A sends GET /inventory/42 with namespace test-a"] --> M[mock-server]
+    B["Test B sends GET /inventory/42 with namespace test-b"] --> M
+    M --> EA["test-a's expectation answers inStock 3"]
+    M --> EB["test-b's expectation answers inStock 0"]
+```
 
-**Cleaner isolation — separate instances:** the simplest way to get complete isolation between parallel tests is to run
-a **separate mock-server instance per test** (a different port, or a separate container). Each test then owns its own
-expectations and event log, so there is no cross-test interference and no need to thread a unique value through every
-matcher. The unique-value technique above is the right choice only when sharing a single instance is unavoidable.
+## Give each test its own server
 
-For the full set of recommendations — including how the shared event log behaves under load and how to avoid
-intermittent failures — see [Verification](verification.md#how-verification-works), *Important notes for parallel
-testing*. The [API reference](api.md) lists the endpoints the REST API examples use.
+A server per test, or per test worker, keeps everything apart: expectations, recorded requests, the clock, the stores.
+Nothing in the tests needs to change, and a test may reset its server whenever it likes. One server is a single
+binary with no runtime to start ([Startup time](startup-time.md)), so this is the default to reach for:
 
-## Create expectation with a unique sessionId per test
+- with [Testcontainers](testcontainers.md), a container per test class, each on a port Docker picks;
+- with the binary or the image, one per worker of the test runner (Gradle and Maven forks, `pytest-xdist` workers,
+  Jest workers), each on its own port, with the port passed to the worker's tests.
+
+The rest of this page is for when the tests must share one server: the code under test is deployed with one fixed
+address, or the server runs for a whole team ([Centralised deployment](centralised-deployment.md)).
+
+## Share a server through namespaces
+
+A **namespace** is a label on an expectation. An expectation with a namespace answers only requests whose
+`X-MockServer-Namespace` header carries exactly that label; an expectation without one answers every request. Each
+test picks its own label, puts it on its expectations, and makes the code under test send it.
+
+Test A sets up item 42 in stock, under its namespace `test-a`:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-String sessionId = UUID.randomUUID().toString();
-
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/somePath")
-            .withCookies(
-                cookie("sessionId", sessionId)
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withBody("{ \"name\": \"value\" }")
-    );
-```
-
-The Java examples leave out their static imports; add these when you copy one:
-
-```java
-import static org.mockserver.model.Cookie.cookie;
 import static org.mockserver.model.HttpRequest.request;
 import static org.mockserver.model.HttpResponse.response;
+
+import org.mockserver.client.MockServerClient;
+import org.mockserver.mock.Expectation;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.upsert(
+    Expectation.when(request().withMethod("GET").withPath("/inventory/42"))
+        .withNamespace("test-a")
+        .thenRespond(response().withBody("{\"sku\": \"42\", \"inStock\": 3}"))
+);
 ```
 
 **JavaScript**
 
 ```javascript
-function guid() {
-    function s4() {
-        return Math.floor((1 + Math.random()) * 0x10000)
-            .toString(16)
-            .substring(1);
-    }
-    return s4() + s4() + '-' + s4() + '-' + s4() + '-' +
-        s4() + '-' + s4() + s4() + s4();
-}
+const { mockServerClient } = require('mockserver-client');
 
-var sessionId = guid();
+const mockServer = mockServerClient('localhost', 1080);
 
-mockServerClient("localhost", 1080)
-    .mockAnyResponse({
-        'httpRequest': {
-            'method': 'GET',
-            'path': '/somePath',
-            "cookies": {
-                "sessionId": sessionId
-            }
-        },
-        'httpResponse': {
-            'statusCode': 200,
-            'body': JSON.stringify({name: 'value'})
-        }
-    })
-    .then(
-        function () {
-            console.log("expectation created");
-        },
-        function (error) {
-            console.log(error);
-        }
-    );
+await mockServer.mockAnyResponse({
+  namespace: 'test-a',
+  httpRequest: { method: 'GET', path: '/inventory/42' },
+  httpResponse: { body: JSON.stringify({ sku: '42', inStock: 3 }) },
+});
 ```
 
 **Python**
 
 ```python
-import uuid
-from mockserver.client import MockServerClient
-from mockserver.models import HttpRequest, HttpResponse
+from mockserver import MockServerClient, Expectation, HttpRequest, HttpResponse
 
-session_id = str(uuid.uuid4())
+mock_server = MockServerClient("localhost", 1080)
 
-client = MockServerClient("localhost", 1080)
-client.when(
-    HttpRequest(
-        method="GET",
-        path="/somePath"
-    ).with_cookie("sessionId", session_id)
-).respond(
-    HttpResponse.response(body='{ "name": "value" }', status_code=200)
-)
-```
-
-**Ruby**
-
-```ruby
-require 'securerandom'
-require 'mockserver-client'
-
-session_id = SecureRandom.uuid
-
-client = MockServer::Client.new('localhost', 1080)
-client.when(
-    MockServer::HttpRequest.new(
-        method: 'GET',
-        path: '/somePath',
-        cookies: [MockServer::KeyToMultiValue.new(
-            name: 'sessionId', values: [session_id]
-        )]
-    )
-).respond(
-    MockServer::HttpResponse.new(
-        status_code: 200,
-        body: '{ "name": "value" }'
+mock_server.upsert(
+    Expectation(
+        namespace="test-a",
+        http_request=HttpRequest(method="GET", path="/inventory/42"),
+        http_response=HttpResponse(body='{"sku": "42", "inStock": 3}'),
     )
 )
-```
-
-**Go**
-
-```go
-import (
-    "crypto/rand"
-    "fmt"
-
-    mockserver "github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9"
-)
-
-random := make([]byte, 16)
-rand.Read(random)
-sessionId := fmt.Sprintf("%x", random)
-
-client := mockserver.New("localhost", 1080)
-client.When(
-    mockserver.Request().
-        Method("GET").
-        Path("/somePath").
-        Cookie("sessionId", sessionId),
-).Respond(
-    mockserver.Response().
-        StatusCode(200).
-        Body(`{ "name": "value" }`),
-)
-```
-
-**.NET**
-
-```csharp
-using MockServer.Client;
-using MockServer.Client.Models;
-
-var sessionId = Guid.NewGuid().ToString();
-
-using var client = new MockServerClient("localhost", 1080);
-client.When(
-    HttpRequest.Request()
-        .WithMethod("GET")
-        .WithPath("/somePath")
-        .WithCookieMatcher("sessionId", sessionId)
-).Respond(
-    HttpResponse.Response()
-        .WithStatusCode(200)
-        .WithBody("{ \"name\": \"value\" }")
-);
-```
-
-**Rust**
-
-```rust
-use mockserver_client::{ClientBuilder, HttpRequest, HttpResponse};
-use uuid::Uuid;
-
-let session_id = Uuid::new_v4().to_string();
-
-let client = ClientBuilder::new("localhost", 1080).build().unwrap();
-client.when(
-    HttpRequest::new()
-        .method("GET")
-        .path("/somePath")
-        .cookie("sessionId", &session_id)
-).respond(
-    HttpResponse::new()
-        .status_code(200)
-        .body("{ \"name\": \"value\" }")
-).unwrap();
-```
-
-**PHP**
-
-```php
-use MockServer\MockServerClient;
-use MockServer\HttpRequest;
-use MockServer\HttpResponse;
-
-$sessionId = bin2hex(random_bytes(16));
-
-$client = new MockServerClient('localhost', 1080);
-$client->when(
-    HttpRequest::request()
-        ->method('GET')
-        ->path('/somePath')
-        ->cookie('sessionId', $sessionId)
-)->respond(
-    HttpResponse::response()
-        ->statusCode(200)
-        ->body('{ "name": "value" }')
-);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-  "httpRequest" : {
-    "method" : "GET",
-    "path" : "/somePath",
-    "cookies" : {
-      "sessionId" : "1e2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"
-    }
-  },
-  "httpResponse" : {
-    "statusCode" : 200,
-    "body" : "{ \"name\": \"value\" }"
-  }
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "namespace": "test-a",
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": { "body": "{\"sku\": \"42\", \"inStock\": 3}" }
 }'
 ```
 
 <!-- /tabs -->
 
----
+Test B does the same for the same path, under `test-b`, with no stock:
 
-*Derived from MockServer's documentation, [Running Tests In Parallel](https://www.mock-server.com/mock_server/running_tests_in_parallel.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+```json expectation
+{
+  "namespace": "test-b",
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": { "body": "{\"sku\": \"42\", \"inStock\": 0}" }
+}
+```
+
+Each test's requests now get its own answer, and a request without the header gets neither:
+
+```bash status=200,200,404
+curl -s -i -H 'X-MockServer-Namespace: test-a' http://localhost:1080/inventory/42
+curl -s -i -H 'X-MockServer-Namespace: test-b' http://localhost:1080/inventory/42
+curl -s -i http://localhost:1080/inventory/42
+```
+
+The code under test has to forward the header: set it in the test on the client the code uses, or have the code pass
+on a header it receives from the test. The header's name is the configuration property `matchNamespaceHeader`
+([Configuration](configuration.md)), so an existing header of your own, a tenant or trace id, can serve as the label.
+
+### Verify and clean up within a namespace
+
+Recorded requests are not divided by namespace: a verification counts every test's requests. Put the namespace header
+in the verification's matcher, and it counts only the requests of that test:
+
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {
+    "path": "/inventory/42",
+    "headers": { "X-MockServer-Namespace": ["test-a"] }
+  },
+  "times": { "atLeast": 1, "atMost": 1 }
+}'
+```
+
+When the test ends, it removes its own expectations and leaves the others' alone. Never reset a shared server between
+tests: a reset removes every test's expectations.
+
+<!-- tabs -->
+
+**Java**
+
+```java
+mockServer.clearByNamespace("test-a");
+```
+
+**REST API**
+
+```bash
+curl -i -X PUT "http://localhost:1080/mockserver/clear?namespace=test-a"
+```
+
+<!-- /tabs -->
+
+The JavaScript and Python clients have no call for this; send the request above. A clear by namespace removes that
+namespace's expectations only, even with `type=ALL`: recorded requests are not namespaced, so it leaves them. The
+namespace can also travel as the `X-MockServer-Namespace` header of the clear request instead of the query parameter;
+`PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` takes the same filter, to list one test's expectations.
+
+Test B is untouched, and test A's requests find nothing:
+
+```bash status=200,404
+curl -s -i -H 'X-MockServer-Namespace: test-b' http://localhost:1080/inventory/42
+curl -s -i -H 'X-MockServer-Namespace: test-a' http://localhost:1080/inventory/42
+```
+
+## Share a server through a value in every request
+
+Without namespaces, the same separation comes from any value that is unique to a test and travels in every request
+the code under test sends: a session cookie, a correlation id header, a customer id in the path. Each test generates
+the value, a UUID for example, and names it in every request matcher of its expectations and verifications. An
+expectation for the session `5f0c…` then never matches a request of another session:
+
+```json expectation
+{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/inventory/42",
+    "cookies": { "sessionId": "5f0c2a8e-1b7d-4c39-9e2a-0d6b1f3c7a42" }
+  },
+  "httpResponse": { "body": "{\"sku\": \"42\", \"inStock\": 3}" }
+}
+```
+
+```bash
+curl -s -b 'sessionId=5f0c2a8e-1b7d-4c39-9e2a-0d6b1f3c7a42' http://localhost:1080/inventory/42
+```
+
+Clean up by expectation id, or by a request matcher with the value ([Clearing and
+resetting](clearing-and-resetting.md)).
+
+## What parallel tests on one server still share
+
+Namespaces and unique values separate expectations. Everything else is one per server, and parallel tests on it must
+leave it alone or agree on it:
+
+- **Recorded requests.** One event log for everyone: a verification without the test's value or header counts other
+  tests' requests, and the [debugging](debugging.md) views show everyone's traffic and failed matches mixed together.
+  The log holds at most `maxLogEntries` entries; under heavy parallel traffic the oldest go first, and a verification
+  with an upper bound (`never`, `atMost`, `exactly`) then fails because it cannot be proven
+  ([Verifying requests](verification.md#how-it-works)). Raise the limit for a long, busy run.
+- **Reset and clear without a filter**, which remove every test's expectations and requests.
+- **The clock** ([Clock control](clock-control.md)), **scenarios** ([Stateful scenarios](stateful-scenarios.md)), the
+  [CRUD resources](crud-data-store.md) and the [file store](file-storage.md).
+- **Broad matchers.** An expectation without a namespace, or one that matches only on `path("/api")`, answers every
+  test's requests. Give each test's expectations the narrowest matchers it can.
+
+A verification that fails only now and then usually has one of three causes: the code under test sends its request in
+the background and the test verifies too early (give the verification a `timeout`, [Verifying
+requests](verification.md#wait-for-requests-sent-in-the-background)); another test's requests or reset got in; or the
+log dropped entries. The server records a request as it handles it, so a request your test has had an answer to is
+always there to verify.
