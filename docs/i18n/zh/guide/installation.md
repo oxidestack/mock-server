@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/installation.md: c9c1323a95fd -->
 
-mock-server 是一个静态可执行文件 `mock-server`，在网络协议层面的行为与 MockServer 一致。本页运行它的镜像、从源代码
+mock-server 是一个静态可执行文件 `mock-server`。本页运行它的镜像、从源代码
 构建它，并说明 Java 测试套件如何连接到它。这里的每条命令都由仓库定义（`Makefile`、`Dockerfile`、`Cargo.toml`），
 或由其版本发布。
 
@@ -16,11 +16,11 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
 镜像以同一个标签发布到 quay.io，支持 `linux/amd64` 和 `linux/arm64`，并以相同的摘要、签名和证明镜像到
-`ghcr.io/oxidestack/mock-server`。版本号跟随它所对应的 MockServer 版本：`9.2.0` 可直接替代 MockServer 9.2.0 镜像。
-正式版本带有 `<version>`、`mockserver-<version>`（MockServer 自己的镜像所带的标签）和 `latest` 标签；候选版本
+`ghcr.io/oxidestack/mock-server`。版本号是服务器实现的 API 版本。
+正式版本带有 `<version>`、`mockserver-<version>` 和 `latest` 标签；候选版本
 `9.2.0-rc.1` 只带其版本号标签。
 
-镜像名之后的参数就是服务器的参数，与 MockServer 镜像相同：
+镜像名之后的参数就是服务器的参数：
 `docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1081`。
 
 镜像设置的内容（`Dockerfile`）：
@@ -81,18 +81,6 @@ Pod 以用户 65532 运行，根文件系统只读，不带任何 capability，�
 （JGroups 的 DNS_PING）将副本组成集群，`app.persistence` 将期望保存在卷上，`app.tls` 让所有副本使用同一个 CA，
 `networkPolicy` 默认关闭（mock 服务器会转发到其期望指定的任何地方），开启后只放行你指定的对端。chart 的 README
 （`charts/mock-server/README.md`）列出了所有值。
-
-其值的命名与 MockServer 的 chart 相同，因此为那个 chart 编写的 values 文件也能安装本 chart；README 的
-“Coming from MockServer's chart” 一节列出了差异（Service 为 `ClusterIP` 而非 `NodePort`；sidecar 和准入 webhook
-尚未包含）。MockServer 自己的 chart 仍可通过 `image.repositoryNameAndTag` 配合本镜像运行，容器测试用例
-（`make container-tests`）也是这样运行它的：
-
-```sh
-helm repo add mockserver https://www.mock-server.com
-helm upgrade --install --namespace mockserver --create-namespace \
-  --set image.repositoryNameAndTag=quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  mockserver mockserver/mockserver
-```
 
 `make chart-lint` 运行 chart 的检查，`make chart-kind KIND_IMAGE=<镜像>` 将其安装到一个临时 kind 集群。准入 webhook
 有自己的 crate 和镜像，由 `make webhook-image` 构建（`k8s-webhook/`）；它尚未发布。
@@ -155,7 +143,7 @@ cargo build --release
 ```
 
 如果克隆时没有使用 `--recursive`，请执行一次 `git submodule update --init`。可执行文件是
-`target/release/mock-server`。MockServer 仪表盘（`/mockserver/dashboard`）由 `build.rs` 嵌入二进制文件；没有 UI
+`target/release/mock-server`。仪表盘（`/mockserver/dashboard`）由 `build.rs` 嵌入二进制文件；没有 UI
 包时，二进制文件对该路径返回 404。`make dashboard` 构建该包（需要 node 22 和 `upstream/mockserver` 子模块）。子模块
 和 node 22 都在时，`build.rs` 会自行构建它；否则会发出警告且不嵌入任何内容（`Makefile`，目标 `dashboard`）。
 
@@ -165,7 +153,7 @@ cargo build --release
 target/release/mock-server -serverPort 1080
 ```
 
-命令行与 MockServer 相同（`mock-server run -p 1080` 与旧式的 `-serverPort 1080` 等价）。见[配置](configuration.md)。
+`mock-server run -p 1080` 与旧式的 `-serverPort 1080` 等价。见[配置](configuration.md)。
 
 ## 构建容器镜像
 
@@ -173,7 +161,7 @@ target/release/mock-server -serverPort 1080
 单独的阶段中构建仪表盘：
 
 ```sh
-make image                 # tags mock-server:latest, :<MockServer version>, :mockserver-<MockServer version>
+make image                 # tags mock-server:latest, :<version>, :mockserver-<version>
 make image IMAGE=mine/mock-server
 docker run --rm -p 1080:1080 mock-server:latest
 ```
@@ -186,9 +174,8 @@ docker run --rm -p 1080:1080 mock-server:latest
 
 两种方式，都无需修改测试代码（`docs/java-launcher.md`）：
 
-- **Testcontainers。** 对该镜像使用 `MockServerContainer`，并声明它可替代 MockServer 的镜像：
+- **Testcontainers。** 对该镜像使用 `MockServerContainer`，并声明它为兼容替代：
   `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`。
-  `make conformance` 就是这样运行 MockServer 的 Java 客户端测试套件的。
 - **在 JVM 中。** `java-launcher/` 是 `org.mock-server:mockserver-netty` 的直接替代品：`ClientAndServer`、JUnit 4 规则、
   JUnit 5 扩展和 Spring 监听器在相同的 API 之后把二进制文件作为进程启动。排除 `mockserver-netty` 并加入该 launcher；
   二进制文件的查找顺序是系统属性 `mockServer.binary`、环境变量 `MOCK_SERVER_BINARY`，然后是 `PATH` 中的

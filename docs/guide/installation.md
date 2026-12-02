@@ -4,75 +4,70 @@
 **English** · [Русский](../i18n/ru/guide/installation.md) · [中文](../i18n/zh/guide/installation.md) · [Español](../i18n/es/guide/installation.md)
 <!-- languages:end -->
 
-mock-server is one static executable, `mock-server`, that behaves as MockServer does on the wire. The simplest way to
-get it is its container image, which holds that executable and nothing else; the other ways are its Helm chart, the
-executable downloaded from a release, and building it from this repository. This page runs the image, downloads the
-binary, builds the binary and the image from source, and says how a Java test suite reaches the server. Every
-command here is one the repository defines (`Makefile`, `Dockerfile`, `Cargo.toml`) or one its release publishes.
+mock-server is one static executable, `mock-server`. You can run it as a container image, install it in Kubernetes
+with its Helm chart, download it from a release, or build it from this repository. This page does each, says how to
+configure the image and check its health, and how a Java test suite reaches the server.
 
-What a release publishes:
+Each release publishes:
 
-- the **container image**, `quay.io/oxidestack/mock-server`, for `linux/amd64` and `linux/arm64`, mirrored to
-  `ghcr.io/oxidestack/mock-server` ([Run the image](#run-the-image));
-- the **Helm chart**, `oci://quay.io/oxidestack/charts/mock-server`, mirrored to ghcr.io
-  ([Helm and Kubernetes](kubernetes.md));
-- on the GitHub release page, the **executable** for Linux and macOS ([Download the binary](#download-the-binary)),
-  the chart's package, the SBOMs, and the signatures and provenance of every file.
+| What | Where | Signed |
+| --- | --- | --- |
+| the container image, for `linux/amd64` and `linux/arm64` | `quay.io/oxidestack/mock-server`, mirrored to `ghcr.io/oxidestack/mock-server` | yes, with SBOMs and build provenance |
+| the Helm chart | `oci://quay.io/oxidestack/charts/mock-server`, mirrored to ghcr.io | yes |
+| the executable for Linux and macOS | the [GitHub release](https://github.com/oxidestack/mock-server/releases) | yes, with SBOMs |
 
-> [!WARNING]
-> **Not in this server.** MockServer is also published as jars and a WAR on Maven Central, as npm and Grunt modules,
-> as a Homebrew formula and as the JVM-less bundle its clients download. Each of those is Java MockServer:
-> `brew install mockserver` and `npx -p mockserver-node mockserver run` start it, not this server. MockServer's
-> clients themselves are used unchanged ([From Java tests](#from-java-tests); [Clients](clients.md) for every language).
+There is no Homebrew formula, npm package or Java archive of this server: `brew install mockserver`,
+`npx mockserver-node` and the `mockserver-netty` jar start a different, Java server. The client libraries are used as
+they are ([Clients](clients.md)), and a Java test suite starts this server as [From Java tests](#from-java-tests)
+shows.
 
 ## Run the image
 
-The image runs the server as a separate container, in any environment with Docker, without installing anything else:
-it holds the one executable, and keeps the running server apart from the rest of the system.
+With [Docker](https://docs.docker.com/get-docker/) installed, one command starts the server:
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-The typical sequence is to install Docker, pull the image, and run the container; how the container is run can be
-changed with ports, environment variables, mounted files and arguments, each below.
+The image holds the executable and nothing else. It listens on one port, `1080`, for mocks, the proxy and the control
+plane, over HTTP, HTTPS and SOCKS alike; `-p` maps it to a port of your machine. To let Docker pick a free one, use `-P`
+and read the port from `docker ps`:
 
-### Install Docker
-
-To install Docker, see [its installation instructions](https://docs.docker.com/get-docker/).
+```sh
+docker run -d --rm -P quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker ps
+```
 
 ### Pull the image
+
+`docker run` pulls an image it does not have; pull to be sure you have the tag's current image:
 
 ```sh
 docker pull quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-This is not strictly needed, as `docker run` pulls an image it does not have; pulling makes sure you have the tag's
-current image.
-
-The image is published to quay.io for `linux/amd64` and `linux/arm64` under one tag, and mirrored, with the same
-digest, signature and attestations, to the GitHub Container Registry:
+The same image, with the same digest, signature and attestations, is mirrored to the GitHub Container Registry:
 
 ```sh
 docker pull ghcr.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-A version follows the MockServer release it matches: `9.2.0` is a drop-in for MockServer 9.2.0's image. A release is
-tagged `<version>`, `mockserver-<version>` (the tag MockServer's own image carries) and `latest`; a release candidate,
-`9.2.0-rc.1`, is tagged only with its version.
+| Tag | Points at |
+| --- | --- |
+| `9.2.0` | the release; its number is the version of the API the server implements, the one the 9.2.0 clients speak |
+| `mockserver-9.2.0` | the same release, under the tag other images of this API carry |
+| `latest` | the newest release |
+| `9.2.0-rc.1` | a release candidate, tagged with its version only |
 
-> [!WARNING]
-> **Not in this server.** MockServer's image comes from Docker Hub (`mockserver/mockserver`), GHCR and AWS ECR Public,
-> in variants: `-graaljs`, `-http3`, `clustered-`, `-aot` and snapshot tags. This image is on quay.io and ghcr.io only,
-> and has one variant: HTTP/3 and clustering are in every image, and there is no GraalJS (a JavaScript template fails
-> here as on MockServer's standard image).
+There is one image: HTTP/3 and clustering are in it, and there is no variant to choose. It has no JavaScript engine,
+so a JavaScript response template fails ([Response templates](response-templates.md)).
 
 ### Verifying an image
 
 Every released image is signed with [cosign](https://docs.sigstore.dev/cosign/overview/), keyless, by the release
 workflow of `oxidestack/mock-server`, and carries its SLSA build provenance and an SPDX SBOM per architecture as
-attestations. There is no public key to download: the signature names the workflow that made it. With
-[cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and the [GitHub CLI](https://cli.github.com/):
+attestations. There is no key to download: the signature names the workflow that made it. With cosign and the
+[GitHub CLI](https://cli.github.com/):
 
 ```sh
 cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
@@ -81,373 +76,216 @@ cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
 gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxidestack/mock-server
 ```
 
-A successful `cosign verify` prints the verified signature and exits with status 0. The same commands verify the
-ghcr.io copy (`ghcr.io/oxidestack/mock-server:9.2.0-rc.1`). Each release's GitHub page carries the commands for its
-version, and its SBOMs as files.
+A good signature is printed, and `cosign` exits with `0`. The same commands check the ghcr.io copy. Each release's
+GitHub page has the commands for its version, and its SBOMs as files.
 
-### Run the container
+### Configure the server
 
-```sh
-docker run -d --rm -P quay.io/oxidestack/mock-server:9.2.0-rc.1
-```
-
-`-P` maps every port the image exposes (`1080`) to a free port of the host. `docker ps` shows which:
+Every [configuration property](configuration.md) `mockserver.<name>` is also the environment variable
+`MOCKSERVER_<NAME>`:
 
 ```sh
-docker ps
+docker run -d --rm -p 1090:1090 -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_SERVER_PORT=1090 \
+  quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-### No interactive shell
-
-The image is `FROM scratch`: the executable, the licences, and an empty `/config` owned by the server's user. There is
-no shell and no package manager, so `docker exec <name> sh` does not work; `docker exec <name> /mock-server
-healthcheck` does. Nothing else in the image can be attacked or needs patching.
-
-### Configure port mapping
-
-The image exposes one port:
-
-- `serverPort` `1080`, for mocks, the proxy and the control plane, over HTTP, HTTPS and SOCKS alike.
-
-Map a host port to it with `-p <host port>:<container port>`:
+For more than a few, write a properties file. The image reads `/config/mockserver.properties` when it exists; mount
+it, and the files it names (expectation initialisers, your own CA, certificate and key), into `/config`:
 
 ```sh
-docker run -d --rm -p <serverPort>:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-For example:
-
-```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
-```
+The server runs as user `65532:65532`, not as root, so the mounted files must be readable by it
+(`chmod o+r mockserver.properties`).
 
 ### HTTP/3
 
-The image serves HTTP/3: set `MOCKSERVER_HTTP3_PORT` and publish that port as **UDP**:
+HTTP/3 runs over UDP, on a port of its own. Set `MOCKSERVER_HTTP3_PORT` and publish that port as UDP:
 
 ```sh
 docker run -d --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 \
   quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-If the server cannot open the HTTP/3 port, it does not start: it exits with the reason instead of running without
-HTTP/3.
-
-> [!NOTE]
-> **Only in this server.** Every image serves HTTP/3; there is no `-http3` tag to switch to, nor one being retired.
-
-### Environment variables
-
-The server is configured through environment variables as MockServer's image is: ports, the log level and every
-[configuration property](configuration.md), each `mockserver.<name>` as `MOCKSERVER_<NAME>`. For example:
-
-```sh
-docker run -d --rm -p 1090:1090 --env MOCKSERVER_LOG_LEVEL=TRACE --env MOCKSERVER_SERVER_PORT=1090 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
-```
-
-`MOCKSERVER_MAX_LLM_CONVERSATION_BODY_SIZE` caps the request body that conversation-aware LLM matchers parse (default
-1 MiB, clamped to 16 KiB to 64 MiB), as in MockServer.
+A server that cannot open its HTTP/3 port does not start: it exits with the reason ([HTTP/3](http3.md)).
 
 ### Memory
 
-There is no JVM: no heap to size and no garbage collector to choose. Resident memory grows with what the server
-holds: the retained log entries above all (about 4.6 KiB each), expectations, bodies and open connections. The number
-of retained log entries, `MOCKSERVER_MAX_LOG_ENTRIES`, defaults, as MockServer's does, to a figure derived from the
-heap MockServer's image would have in the same container (45% of the container's memory limit, or of the machine's
-memory without one), with a ceiling of 250,000. Run the container with an explicit memory limit, and set
-`MOCKSERVER_MAX_LOG_ENTRIES` to what that limit allows; the chart's default limit is 512 MiB. The
-[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has the measured figures, with their machine
-and load, and [Operations](operations.md#memory) the rest.
+There is no JVM: no heap to size and no garbage collector to choose. The server's memory grows with what it holds,
+above all the retained log entries (about 4.6 KiB each), then expectations, bodies and open connections. The number of
+log entries kept, `MOCKSERVER_MAX_LOG_ENTRIES`, defaults to a figure derived from the container's memory limit (or the
+machine's memory without one), at most 250,000. Give the container a memory limit and set the entries to what it
+allows; the chart's default limit is 512 MiB:
 
 ```sh
-docker run -d --rm -p 1080:1080 --memory=512m --env MOCKSERVER_MAX_LOG_ENTRIES=50000 \
+docker run -d --rm -p 1080:1080 --memory=512m -e MOCKSERVER_MAX_LOG_ENTRIES=50000 \
   quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-> [!WARNING]
-> **Differs from MockServer.** `JAVA_TOOL_OPTIONS` and the other JVM options have no JVM to configure here. A container
-> started with them prints one warning, `JVM-only settings have no effect in mock-server: [...]`, and runs. The heap
-> flags (`-Xmx`, `-XX:MaxRAMPercentage=` and the like) are still read to size the defaults MockServer derives from the
-> heap, and `-XX:ActiveProcessorCount=` the ones it derives from the processors; a collector choice is accepted and
-> has nothing to choose. See [the divergences](../divergences.md) ("Startup with JVM-only input").
-
-If the server becomes slow or unresponsive under sustained load, see [Troubleshooting](troubleshooting.md) and
-[Operations](operations.md#memory).
+`JAVA_TOOL_OPTIONS` and the other JVM options have nothing to configure. A container started with them prints one
+warning, `JVM-only settings have no effect in mock-server: [...]`, and runs; heap flags (`-Xmx`,
+`-XX:MaxRAMPercentage=`) and `-XX:ActiveProcessorCount=` are still read, to size the defaults that depend on memory and
+processors ([divergences](../divergences.md), "Startup with JVM-only input"). The
+[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page has measured figures, and
+[Operations](operations.md#memory) the rest.
 
 ### Modifying the default command
 
-The image's entry point is the executable with the properties file's location, and its command is empty:
+The image's entry point is the executable with the properties file's location; its command is empty:
 
 ```text
 ENTRYPOINT ["/mock-server", "-Dmockserver.propertyFile=/config/mockserver.properties"]
 CMD []
 ```
 
-`SERVER_PORT` is `1080` in the image. Arguments after the image name are the server's command line, as with
-MockServer's image:
+Arguments after the image name are the server's command line:
 
 ```sh
-docker run --rm --name mockserver -p 1080:1090 quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  -logLevel INFO -serverPort 1090 -proxyRemotePort 443 -proxyRemoteHost mock-server.com
+docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.2.0-rc.1 \
+  -logLevel INFO -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
 ```
 
-To override the entry point itself (a Dockerfile `ENTRYPOINT`, a Compose `entrypoint:` list, a Kubernetes `command:`
-list), start from the one the image has, which `docker inspect` prints:
+If you replace the entry point itself (a Dockerfile `ENTRYPOINT`, a Compose `entrypoint:`, a Kubernetes `command:`),
+start from the image's, which `docker inspect --format '{{json .Config.Entrypoint}}'` prints, and keep
+`-Dmockserver.propertyFile=/config/mockserver.properties` in it, or a mounted properties file is no longer read.
 
-```sh
-docker inspect --format '{{json .Config.Entrypoint}}' quay.io/oxidestack/mock-server:9.2.0-rc.1
-```
+### Add plugins
 
-Keep `-Dmockserver.propertyFile=/config/mockserver.properties` in it: without it, a `mockserver.properties` mounted
-in `/config` is no longer read. Passing arguments as the command, as above, needs no override at all.
-
-### Adding plugins
-
-Every image loads callback plugins from `/libs` and `/extensions` (`MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`),
-so you can add your own without building a new image. Mount the folder read-only:
+The image loads [callback plugins](../callback-plugins.md), WASM modules (`.wasm`), from `/libs` and `/extensions`
+(`MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`). Mount a folder of them read-only:
 
 ```sh
 docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
-When nothing is mounted there, the image starts as it always does. Each plugin is reported on the console when it is
-loaded, and one that fails to load is reported and skipped ([Operations](operations.md#callback-plugins)).
+Each plugin is named on the console as it loads; one that fails is reported and skipped
+([Operations](operations.md#callback-plugins)). The server loads no Java classes: a jar in either folder is named on
+the console and ignored, a class callback names a callback a plugin provides, and an extension class named by
+`MOCKSERVER_EXTENSIONS` stops start-up. Files a property names, such as an OpenAPI document or a file body, come from
+the file system or the folders of `MOCK_SERVER_CLASS_PATH` ([divergences](../divergences.md), "Where callback classes
+come from").
 
-> [!WARNING]
-> **Not in this server.** MockServer loads Java extension classes from jars in `/extensions`, named by
-> `MOCKSERVER_EXTENSIONS`. This server loads no Java classes: a jar there is named on the console and ignored, and a
-> named extension class refuses start-up as MockServer refuses one that is not on its class path. The static image
-> loads WASM plugins (`.wasm`), not native ones. See [the divergences](../divergences.md) ("Where extension classes
-> come from") and the [callback plugins](../callback-plugins.md).
+### No interactive shell
 
-### Detailed configuration
-
-The image reads `/config/mockserver.properties` when it exists. Mount that file, and the files it names (expectation
-initialisers, your own TLS CA, certificate or private key), into `/config`. For example, to use the files in the
-current directory:
-
-```sh
-docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1080
-```
-
-[Configuration](configuration.md) lists every property. The server runs as the user `65532:65532`, not as root, so
-the mounted files must be readable by that user:
-
-```sh
-chmod o+r "$(pwd)/mockserver.properties"
-```
-
-### Extending the class path
-
-MockServer's image adds every jar in `/libs` to its class path, for class callbacks and expectation initializer
-classes. Here `/libs` holds callback plugins, as `/extensions` does: a class callback names a callback a plugin
-provides ([callback plugins](../callback-plugins.md)).
-
-```sh
-docker run -v "$(pwd)/plugins:/libs:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1080
-```
-
-> [!WARNING]
-> **Differs from MockServer.** Jars in `/libs` are not loaded: there is no class path. Callback classes come from the
-> callback plugins, and resources a property names (an OpenAPI spec, a file body) from the file system or the roots of
-> `MOCK_SERVER_CLASS_PATH`. See [the divergences](../divergences.md) ("Where callback classes come from", "Where
-> class-path resources come from").
+The image is `FROM scratch`: the executable, the licences and an empty `/config`. There is no shell and no package
+manager, so `docker exec <name> sh` fails, and `docker exec <name> /mock-server healthcheck` works. Nothing else in the
+image can be attacked or needs patching.
 
 ### Health checks
 
-The image has a `HEALTHCHECK` that asks the server itself whether it serves requests. There is no shell and no
-`curl` in it, so the check is the executable's own `healthcheck` subcommand:
+The image's `HEALTHCHECK` asks the server whether it serves requests, with the executable's own subcommand:
 
 ```text
 HEALTHCHECK --interval=5s --timeout=3s CMD ["/mock-server", "healthcheck"]
 ```
 
-It sends `PUT /mockserver/status` over plain HTTP to `localhost`, on the first port of `MOCKSERVER_SERVER_PORT`, else
-of `SERVER_PORT`, else `1080`, and reports healthy when the answer is 200. If you set the port another way
-(`-serverPort` on the command line, `mockserver.serverPort` in a properties file), set `SERVER_PORT` to the same value
-too, so the check asks the right port. Docker reports the container healthy once the server is ready for requests.
+It sends `PUT /mockserver/status` over plain HTTP to `localhost`, on the first port of `MOCKSERVER_SERVER_PORT`, else of
+`SERVER_PORT`, else `1080`, and is healthy on `200`. If you set the port another way (`-serverPort`, a properties
+file), set `SERVER_PORT` to it too. The server starts in milliseconds, so there is no start period.
 
-> [!WARNING]
-> **Differs from MockServer.** MockServer's image runs `/mockserver-healthcheck` every 10 s, with a 5 s timeout and a
-> 120 s start period. This image runs `/mock-server healthcheck` every 5 s with a 3 s timeout, and has no start period:
-> it starts in milliseconds. See [the divergences](../divergences.md) ("The image's `HEALTHCHECK`").
-
-#### With Docker Compose
-
-The health check works with Compose's `depends_on` conditions:
+With Docker Compose, wait for it with `depends_on`:
 
 ```yaml
 services:
-  mockserver:
+  mock-server:
     image: quay.io/oxidestack/mock-server:9.2.0-rc.1
     ports:
       - "1080:1080"
-
   app:
     image: my-app:latest
     depends_on:
-      mockserver:
+      mock-server:
         condition: service_healthy
 ```
 
-To override or turn off the built-in check, use the service's `healthcheck` key.
-
-#### Kubernetes liveness and readiness probes
-
-In Kubernetes, use `httpGet` probes, with the liveness path turned on:
+In Kubernetes, use HTTP probes. The readiness path, `/mockserver/ready`, answers `503` until the expectation
+initialisers and OpenAPI seeding are done, then `200`. The liveness path is off until `MOCKSERVER_LIVENESS_HTTP_GET_PATH`
+names one; without it, the probe's path answers `404`:
 
 ```yaml
 containers:
-  - name: mockserver
+  - name: mock-server
     image: quay.io/oxidestack/mock-server:9.2.0-rc.1
     ports:
       - containerPort: 1080
     env:
       - name: MOCKSERVER_LIVENESS_HTTP_GET_PATH
-        value: "/liveness/probe"
+        value: /liveness/probe
     livenessProbe:
-      httpGet:
-        path: /liveness/probe
-        port: 1080
-      initialDelaySeconds: 10
+      httpGet: { path: /liveness/probe, port: 1080 }
       periodSeconds: 5
     readinessProbe:
-      httpGet:
-        path: /mockserver/ready
-        port: 1080
-      initialDelaySeconds: 5
+      httpGet: { path: /mockserver/ready, port: 1080 }
       periodSeconds: 5
 ```
 
-`MOCKSERVER_LIVENESS_HTTP_GET_PATH` must be set, as above, for the liveness probe to work: the path is empty (off) by
-default, and without it `/liveness/probe` answers 404. The readiness probe's `/mockserver/ready` is built in and needs
-no setting: it answers 503 until the expectation initialisers and OpenAPI seeding are done, then 200, so no traffic
-reaches the pod before its seeded mocks exist. The [chart](kubernetes.md) sets both probes.
-
-#### Amazon ECS
-
-An ECS task uses the image's `HEALTHCHECK` by itself. To configure one explicitly, call the executable, since there is
-no shell for a `CMD-SHELL` command:
+The [chart](kubernetes.md) sets both. Amazon ECS uses the image's `HEALTHCHECK` by itself; to set one, call the
+executable, since there is no shell for `CMD-SHELL`:
 
 ```json
 {
   "containerDefinitions": [{
-    "name": "mockserver",
+    "name": "mock-server",
     "image": "quay.io/oxidestack/mock-server:9.2.0-rc.1",
     "healthCheck": {
       "command": ["CMD", "/mock-server", "healthcheck"],
       "interval": 10,
       "timeout": 5,
-      "retries": 3,
-      "startPeriod": 120
+      "retries": 3
     }
   }]
 }
 ```
 
-The liveness path and the other properties are in [Configuration](configuration.md).
-
 ## Docker Compose
 
-The server runs under [Docker Compose](https://docs.docker.com/compose/) as a service:
+The server is a service like any other. Configure it through the environment, the command line or a mounted folder:
 
 ```yaml
 services:
-  mockserver:
+  mock-server:
     image: quay.io/oxidestack/mock-server:9.2.0-rc.1
     ports:
       - "1080:1080"
     environment:
       MOCKSERVER_LOG_LEVEL: INFO
-```
-
-MockServer's repository has ready-to-run recipes, one directory each (mock from an OpenAPI spec, a record and replay
-proxy, a contract-validating proxy, a chaos proxy), in
-[`examples/docker-compose`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples/docker-compose);
-they name MockServer's image, and run this one with `image:` changed to it.
-
-The image has an entry point, so the command line is the service's `command`:
-
-```yaml
-services:
-  mockServer:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
-    command: -logLevel DEBUG -serverPort 1090 -proxyRemotePort 80 -proxyRemoteHost www.mock-server.com
-    ports:
-      - 1080:1090
-```
-
-or the environment:
-
-```yaml
-services:
-  mockServer:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
-    ports:
-      - 1080:1090
-    environment:
-      MOCKSERVER_SERVER_PORT: 1090
-      MOCKSERVER_MAX_EXPECTATIONS: 100
-      MOCKSERVER_MAX_HEADER_SIZE: 8192
-      MOCKSERVER_MAX_LLM_CONVERSATION_BODY_SIZE: 1048576
-```
-
-or a mounted properties file or expectation initialiser:
-
-```yaml
-services:
-  mockServer:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
-    ports:
-      - 1080:1080
-    environment:
-      MOCKSERVER_PROPERTY_FILE: /config/mockserver.properties
-      MOCKSERVER_INITIALIZATION_JSON_PATH: /config/initializerJson.json
+      MOCKSERVER_MAX_EXPECTATIONS: 1000
+      MOCKSERVER_INITIALIZATION_JSON_PATH: /config/expectations.json
     volumes:
-      - type: bind
-        source: .
-        target: /config
+      - ./mock-server:/config:ro
 ```
 
-To seed the server from an OpenAPI specification, mount it and set `MOCKSERVER_INITIALIZATION_OPENAPI_PATH`:
+To seed it from an OpenAPI document in the same folder, set `MOCKSERVER_INITIALIZATION_OPENAPI_PATH:
+/config/inventory.yaml` instead ([OpenAPI and WSDL](openapi.md)). As a command, the arguments follow the entry point:
 
 ```yaml
 services:
-  mockServer:
+  mock-server:
     image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    command: -logLevel DEBUG -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
     ports:
-      - 1080:1080
-    environment:
-      MOCKSERVER_INITIALIZATION_OPENAPI_PATH: /config/petstore.yaml
-    volumes:
-      - type: bind
-        source: .
-        target: /config
+      - "1080:1090"
 ```
 
-Any `mockserver.*` property is the environment variable `MOCKSERVER_<NAME>` ([Configuration](configuration.md)).
+[Running the server](running.md) has more set-ups, such as a recording proxy and a seeded mock.
 
 ## Kubernetes
 
-The chart, `charts/mock-server`, is published with each release as an OCI chart of the same version, signed as the
-image is, and mirrored to `oci://ghcr.io/oxidestack/charts/mock-server`:
+The chart installs the server in any cluster:
 
 ```sh
 helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0-rc.1 \
   --namespace mock-server --create-namespace
 ```
 
-Its values are named as in MockServer's chart, and MockServer's own chart runs this image too.
-[Helm and Kubernetes](kubernetes.md) has the rest: verifying the chart, its configuration, persistence, TLS,
-clustering, and reaching the server.
+[Helm and Kubernetes](kubernetes.md) covers its configuration, persistence, TLS, clustering and how to reach the server.
 
 ## Download the binary
 
-Every release attaches the `mock-server` executable to its
-[GitHub release](https://github.com/oxidestack/mock-server/releases): the image's own binary for Linux, static (musl)
-with no runtime dependency, and the same build for macOS, the dashboard embedded in each. It runs without Docker: in
-CI, on a developer's machine, on a VM.
+Every release attaches the executable to its [GitHub release](https://github.com/oxidestack/mock-server/releases): for
+Linux the image's own static (musl) build, which needs nothing else installed, and the same build for macOS, each with
+the dashboard embedded. It runs without Docker: in CI, on a laptop, on a VM.
 
 | Target | Platform |
 |---|---|
@@ -458,8 +296,8 @@ CI, on a developer's machine, on a VM.
 
 Each archive, `mock-server-<version>-<target>.tar.gz`, holds the executable with its `LICENSE`, `NOTICE` and
 `DASHBOARD-THIRD-PARTY-NOTICES.txt`. Beside it are its SHA-256 sum (`.sha256`), its signature (`.sigstore.json`) and
-its SBOMs (`.spdx.json`, `.cdx.json`, named after the archive without `.tar.gz`). Download the archive, its sum and
-its signature:
+its SBOMs (`.spdx.json`, `.cdx.json`, named after the archive without `.tar.gz`). Download the archive, its sum and its
+signature:
 
 ```sh nocheck
 VERSION=9.2.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
@@ -469,8 +307,8 @@ curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
 curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sigstore.json"
 ```
 
-Check the sum, then the signature, as for the image ([Verifying an image](#verifying-an-image)): keyless, made by the
-release workflow at the version's tag. `gh attestation verify` checks the build provenance GitHub keeps for it.
+Check the sum, then the signature, which, as for the image, is keyless and made by the release workflow at the
+version's tag; `gh attestation verify` checks the build provenance GitHub keeps for it:
 
 ```sh nocheck
 sha256sum -c "mock-server-$VERSION-$TARGET.tar.gz.sha256"   # macOS: shasum -a 256 -c
@@ -481,24 +319,22 @@ cosign verify-blob "mock-server-$VERSION-$TARGET.tar.gz" \
 gh attestation verify "mock-server-$VERSION-$TARGET.tar.gz" --repo oxidestack/mock-server
 ```
 
-Unpack and start it:
+Unpack it and start it:
 
 ```sh nocheck
 tar -xzf "mock-server-$VERSION-$TARGET.tar.gz"
-"./mock-server-$VERSION-$TARGET/mock-server" -serverPort 1080
+"./mock-server-$VERSION-$TARGET/mock-server" run -p 1080
 ```
 
-The command line is MockServer's ([Running the server](running.md#running-from-the-command-line)). The macOS binary
-is not notarized by Apple: downloaded with `curl` it runs as is, while a browser's download is quarantined until
-`xattr -d com.apple.quarantine` is run on the executable.
+The macOS build is not notarised by Apple. Downloaded with `curl`, it runs as it is; a browser's download is
+quarantined until you run `xattr -d com.apple.quarantine` on the executable. [Running the
+server](running.md#running-from-the-command-line) covers the command line.
 
 ## Build the binary
 
-The source is in git, at [oxidestack/mock-server](https://github.com/oxidestack/mock-server) on GitHub, which also
-holds its [issues](https://github.com/oxidestack/mock-server/issues), feature requests, pull requests and
-[releases](https://github.com/oxidestack/mock-server/releases).
-
-You need a Rust toolchain (the dependency versions are locked in `Cargo.lock`) and the git submodules:
+The source is at [oxidestack/mock-server](https://github.com/oxidestack/mock-server) on GitHub, with its
+[issues](https://github.com/oxidestack/mock-server/issues), pull requests and
+[releases](https://github.com/oxidestack/mock-server/releases). You need a Rust toolchain and the git submodules:
 
 ```sh
 git clone --recursive https://github.com/oxidestack/mock-server.git
@@ -507,88 +343,66 @@ cargo build --release
 ```
 
 In a clone made without `--recursive`, run `git submodule update --init` once. The executable is
-`target/release/mock-server`. The MockServer dashboard (`/mockserver/dashboard`) is embedded into the binary by
-`build.rs`; without the UI bundle the binary answers that path with 404. `make dashboard` builds the bundle (node 22
-and the `upstream/mockserver` submodule). When the submodule and node 22 are there, `build.rs` builds it by itself;
-otherwise it warns and embeds none (`Makefile`, target `dashboard`).
-
-Start it:
-
-```sh
-target/release/mock-server -serverPort 1080
-```
-
-The command line is MockServer's (`mock-server run -p 1080` and the legacy `-serverPort 1080` are the same). See
-[Running the server](running.md#running-from-the-command-line) and [Configuration](configuration.md).
+`target/release/mock-server`; start it with `target/release/mock-server run -p 1080` (the older form,
+`-serverPort 1080`, works too). `build.rs` embeds the dashboard (`/mockserver/dashboard`) when node 22 and the
+`upstream/mockserver` submodule are there, and otherwise warns and embeds none, so the path answers `404`;
+`make dashboard` builds it on its own.
 
 ### Copy the binary out of the image
 
-The image's executable is static (musl, Linux), so it runs on any Linux host of its architecture without the image:
+The image's executable is static, so it runs on any Linux host of its architecture without Docker:
 
 ```sh
 docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.2.0-rc.1
 docker cp mock-server-copy:/mock-server ./mock-server
 docker rm mock-server-copy
-./mock-server -serverPort 1080
+./mock-server run -p 1080
 ```
 
 ## Build the container image
 
-`make image` builds the `Dockerfile` for your machine's architecture. The image is `FROM scratch`, holds the one
-binary, runs as user 65532, and builds the dashboard in its own stage:
+`make image` builds the `Dockerfile` for your machine's architecture, with the dashboard built in a stage of its own:
 
 ```sh
-make image                 # tags mock-server:latest, :<MockServer version>, :mockserver-<MockServer version>
+make image                    # tags mock-server:latest, :<version> and :mockserver-<version>
 make image IMAGE=mine/mock-server
 docker run --rm -p 1080:1080 mock-server:latest
 ```
 
-`make image` also builds the `clustered` target as `clustered-latest` and `clustered-<version>`: the same image whose
-only difference is the value of `MOCKSERVER_DASHBOARD_ANALYTICS_DISTRIBUTION` (`Dockerfile`; clustering itself is in
-every image). The release publishes the plain image only.
+It also builds the `clustered` target, as `clustered-latest` and `clustered-<version>`: the same image with another
+value of `MOCKSERVER_DASHBOARD_ANALYTICS_DISTRIBUTION`. Releases publish the plain image only.
 
-What the image sets (`Dockerfile`):
-
-| | |
+| What the image sets | |
 |---|---|
 | Port | `SERVER_PORT=1080`, `EXPOSE 1080` |
 | Entry point | `/mock-server -Dmockserver.propertyFile=/config/mockserver.properties` |
 | User | `65532:65532`, which owns `/config` |
-| Callback plugins | `MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions` (see [Operations](operations.md)) |
+| Callback plugins | `MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions` |
 | Health check | `/mock-server healthcheck` every 5 s, 3 s timeout |
 | Licences | `/licenses/` (`LICENSE`, `NOTICE`, `DASHBOARD-THIRD-PARTY-NOTICES.txt`) |
 
 ## From Java tests
 
-Two routes, both without changing test code (`docs/java-launcher.md`):
+Two ways, neither changing test code:
 
-- **Testcontainers.** Use `MockServerContainer` with the image, declared as a substitute for MockServer's:
+- **Testcontainers.** Use `MockServerContainer` with this image, declared a substitute for the one it expects:
   `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
-  `make conformance` runs MockServer's Java client suite this way; [Testcontainers](testcontainers.md) covers every
-  language's module.
-- **In the JVM.** `java-launcher/` is a drop-in for `org.mock-server:mockserver-netty`: `ClientAndServer`, the JUnit 4
-  rule, the JUnit 5 extension and the Spring listener start the binary as a process behind the same API. Exclude
-  `mockserver-netty` and add the launcher; the lookup of the binary is the `mockServer.binary` system property, the
-  `MOCK_SERVER_BINARY` environment variable, then `mock-server` on `PATH`. `make java-launcher` runs its tests and
-  installs it into the local Maven repository; the artifact is not published yet. The limits are listed in
-  `docs/java-launcher.md`, and [Running the server](running.md#client-api-starting-and-stopping) shows each entry
-  point.
+  [Testcontainers](testcontainers.md) covers every language.
+- **Inside the JVM.** The `java-launcher/` module stands in for `org.mock-server:mockserver-netty`: `ClientAndServer`,
+  the JUnit 4 rule, the JUnit 5 extension and the Spring listener start the binary as a process behind the same API.
+  Exclude `mockserver-netty` and add the launcher; it finds the binary through the `mockServer.binary` system
+  property, then the `MOCK_SERVER_BINARY` environment variable, then `mock-server` on the `PATH`. It is not published
+  yet: `make java-launcher` tests it and installs it into your local Maven repository. [Running the
+  server](running.md#client-api-starting-and-stopping) shows each entry point, and `docs/java-launcher.md` its limits.
 
-## Verify
+## Check that it runs
 
 ```sh
-curl -s -X PUT localhost:1080/mockserver/status
+curl -s -X PUT http://localhost:1080/mockserver/status
 ```
 
-answers a JSON body naming the listening ports. In a container, `docker exec <name> /mock-server healthcheck` exits 0
-when that request answers 200 (`src/main.rs`, `healthcheck`).
+answers with the version and the ports the server listens on. In a container, `docker exec <name> /mock-server
+healthcheck` exits `0` when that request answers `200`.
 
-Next: [Configuration](configuration.md), [API](api.md), [Operations](operations.md), [Troubleshooting](troubleshooting.md).
-
----
-
-*Derived from MockServer's documentation, [Downloads](https://www.mock-server.com/where/downloads.html),
-[Docker](https://www.mock-server.com/where/docker.html) and
-[Source Control](https://www.mock-server.com/where/github.html), © the MockServer authors, licensed under the
-[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and changed for mock-server; the changes are
-licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+Next: [Getting started](getting-started.md), [Configuration](configuration.md), [Operations](operations.md),
+[Troubleshooting](troubleshooting.md).

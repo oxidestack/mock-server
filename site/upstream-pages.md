@@ -205,6 +205,5 @@ gone, and `pages.py --strict` passes.
 - `docs/guide/ai-protocol-mocking.md`
 - `docs/guide/ai-traffic-inspection.md`
 - `docs/guide/ai-optimisation.md`
-- `docs/guide/installation.md`
 - `docs/guide/kubernetes.md`
 - `docs/guide/api-collections.md`

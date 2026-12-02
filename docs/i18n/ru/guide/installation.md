@@ -5,8 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/installation.md: c9c1323a95fd -->
 
-mock-server — один статический исполняемый файл `mock-server`, который на уровне протокола ведёт себя как
-MockServer. Эта страница запускает его образ, собирает его из исходников и описывает, как к нему подключается набор
+mock-server — один статический исполняемый файл `mock-server`. Эта страница запускает его образ, собирает его из исходников и описывает, как к нему подключается набор
 Java-тестов. Каждая команда здесь определена в репозитории (`Makefile`, `Dockerfile`, `Cargo.toml`) или публикуется
 его выпуском.
 
@@ -17,12 +16,11 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 ```
 
 Образ публикуется на quay.io для `linux/amd64` и `linux/arm64` под одним тегом и зеркалируется — с тем же
-дайджестом, подписью и аттестациями — в `ghcr.io/oxidestack/mock-server`. Версия следует выпуску MockServer, которому
-она соответствует: `9.2.0` заменяет образ MockServer 9.2.0. Выпуск получает теги `<version>`, `mockserver-<version>`
-(тег, который несёт собственный образ MockServer) и `latest`; кандидат в выпуск, `9.2.0-rc.1`, — только тег своей
+дайджестом, подписью и аттестациями — в `ghcr.io/oxidestack/mock-server`. Номер версии — версия API, который реализует
+сервер. Выпуск получает теги `<version>`, `mockserver-<version>` и `latest`; кандидат в выпуск, `9.2.0-rc.1`, — только тег своей
 версии.
 
-Аргументы после имени образа — это аргументы сервера, как и у образа MockServer:
+Аргументы после имени образа — это аргументы сервера:
 `docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1081`.
 
 Что задаёт образ (`Dockerfile`):
@@ -84,18 +82,6 @@ seccomp среды выполнения по умолчанию, с лимито
 `app.persistence` хранит ожидания на томе, `app.tls` даёт всем репликам один CA, а `networkPolicy`, выключенная по
 умолчанию, потому что mock-сервер ходит туда, куда велят его ожидания, пропускает только указанных вами соседей. Все
 значения перечислены в README чарта (`charts/mock-server/README.md`).
-
-Значения названы так же, как в чарте MockServer, поэтому файл значений, написанный для того чарта, устанавливает и
-этот; раздел README «Coming from MockServer's chart» перечисляет отличия (Service типа `ClusterIP`, а не `NodePort`;
-sidecar и admission webhook в него пока не входят). Собственный чарт MockServer по-прежнему работает с этим образом
-через `image.repositoryNameAndTag`, и контейнерные сценарии (`make container-tests`) запускают его именно так:
-
-```sh
-helm repo add mockserver https://www.mock-server.com
-helm upgrade --install --namespace mockserver --create-namespace \
-  --set image.repositoryNameAndTag=quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  mockserver mockserver/mockserver
-```
 
 `make chart-lint` запускает проверки чарта, а `make chart-kind KIND_IMAGE=<образ>` устанавливает его во временный
 кластер kind. У admission webhook есть свой крейт и образ, его собирает `make webhook-image` (`k8s-webhook/`); он пока
@@ -161,7 +147,7 @@ cargo build --release
 ```
 
 В клоне, сделанном без `--recursive`, один раз выполните `git submodule update --init`. Исполняемый файл —
-`target/release/mock-server`. Панель MockServer (`/mockserver/dashboard`) встраивается в бинарный файл скриптом
+`target/release/mock-server`. Панель (`/mockserver/dashboard`) встраивается в бинарный файл скриптом
 `build.rs`; без пакета UI на этот путь бинарный файл отвечает 404. `make dashboard` собирает пакет (нужны node 22 и
 подмодуль `upstream/mockserver`). Если подмодуль и node 22 есть, `build.rs` собирает его сам; иначе он выводит
 предупреждение и ничего не встраивает (`Makefile`, цель `dashboard`).
@@ -172,7 +158,7 @@ cargo build --release
 target/release/mock-server -serverPort 1080
 ```
 
-Командная строка — как у MockServer (`mock-server run -p 1080` и прежний `-serverPort 1080` равнозначны). См.
+`mock-server run -p 1080` и прежний `-serverPort 1080` равнозначны. См.
 [Конфигурацию](configuration.md).
 
 ## Сборка образа контейнера
@@ -181,7 +167,7 @@ target/release/mock-server -serverPort 1080
 бинарный файл, работает от пользователя 65532, а панель собирает в своей отдельной стадии:
 
 ```sh
-make image                 # tags mock-server:latest, :<MockServer version>, :mockserver-<MockServer version>
+make image                 # tags mock-server:latest, :<version>, :mockserver-<version>
 make image IMAGE=mine/mock-server
 docker run --rm -p 1080:1080 mock-server:latest
 ```
@@ -194,10 +180,8 @@ docker run --rm -p 1080:1080 mock-server:latest
 
 Два пути, оба без изменения кода тестов (`docs/java-launcher.md`):
 
-- **Testcontainers.** Используйте `MockServerContainer` с этим образом, объявив его совместимой заменой образа
-  MockServer:
+- **Testcontainers.** Используйте `MockServerContainer` с этим образом, объявив его совместимой заменой:
   `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
-  `make conformance` запускает набор тестов Java-клиента MockServer именно так.
 - **В JVM.** `java-launcher/` — замена `org.mock-server:mockserver-netty`: `ClientAndServer`, правило JUnit 4,
   расширение JUnit 5 и слушатель Spring запускают бинарный файл как процесс за тем же API. Исключите
   `mockserver-netty` и добавьте лаунчер; бинарный файл ищется по системному свойству `mockServer.binary`, затем по
