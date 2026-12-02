@@ -172,7 +172,7 @@ programs, one folder per client or interface, each with a `README.md` that says 
 output to expect. They talk to a server on `localhost:1080`: start this one there first.
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The scripts of `curl/`, `json/` and `chaos/` read the server's address from `MOCKSERVER_URL`; set it to

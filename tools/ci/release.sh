@@ -7,8 +7,8 @@
 #   sh tools/ci/release.sh check <tag>
 #       The tag's version (publish-image.sh's rule) on stdout. For a release (no `-`) the tree must already say it:
 #       Cargo.toml's version, and scripts/release-check.sh's rule: a `## [<version>]` section in CHANGELOG.md and, when
-#       that section has Action required, a `## Upgrading to <version>` section in docs/guide/upgrading.md. A
-#       pre-release needs none of them. (The chart's version and appVersion are the tag's, stamped by `chart`.)
+#       that section has Action required, a `## Upgrading to <version>` section in docs/guide/upgrading.md, and the
+#       install instructions naming the version (tools/docs/image_tag.py --check). A pre-release needs none of them. (The chart's version and appVersion are the tag's, stamped by `chart`.)
 #   sh tools/ci/release.sh on-main <owner/repo> <sha>
 #       Exit 0 when <sha> is on the default branch (`main` contains it), so a tag on a side branch publishes nothing.
 #   sh tools/ci/release.sh wait-ci <owner/repo> <sha> [<minutes>]
@@ -211,6 +211,7 @@ check)
 			rc=1
 		}
 		sh "$ROOT/scripts/release-check.sh" "$1" > /dev/null || rc=1
+		python3 "$ROOT/tools/docs/image_tag.py" --check >&2 || rc=1
 		[ $rc -eq 0 ] || exit 1
 		;;
 	esac

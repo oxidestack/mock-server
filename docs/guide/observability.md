@@ -20,7 +20,7 @@ Start the server with [`metricsEnabled`](configuration.md#enable-metrics) and sc
 answers in Prometheus text format (and `404` while metrics are off):
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.0
 ```
 
 After a request for the inventory service's item 42, the request counters show it:
@@ -108,7 +108,7 @@ the release whose API the server answers, so dashboards that read them keep work
 
 ```text
 mock_server_build_info{artifact_id="mockserver-core",git_hash="789142c1",group_id="org.mock-server",major_minor_version="9.2",version="9.2.0"} 1.0
-mock_server_native_build_info{git_hash="unknown",mockserver_version="9.2.0",rustc="1.100.0",target="aarch64-apple-darwin",version="0.1.0"} 1.0
+mock_server_native_build_info{git_hash="unknown",mockserver_version="9.2.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.2.0"} 1.0
 ```
 
 ### Process and runtime
@@ -234,7 +234,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OTEL_METRICS_ENABLED=true \
   -e MOCKSERVER_OTEL_TRACES_ENABLED=true \
   -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 - [`otelEndpoint`](configuration.md#opentelemetry-metrics-genai-spans-and-trace-context) is the collector's base URL;

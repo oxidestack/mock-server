@@ -12,7 +12,7 @@ Java-тестов. Каждая команда здесь определена �
 ## Запуск образа
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 Образ публикуется на quay.io для `linux/amd64` и `linux/arm64` под одним тегом и зеркалируется — с тем же
@@ -21,7 +21,7 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 версии.
 
 Аргументы после имени образа — это аргументы сервера:
-`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1081`.
+`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0 -serverPort 1081`.
 
 Что задаёт образ (`Dockerfile`):
 
@@ -41,10 +41,10 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) и [GitHub CLI](https://cli.github.com/):
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0-rc.1 \
+cosign verify quay.io/oxidestack/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0 --repo oxidestack/mock-server
 ```
 
 Страница каждого выпуска на GitHub содержит те же команды для его версии, а его SBOM — файлами.
@@ -54,7 +54,7 @@ gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxi
 ```yaml
 services:
   mockserver:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - "1080:1080"
     environment:
@@ -181,7 +181,7 @@ docker run --rm -p 1080:1080 mock-server:latest
 Два пути, оба без изменения кода тестов (`docs/java-launcher.md`):
 
 - **Testcontainers.** Используйте `MockServerContainer` с этим образом, объявив его совместимой заменой:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
 - **В JVM.** `java-launcher/` — замена `org.mock-server:mockserver-netty`: `ClientAndServer`, правило JUnit 4,
   расширение JUnit 5 и слушатель Spring запускают бинарный файл как процесс за тем же API. Исключите
   `mockserver-netty` и добавьте лаунчер; бинарный файл ищется по системному свойству `mockServer.binary`, затем по

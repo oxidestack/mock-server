@@ -23,7 +23,7 @@ sequenceDiagram
 Any way of running the server will do ([Running the server](running.md)); the endpoint is on by default:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The address to give your assistant is the server's address followed by `/mockserver/mcp`:

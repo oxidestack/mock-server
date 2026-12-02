@@ -12,7 +12,7 @@ mock-server 是一个静态可执行文件 `mock-server`。本页运行它的镜
 ## 运行镜像
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 镜像以同一个标签发布到 quay.io，支持 `linux/amd64` 和 `linux/arm64`，并以相同的摘要、签名和证明镜像到
@@ -21,7 +21,7 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 `9.2.0-rc.1` 只带其版本号标签。
 
 镜像名之后的参数就是服务器的参数：
-`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1081`。
+`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0 -serverPort 1081`。
 
 镜像设置的内容（`Dockerfile`）：
 
@@ -41,10 +41,10 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
 和 [GitHub CLI](https://cli.github.com/)：
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0-rc.1 \
+cosign verify quay.io/oxidestack/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0 --repo oxidestack/mock-server
 ```
 
 每个版本在 GitHub 上的发布页面都给出了针对其版本的相同命令，并以文件形式附带其 SBOM。
@@ -54,7 +54,7 @@ gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxi
 ```yaml
 services:
   mockserver:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - "1080:1080"
     environment:
@@ -175,7 +175,7 @@ docker run --rm -p 1080:1080 mock-server:latest
 两种方式，都无需修改测试代码（`docs/java-launcher.md`）：
 
 - **Testcontainers。** 对该镜像使用 `MockServerContainer`，并声明它为兼容替代：
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`。
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0").asCompatibleSubstituteFor("mockserver/mockserver")`。
 - **在 JVM 中。** `java-launcher/` 是 `org.mock-server:mockserver-netty` 的直接替代品：`ClientAndServer`、JUnit 4 规则、
   JUnit 5 扩展和 Spring 监听器在相同的 API 之后把二进制文件作为进程启动。排除 `mockserver-netty` 并加入该 launcher；
   二进制文件的查找顺序是系统属性 `mockServer.binary`、环境变量 `MOCK_SERVER_BINARY`，然后是 `PATH` 中的

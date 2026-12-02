@@ -13,7 +13,7 @@ de sus versiones.
 ## Ejecutar la imagen
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 La imagen se publica en quay.io para `linux/amd64` y `linux/arm64` bajo una sola etiqueta, y se replica, con el mismo
@@ -23,7 +23,7 @@ etiquetas `<version>`, `mockserver-<version>` y `latest`; una
 versión candidata, `9.2.0-rc.1`, solo la de su versión.
 
 Los argumentos tras el nombre de la imagen son los del servidor:
-`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0-rc.1 -serverPort 1081`.
+`docker run --rm -p 1081:1081 quay.io/oxidestack/mock-server:9.2.0 -serverPort 1081`.
 
 Qué fija la imagen (`Dockerfile`):
 
@@ -43,10 +43,10 @@ Cada imagen publicada está firmada con cosign, sin clave (keyless), por el fluj
 Con [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) y la [CLI de GitHub](https://cli.github.com/):
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0-rc.1 \
+cosign verify quay.io/oxidestack/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0 --repo oxidestack/mock-server
 ```
 
 La página de cada versión en GitHub lleva los mismos comandos para su versión, y sus SBOM como archivos.
@@ -56,7 +56,7 @@ La página de cada versión en GitHub lleva los mismos comandos para su versión
 ```yaml
 services:
   mockserver:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - "1080:1080"
     environment:
@@ -185,7 +185,7 @@ sí está en todas las imágenes). La publicación solo incluye la imagen normal
 Dos vías, ambas sin cambiar el código de las pruebas (`docs/java-launcher.md`):
 
 - **Testcontainers.** Usa `MockServerContainer` con la imagen, declarada como sustituta compatible:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
 - **En la JVM.** `java-launcher/` es un sustituto de `org.mock-server:mockserver-netty`: `ClientAndServer`, la regla de
   JUnit 4, la extensión de JUnit 5 y el listener de Spring arrancan el binario como proceso detrás de la misma API.
   Excluye `mockserver-netty` y añade el launcher; el binario se busca en la propiedad del sistema `mockServer.binary`,

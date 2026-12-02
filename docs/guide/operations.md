@@ -11,7 +11,7 @@ memory, logs, metrics, certificates, plugins, clusters and shutdown. Each sectio
 
 ## The container
 
-The image `quay.io/oxidestack/mock-server:9.2.0-rc.1` ([Installation](installation.md)) is built `FROM scratch`: one
+The image `quay.io/oxidestack/mock-server:9.2.0` ([Installation](installation.md)) is built `FROM scratch`: one
 static binary, with no shell and no package manager. `docker exec <name> sh` does not work, and
 `docker exec <name> /mock-server healthcheck` does. It runs as user `65532:65532`, listens on port 1080
 (`SERVER_PORT=1080`), and reads `mockserver.properties` from `/config`, a directory that user can write to.
@@ -22,7 +22,7 @@ Mount configuration and expectations read-only and point the server at them:
 docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
   -v "$PWD/mocks:/mocks:ro" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 ## Health and readiness

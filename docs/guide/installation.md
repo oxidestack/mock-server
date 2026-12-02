@@ -26,7 +26,7 @@ shows.
 With [Docker](https://docs.docker.com/get-docker/) installed, one command starts the server:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The image holds the executable and nothing else. It listens on one port, `1080`, for mocks, the proxy and the control
@@ -34,7 +34,7 @@ plane, over HTTP, HTTPS and SOCKS alike; `-p` maps it to a port of your machine.
 and read the port from `docker ps`:
 
 ```sh
-docker run -d --rm -P quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -P quay.io/oxidestack/mock-server:9.2.0
 docker ps
 ```
 
@@ -43,13 +43,13 @@ docker ps
 `docker run` pulls an image it does not have; pull to be sure you have the tag's current image:
 
 ```sh
-docker pull quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker pull quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The same image, with the same digest, signature and attestations, is mirrored to the GitHub Container Registry:
 
 ```sh
-docker pull ghcr.io/oxidestack/mock-server:9.2.0-rc.1
+docker pull ghcr.io/oxidestack/mock-server:9.2.0
 ```
 
 | Tag | Points at |
@@ -70,10 +70,10 @@ attestations. There is no key to download: the signature names the workflow that
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.2.0-rc.1 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0-rc.1 \
+cosign verify quay.io/oxidestack/mock-server:9.2.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0-rc.1 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.0 --repo oxidestack/mock-server
 ```
 
 A good signature is printed, and `cosign` exits with `0`. The same commands check the ghcr.io copy. Each release's
@@ -86,14 +86,14 @@ Every [configuration property](configuration.md) `mockserver.<name>` is also the
 
 ```sh
 docker run -d --rm -p 1090:1090 -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_SERVER_PORT=1090 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 For more than a few, write a properties file. The image reads `/config/mockserver.properties` when it exists; mount
 it, and the files it names (expectation initialisers, your own CA, certificate and key), into `/config`:
 
 ```sh
-docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The server runs as user `65532:65532`, not as root, so the mounted files must be readable by it
@@ -105,7 +105,7 @@ HTTP/3 runs over UDP, on a port of its own. Set `MOCKSERVER_HTTP3_PORT` and publ
 
 ```sh
 docker run -d --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 A server that cannot open its HTTP/3 port does not start: it exits with the reason ([HTTP/3](http3.md)).
@@ -120,7 +120,7 @@ allows; the chart's default limit is 512 MiB:
 
 ```sh
 docker run -d --rm -p 1080:1080 --memory=512m -e MOCKSERVER_MAX_LOG_ENTRIES=50000 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 `JAVA_TOOL_OPTIONS` and the other JVM options have nothing to configure. A container started with them prints one
@@ -142,7 +142,7 @@ CMD []
 Arguments after the image name are the server's command line:
 
 ```sh
-docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.2.0-rc.1 \
+docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.2.0 \
   -logLevel INFO -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
 ```
 
@@ -156,7 +156,7 @@ The image loads [callback plugins](../callback-plugins.md), WASM modules (`.wasm
 (`MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`). Mount a folder of them read-only:
 
 ```sh
-docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 Each plugin is named on the console as it loads; one that fails is reported and skipped
@@ -189,7 +189,7 @@ With Docker Compose, wait for it with `depends_on`:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - "1080:1080"
   app:
@@ -206,7 +206,7 @@ names one; without it, the probe's path answers `404`:
 ```yaml
 containers:
   - name: mock-server
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - containerPort: 1080
     env:
@@ -227,7 +227,7 @@ executable, since there is no shell for `CMD-SHELL`:
 {
   "containerDefinitions": [{
     "name": "mock-server",
-    "image": "quay.io/oxidestack/mock-server:9.2.0-rc.1",
+    "image": "quay.io/oxidestack/mock-server:9.2.0",
     "healthCheck": {
       "command": ["CMD", "/mock-server", "healthcheck"],
       "interval": 10,
@@ -245,7 +245,7 @@ The server is a service like any other. Configure it through the environment, th
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - "1080:1080"
     environment:
@@ -262,7 +262,7 @@ To seed it from an OpenAPI document in the same folder, set `MOCKSERVER_INITIALI
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     command: -logLevel DEBUG -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
     ports:
       - "1080:1090"
@@ -275,7 +275,7 @@ services:
 The chart installs the server in any cluster:
 
 ```sh
-helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0-rc.1 \
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -353,7 +353,7 @@ In a clone made without `--recursive`, run `git submodule update --init` once. T
 The image's executable is static, so it runs on any Linux host of its architecture without Docker:
 
 ```sh
-docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.2.0
 docker cp mock-server-copy:/mock-server ./mock-server
 docker rm mock-server-copy
 ./mock-server run -p 1080
@@ -386,7 +386,7 @@ value of `MOCKSERVER_DASHBOARD_ANALYTICS_DISTRIBUTION`. Releases publish the pla
 Two ways, neither changing test code:
 
 - **Testcontainers.** Use `MockServerContainer` with this image, declared a substitute for the one it expects:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0-rc.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
   [Testcontainers](testcontainers.md) covers every language.
 - **Inside the JVM.** The `java-launcher/` module stands in for `org.mock-server:mockserver-netty`: `ClientAndServer`,
   the JUnit 4 rule, the JUnit 5 extension and the Spring listener start the binary as a process behind the same API.

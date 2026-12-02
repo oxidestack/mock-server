@@ -937,7 +937,7 @@ docker run -d -p 1080:1080 \
   -e MOCKSERVER_CHAOS_AUTO_HALT_ENABLED=true \
   -e MOCKSERVER_CHAOS_AUTO_HALT_ERROR_THRESHOLD=20 \
   -e MOCKSERVER_CHAOS_AUTO_HALT_WINDOW_MILLIS=30000 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 | Fault | Counts |

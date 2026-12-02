@@ -149,7 +149,7 @@ this works on any CI:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     ports:
       - 1080:1080
 
@@ -327,7 +327,7 @@ leaves through it:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+    image: quay.io/oxidestack/mock-server:9.2.0
     environment:
       MOCKSERVER_TRANSPARENT_PROXY_ENABLED: "true"
     networks:

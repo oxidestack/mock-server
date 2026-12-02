@@ -20,7 +20,7 @@ sequenceDiagram
 
 ## What starts
 
-The image `quay.io/oxidestack/mock-server:9.2.0-rc.1` holds one statically linked binary, `/mock-server`, on an
+The image `quay.io/oxidestack/mock-server:9.2.0` holds one statically linked binary, `/mock-server`, on an
 empty (`scratch`) base, for `linux/amd64` and `linux/arm64` under the same tag. The binary is the entrypoint: no
 runtime starts first, nothing is loaded or compiled at start, and there is one image, with no variant tuned for start
 time. The image's health check runs `mock-server healthcheck` every 5 seconds.
@@ -82,7 +82,7 @@ measures it once (it starts Docker, so the page's example check does not run it,
 
 ```bash nocheck
 start=$(date +%s%N)
-docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1 > /dev/null
+docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0 > /dev/null
 until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.002; done
 echo "ready after $(( ($(date +%s%N) - start) / 1000000 )) ms"
 docker rm -f startup-probe > /dev/null

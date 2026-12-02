@@ -32,7 +32,7 @@ The examples on this page mock an inventory service: the code under test asks it
 Run the image. The server listens on port `1080`, for the requests it mocks and for the requests that control it:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 No Docker? Build the binary from this repository ([Installation](installation.md#build-the-binary)) and run it:

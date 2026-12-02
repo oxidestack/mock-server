@@ -37,7 +37,7 @@ In a container, set the environment variables:
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 ### In a properties file
@@ -856,7 +856,7 @@ Values to start from, for the heap the defaults assume (45% of the container's l
 docker run -d --rm -p 1080:1080 --memory=512m \
   -e MOCKSERVER_MAX_EXPECTATIONS=1000 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=5000 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 ### What the log level changes
@@ -879,7 +879,7 @@ do not save memory or time.
 For a high request rate, at any body size:
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 For responses over about 100 KB:
@@ -887,7 +887,7 @@ For responses over about 100 KB:
 ```bash nocheck
 docker run -d --rm -p 1080:1080 --memory=1g \
   -e MOCKSERVER_MAX_LOG_ENTRIES=1000 -e MOCKSERVER_MAX_EXPECTATIONS=100 \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 For the most throughput in the least memory, verifying only the latest requests:
@@ -895,7 +895,7 @@ For the most throughput in the least memory, verifying only the latest requests:
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=100 -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 With many regular-expression matchers on trusted patterns and input, `-e MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS=0`
@@ -913,7 +913,7 @@ and set `maxLogEntries` to what the limit allows.
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OUTPUT_MEMORY_USAGE_CSV=true -e MOCKSERVER_MEMORY_USAGE_CSV_DIRECTORY=/config \
-  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.2.0-rc.1
+  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.2.0
 ```
 
 A container that goes over its limit is killed by the kernel from outside, with nothing in the server's log: it exits

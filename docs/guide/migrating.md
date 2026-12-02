@@ -75,7 +75,7 @@ arguments and the `/config` directory are the same.
 # before
 docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
 # after
-docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 In Testcontainers, give the module this image and declare it a substitute with

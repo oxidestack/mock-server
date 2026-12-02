@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 With the Helm chart ([Kubernetes](kubernetes.md)):
@@ -35,7 +35,7 @@ app:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.2.0-rc.1 \
+  --version 9.2.0 \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -135,7 +135,7 @@ A TCP stack with a fixed member list, `jgroups-tcp.xml`:
 
 ```yaml
 x-cluster: &cluster
-  image: quay.io/oxidestack/mock-server:9.2.0-rc.1
+  image: quay.io/oxidestack/mock-server:9.2.0
   environment:
     MOCKSERVER_STATE_BACKEND: infinispan
     MOCKSERVER_CLUSTER_ENABLED: "true"
@@ -169,7 +169,7 @@ clustering:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.2.0-rc.1 -f cluster-values.yaml \
+  --version 9.2.0 -f cluster-values.yaml \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -216,7 +216,7 @@ which also turn dynamic generation off:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.2.0-rc.1 -f cluster-values.yaml \
+  --version 9.2.0 -f cluster-values.yaml \
   --set app.tls.enabled=true \
   --set-file app.tls.certificateAuthorityCertificate=ca.pem \
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem \
@@ -278,7 +278,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_PERSIST_EXPECTATIONS=true \
   -e MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/persistence/persistedExpectations.json \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/persistence/persistedExpectations.json \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 The image runs as user 65532: the host directory must be writable by it. With the chart, `app.persistence.enabled=true`
@@ -286,7 +286,7 @@ does the same:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.2.0-rc.1 --set app.persistence.enabled=true \
+  --version 9.2.0 --set app.persistence.enabled=true \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -324,7 +324,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_BLOB_STORE_BUCKET=inventory-fixtures \
   -e MOCKSERVER_BLOB_STORE_REGION=eu-west-1 \
   -e MOCKSERVER_BLOB_STORE_KEY_PREFIX=ci-shared/ \
-  quay.io/oxidestack/mock-server:9.2.0-rc.1
+  quay.io/oxidestack/mock-server:9.2.0
 ```
 
 ## Choosing a deployment

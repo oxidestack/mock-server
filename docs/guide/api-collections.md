@@ -59,7 +59,7 @@ Each request gets this server's answer, which the guide's page for that feature 
 Start the server:
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
 ```
 
 Then send, in order, the requests a first test makes; here they are with `curl`, and in the ready-made collections
