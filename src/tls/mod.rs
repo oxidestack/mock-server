@@ -636,12 +636,12 @@ pub fn context_warnings(config: &Config, for_server: bool) -> Vec<&'static str> 
     warnings
 }
 
-/// `NettySslContextFactory.usingBundledDefaultCertificateAuthority`: no dynamic CA, no fixed server certificate, and
-/// both CA paths the bundled defaults.
+/// `NettySslContextFactory.usingBundledDefaultCertificateAuthority`: no dynamic CA (`proxySetup` forces one), no fixed
+/// server certificate, and both CA paths the bundled defaults.
 fn using_bundled_authority(config: &Config) -> bool {
     let set = |name: &str| config.property(name).is_some_and(|p| !p.trim().is_empty());
     let default = |name: &str, path: &str| config.property(name).is_none_or(|p| p == path);
-    !config.bool_property("dynamicallyCreateCertificateAuthorityCertificate", false)
+    !dynamic_authority(config)
         && !(set("x509CertificatePath") && set("privateKeyPath"))
         && default("certificateAuthorityCertificate", "org/mockserver/socket/CertificateAuthorityCertificate.pem")
         && default("certificateAuthorityPrivateKey", "org/mockserver/socket/PKCS8CertificateAuthorityPrivateKey.pem")
@@ -2311,6 +2311,16 @@ impl rustls::server::danger::ClientCertVerifier for ClientCertificates {
 #[cfg(test)]
 mod tests {
     use super::per_host_pair;
+
+    /// `Configuration.dynamicallyCreateCertificateAuthorityCertificate()` is true whenever `proxySetup` is, so
+    /// `--proxy-setup` signs with a private CA and MockServer logs no bundled-CA warning.
+    #[test]
+    fn proxy_setup_logs_no_bundled_authority_warning() {
+        let bundled = |config: &crate::Config| super::context_warnings(config, true).iter().any(|w| w.contains("bundled default Certificate Authority"));
+        assert!(bundled(&crate::Config::default()));
+        assert!(!bundled(&crate::Config::default().with_property("proxySetup", "true")));
+        assert!(!bundled(&crate::Config::default().with_property("dynamicallyCreateCertificateAuthorityCertificate", "true")));
+    }
 
     #[test]
     fn per_host_pairs_match_case_insensitively_and_skip_malformed_entries() {
