@@ -1,52 +1,79 @@
-# AI and MCP mocking
+# AI and MCP
 
-mock-server helps with AI in three distinct ways. Pick the mode that matches your goal:
+mock-server meets AI from three sides. An AI coding assistant can drive the server for you over the Model Context
+Protocol (MCP); the server can stand in for the AI services your own code calls; and it can sit between an agent and
+its model provider to record and measure what the agent sends. Each side works on its own, on the same port as
+everything else, with nothing to install.
 
-| I want to… | Use |
+```mermaid
+flowchart TD
+    accTitle: The three ways mock-server works with AI
+    accDescr: An assistant drives mock-server over MCP; mock-server answers your code as a fake LLM, MCP server or A2A agent; and it records an agent's real traffic to a provider.
+    A[AI coding assistant] -->|POST /mockserver/mcp| M[mock-server]
+    C[Your application or agent] -->|POST /v1/chat/completions| M
+    M -->|mocked answer| C
+    M -.->|forwarded and recorded| P[Real LLM provider]
+```
+
+## Let your assistant drive the server
+
+Claude Code, Cursor, Windsurf, Cline, Continue and OpenCode connect to the endpoint `/mockserver/mcp` and then create
+expectations, verify requests and explain failures when you ask in your own words.
+
+| To | Read |
 | --- | --- |
-| **Mode 1 — mock-server controlled by AI** (an AI coding assistant drives mock-server over MCP) | |
-| Connect Claude Code, Cursor, Windsurf, Cline, or OpenCode to mock-server | [MCP setup](mcp-setup.md) |
-| See all MCP tools my assistant can call (`create_expectation`, `verify_request`, etc.) | [MCP tools](mcp-tools.md) |
-| Ask my assistant to capture traffic and explain why an API call failed | [Debugging with AI](ai-debugging.md) |
-| Have my assistant verify recorded traffic or run contract and resiliency tests | [Contract verification with AI](ai-verification.md) |
-| Use mock-server from an AI tool that does not support MCP (ChatGPT Actions, Copilot, etc.) | [OpenAPI for AI](ai-openapi.md) (REST fallback) |
-| **Mode 2 — mock-server mocking AI services** (return fake LLM or agent-protocol responses) | |
-| Mock OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, or Ollama responses | *LLM response mocking* |
-| Stand up a fake MCP server or A2A agent for my application to connect to | [MCP and A2A mocking](ai-protocol-mocking.md) |
-| **Mode 3 — mock-server observing and optimising AI traffic** (proxy real API calls) | |
-| Proxy and record my AI agent's real LLM calls (prompts, tokens, tool calls, streamed responses) | [Inspecting agent traffic](ai-traffic-inspection.md) |
-| Analyse captured LLM traffic for both spend and agent design: detect repeated tokens, deterministic tool calls, bloated tool surfaces, and retry patterns | [Agent optimisation](ai-optimisation.md) |
+| connect your assistant to the server | [MCP setup](mcp-setup.md) |
+| look up every tool, prompt and resource the endpoint offers | [MCP tools](mcp-tools.md) |
+| have it find out why a call failed or a request did not match | [Debugging with AI](ai-debugging.md) |
+| have it check traffic or a running service against an OpenAPI contract | [Contract verification with AI](ai-verification.md) |
+| use the server from an assistant without MCP, through the REST API's OpenAPI document | [OpenAPI for AI](ai-openapi.md) |
 
-![Three ways mock-server works with AI: an AI assistant controls the server over MCP; the server mocks AI services (fake LLM, MCP and A2A); and the server observes AI traffic as a transparent proxy](../../site/src/assets/upstream/mockserver_ai_overview.png)
+## Stand in for AI services
 
-The three modes are independent — you can use any combination of them. For example, you might use Mode 3 to capture
-real LLM traffic during development, Mode 2 to replay it deterministically in CI, and Mode 1 to let your AI assistant
-create the mock expectations for you.
+Your tests should not depend on a model's mood, its price or its rate limits. The server answers in each provider's
+own format, including streamed answers, tool calls and errors, and plays the other side of the agent protocols.
 
-## AI integration — see also
+| To | Read |
+| --- | --- |
+| answer as OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama and other providers | [LLM response mocking](llm-response-mocking.md) |
+| be the MCP server or the A2A agent your application connects to | [MCP and A2A mocking](ai-protocol-mocking.md) |
 
-- [MCP setup](mcp-setup.md) — connect Claude Code, Cursor, Windsurf, Cline, or OpenCode to the server's built-in MCP
-  endpoint
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
-- [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
-  deterministic replay
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- [OpenAPI for AI](ai-openapi.md) — use the server's OpenAPI spec as a fallback for AI tools without MCP support
-- [MCP and A2A mocking](ai-protocol-mocking.md) — mock MCP servers and A2A agents your AI application depends on
-- *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
-  with provider-correct formatting, streaming, conversations, and chaos
-- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
-  both spend reduction and agent design: detect repeated tokens, deterministic tool calls that could bypass the model,
-  bloated tool surfaces, and retry patterns
+## Watch and measure an agent
 
-MockServer's website also publishes an `llms.txt`, a machine-readable index of its documentation for AI assistants;
-this site does not publish one yet.
+Put the server in front of the provider, and every prompt, tool call, streamed answer and token count your agent
+exchanges is recorded, viewable in the dashboard and replayable in tests.
 
----
+| To | Read |
+| --- | --- |
+| route an agent's calls through the server, see them, and replay them offline | [Inspecting agent traffic](ai-traffic-inspection.md) |
+| find repeated tokens, deterministic tool calls and retries in what was recorded | [Agent optimisation](ai-optimisation.md) |
 
-*Derived from MockServer's documentation, [AI & MCP Mocking with MockServer](https://www.mock-server.com/mock_server/ai_overview.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+## Combining them
+
+The three sides share one server and one store of expectations and recorded requests, so they combine. A typical
+cycle: record an agent's real conversation with its provider once, save it as a fixture, replay it in CI with no key
+and no network, and let your assistant write the expectations and verifications around it.
+
+```mermaid
+sequenceDiagram
+    accTitle: Record an agent once, then replay it in CI
+    participant D as Developer
+    participant M as mock-server
+    participant P as LLM provider
+    D->>M: run the agent through the server
+    M->>P: forward each call
+    P-->>M: real answers, recorded
+    D->>M: record_llm_fixtures
+    M-->>D: a fixture file, secrets redacted
+    Note over D,M: in CI
+    D->>M: load_expectations_from_file
+    M-->>D: the recorded answers, no provider needed
+```
+
+[Inspecting agent traffic](ai-traffic-inspection.md#record-once-replay-in-tests) walks through that cycle.
+
+## Telling an assistant about the server
+
+An assistant connected over MCP needs no briefing: the endpoint's answer to `initialize` carries instructions saying
+which tool to use for what, and every tool describes its own parameters. For an assistant without MCP, give it the
+REST API's OpenAPI document ([OpenAPI for AI](ai-openapi.md)). This documentation site publishes no `llms.txt` index.

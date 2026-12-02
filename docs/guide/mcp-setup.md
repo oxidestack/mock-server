@@ -1,111 +1,80 @@
 # MCP setup
 
-Let your AI coding assistant (Claude Code, Cursor, Windsurf, Cline, OpenCode) create mocks, verify calls, and debug
-HTTP failures by asking in plain English — no client code, no glue. This page connects your assistant in one step.
+Every running mock-server serves a Model Context Protocol (MCP) endpoint at `/mockserver/mcp`, on the same port as
+the mocks. Connect your AI coding assistant to it once, and the assistant can create expectations, verify requests and
+explain failures when you ask it to, with the server's own tools. This page connects an assistant and checks that it
+works.
 
-## Prerequisites
-
-You need a running mock-server. The quickest way to start one is its image:
-
-```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+```mermaid
+sequenceDiagram
+    accTitle: An assistant opens an MCP session and calls a tool
+    participant A as AI assistant
+    participant M as mock-server
+    A->>M: POST /mockserver/mcp initialize
+    M-->>A: 200, Mcp-Session-Id header
+    A->>M: notifications/initialized
+    M-->>A: 202 Accepted
+    A->>M: tools/call create_expectation
+    M-->>A: 200, the expectation's id
 ```
 
-Alternatively, see [Running the server](running.md) for the other ways to start it (the binary, Helm,
-Testcontainers).
+## Start the server
 
-## MCP endpoint
+Any way of running the server will do ([Running the server](running.md)); the endpoint is on by default:
 
-The MCP server is available at the following URL on any running mock-server — no additional configuration is
-required:
+```sh
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0-rc.1
+```
+
+The address to give your assistant is the server's address followed by `/mockserver/mcp`:
 
 ```text
 http://localhost:1080/mockserver/mcp
 ```
 
-The endpoint supports the **Streamable HTTP** transport as defined by the
-[MCP specification](https://modelcontextprotocol.io/specification). If your server runs on a different host or port,
-adjust the URL accordingly. It is on by default; [`mcpEnabled`](configuration.md#enable-mcp-endpoint) turns it off,
-and it requires the same [control plane authentication](configuration.md#control-plane-authentication-configuration) as the REST API when that is configured.
+If the server runs elsewhere, on another port or behind TLS, change the address to match. The endpoint speaks MCP's
+**Streamable HTTP** transport, the one assistants call `http` or `streamable-http`.
 
-A client opens a session with `initialize`, takes the `Mcp-Session-Id` header from the answer, sends the
-`notifications/initialized` notification, and then calls tools on that session. An assistant does this for you; done by
-hand with `curl`, it looks like this:
+## Connect your assistant
 
-```bash
-curl -s -D headers.txt -X POST "http://localhost:1080/mockserver/mcp" \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
-SESSION=$(grep -i '^mcp-session-id:' headers.txt | tr -d '\r' | sed 's/^[^:]*: //')
-curl -s -X POST "http://localhost:1080/mockserver/mcp" \
-  -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION" \
-  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
-curl -s -X POST "http://localhost:1080/mockserver/mcp" \
-  -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION" \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -r '.result.tools[].name'
-```
-
-The answer to `initialize` names the server `MockServer`, version `9.2.0`, as MockServer's own MCP endpoint does, so a
-client configured for MockServer works unchanged.
-
-## Configuring your AI assistant
-
-Choose your AI coding assistant or client library below and follow the configuration instructions.
-
-### Cursor
-
-Create a `.cursor/mcp.json` file in your project root:
-
-```json
-{
-  "mcpServers": {
-    "mockserver": {
-      "type": "streamable-http",
-      "url": "http://localhost:1080/mockserver/mcp"
-    }
-  }
-}
-```
-
-Restart Cursor to pick up the new configuration.
+Pick your assistant; the server's name in each file, `mock-server` here, is only the label the assistant shows.
 
 ### Claude Code
 
-Run the following command in your terminal:
-
 ```sh
-claude mcp add --transport http mockserver http://localhost:1080/mockserver/mcp
+claude mcp add --transport http mock-server http://localhost:1080/mockserver/mcp
 ```
 
-Claude Code will detect the MCP server on the next conversation. (MockServer's page writes the transport as
-`streamable-http`; Claude Code's own name for Streamable HTTP is `http`.)
+Claude Code finds the server's tools from the next conversation on. `claude mcp list` shows whether it connected.
+
+### Cursor
+
+In the project, create `.cursor/mcp.json`, then restart Cursor:
+
+```json
+{
+  "mcpServers": {
+    "mock-server": {
+      "type": "streamable-http",
+      "url": "http://localhost:1080/mockserver/mcp"
+    }
+  }
+}
+```
 
 ### Windsurf
 
-Create a `.windsurf/mcp.json` file in your project root:
-
-```json
-{
-  "mcpServers": {
-    "mockserver": {
-      "type": "streamable-http",
-      "url": "http://localhost:1080/mockserver/mcp"
-    }
-  }
-}
-```
-
-Restart Windsurf to pick up the new configuration.
+The same file as Cursor's, at `.windsurf/mcp.json`; restart Windsurf to load it.
 
 ### Cline
 
-Open Cline's MCP settings file — in VS Code, click the **MCP Servers** icon in the Cline panel, then **Configure MCP
-Servers** to edit it — and add the server under `mcpServers`:
+In VS Code, open the Cline panel, choose **MCP Servers**, then **Configure MCP Servers**, and add the server to the
+file that opens. Cline loads it as soon as the file is saved:
 
 ```json
 {
   "mcpServers": {
-    "mockserver": {
+    "mock-server": {
       "type": "streamable-http",
       "url": "http://localhost:1080/mockserver/mcp"
     }
@@ -113,30 +82,26 @@ Servers** to edit it — and add the server under `mcpServers`:
 }
 ```
 
-Cline will detect the new MCP server automatically.
-
 ### Continue
 
-Add the following to your `.continue/config.yaml` file:
+In `.continue/config.yaml`, then restart Continue:
 
 ```yaml
 mcpServers:
-  - name: mockserver
+  - name: mock-server
     type: streamable-http
     url: http://localhost:1080/mockserver/mcp
 ```
 
-Restart Continue to pick up the new configuration.
-
 ### OpenCode
 
-Add the following to your `opencode.json` file:
+In `opencode.json`; OpenCode connects in its next session:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "mockserver": {
+    "mock-server": {
       "type": "remote",
       "url": "http://localhost:1080/mockserver/mcp",
       "enabled": true
@@ -145,88 +110,158 @@ Add the following to your `opencode.json` file:
 }
 ```
 
-OpenCode will detect the new MCP server on the next session.
+### An agent of your own
 
-### Programmatic clients (LangChain, LangGraph, ...)
-
-The assistants above are IDE and CLI tools configured through a file or command. You can also connect to the MCP
-endpoint programmatically — for example from an agent built with LangChain or LangGraph using the
-[`langchain-mcp-adapters`](https://github.com/langchain-ai/langchain-mcp-adapters) library. The same approach applies
-to any MCP client library:
+Any MCP client library connects the same way. With LangChain's
+[`langchain-mcp-adapters`](https://github.com/langchain-ai/langchain-mcp-adapters), the server's tools become tools
+of a LangGraph agent:
 
 ```python
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.prebuilt import create_react_agent
 
 client = MultiServerMCPClient({
-    "mockserver": {
+    "mock-server": {
         "transport": "streamable_http",
         "url": "http://localhost:1080/mockserver/mcp",
     }
 })
 
-# mock-server's MCP tools are now available to the agent
 tools = await client.get_tools()
 agent = create_react_agent(model, tools)
 ```
 
-The agent can now create and list expectations, verify requests, retrieve recorded traffic, switch operating mode
-(SIMULATE, SPY, CAPTURE), promote recorded traffic into mocks, and debug mismatches through the same MCP tools as the
-IDE assistants above. This lets an agent both author mocks from scratch and "record then mock" a real API without
-leaving the IDE.
+The agent can then mock an API, switch the server to recording real traffic, turn what it recorded into mocks and
+verify what your code sent, with no client code of yours in between.
 
-## Quick test
+## Check that it works
 
-Once configured, verify the integration by asking your AI assistant:
+Ask your assistant:
 
-> *"Create a mock that returns 200 OK for GET /api/health"*
+> Create a mock on mock-server that answers GET /inventory/42 with 200 and the JSON {"sku": "42", "inStock": 3}.
 
-The assistant should use the [`create_expectation`](mcp-tools.md#create_expectation) MCP tool to configure the
-expectation on your running server. You can check that it worked by running:
+It calls the [`create_expectation`](mcp-tools.md#create_expectation) tool, and the server now answers that request.
+The block below makes the same call by hand, so that the request after it finds an expectation even if no assistant is
+connected:
 
 <!-- example-setup
-SESSION=$(grep -i '^mcp-session-id:' headers.txt | tr -d '\r' | sed 's/^[^:]*: //')
-curl -s -X POST "http://localhost:1080/mockserver/mcp" -H "Content-Type: application/json" -H "Mcp-Session-Id: $SESSION" \
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_expectation","arguments":{"method":"GET","path":"/api/health","statusCode":200}}}' \
-  | grep -q created
+curl -s -D headers.txt -o /dev/null -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 -->
 
 ```bash
-curl -v http://localhost:1080/api/health
+SESSION=$(grep -i '^mcp-session-id:' headers.txt | tr -d '\r' | sed 's/^[^:]*: //')
+curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' -H "Mcp-Session-Id: $SESSION" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' -H "Mcp-Session-Id: $SESSION" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_expectation","arguments":{
+        "method":"GET","path":"/inventory/42",
+        "responseBody":{"sku":"42","inStock":3},
+        "responseHeaders":{"Content-Type":"application/json"}}}}'
 ```
 
-You should see a `200 OK` response.
+Now the request gets the stock level:
 
-## Next steps
+```bash
+curl -i http://localhost:1080/inventory/42
+```
 
-- [MCP tools](mcp-tools.md) — full documentation of all available MCP tools, parameters, and example requests
-- [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
-  deterministic replay
-- [OpenAPI for AI](ai-openapi.md) — using the server's OpenAPI spec as a fallback for AI tools without MCP support
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+connection: keep-alive
+content-length: 24
 
-## AI integration — see also
+{"sku":"42","inStock":3}
+```
 
-- MCP setup (this page) — connect Claude Code, Cursor, Windsurf, Cline, or OpenCode to the server's built-in MCP
-  endpoint
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
-- [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
-  deterministic replay
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- [OpenAPI for AI](ai-openapi.md) — use the server's OpenAPI spec as a fallback for AI tools without MCP support
-- [MCP and A2A mocking](ai-protocol-mocking.md) — mock MCP servers and A2A agents your AI application depends on
-- *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
-  with provider-correct formatting, streaming, conversations, and chaos
-- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
-  both spend reduction and agent design
+If the assistant says it has no such tool, it did not connect: check the address, that the server is running, and
+the assistant's MCP log. [Debugging with AI](ai-debugging.md) has the prompts to try next.
 
----
+## Talk to the endpoint by hand
 
-*Derived from MockServer's documentation, [MCP Setup - Connect AI Assistants](https://www.mock-server.com/mock_server/ai_mcp_setup.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+Assistants do this for you; you need it to script the endpoint, or to see what an assistant sees. A session takes
+three steps:
+
+1. `initialize` opens a session. The answer carries an `Mcp-Session-Id` header; every later message sends it back.
+2. The notification `notifications/initialized` completes the session (`202 Accepted`). Until then, every method but
+   `ping` is refused.
+3. Then `tools/list`, `tools/call`, `resources/*`, `prompts/*` and `sampling/createMessage`.
+
+Open a session and keep its id in a file:
+
+```bash
+curl -s -D headers.txt -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' \
+  | jq '.result | {protocolVersion, serverInfo}'
+grep -i '^mcp-session-id:' headers.txt | tr -d '\r' | sed 's/^[^:]*: //' > session.txt
+curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' -H "Mcp-Session-Id: $(cat session.txt)" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+```
+
+```text
+{
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+    "name": "MockServer",
+    "version": "9.2.0"
+  }
+}
+```
+
+List the tools:
+
+```bash
+curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: application/json' -H "Mcp-Session-Id: $(cat session.txt)" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq '.result.tools | length'
+```
+
+```text
+46
+```
+
+And end the session when you are done:
+
+```bash
+curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat session.txt)"
+```
+
+[MCP tools](mcp-tools.md#call-a-tool-by-hand) shows how a tool's result comes back.
+
+## How the endpoint behaves
+
+| What | How |
+| --- | --- |
+| Address | `/mockserver/mcp` on every port the server listens on, over HTTP/1.1, HTTP/2 and HTTP/3, plain or TLS |
+| Transport | Streamable HTTP: JSON-RPC 2.0 in a `POST`, answered with one JSON body (no event stream); `GET` answers `405`; `DELETE` with the session's id ends the session |
+| Protocol versions | `2025-06-18` (the newest), `2025-03-26` and `2024-11-05`; the server answers with the version the client asked for, or `2025-06-18` when it asked for another |
+| Tool results | the result as JSON text in `content`; from `2025-06-18` on, also as `structuredContent` |
+| Sessions | up to 100 at a time (opening one more evicts the one used least recently); a session idle for an hour expires. A missing session id is answered `400`, an unknown or expired one `404`: start again with `initialize` |
+| Batches | a JSON array of messages is answered with an array of answers; `initialize` must be sent alone |
+| What the server calls itself | `MockServer`, version `9.2.0`, in `serverInfo` |
+| Logging | MCP exchanges are not recorded as requests: they never appear in the recorded requests or in verifications |
+
+## Turn it off, or protect it
+
+- **Off:** set [`mcpEnabled`](configuration.md#enable-mcp-endpoint) to `false` (`MOCKSERVER_MCP_ENABLED=false`), and
+  `/mockserver/mcp` is then served like any other path, by the expectations. HTTP/3 answers MCP regardless.
+- **Authentication:** when [control plane authentication](control-plane-auth.md) is on, the endpoint requires the same
+  credentials as the REST API (a JWT, a client certificate, or OIDC); without them it answers `401`.
+- **Authorization:** with control plane authorization on, each tool needs a role: the tools that only read (retrieve,
+  verify, explain, lint, export) need the read role, the others the mutate role. A tool the caller's roles do not
+  allow is refused with the JSON-RPC error `Forbidden for control plane`.
+- **Browsers:** a request carrying an `Origin` the control plane's CORS policy does not allow is refused with `403`.
+
+Some tools reach outside the server: the contract and resiliency tests send requests to the address they are given,
+and the fixture tools read and write files. Keep the endpoint to localhost, or protect it, wherever the server runs
+on a shared machine ([Contract verification with AI](ai-verification.md#keep-the-endpoint-safe)).
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| see every tool, prompt and resource, with its parameters | [MCP tools](mcp-tools.md) |
+| find out why a request failed or did not match | [Debugging with AI](ai-debugging.md) |
+| check traffic or a service against an OpenAPI contract | [Contract verification with AI](ai-verification.md) |
+| record an agent's LLM traffic through the server | [Inspecting agent traffic](ai-traffic-inspection.md) |
+| use the server from an assistant without MCP | [OpenAPI for AI](ai-openapi.md) |

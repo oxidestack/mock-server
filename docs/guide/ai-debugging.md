@@ -1,314 +1,340 @@
-# Debugging HTTP traffic with AI assistants
+# Debugging with AI
 
-When an API call fails, ask your AI assistant to capture the real traffic and tell you why — it sets up the proxy,
-retrieves the request and response, and pinpoints the mismatched header or status itself.
+A test failed: the code under test got a `404` where it expected a stock level, a verification says a request never
+came, or a forwarded call came back `502`. With your assistant connected to the server ([MCP setup](mcp-setup.md)),
+describe the failure in your own words; the assistant asks the server, which knows every request it received and
+why it answered as it did, and reports the field that differs and the change that fixes it.
 
-![AI-assisted debugging flow: the AI assistant proxies the request, records the exchange, retrieves the request and response, diagnoses the mismatch, and explains the fix](../../site/src/assets/upstream/mockserver_ai_debugging.png)
+This page goes through the failures in turn: what to ask, which of the server's tools the assistant uses, and what
+the server reports. Each tool has a REST endpoint too, and the examples show it, so that you can see the same answer
+with `curl`.
 
-## Overview
+```mermaid
+flowchart TD
+    accTitle: Which tool answers which failure
+    F{What went wrong?} -->|got 404| U[explain_unmatched_requests]
+    U --> S[suggest_expectation_fix]
+    F -->|got the wrong answer| E[explain_request]
+    F -->|verification failed| V[verify_request and retrieve_recorded_requests]
+    F -->|forward got 502| W[explain_forward_failure]
+    F -->|a setting seems ignored| C[diagnose_config]
+```
 
-The debugging workflow follows four steps:
+The examples follow an inventory service, mocked as in [Getting started](getting-started.md): the server answers
+`GET /inventory/42` with the stock level.
 
-1. [Set up a forwarding proxy](#step-1-set-up-a-forwarding-proxy) to capture traffic
-2. [Send traffic through the server](#step-2-send-traffic-through-the-server)
-3. [Retrieve recorded request-response pairs](#step-3-retrieve-recorded-traffic) for analysis
-4. [Diagnose mismatches](#step-4-diagnose-mismatches) when requests don't match expectations
-
-Throughout this workflow, your AI assistant — such as [Claude Code or OpenCode](mcp-setup.md), or any other
-MCP-capable coding agent — uses the server's MCP tools to interact with it. You describe the problem in natural
-language and the assistant handles the API calls.
-
-## Step 1: set up a forwarding proxy
-
-Ask your AI assistant to configure the server as a forwarding proxy. This records all traffic while passing requests
-through to the real destination.
-
-**Example prompt:**
-
-> *"Set up MockServer to proxy all requests to /api/\* to api.example.com on port 443 over HTTPS"*
-
-The AI assistant will use the [`create_forward_expectation`](mcp-tools.md#create_forward_expectation) tool:
-
-```json
+```json expectation
 {
-  "name": "create_forward_expectation",
-  "arguments": {
-    "path": "/api/.*",
-    "host": "api.example.com",
-    "port": 443,
-    "scheme": "HTTPS"
-  }
+  "httpRequest": { "method": "GET", "path": "/inventory/42" },
+  "httpResponse": { "statusCode": 200, "body": "{\"sku\": \"42\", \"inStock\": 3}" }
 }
 ```
 
-Now any request sent to `http://localhost:1080/api/...` will be forwarded to `https://api.example.com/api/...` and
-both the request and response will be recorded.
+## Why did my request get a 404?
 
-## Step 2: send traffic through the server
+The code under test asked for `/inventory/42/`, with a trailing slash, and got `404`:
 
-Configure your application or test to send requests through the server instead of directly to the destination. This
-typically means changing the base URL in your application configuration:
-
-```sh
-# Before (direct)
-API_BASE_URL=https://api.example.com
-
-# After (through mock-server)
-API_BASE_URL=http://localhost:1080
+```bash status=404
+curl -i http://localhost:1080/inventory/42/
 ```
 
-For AI applications, point the LLM client's base URL at the server so every model call is recorded. The examples below
-use LangChain and LangGraph, but the same approach works for any agent framework, LLM SDK, or HTTP client that lets you
-override the base URL. They assume a forwarding proxy is already in place for the provider (step 1) — for example
-forwarding `/v1/.*` to `api.openai.com` or `api.anthropic.com`.
+Ask:
 
-### LangChain
+> My test got a 404 from mock-server. Why?
 
-LangChain chat model clients accept a base URL override — set it to the server:
+The assistant calls [`explain_unmatched_requests`](mcp-tools.md#explain_unmatched_requests). It needs nothing from
+you: the server lists the recent requests that matched no expectation, newest first, each with the expectations that
+came closest, the fields that differ and a hint. The same report over REST:
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/explainUnmatched -d '{"limit": 1}'
+```
+
+```json
+{
+  "unmatchedRequestCount": 1,
+  "truncated": false,
+  "unmatchedRequests": [
+    {
+      "method": "GET",
+      "path": "/inventory/42/",
+      "closestExpectations": [
+        {
+          "expectationPath": "/inventory/42",
+          "expectationMethod": "GET",
+          "matches": false,
+          "matchedFieldCount": 18,
+          "totalFieldCount": 19,
+          "differingFieldCount": 1,
+          "differences": {
+            "path": ["  string or regex match failed expected:\n\n    /inventory/42\n\n   found:\n\n    /inventory/42/\n"]
+          },
+          "remediation": { "path": "check the request path" }
+        }
+      ],
+      "totalExpectationsEvaluated": 1
+    }
+  ]
+}
+```
+
+(Ids and timestamps are left out here and below.) The `404` itself carries the short version in a header, which is
+worth a look before you ask anything:
+
+```text
+x-mockserver-closest-match-hint: expectation 96ae2af6-…: path did not match (…expected: /inventory/42 found: /inventory/42/ )
+```
+
+When you know the request but it never reached the server, or you want to try one out, the assistant uses
+[`debug_request_mismatch`](mcp-tools.md#debug_request_mismatch) instead: you describe the request (method, path,
+headers, body), and the server compares it with every active expectation. The MCP resource `mockserver://unmatched`
+holds the same report as `explain_unmatched_requests`, for an assistant that reads resources.
+
+## Fix the expectation
+
+Ask:
+
+> Fix my mock-server expectation so that GET /inventory/42/ matches. Show me the change first.
+
+The assistant follows the server's ready-made prompt `fix_my_expectation`: it calls
+[`suggest_expectation_fix`](mcp-tools.md#suggest_expectation_fix), which proposes, for each close expectation, a JSON
+patch that would make it match, shows you the change, and only when you agree sends the patched expectation with
+[`raw_expectation`](mcp-tools.md#raw_expectation), keeping its `id` so that it replaces the old one. The suggestion over
+REST:
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/explainUnmatched -d '{"limit": 1, "suggestFixes": true}' \
+  | jq '.unmatchedRequests[0].closestExpectations[0].suggestedFix'
+```
+
+```json
+{
+  "patch": [
+    { "op": "test", "path": "/httpRequest/path", "value": "/inventory/42" },
+    { "op": "replace", "path": "/httpRequest/path", "value": "/inventory/42/" }
+  ],
+  "patchedFields": ["path"],
+  "unpatchedFields": [],
+  "matchesAfterPatch": true
+}
+```
+
+The `test` before each change makes the patch fail if the expectation changed in the meantime. Whether the fix
+belongs in the expectation or in the code under test is your call: here the slash is more likely a bug in the code.
+
+## Why did it get the wrong answer?
+
+Two expectations answer stock questions: a general one with a higher priority, and one for the east warehouse that
+should say the item is out of stock there.
+
+<!-- example-setup
+curl -s -X PUT http://localhost:1080/mockserver/reset
+-->
+
+```bash status=201,200
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '[
+  {
+    "httpRequest": { "method": "GET", "path": "/inventory/.*" },
+    "httpResponse": { "statusCode": 200, "body": "{\"inStock\": 3}" },
+    "priority": 10
+  },
+  {
+    "httpRequest": { "method": "GET", "path": "/inventory/42", "queryStringParameters": { "warehouse": ["east"] } },
+    "httpResponse": { "statusCode": 200, "body": "{\"inStock\": 0}" }
+  }
+]'
+curl -s "http://localhost:1080/inventory/42?warehouse=east"
+```
+
+The answer is `{"inStock": 3}`. Ask:
+
+> Why did GET /inventory/42?warehouse=east get the general stock answer from mock-server?
+
+The assistant finds the request's **correlation id**, the id that ties together everything the server logged about
+one request, with [`retrieve_logs`](mcp-tools.md#retrieve_logs), and passes it to
+[`explain_request`](mcp-tools.md#explain_request). The server says which expectation answers the request, why every
+expectation ahead of it lost (fields that differ, another namespace, used up, a scenario state, a percentage), and
+which ones it hides. Over REST:
+
+```bash
+ID=$(curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES" -d '{"path": "/inventory/42"}' \
+  | jq -r 'map(select(.type == "RECEIVED_REQUEST")) | last | .correlationId')
+curl -s -X PUT "http://localhost:1080/mockserver/explain?correlationId=$ID" | jq '.shadowedExpectations[0].explanation'
+```
+
+```text
+"it also matches the request, but expectation 'e8c2bf52-…' is evaluated first because it has a higher priority (10 > 0)"
+```
+
+The fix is a higher priority for the east expectation, or a lower one for the general expectation. The explanation is
+recomputed against the expectations as they are now, without using up any `times` or moving any scenario; the answer
+says whether they changed since the request arrived, and what happened at the time (`atArrival`).
+
+## Why did my verification fail?
+
+Ask, naming the request the verification looked for:
+
+> The verification of GET /inventory/7 failed. Did my code send the wrong request, or is the verification wrong?
+
+The prompt `why_did_verify_fail` guides the assistant: it repeats the verification with
+[`verify_request`](mcp-tools.md#verify_request) (or [`raw_verify`](mcp-tools.md#raw_verify) when it also matched
+headers or a body), lists what arrived with [`retrieve_recorded_requests`](mcp-tools.md#retrieve_recorded_requests),
+and checks the server is up with [`get_status`](mcp-tools.md#get_status) when nothing arrived at all. The failure
+message ends with a summary of the closest requests:
+
+```text
+verification summary:
+  expected at least once but matched 0 times among 2 recorded requests
+  closest non-matching requests (fewest differing fields first):
+    1. GET /inventory/42/ differs in: path
+    2. POST /inventory/42 differs in: method, path
+```
+
+The verification is evaluated against the requests recorded now, so it also counts any that arrived after your test's
+own check. [Verification](verification.md) covers verifications themselves.
+
+## Why did my forwarded request get a 502?
+
+An expectation forwards `/payments/...` to a payment service that is not running, so the call gets `502 Bad Gateway`.
+Ask:
+
+> Why did my request to /payments/7 through mock-server get a 502?
+
+The assistant calls [`explain_forward_failure`](mcp-tools.md#explain_forward_failure) (the prompt `why_forward_failed`
+chains it with the forward expectation's target). The server keeps each failed forward with the cause it found:
+
+```json
+{
+  "forwardFailureCount": 1,
+  "forwardFailures": [
+    {
+      "method": "GET",
+      "path": "/payments/7",
+      "statusCode": 502,
+      "forwardLoopSuspected": false,
+      "reason": "upstream refused the connection: check the upstream is running and listening on the port forwarded to",
+      "causeNamed": true
+    }
+  ]
+}
+```
+
+It names TLS failures, HTTP/2 errors, names that do not resolve, refused and timed-out connections, missing routes,
+exhausted local ports or files, an unreachable upstream proxy, and a forward that loops back to the server itself
+(`forwardLoopSuspected`). Failed forwards are kept only at log level `INFO` or more detailed, which is the default.
+
+## Did my setting take effect?
+
+Ask:
+
+> Is maxExpectations set on my mock-server, and where does its value come from?
+
+[`diagnose_config`](mcp-tools.md#diagnose_config) lists every property set away from its default, with its value
+and where it came from (`system-property`, `properties-file`, `environment-variable`, `runtime-set`), or, given a name,
+every property matching it, defaults included. A misspelt `MOCKSERVER_...` variable shows up under `unrecognised`,
+with the property it was probably meant to be. Credentials are always masked. The same data for every property:
+
+```bash
+curl -s http://localhost:1080/mockserver/config | jq '.[] | select(.name == "mockserver.maxExpectations")'
+```
+
+```json
+{
+  "name": "mockserver.maxExpectations",
+  "value": "15000",
+  "source": "default"
+}
+```
+
+## Catch mistakes before a test runs
+
+Two tools check what you are about to rely on:
+
+- [`lint_expectations`](mcp-tools.md#lint_expectations) finds expectations that can never match or never answer: one
+  hidden by an earlier one, `times` or a time to live of 0, a path without its leading slash, a misspelt method, a
+  duplicate id. It checks the active expectations, or ones you pass it without storing them:
+
+  ```bash
+  curl -s -X PUT http://localhost:1080/mockserver/lint -d '[{
+    "httpRequest": { "method": "GTE", "path": "inventory/42" },
+    "httpResponse": { "statusCode": 200 }
+  }]' | jq -c '.issues[] | {rule, message}'
+  ```
+
+  ```text
+  {"rule":"PATH_MISSING_LEADING_SLASH","message":"never matches: request paths always start with /, so use \"/inventory/42\""}
+  {"rule":"METHOD_TYPO","message":"\"GTE\" is not an HTTP method; did you mean GET?"}
+  ```
+
+- [`test_template`](mcp-tools.md#test_template) renders a response or forward template against a sample request
+  without creating an expectation, and reports the line and column of an error, or a reference that rendered empty.
+
+## Capture the real traffic
+
+Sometimes the question is not why the server answered as it did but what the real service answers. Ask the assistant
+to put the server in between:
+
+> Forward everything under /prices/ to prices.example.com over HTTPS through mock-server, and record it.
+
+It calls [`create_forward_expectation`](mcp-tools.md#create_forward_expectation); point the code under test at the
+server, run the scenario, and ask:
+
+> Show me the requests and responses to /prices/42. Why did the last one fail?
+
+[`retrieve_request_responses`](mcp-tools.md#retrieve_request_responses) gives the assistant each request with the
+response the real service sent, including its status, headers and body.
+
+An LLM client is pointed at the server through its base URL, so that every model call is recorded. With LangChain:
 
 ```python
 from langchain_openai import ChatOpenAI
 
-# Route the model client through mock-server instead of calling the provider directly
-llm = ChatOpenAI(
-    model="gpt-4o",
-    base_url="http://localhost:1080/v1",
-    api_key="sk-...",
-)
+llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:1080/v1", api_key="sk-...")
 ```
 
-The same applies to other providers — for example
-`ChatAnthropic(model="claude-sonnet-4-20250514", base_url="http://localhost:1080")`.
-
-### LangGraph
-
-A LangGraph graph makes its HTTP calls through the LangChain model objects bound to its nodes, so the same base URL
-override applies. Configure the model before building the graph:
-
-```python
-from langchain_anthropic import ChatAnthropic
-from langgraph.prebuilt import create_react_agent
-
-model = ChatAnthropic(
-    model="claude-sonnet-4-20250514",
-    base_url="http://localhost:1080",
-)
-
-# Every model call made by the agent's nodes is now recorded by mock-server
-agent = create_react_agent(model, tools=tools)
-```
-
-If your AI agent or SDK does not allow the base URL to be changed, use the server as an HTTPS proxy instead — see
-[Inspecting agent traffic](ai-traffic-inspection.md).
-
-Then run your application or test scenario as normal. The server will forward all requests and record the traffic.
-
-## Step 3: retrieve recorded traffic
-
-Ask your AI assistant to retrieve the recorded request-response pairs for analysis.
-
-**Example prompt:**
-
-> *"Show me all requests and responses to /api/payments"*
-
-The assistant will use the [`retrieve_request_responses`](mcp-tools.md#retrieve_request_responses) tool to fetch the
-recorded data, then present it in a readable format with analysis of status codes, response times, headers, and body
-content.
-
-## Step 4: diagnose mismatches
-
-When a request doesn't match an expectation you've configured, the
-[`debug_request_mismatch`](mcp-tools.md#debug_request_mismatch) tool provides detailed information about why the match
-failed.
-
-**Example prompt:**
-
-> *"Why didn't my POST to /api/users match the mock I set up?"*
-
-The assistant will use the tool to compare your request against active expectations and report the specific fields
-that didn't match — such as a missing header, incorrect content type, or a path mismatch.
-
-## Example AI prompts for common debugging scenarios
-
-Here are practical prompts you can use with your AI assistant for common debugging tasks.
-
-The server also ships ready-made MCP prompts for the commonest failures: `why_did_verify_fail`, `fix_my_expectation`,
-`why_forward_failed` and `debug_unmatched_request`. Each tells your assistant which tools to call and asks it to keep
-the facts the server reported apart from its own interpretation. See
-[MCP prompts](mcp-tools.md#prompts-promptslist-and-promptsget).
-
-### "Why is my API call returning 500?"
-
-The assistant will:
-
-1. Use `retrieve_request_responses` to find the failing request and its response
-2. Analyse the response body for error details
-3. Check whether the request matched a mock or was forwarded to a real server
-4. Suggest fixes based on the error details
-
-### "Show me all requests to /api/payments in the last 5 minutes"
-
-The assistant will:
-
-1. Use `retrieve_recorded_requests` filtered by the path
-2. Present the requests in chronological order with method, headers, and body
-3. Highlight any unusual patterns (for example repeated requests, missing headers)
-
-### "Why didn't my request match the mock I set up?"
-
-The assistant will:
-
-1. Read the `mockserver://expectations` resource to see active expectations
-2. Use `debug_request_mismatch` with the request details
-3. Report exactly which fields mismatched (for example "expected content-type application/json but received
-   text/plain")
-4. Suggest corrections to either the expectation or the request
-
-### "Set up a proxy to capture traffic between my service and the payment API"
-
-The assistant will:
-
-1. Use `create_forward_expectation` to set up forwarding
-2. Confirm the proxy is active
-3. Explain how to point your service at the server
-4. Offer to retrieve and analyse the captured traffic after you run your test
-
-### "Trace the full lifecycle of a specific request"
-
-The assistant will:
-
-1. Use the dedicated `retrieve_logs` tool to find recent log entries and identify the correlation ID for the request
-   (or `raw_retrieve` with type `LOGS` for the full retrieve format)
-2. Use `retrieve_logs` with the `correlationId` parameter to get all log entries for that specific request
-3. Present the full lifecycle: request received → expectation matching attempts → match result → response returned
-4. Highlight which expectations were compared and why each didn't match
-
-This is particularly useful for intermittent failures where you need to understand exactly what happened for a specific
-request.
-
-### "Why was this request served by the wrong mock?"
-
-The assistant will:
-
-1. Use `retrieve_logs` to find the request and its correlation ID
-2. Use [`explain_request`](mcp-tools.md#explain_request) with that correlation ID to see which expectation serves the
-   request now, why each expectation checked before it was passed over (different fields, another namespace, used-up
-   `Times`, scenario state, percentage), and which expectations it hides
-3. Suggest a fix, such as raising a priority, correcting a header matcher or moving a scenario on
-
-### "Did my configuration setting take effect?"
-
-The assistant will use [`diagnose_config`](mcp-tools.md#diagnose_config) to list the settings changed from their
-default and where each came from, or to look up one setting by name. A setting that is still at its default, or a name
-that matches nothing, usually means a typo in the property or environment variable name.
-
-Both tools return redacted output: `diagnose_config` always masks credentials, and `explain_request` masks credentials
-quoted from your traffic when `redactSecretsInLog` is enabled.
-
-### "Why did my forwarded request get a 502?"
-
-The assistant will use [`explain_forward_failure`](mcp-tools.md#explain_forward_failure) to list the recent failed
-forwards with the reason the server gave for each, such as a refused connection, a host name that does not resolve, a
-TLS failure or a forward that points back at the server itself, and what to change.
-
-### "Fix my mock so this request matches"
-
-The assistant will use [`suggest_expectation_fix`](mcp-tools.md#suggest_expectation_fix) to get a ready-made patch for
-each expectation that nearly matched a recent unmatched request, show you the change, and apply it with
-`raw_expectation` only once you agree. [`lint_expectations`](mcp-tools.md#lint_expectations) finds expectations that can
-never match, and [`test_template`](mcp-tools.md#test_template) checks a response template before you use it.
-
-### "Why are my test requests getting 404s?"
-
-After a failed test run where requests returned 404 (no matching expectation), the assistant can diagnose all
-mismatches at once. The assistant will:
-
-1. Use `explain_unmatched_requests` to retrieve all recent requests that matched no expectation
-2. For each unmatched request, show the ranked closest expectations with field-level diffs
-3. Provide actionable remediation hints such as "use method POST not GET", "add trailing slash", or "add missing
-   header Authorization"
-4. Suggest specific fixes to either the expectations or the test code
-
-This is the fastest way to diagnose mismatches after a test failure. Unlike `debug_request_mismatch` (which requires you
-to reconstruct the failing request), `explain_unmatched_requests` works from the server's own traffic log, so there is
-nothing to reconstruct.
-
-The tool is also available as a REST endpoint (`PUT /mockserver/explainUnmatched`) and as an MCP resource
-(`mockserver://unmatched`):
-
-<!-- example-setup
-curl -s -X PUT "http://localhost:1080/mockserver/expectation" -d '{"httpRequest":{"method":"POST","path":"/api/users"},"httpResponse":{"statusCode":201}}'
-curl -s -o /dev/null "http://localhost:1080/api/users"
--->
-
-```bash
-curl -s -X PUT "http://localhost:1080/mockserver/explainUnmatched"
-```
-
-## Observe then mock: from live traffic to active expectations
-
-Once you have recorded live traffic through a forwarding proxy (steps 1–3 above), you can convert that recorded
-traffic into active mock expectations in a single step using
-[`create_expectations_from_recorded_traffic`](mcp-tools.md#create_expectations_from_recorded_traffic). This "observe
-then mock" workflow lets you point the server at a real API once, record the responses, and then switch to mocked
-responses for repeatable offline testing.
-
-**Example prompt:**
-
-> *"Convert all the traffic you just recorded into mock expectations so I can run tests offline"*
-
-The assistant will:
-
-1. Use `create_expectations_from_recorded_traffic` with `preview=true` to show you the expectations that would be
-   created
-2. After your confirmation, call it again with `preview=false` to activate them
-3. Optionally filter by method or path if you only want to mock a subset of the traffic
-
-## Tips for effective AI-assisted debugging
-
-- **Be specific about paths and methods.** Instead of "check my API calls", say "show me POST requests to
-  /api/orders". This helps the assistant construct precise queries.
-- **Start with `reset`.** Before a debugging session, ask the assistant to reset the server so you have a clean slate
-  without noise from previous tests.
-- **Use forwarding proxies for live debugging.** Rather than creating mock responses, set up forwarding to capture real
-  traffic. This lets you see actual server responses.
-- **Ask follow-up questions.** After the assistant shows you recorded traffic, ask questions like "why does request #3
-  have a different response?" or "what's different about the headers on the failed request?"
-- **Combine with verification.** After fixing an issue, ask the assistant to set up a `verify_request` check so you can
-  confirm the fix works: "Verify that POST /api/orders is called exactly once with a valid Authorization header."
-
-## Related pages
-
-- [MCP setup](mcp-setup.md) — how to connect your AI assistant to the server
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools
-- [Inspecting agent traffic](ai-traffic-inspection.md) — use the server as an HTTPS proxy to inspect the raw LLM API
-  and MCP calls your AI agent makes (prompts, tokens, tool calls, streamed responses)
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- *Logging and debugging* — traditional (non-AI) debugging approaches
-- [Troubleshooting matching](troubleshooting-matching.md) — step-by-step checklist, common pitfalls, and the debug
-  mismatch endpoint
-
-## AI integration — see also
-
-- [MCP setup](mcp-setup.md) — connect Claude Code, Cursor, Windsurf, Cline, or OpenCode to the server's built-in MCP
-  endpoint
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
-- Debugging with AI (this page) — workflows for using AI assistants to debug HTTP traffic over MCP
-- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
-  deterministic replay
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- [OpenAPI for AI](ai-openapi.md) — use the server's OpenAPI spec as a fallback for AI tools without MCP support
-- [MCP and A2A mocking](ai-protocol-mocking.md) — mock MCP servers and A2A agents your AI application depends on
-- *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
-  with provider-correct formatting, streaming, conversations, and chaos
-- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
-  both spend reduction and agent design
-
----
-
-*Derived from MockServer's documentation, [Debugging HTTP Traffic with AI Assistants](https://www.mock-server.com/mock_server/ai_debugging.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+and the expectation forwards `/v1/.*` to `api.openai.com`. A LangGraph agent makes its calls through the model objects
+bound to its nodes, so the same setting covers it. A tool that cannot change its base URL goes through the server as
+an HTTPS proxy instead ([Inspecting agent traffic](ai-traffic-inspection.md)).
+
+## From recorded traffic to mocks
+
+Once the real traffic is recorded, it can become the mocks, so the next run needs no real service:
+
+> Turn what you recorded from /prices/ into mocks, and show me them before you add them.
+
+The assistant calls [`create_expectations_from_recorded_traffic`](mcp-tools.md#create_expectations_from_recorded_traffic)
+with `preview` set to `true`, shows you the expectations, and calls it again without `preview` to add them. Or it uses
+[`promote_recordings`](mcp-tools.md#promote_recordings), which also masks secrets and merges repeated exchanges into
+one reusable mock. To record without writing forward expectations first,
+[`set_operating_mode`](mcp-tools.md#set_operating_mode) switches the whole server: `SPY` answers from the mocks and
+forwards and records the rest, `CAPTURE` forwards and records everything, `SIMULATE` goes back to mocks only.
+
+## The ready-made prompts
+
+The server offers prompts, which an assistant shows as commands (in Claude Code, `/mcp__mock-server__fix_my_expectation`
+and so on). Each tells the assistant which tools to call in which order, and asks it to answer in two parts: the facts
+the server reported, each with the tool it came from, and then its own interpretation, so that you can tell the two
+apart.
+
+| Prompt | Arguments | For |
+| --- | --- | --- |
+| `debug_unmatched_request` | `method`, `path` | a request that got a 404 |
+| `fix_my_expectation` | `method`, `path` | an expectation that should match a request and does not |
+| `why_did_verify_fail` | `method`, `path` | a failed verification |
+| `why_forward_failed` | `method`, `path` | a forward or proxied request that got a 502 |
+| `create_mock_from_description` | `description` | an expectation from a sentence describing the endpoint |
+
+[MCP tools](mcp-tools.md#prompts) has their steps in full.
+
+## Asking well
+
+- **Name the method and the path.** "Why did POST /inventory/42/reservations get a 404?" gives the assistant a filter;
+  "my API is broken" does not.
+- **Reset before you reproduce.** "Reset mock-server, then I'll run the test again" leaves only the run you are asking
+  about in the log.
+- **Ask for the facts first.** "Show me what mock-server returned before you suggest anything" keeps a guess from
+  passing as the server's answer.
+- **Verify the fix.** After a change, ask the assistant to verify the request it expects: "Verify that GET
+  /inventory/42 was received exactly once."
+
+[Troubleshooting matching](troubleshooting-matching.md) covers the same diagnostics without an assistant.

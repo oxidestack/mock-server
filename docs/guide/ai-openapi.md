@@ -1,135 +1,77 @@
-# OpenAPI specification for AI integration
+# OpenAPI for AI
 
-mock-server's REST API is fully documented by an **OpenAPI 3.0 specification**. This specification can be used as a
-fallback for AI tools that do not support the [Model Context Protocol (MCP)](mcp-setup.md), or as supplementary
-reference material when working with any AI assistant. This page is about using the server's own OpenAPI spec as an
-integration point for AI tools — if you want to verify your service's API spec or generate expectations from an
-OpenAPI spec, see [Contract verification with AI](ai-verification.md).
+Not every AI tool speaks MCP. For those that do not, such as a custom GPT or a chat assistant without tool support,
+the server describes its own REST API in an OpenAPI 3 document: give the tool that document, and it can write correct
+calls to the control plane. This page is about the server's own API; to check *your* service against *its* OpenAPI
+contract, see [Contract verification with AI](ai-verification.md).
 
-## OpenAPI spec locations
+## Get the document
 
-The OpenAPI specification is available from two locations:
-
-### From a running instance
-
-Any running mock-server serves its OpenAPI specification at:
+Every running server serves the document of its REST API at `/mockserver/openapi.yaml`:
 
 ```bash
 curl -s http://localhost:1080/mockserver/openapi.yaml | sed -n '1,7p'
 ```
 
-This always reflects the exact API of the running server. The document is MockServer's own (its `info.title` is
-`MockServer API`, its `info.version` `9.2.0`): this server implements MockServer's REST API, so MockServer's document
-describes it. The [API reference](api.md) lists where this server's answers differ.
-
-### Published specification
-
-The specification is also in this repository, as
-[`spec/mockserver/mockserver-openapi.yaml`](../../spec/mockserver/mockserver-openapi.yaml), the copy the server
-serves. MockServer publishes its own at:
-
 ```text
-https://www.mock-server.com/mockserver-openapi.yaml
+openapi: 3.0.0
+servers:
+  - url: 'http://localhost:1080/'
+  - url: 'https://localhost:1080/'
+info:
+  title: MockServer API
+  version: 9.2.0
 ```
 
-And on SwaggerHub:
+It describes the 84 paths under `/mockserver/`: expectations, verification, retrieval, clearing, and the rest of the
+control plane ([API reference](api.md) lists them). The same file is in this repository, as
+[`spec/mockserver/mockserver-openapi.yaml`](../../spec/mockserver/mockserver-openapi.yaml), so you can hand it to a
+tool without a server running. Save it for the steps below:
 
-```text
-https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi
+```bash
+curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yaml
 ```
 
-## Using with ChatGPT actions
+The `servers` it lists are `localhost:1080`; where your server has another address, tell the tool so, or edit that
+entry.
 
-You can configure a **Custom GPT** in ChatGPT to interact with mock-server using the OpenAPI specification. This
-enables ChatGPT to create expectations, verify requests, and manage your server through the ChatGPT interface.
+## Give it to a chat assistant
 
-### Setup steps
+An assistant that cannot call tools can still write the calls for you to run. Attach the document (or paste it), then
+ask for what you want in terms of the API:
 
-1. Open [ChatGPT](https://chat.openai.com) and navigate to **My GPTs > Create a GPT**.
-2. In the **Configure** tab, scroll down to **Actions** and click **Create new action**.
-3. In the **Schema** field, paste the contents of the OpenAPI specification. You can retrieve it with:
+> Using the attached OpenAPI document of mock-server's REST API, write a curl command that makes the server answer
+> POST /inventory/42/reservations with 201 and the JSON body {"reservationId": "r-1"}.
 
-   ```bash
-   curl -s http://localhost:1080/mockserver/openapi.yaml
-   ```
+The assistant answers with a call to `PUT /mockserver/expectation` that you run against your server. The document is
+about 330 KB; an assistant with a small context window does better with only the paths you need cut out of it.
 
-4. Set the **Server URL** to your server (for example `http://localhost:1080`).
-5. Set **Authentication** to **None** (or configure it as appropriate if you have
-   [control plane authentication](configuration.md#control-plane-authentication-configuration) enabled).
-6. Save the GPT. You can now ask it to create mocks, verify requests, and manage the server.
+## Make it a ChatGPT action
 
-**Note:** ChatGPT Actions require your server to be reachable from the internet. For local development, consider
-using a tunnelling service or the [MCP integration](mcp-setup.md) instead.
+A custom GPT can call the API itself, through an **action** built from the document:
 
-## Using as LLM context
+1. In ChatGPT, open **My GPTs**, then **Create a GPT**, and on its **Configure** tab choose **Create new action**.
+2. Paste the document into **Schema**.
+3. Set the server URL to the address where your server is reachable from the internet. ChatGPT calls the action from
+   its own servers, so `localhost` does not work: use a tunnel, or a server deployed where ChatGPT can reach it.
+4. Set **Authentication** to **None**, or to what your server requires when
+   [control plane authentication](control-plane-auth.md) is on.
+5. Save. The GPT can now create expectations, verify requests and reset the server when you ask it.
 
-For AI assistants that don't support MCP or ChatGPT Actions, you can use the OpenAPI specification as reference
-material by pasting it directly into a conversation.
+> [!WARNING]
+> An action needs the control plane reachable from the internet, and anyone who can reach it can change your mocks.
+> Turn on control plane authentication before you expose it, or use the [MCP endpoint](mcp-setup.md) on localhost
+> instead.
 
-### Steps
+## MCP or OpenAPI
 
-1. Download the specification:
-
-   ```bash
-   curl -s http://localhost:1080/mockserver/openapi.yaml > mockserver-openapi.yaml
-   ```
-
-2. Paste the specification content into your AI assistant's chat, or attach it as a file if your AI tool supports file
-   uploads.
-3. Ask the assistant to use the specification as a reference. For example:
-
-   > *"Using the MockServer OpenAPI spec I've provided, write a curl command to create an expectation that returns a
-   > 201 response for POST /api/users with a JSON body containing an id field."*
-
-The AI assistant can then generate accurate API calls based on the specification, including correct endpoints, request
-formats, and parameter types.
-
-## MCP vs OpenAPI for AI integration
-
-Both MCP and OpenAPI can be used to connect AI assistants to mock-server, but they have different strengths:
-
-| Feature | MCP | OpenAPI |
+| | MCP | OpenAPI document |
 | --- | --- | --- |
-| **Communication** | Bidirectional, real-time | Reference-only (AI generates API calls) |
-| **Tool invocation** | AI calls tools directly through the protocol | AI generates curl or HTTP commands for the user to execute |
-| **Real-time state** | Resources provide live server state (expectations, requests, logs) | No live state — must manually query the API |
-| **Setup complexity** | One-time configuration in your AI tool | Paste spec into each conversation or configure a ChatGPT Action |
-| **AI tool compatibility** | Cursor, Claude Code, Windsurf, Cline, Continue, OpenCode | Any AI assistant (ChatGPT, Gemini, Copilot, etc.) |
-| **Feedback loop** | AI receives tool results and can react immediately | AI generates commands; user must report results back |
-| **Best for** | Interactive development and debugging workflows | One-off queries, AI tools without MCP support, documentation |
+| Who makes the calls | the assistant, through the server's tools | you, or a ChatGPT action |
+| Live state | the assistant reads expectations, requests and logs as resources | only by calling the retrieve endpoints |
+| Results | come back to the assistant, which acts on them | you run the call and report back |
+| Higher-level help | explanations of mismatches, fix suggestions, contract tests, LLM fixtures | the plain REST API |
+| Set up | once, in the assistant's configuration | per conversation, or one action |
+| Works with | Claude Code, Cursor, Windsurf, Cline, Continue, OpenCode, MCP client libraries | any assistant that reads a file |
 
-**Recommendation:** use [MCP](mcp-setup.md) when your AI tool supports it. The bidirectional communication enables a
-much more interactive workflow where the AI can create expectations, check results, and iterate — all without you
-having to copy and paste commands. Use OpenAPI as a fallback for AI tools that do not support MCP yet.
-
-## Related pages
-
-- [MCP setup](mcp-setup.md) — connect AI assistants over the Model Context Protocol
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools
-- *OpenAPI and WSDL* — how the server uses OpenAPI specs for request matching and expectation generation
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-
-## AI integration — see also
-
-- [MCP setup](mcp-setup.md) — connect Claude Code, Cursor, Windsurf, Cline, or OpenCode to the server's built-in MCP
-  endpoint
-- [MCP tools](mcp-tools.md) — full documentation of all MCP tools, parameters, and resources
-- [Debugging with AI](ai-debugging.md) — workflows for using AI assistants to debug HTTP traffic over MCP
-- [Inspecting agent traffic](ai-traffic-inspection.md) — inspect and record LLM and MCP traffic for debugging and
-  deterministic replay
-- [Contract verification with AI](ai-verification.md) — verify recorded traffic and run contract and resiliency tests
-  against an OpenAPI spec
-- OpenAPI for AI (this page) — use the server's OpenAPI spec as a fallback for AI tools without MCP support
-- [MCP and A2A mocking](ai-protocol-mocking.md) — mock MCP servers and A2A agents your AI application depends on
-- *LLM response mocking* — mock LLM API responses from OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, and Ollama
-  with provider-correct formatting, streaming, conversations, and chaos
-- [Agent optimisation](ai-optimisation.md) — export a structured optimisation brief from captured LLM traffic covering
-  both spend reduction and agent design
-
----
-
-*Derived from MockServer's documentation, [OpenAPI Specification for AI Integration](https://www.mock-server.com/mock_server/ai_openapi.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+Use [MCP](mcp-setup.md) where your assistant supports it; the document is the way in for the ones that do not.
