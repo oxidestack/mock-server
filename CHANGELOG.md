@@ -4,7 +4,7 @@
 
 All notable changes to mock-server, newest release first. The layout is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)'s, with sections for the people who run the service: Action
-required, Features, Bug fixes, Performance and Other changes. The versions follow
+required, Security, Features, Bug fixes, Performance and Other changes. The versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
