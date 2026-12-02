@@ -1,6595 +1,1042 @@
 # Mocking OAuth2 flows
 
-How to mock OAuth2 authorization servers and OpenID Connect providers with expectations, flow by flow, and how to stand
-up a complete mock identity provider in one call.
+Code that calls an OAuth2-protected API first asks an authorization server for an access token, then sends that token
+with every call. This page mocks both sides with ordinary expectations, so your tests decide which token is issued,
+which calls it opens, and when it expires or is refused.
 
-The server can simulate OAuth2 authorization servers and OpenID Connect providers, so you can test OAuth-secured
-applications without connecting to a real identity provider. This is useful for:
+Expectations give you every token, claim and error by hand, which is what a test of the unhappy paths needs. When the
+code under test fetches a discovery document and checks token signatures against a key set, the
+[built-in OpenID Connect provider](oidc-provider.md) is the shorter path: one call stands up the whole provider, with
+tokens signed by a key it publishes.
 
-- **Integration testing** — verify your application correctly handles token acquisition, refresh, and error scenarios
-- **Offline development** — develop and test locally without network access to an IdP
-- **Fast CI pipelines** — eliminate external dependencies and network latency from your test suite
-- **Edge case testing** — simulate expired tokens, invalid grants, and error responses that are difficult to trigger
-  with a real IdP
+```mermaid
+sequenceDiagram
+    accTitle: A service gets a token, then calls the API with it
+    accDescr: Both the authorization server and the inventory API are expectations on the same mock-server.
+    participant C as Code under test
+    participant M as mock-server
+    C->>M: POST /oauth/token (client credentials)
+    M-->>C: 200, access_token wh-token-1
+    C->>M: GET /inventory/42, Authorization: Bearer wh-token-1
+    M-->>C: 200, the stock level
+```
 
-The examples below create the expectations that simulate each major OAuth2 flow, in each client's language and as a
-REST API call; [Creating expectations](creating-expectations.md) explains the expectation format and the
-[API reference](api.md) the JSON. The Java examples leave out their static imports; add these when you copy one:
+The examples follow a warehouse. A background service, `warehouse-sync`, reads stock levels from the inventory API,
+`GET /inventory/42`, with a token it gets for itself. A web app, `warehouse-web`, signs staff in and acts on their
+behalf. The authorization server and the API both live on the server from [Getting started](getting-started.md), at
+`localhost:1080`; point the code's token URL and API base URL there.
+
+## Get a token for a service
+
+A service with no user behind it uses the **client credentials** grant: it posts its own `client_id` and
+`client_secret` to the token endpoint as a form and gets an access token back. Match the form with a
+`PARAMETERS` body matcher and answer with the token:
+
+<!-- tabs -->
+
+**Java**
 
 ```java
-import org.mockserver.model.HttpTemplate;
-
-import static org.mockserver.model.Header.header;
 import static org.mockserver.model.HttpRequest.request;
 import static org.mockserver.model.HttpResponse.response;
-import static org.mockserver.model.HttpTemplate.template;
 import static org.mockserver.model.JsonBody.json;
-import static org.mockserver.model.NottableString.string;
 import static org.mockserver.model.Parameter.param;
 import static org.mockserver.model.ParameterBody.params;
-```
 
-## Client credentials flow
+import org.mockserver.client.MockServerClient;
 
-The **client credentials** flow is used for machine-to-machine communication where no user is involved. The client
-authenticates directly with the authorization server using its `client_id` and `client_secret` to obtain an access
-token.
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
 
-This is the simplest OAuth2 flow and is commonly used for service-to-service API calls, background jobs, and
-microservice communication.
-
-### Mock token endpoint for client credentials grant
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
+mockServer
     .when(
         request()
             .withMethod("POST")
             .withPath("/oauth/token")
-            .withHeader("Content-Type", "application/x-www-form-urlencoded")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials"),
-                    param("client_id", "my-client-id"),
-                    param("client_secret", "my-client-secret")
-                )
-            )
+            .withBody(params(
+                param("grant_type", "client_credentials"),
+                param("client_id", "warehouse-sync"),
+                param("client_secret", "s3cret")
+            ))
     )
     .respond(
         response()
             .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"))
+            .withHeader("Cache-Control", "no-store")
+            .withBody(json("{\"access_token\": \"wh-token-1\", \"token_type\": \"Bearer\", "
+                + "\"expires_in\": 3600, \"scope\": \"inventory:read inventory:write\"}"))
     );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Content-Type": ["application/x-www-form-urlencoded"]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["my-client-id"],
-                "client_secret": ["my-client-secret"]
-            }
-        }
+const { mockServerClient } = require('mockserver-client');
+
+const mockServer = mockServerClient('localhost', 1080);
+
+await mockServer.mockAnyResponse({
+  httpRequest: {
+    method: 'POST',
+    path: '/oauth/token',
+    body: {
+      type: 'PARAMETERS',
+      parameters: {
+        grant_type: ['client_credentials'],
+        client_id: ['warehouse-sync'],
+        client_secret: ['s3cret'],
+      },
     },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
+  },
+  httpResponse: {
+    statusCode: 200,
+    headers: { 'Cache-Control': ['no-store'] },
+    body: {
+      access_token: 'wh-token-1',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      scope: 'inventory:read inventory:write',
     },
-    function (error) {
-        console.log(error);
-    }
-);
+  },
+});
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
+from mockserver import MockServerClient, HttpRequest, HttpResponse
 
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Content-Type": ["application/x-www-form-urlencoded"]
-        },
-        "body": {
+mock_server = MockServerClient("localhost", 1080)
+
+mock_server.when(
+    HttpRequest(
+        method="POST",
+        path="/oauth/token",
+        body={
             "type": "PARAMETERS",
             "parameters": {
                 "grant_type": ["client_credentials"],
-                "client_id": ["my-client-id"],
-                "client_secret": ["my-client-secret"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "headers" => {
-            "Content-Type" => ["application/x-www-form-urlencoded"]
-        },
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"],
-                "client_id" => ["my-client-id"],
-                "client_secret" => ["my-client-secret"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "headers": {
-                "Content-Type": ["application/x-www-form-urlencoded"]
+                "client_id": ["warehouse-sync"],
+                "client_secret": ["s3cret"],
             },
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"],
-                    "client_id": ["my-client-id"],
-                    "client_secret": ["my-client-secret"]
-                }
-            }
         },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""headers"": {
-            ""Content-Type"": [""application/x-www-form-urlencoded""]
-        },
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""],
-                ""client_id"": [""my-client-id""],
-                ""client_secret"": [""my-client-secret""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-access-token-12345\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600, \""scope\"": \""read write\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Content-Type": ["application/x-www-form-urlencoded"]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["my-client-id"],
-                "client_secret": ["my-client-secret"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Content-Type": ["application/x-www-form-urlencoded"]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["my-client-id"],
-                "client_secret": ["my-client-secret"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Content-Type": ["application/x-www-form-urlencoded"]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["my-client-id"],
-                "client_secret": ["my-client-secret"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-12345\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read write\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Mock token endpoint with specific scope request
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials"),
-                    param("scope", "read")
-                )
-            )
     )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "scope": ["read"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
+).respond(
+    HttpResponse(
+        status_code=200,
+        headers={"Cache-Control": ["no-store"]},
+        body={
+            "access_token": "wh-token-1",
+            "token_type": "Bearer",
+            "expires_in": 3600,
+            "scope": "inventory:read inventory:write",
         },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "scope": ["read"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"],
-                "scope" => ["read"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"],
-                    "scope": ["read"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""],
-                ""scope"": [""read""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-read-only-token\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600, \""scope\"": \""read\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "scope": ["read"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "scope": ["read"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "scope": ["read"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-read-only-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"scope\": \"read\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Mock token endpoint with HTTP Basic authentication
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withHeader("Authorization", "Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ=")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials")
-                )
-            )
     )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "headers" => {
-            "Authorization" => ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
 )
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "headers": {
-                "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-            },
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""headers"": {
-            ""Authorization"": [""Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ=""]
-        },
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-access-token-basic\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "headers": {
-            "Authorization": ["Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="]
-        },
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-basic\", \"token_type\": \"Bearer\", \"expires_in\": 3600}"
-        }
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["client_credentials"],
+        "client_id": ["warehouse-sync"],
+        "client_secret": ["s3cret"]
+      }
     }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "headers": { "Cache-Control": ["no-store"] },
+    "body": {
+      "access_token": "wh-token-1",
+      "token_type": "Bearer",
+      "expires_in": 3600,
+      "scope": "inventory:read inventory:write"
+    }
+  }
 }'
 ```
 
 <!-- /tabs -->
 
-Some OAuth2 clients send credentials as an HTTP Basic `Authorization` header (`base64(client_id:client_secret)`) instead
-of form parameters.
-
-## Authorization code flow
-
-The **authorization code** flow is used by web applications and native apps to obtain tokens on behalf of a user. It
-involves two steps:
-
-1. The client redirects the user to the authorization server's `/authorize` endpoint, which authenticates the user and
-   redirects back with an authorization `code`
-2. The client exchanges the authorization code for tokens at the `/token` endpoint
-
-To mock this flow, create expectations for both the authorization endpoint and the token endpoint.
-
-### Mock authorization endpoint (redirect with code)
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/authorize")
-            .withQueryStringParameter("response_type", "code")
-            .withQueryStringParameter("client_id", "my-client-id")
-            .withQueryStringParameter("redirect_uri", "https://myapp.example.com/callback")
-    )
-    .respond(
-        template(
-            HttpTemplate.TemplateType.JAVASCRIPT,
-            "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-        )
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/authorize",
-        "queryStringParameters" => {
-            "response_type" => ["code"],
-            "client_id" => ["my-client-id"],
-            "redirect_uri" => ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate" => {
-        "templateType" => "JAVASCRIPT",
-        "template" => "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/authorize",
-            "queryStringParameters": {
-                "response_type": ["code"],
-                "client_id": ["my-client-id"],
-                "redirect_uri": ["https://myapp.example.com/callback"]
-            }
-        },
-        "httpResponseTemplate": {
-            "templateType": "JAVASCRIPT",
-            "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/authorize"",
-        ""queryStringParameters"": {
-            ""response_type"": [""code""],
-            ""client_id"": [""my-client-id""],
-            ""redirect_uri"": [""https://myapp.example.com/callback""]
-        }
-    },
-    ""httpResponseTemplate"": {
-        ""templateType"": ""JAVASCRIPT"",
-        ""template"": ""return { statusCode: 302, headers: { Location: [\""https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\"" + (request.queryStringParameters[\""state\""] && request.queryStringParameters[\""state\""][0] ? request.queryStringParameters[\""state\""][0] : \""\"")] } };""
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
+The token request the service sends now gets the token:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}'
-```
-
-<!-- /tabs -->
-
-The authorization endpoint redirects the user's browser back to the client application's `redirect_uri` with an
-authorization code. The `state` parameter is echoed back using a JavaScript response template (*Response templates*)
-that reads from the incoming request's query string parameters, preserving CSRF protection.
-
-> [!WARNING]
-> **Not in this server.** A JavaScript template needs a JavaScript engine, which this server never ships (nor does
-> MockServer's own image): the expectation is accepted, and the request it matches is answered `500`. Echo
-> `state` with a Velocity template instead, as below.
-
-The same authorization endpoint with a Velocity template; `$!request.queryStringParameters.state[0]` is the first
-`state` value, or nothing when the request has none:
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/authorize"}'
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-client-id"],
-            "redirect_uri": ["https://myapp.example.com/callback"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "VELOCITY",
-        "template": "{\"statusCode\": 302, \"headers\": {\"Location\": [\"https://myapp.example.com/callback?code=mock-auth-code-xyz&state=$!request.queryStringParameters.state[0]\"]}}"
-    }
-}'
-```
-
-A browser that follows the authorization request is redirected with the code and its own `state`:
-
-```bash
-curl -i "http://localhost:1080/authorize?response_type=code&client_id=my-client-id&redirect_uri=https://myapp.example.com/callback&state=af0ifjsldkj"
+curl -i -X POST http://localhost:1080/oauth/token \
+  -d 'grant_type=client_credentials&client_id=warehouse-sync&client_secret=s3cret'
 ```
 
 ```text
-HTTP/1.1 302 Found
-Location: https://myapp.example.com/callback?code=mock-auth-code-xyz&state=af0ifjsldkj
-```
+HTTP/1.1 200 OK
+Cache-Control: no-store
+connection: keep-alive
+content-type: application/json; charset=utf-8
+content-length: 131
 
-### Mock token endpoint (exchange code for tokens)
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "authorization_code"),
-                    param("code", "mock-auth-code-xyz"),
-                    param("redirect_uri", "https://myapp.example.com/callback"),
-                    param("client_id", "my-client-id")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-auth-code-xyz"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-auth-code-xyz"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["authorization_code"],
-                "code" => ["mock-auth-code-xyz"],
-                "redirect_uri" => ["https://myapp.example.com/callback"],
-                "client_id" => ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["authorization_code"],
-                    "code": ["mock-auth-code-xyz"],
-                    "redirect_uri": ["https://myapp.example.com/callback"],
-                    "client_id": ["my-client-id"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""authorization_code""],
-                ""code"": [""mock-auth-code-xyz""],
-                ""redirect_uri"": [""https://myapp.example.com/callback""],
-                ""client_id"": [""my-client-id""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-access-token-from-code\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600, \""refresh_token\"": \""mock-refresh-token-abc\"", \""scope\"": \""openid profile email\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-auth-code-xyz"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
 {
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-auth-code-xyz"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-auth-code-xyz"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-access-token-from-code\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-refresh-token-abc\", \"scope\": \"openid profile email\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-This example omits `client_secret` from the token request. Confidential clients (server-side web apps) must also include
-`client_secret` as a form parameter or via HTTP Basic authentication. Public clients (SPAs, mobile apps) omit it.
-
-## Refresh token flow
-
-The **refresh token** flow allows clients to obtain a new access token without requiring user interaction, using a
-previously issued refresh token. This is used when access tokens expire and the client needs to maintain a session.
-
-### Mock token endpoint for refresh token grant
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "refresh_token"),
-                    param("refresh_token", "mock-refresh-token-abc"),
-                    param("client_id", "my-client-id")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["mock-refresh-token-abc"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["mock-refresh-token-abc"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["refresh_token"],
-                "refresh_token" => ["mock-refresh-token-abc"],
-                "client_id" => ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["refresh_token"],
-                    "refresh_token": ["mock-refresh-token-abc"],
-                    "client_id": ["my-client-id"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""refresh_token""],
-                ""refresh_token"": [""mock-refresh-token-abc""],
-                ""client_id"": [""my-client-id""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-new-access-token-67890\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600, \""refresh_token\"": \""mock-new-refresh-token-def\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["mock-refresh-token-abc"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["mock-refresh-token-abc"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["mock-refresh-token-abc"],
-                "client_id": ["my-client-id"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-new-access-token-67890\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"refresh_token\": \"mock-new-refresh-token-def\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Many authorization servers issue a new refresh token alongside the new access token (refresh token rotation). This
-example demonstrates that pattern.
-
-### Mock expired refresh token error response
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "refresh_token"),
-                    param("refresh_token", "expired-refresh-token")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(400)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["refresh_token"],
-                "refresh_token" => ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 400,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["refresh_token"],
-                    "refresh_token": ["expired-refresh-token"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 400,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""refresh_token""],
-                ""refresh_token"": [""expired-refresh-token""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 400,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""invalid_grant\"", \""error_description\"": \""The refresh token has expired\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["refresh_token"],
-                "refresh_token": ["expired-refresh-token"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The refresh token has expired\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Use this pattern to test how your application handles refresh token expiry — typically the user should be redirected to
-re-authenticate.
-
-## PKCE extension
-
-**PKCE** (Proof Key for Code Exchange, [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636)) is an extension to the
-authorization code flow designed for public clients (single-page apps, mobile apps) that cannot securely store a client
-secret. The client generates a random `code_verifier` and sends a derived `code_challenge` in the authorization request,
-then proves possession of the verifier when exchanging the code for tokens.
-
-### Mock authorization endpoint with PKCE challenge
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/authorize")
-            .withQueryStringParameter("response_type", "code")
-            .withQueryStringParameter("client_id", "my-spa-client")
-            .withQueryStringParameter("redirect_uri", "https://myapp.example.com/callback")
-            .withQueryStringParameter("code_challenge_method", "S256")
-            .withQueryStringParameter("code_challenge", ".+")
-    )
-    .respond(
-        template(
-            HttpTemplate.TemplateType.JAVASCRIPT,
-            "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-        )
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/authorize",
-        "queryStringParameters" => {
-            "response_type" => ["code"],
-            "client_id" => ["my-spa-client"],
-            "redirect_uri" => ["https://myapp.example.com/callback"],
-            "code_challenge_method" => ["S256"],
-            "code_challenge" => [".+"]
-        }
-    },
-    "httpResponseTemplate" => {
-        "templateType" => "JAVASCRIPT",
-        "template" => "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/authorize",
-            "queryStringParameters": {
-                "response_type": ["code"],
-                "client_id": ["my-spa-client"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "code_challenge_method": ["S256"],
-                "code_challenge": [".+"]
-            }
-        },
-        "httpResponseTemplate": {
-            "templateType": "JAVASCRIPT",
-            "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/authorize"",
-        ""queryStringParameters"": {
-            ""response_type"": [""code""],
-            ""client_id"": [""my-spa-client""],
-            ""redirect_uri"": [""https://myapp.example.com/callback""],
-            ""code_challenge_method"": [""S256""],
-            ""code_challenge"": ["".+""]
-        }
-    },
-    ""httpResponseTemplate"": {
-        ""templateType"": ""JAVASCRIPT"",
-        ""template"": ""return { statusCode: 302, headers: { Location: [\""https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\"" + (request.queryStringParameters[\""state\""] && request.queryStringParameters[\""state\""][0] ? request.queryStringParameters[\""state\""][0] : \""\"")] } };""
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 302, headers: { Location: [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=\" + (request.queryStringParameters[\"state\"] && request.queryStringParameters[\"state\"][0] ? request.queryStringParameters[\"state\"][0] : \"\")] } };"
-    }
-}'
-```
-
-<!-- /tabs -->
-
-The `code_challenge` parameter is matched with a regex (`.+`) since it will be a different Base64url-encoded hash
-each time. The `state` parameter is echoed back using a JavaScript response template (*Response templates*). In a real
-flow, the authorization server validates the challenge against the verifier during token exchange.
-
-> [!WARNING]
-> **Not in this server.** A JavaScript template needs a JavaScript engine, which this server never ships (nor does
-> MockServer's own image): the expectation is accepted, and the request it matches is answered `500`. Echo
-> `state` with a Velocity template instead, as below.
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/authorize"}'
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/authorize",
-        "queryStringParameters": {
-            "response_type": ["code"],
-            "client_id": ["my-spa-client"],
-            "redirect_uri": ["https://myapp.example.com/callback"],
-            "code_challenge_method": ["S256"],
-            "code_challenge": [".+"]
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "VELOCITY",
-        "template": "{\"statusCode\": 302, \"headers\": {\"Location\": [\"https://myapp.example.com/callback?code=mock-pkce-auth-code&state=$!request.queryStringParameters.state[0]\"]}}"
-    }
-}'
-curl -i "http://localhost:1080/authorize?response_type=code&client_id=my-spa-client&redirect_uri=https://myapp.example.com/callback&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&state=xyz"
-```
-
-### Mock token endpoint with PKCE code verifier
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "authorization_code"),
-                    param("code", "mock-pkce-auth-code"),
-                    param("redirect_uri", "https://myapp.example.com/callback"),
-                    param("client_id", "my-spa-client"),
-                    param("code_verifier", ".+")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-pkce-auth-code"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-spa-client"],
-                "code_verifier": [".+"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-pkce-auth-code"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-spa-client"],
-                "code_verifier": [".+"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["authorization_code"],
-                "code" => ["mock-pkce-auth-code"],
-                "redirect_uri" => ["https://myapp.example.com/callback"],
-                "client_id" => ["my-spa-client"],
-                "code_verifier" => [".+"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["authorization_code"],
-                    "code": ["mock-pkce-auth-code"],
-                    "redirect_uri": ["https://myapp.example.com/callback"],
-                    "client_id": ["my-spa-client"],
-                    "code_verifier": [".+"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""authorization_code""],
-                ""code"": [""mock-pkce-auth-code""],
-                ""redirect_uri"": [""https://myapp.example.com/callback""],
-                ""client_id"": [""my-spa-client""],
-                ""code_verifier"": ["".+""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""access_token\"": \""mock-pkce-access-token\"", \""token_type\"": \""Bearer\"", \""expires_in\"": 3600, \""id_token\"": \""mock-id-token-jwt\"", \""scope\"": \""openid profile\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-pkce-auth-code"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-spa-client"],
-                "code_verifier": [".+"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-pkce-auth-code"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-spa-client"],
-                "code_verifier": [".+"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["mock-pkce-auth-code"],
-                "redirect_uri": ["https://myapp.example.com/callback"],
-                "client_id": ["my-spa-client"],
-                "code_verifier": [".+"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"access_token\": \"mock-pkce-access-token\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"id_token\": \"mock-id-token-jwt\", \"scope\": \"openid profile\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-The `code_verifier` is matched with a regex since the server does not need to verify the PKCE proof — it just needs to
-accept the token exchange request. Note that PKCE flows for public clients do not include a `client_secret`.
-
-## Dynamic token responses with response templates
-
-The examples above return static token values. For more realistic testing — especially when running multiple tests in
-parallel — you can use response templates (*Response templates*) to generate unique tokens for each request.
-
-### Dynamic access token using Mustache template
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials")
-                )
-            )
-    )
-    .respond(
-        template(
-            HttpTemplate.TemplateType.MUSTACHE,
-            "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-        )
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "MUSTACHE",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "MUSTACHE",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate" => {
-        "templateType" => "MUSTACHE",
-        "template" => "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"]
-                }
-            }
-        },
-        "httpResponseTemplate": {
-            "templateType": "MUSTACHE",
-            "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""]
-            }
-        }
-    },
-    ""httpResponseTemplate"": {
-        ""templateType"": ""MUSTACHE"",
-        ""template"": ""{\""statusCode\"": 200, \""headers\"": {\""Content-Type\"": [\""application/json\""]}, \""body\"": \""{\\\""access_token\\\"": \\\""{{uuid}}\\\"", \\\""token_type\\\"": \\\""Bearer\\\"", \\\""expires_in\\\"": 3600, \\\""scope\\\"": \\\""read write\\\""}\""}""
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "MUSTACHE",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "MUSTACHE",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "MUSTACHE",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": \"{\\\"access_token\\\": \\\"{{uuid}}\\\", \\\"token_type\\\": \\\"Bearer\\\", \\\"expires_in\\\": 3600, \\\"scope\\\": \\\"read write\\\"}\"}"
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Each request receives a unique `access_token` generated by the `{{uuid}}` built-in template variable.
-
-### Dynamic access token with expiry timestamp using JavaScript template
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials")
-                )
-            )
-    )
-    .respond(
-        template(
-            HttpTemplate.TemplateType.JAVASCRIPT,
-            "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-        )
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate" => {
-        "templateType" => "JAVASCRIPT",
-        "template" => "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"]
-                }
-            }
-        },
-        "httpResponseTemplate": {
-            "templateType": "JAVASCRIPT",
-            "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""]
-            }
-        }
-    },
-    ""httpResponseTemplate"": {
-        ""templateType"": ""JAVASCRIPT"",
-        ""template"": ""return { statusCode: 200, headers: { \""Content-Type\"": [\""application/json\""] }, body: JSON.stringify({ access_token: uuid, token_type: \""Bearer\"", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \""read write\"" }) };""
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "JAVASCRIPT",
-        "template": "return { statusCode: 200, headers: { \"Content-Type\": [\"application/json\"] }, body: JSON.stringify({ access_token: uuid, token_type: \"Bearer\", expires_in: 3600, issued_at: parseInt(now_epoch), scope: \"read write\" }) };"
-    }
-}'
-```
-
-<!-- /tabs -->
-
-JavaScript templates provide access to built-in template variables like `uuid` and `now_epoch` for generating
-dynamic values. The `issued_at` field contains the epoch time when the token was issued.
-
-> [!WARNING]
-> **Not in this server.** A JavaScript template needs a JavaScript engine, which this server never ships (nor does
-> MockServer's own image): the expectation is accepted, and the request it matches is answered `500`. The same
-> variables are there in Velocity (`$uuid`, `$now_epoch`) and Mustache (`{{uuid}}`, `{{now_epoch}}`), as below.
-
-The same token response from a Velocity template:
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/oauth/token"}'
--->
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"]
-            }
-        }
-    },
-    "httpResponseTemplate": {
-        "templateType": "VELOCITY",
-        "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": {\"access_token\": \"$uuid\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"issued_at\": $now_epoch, \"scope\": \"read write\"}}"
-    }
-}'
-curl -X POST "http://localhost:1080/oauth/token" -d "grant_type=client_credentials"
-```
-
-```json
-{
-  "access_token" : "b1f2ad8b-195b-4fea-8f5d-490f7c2d93a2",
+  "access_token" : "wh-token-1",
   "token_type" : "Bearer",
   "expires_in" : 3600,
-  "issued_at" : 1796143868,
-  "scope" : "read write"
+  "scope" : "inventory:read inventory:write"
 }
 ```
 
-## Matching protected resources by bearer token
+A response body given as a JSON object is sent as JSON, with `Content-Type: application/json; charset=utf-8` added.
+The form matcher reads the body as URL-encoded form fields, decodes them, and needs each listed field to be there
+with a matching value; their order and any other fields do not matter, nor does the request's `Content-Type`. A
+request without `client_secret`, or with another secret, does not match, and the server answers it `404`.
 
-After obtaining an access token, clients include it in the `Authorization` header when calling protected APIs. You can
-mock these protected endpoints to accept any bearer token, require a specific token, or reject missing/invalid tokens.
+### When the client sends its credentials in a header
 
-### Match any bearer token on a protected endpoint
+Many OAuth2 libraries send the client's credentials as HTTP Basic authentication, `Authorization: Basic` followed by
+`client_id:client_secret` in Base64, and post only the grant type. Match that header instead of the form fields:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "headers": { "Authorization": ["Basic d2FyZWhvdXNlLXN5bmM6czNjcmV0"] },
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": { "grant_type": ["client_credentials"] }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": { "access_token": "wh-token-1", "token_type": "Bearer", "expires_in": 3600 }
+  }
+}'
+```
+
+`d2FyZWhvdXNlLXN5bmM6czNjcmV0` is `warehouse-sync:s3cret` in Base64 (`printf 'warehouse-sync:s3cret' | base64`), so
+`curl -u` sends exactly that header:
+
+```bash
+curl -i -u warehouse-sync:s3cret -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credentials'
+```
+
+### Answer a request for a narrower scope
+
+A client that asks for less than everything sends a `scope` field. Its request also matches the first expectation,
+whose matcher does not mention `scope`, so give the narrower answer a higher `priority`: the server takes the
+matching expectation with the highest priority.
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["client_credentials"],
+        "scope": ["inventory:read"]
+      }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": {
+      "access_token": "wh-read-token",
+      "token_type": "Bearer",
+      "expires_in": 3600,
+      "scope": "inventory:read"
+    }
+  },
+  "priority": 10
+}'
+```
+
+```bash
+curl -s -X POST http://localhost:1080/oauth/token \
+  -d 'grant_type=client_credentials&client_id=warehouse-sync&client_secret=s3cret&scope=inventory%3Aread'
+```
+
+The answer is `wh-read-token`. A scope of several values is one field, the values separated by spaces
+(`"scope": ["inventory:read inventory:write"]`); a form sends the space as `+` or `%20`, and either matches.
+
+## Protect the API with the token
+
+The API's expectations decide which tokens open it. Three of them cover what most tests need: the right token gets
+the stock level, a request with no `Authorization` header gets `401`, and a request with any other credentials gets
+`401` with `error="invalid_token"`.
+
+```mermaid
+flowchart TD
+    accTitle: How the inventory API's expectations answer a GET
+    R[GET /inventory/42] --> H{Authorization header?}
+    H -->|none| U[401, no token]
+    H -->|Bearer wh-token-1| OK[200, the stock level]
+    H -->|anything else| I[401, invalid_token]
+```
+
+```bash status=201,201,201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/inventory/42",
+    "headers": { "Authorization": ["Bearer wh-token-1"] }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": { "sku": "42", "inStock": 3 }
+  }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "path": "/inventory/.*",
+    "headers": { "!Authorization": [".*"] }
+  },
+  "httpResponse": {
+    "statusCode": 401,
+    "headers": { "WWW-Authenticate": ["Bearer realm=\"inventory\""] }
+  }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/inventory/.*",
+    "headers": { "Authorization": ["!Bearer wh-token-1"] }
+  },
+  "httpResponse": {
+    "statusCode": 401,
+    "headers": { "WWW-Authenticate": ["Bearer realm=\"inventory\", error=\"invalid_token\""] }
+  }
+}'
+```
+
+With the token, without a header, and with another token:
+
+```bash status=200,401,401
+curl -i http://localhost:1080/inventory/42 -H 'Authorization: Bearer wh-token-1'
+curl -i http://localhost:1080/inventory/42
+curl -i http://localhost:1080/inventory/42 -H 'Authorization: Bearer stolen-token'
+```
+
+A `!` negates what follows it. On a header's name, `"!Authorization": [".*"]` matches a request that has no
+`Authorization` header. On a value, `["!Bearer wh-token-1"]` matches a request whose `Authorization` header holds
+anything else. To open the API to any bearer token instead of one, match the value with a regular expression,
+`["Bearer .+"]`.
+
+> [!WARNING]
+> `"!Authorization": ["Bearer .+"]` does not mean "no bearer token". It negates the name only, so it matches a request
+> that has some *other* header whose value matches `Bearer .+`; a request with no `Authorization` header, or with
+> `Basic` credentials, does not match it. Use the two forms above.
+
+### Answer by what the token allows
+
+A token that is a JWT carries its scopes and subject as claims. The `jwt` matcher reads the token from the
+`Authorization` header, after the `Bearer ` prefix, and matches its claims, each an exact value or a regular
+expression. Here a token whose `scope` claim includes `inventory:write` may update item 42, and any other bearer token
+gets `403` with `error="insufficient_scope"`:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
+import static org.mockserver.model.Jwt.jwt;
+
+mockServer
     .when(
         request()
-            .withMethod("GET")
-            .withPath("/api/resource")
+            .withMethod("PUT")
+            .withPath("/inventory/42")
+            .withJwt(jwt().withClaim("scope", ".*inventory:write.*"))
+    )
+    .withPriority(10)
+    .respond(response().withStatusCode(204));
+
+mockServer
+    .when(
+        request()
+            .withMethod("PUT")
+            .withPath("/inventory/42")
             .withHeader("Authorization", "Bearer .+")
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/api/resource",
-        "headers" => {
-            "Authorization" => ["Bearer .+"]
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/api/resource",
-            "headers": {
-                "Authorization": ["Bearer .+"]
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/api/resource"",
-        ""headers"": {
-            ""Authorization"": [""Bearer .+""]
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""id\"": 1, \""name\"": \""Protected Resource\"", \""description\"": \""This resource requires authentication\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\", \"description\": \"This resource requires authentication\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-The regex `Bearer .+` matches any non-empty bearer token value.
-
-### Match a specific bearer token
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/api/resource")
-            .withHeader("Authorization", "Bearer mock-access-token-12345")
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"id\": 1, \"name\": \"Protected Resource\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/api/resource",
-        "headers" => {
-            "Authorization" => ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/api/resource",
-            "headers": {
-                "Authorization": ["Bearer mock-access-token-12345"]
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/api/resource"",
-        ""headers"": {
-            ""Authorization"": [""Bearer mock-access-token-12345""]
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""id\"": 1, \""name\"": \""Protected Resource\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-access-token-12345"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"id\": 1, \"name\": \"Protected Resource\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-Match a specific token to ensure your application sends the correct token obtained from the mock token endpoint.
-
-### Return 401 Unauthorized for missing or invalid tokens
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/api/resource")
-            .withHeaders(
-                // negate the header NAME so this matches requests WITHOUT a valid Bearer token
-                header(string("!Authorization"), string("Bearer .+"))
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(401)
-            .withHeader("Content-Type", "application/json")
-            .withHeader("WWW-Authenticate", "Bearer realm=\"mockserver\", error=\"invalid_token\"")
-            .withBody(json("{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/api/resource",
-        "headers" => {
-            "!Authorization" => ["Bearer .+"]
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 401,
-        "headers" => {
-            "Content-Type" => ["application/json"],
-            "WWW-Authenticate" => [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/api/resource",
-            "headers": {
-                "!Authorization": ["Bearer .+"]
-            }
-        },
-        "httpResponse": {
-            "statusCode": 401,
-            "headers": {
-                "Content-Type": ["application/json"],
-                "WWW-Authenticate": [
-                    "Bearer realm=\"mockserver\", error=\"invalid_token\""
-                ]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/api/resource"",
-        ""headers"": {
-            ""!Authorization"": [""Bearer .+""]
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 401,
-        ""headers"": {
-            ""Content-Type"": [""application/json""],
-            ""WWW-Authenticate"": [
-                ""Bearer realm=\""mockserver\"", error=\""invalid_token\""""
-            ]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""unauthorized\"", \""error_description\"": \""Access token is missing or invalid\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"invalid_token\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unauthorized\", \"error_description\": \"Access token is missing or invalid\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-The `!` prefix on the header name creates a
-[negative matcher](request-matchers.md#match-headers). Use it with a lower
-[priority](creating-expectations.md#matching-order) to create a catch-all 401 response alongside a
-higher-priority expectation that matches valid tokens.
-
-> [!NOTE]
-> A negated name with a value, as written above, matches a request that has a header of *another* name whose value
-> matches `Bearer .+`; a request with no `Authorization` header, or with `Authorization: Basic …`, is not matched by
-> it (MockServer matches it the same way). To answer 401 when the header is missing, negate the name and accept any
-> value; to answer it when the header is there but holds no bearer token, negate the value:
-
-<!-- example-setup
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/api/resource"}'
--->
-
-```bash status=201,201,401,401
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "!Authorization": [".*"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "WWW-Authenticate": ["Bearer realm=\"mockserver\""]
-        }
-    }
-}'
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/api/resource",
-        "headers": {
-            "Authorization": ["!Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "WWW-Authenticate": ["Bearer realm=\"mockserver\", error=\"invalid_token\""]
-        }
-    }
-}'
-curl -i "http://localhost:1080/api/resource"
-curl -i "http://localhost:1080/api/resource" -H "Authorization: Basic bXktY2xpZW50LWlkOm15LWNsaWVudC1zZWNyZXQ="
-```
-
-### Return 403 Forbidden for insufficient scope
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("DELETE")
-            .withPath("/api/admin/resource")
-            .withHeader("Authorization", "Bearer mock-read-only-token")
     )
     .respond(
         response()
             .withStatusCode(403)
-            .withHeader("Content-Type", "application/json")
-            .withHeader("WWW-Authenticate", "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\"")
-            .withBody(json("{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"))
+            .withHeader("WWW-Authenticate",
+                "Bearer error=\"insufficient_scope\", scope=\"inventory:write\"")
     );
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "DELETE",
-        "path": "/api/admin/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-read-only-token"]
-        }
+await mockServer.mockAnyResponse([
+  {
+    httpRequest: {
+      method: 'PUT',
+      path: '/inventory/42',
+      jwt: { claims: { scope: '.*inventory:write.*' } },
     },
-    "httpResponse": {
-        "statusCode": 403,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
+    httpResponse: { statusCode: 204 },
+    priority: 10,
+  },
+  {
+    httpRequest: {
+      method: 'PUT',
+      path: '/inventory/42',
+      headers: { Authorization: ['Bearer .+'] },
     },
-    function (error) {
-        console.log(error);
-    }
-);
+    httpResponse: {
+      statusCode: 403,
+      headers: {
+        'WWW-Authenticate': ['Bearer error="insufficient_scope", scope="inventory:write"'],
+      },
+    },
+  },
+]);
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
+from mockserver import Jwt
 
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "DELETE",
-        "path": "/api/admin/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-read-only-token"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 403,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
+mock_server.when(
+    HttpRequest(
+        method="PUT",
+        path="/inventory/42",
+        jwt=Jwt(claims={"scope": ".*inventory:write.*"}),
+    ),
+    priority=10,
+).respond(HttpResponse(status_code=204))
+
+mock_server.when(
+    HttpRequest(
+        method="PUT",
+        path="/inventory/42",
+        headers={"Authorization": ["Bearer .+"]},
+    )
+).respond(
+    HttpResponse(
+        status_code=403,
+        headers={
+            "WWW-Authenticate": ['Bearer error="insufficient_scope", scope="inventory:write"']
         },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "DELETE",
-        "path" => "/api/admin/resource",
-        "headers" => {
-            "Authorization" => ["Bearer mock-read-only-token"]
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 403,
-        "headers" => {
-            "Content-Type" => ["application/json"],
-            "WWW-Authenticate" => [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
+    )
 )
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "DELETE",
-            "path": "/api/admin/resource",
-            "headers": {
-                "Authorization": ["Bearer mock-read-only-token"]
-            }
-        },
-        "httpResponse": {
-            "statusCode": 403,
-            "headers": {
-                "Content-Type": ["application/json"],
-                "WWW-Authenticate": [
-                    "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-                ]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""DELETE"",
-        ""path"": ""/api/admin/resource"",
-        ""headers"": {
-            ""Authorization"": [""Bearer mock-read-only-token""]
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 403,
-        ""headers"": {
-            ""Content-Type"": [""application/json""],
-            ""WWW-Authenticate"": [
-                ""Bearer realm=\""mockserver\"", error=\""insufficient_scope\"", scope=\""admin\""""
-            ]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""forbidden\"", \""error_description\"": \""Insufficient scope for this resource\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "DELETE",
-        "path": "/api/admin/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-read-only-token"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 403,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "DELETE",
-        "path": "/api/admin/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-read-only-token"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 403,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "DELETE",
-        "path": "/api/admin/resource",
-        "headers": {
-            "Authorization": ["Bearer mock-read-only-token"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 403,
-        "headers": {
-            "Content-Type": ["application/json"],
-            "WWW-Authenticate": [
-                "Bearer realm=\"mockserver\", error=\"insufficient_scope\", scope=\"admin\""
-            ]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"forbidden\", \"error_description\": \"Insufficient scope for this resource\"}"
-        }
+```bash status=201,201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "PUT",
+    "path": "/inventory/42",
+    "jwt": { "claims": { "scope": ".*inventory:write.*" } }
+  },
+  "httpResponse": { "statusCode": 204 },
+  "priority": 10
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "PUT",
+    "path": "/inventory/42",
+    "headers": { "Authorization": ["Bearer .+"] }
+  },
+  "httpResponse": {
+    "statusCode": 403,
+    "headers": {
+      "WWW-Authenticate": ["Bearer error=\"insufficient_scope\", scope=\"inventory:write\""]
     }
+  }
 }'
 ```
 
 <!-- /tabs -->
 
-Simulate a scenario where the access token is valid but does not have the required scope for the requested operation.
+Two unsigned test tokens show it: the first carries `"scope": "inventory:read inventory:write"`, the second
+`"scope": "inventory:read"`.
 
-## OpenID Connect discovery
+```bash status=204,403
+curl -i -X PUT http://localhost:1080/inventory/42 -H 'Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtYW5hZ2VyLTIiLCJzY29wZSI6ImludmVudG9yeTpyZWFkIGludmVudG9yeTp3cml0ZSJ9.c2ln'
+curl -i -X PUT http://localhost:1080/inventory/42 -H 'Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwaWNrZXItNyIsInNjb3BlIjoiaW52ZW50b3J5OnJlYWQifQ.c2ln'
+```
 
-**OpenID Connect** (OIDC) clients typically start by fetching the provider's discovery document from
-`/.well-known/openid-configuration` to learn the authorization, token, and JWKS endpoint URLs. Many OAuth2 client
-libraries require this endpoint to be available during initialization.
+The matcher does not check the token's signature: it routes requests in a test, it does not authenticate them. A
+request with no token, or with one that is not a JWT, does not match it. Besides `claims`, it matches `issuer` (the
+`iss` claim), `audience` (`aud`) and `algorithm` (the header's `alg`), and reads another header or scheme with
+`header` and `scheme`; [Creating expectations](creating-expectations.md) has the whole matcher.
 
-### Mock OpenID Connect discovery endpoint
+## Sign a user in with the authorization code flow
+
+A web app signs a user in with the **authorization code** grant. The browser goes to the authorization server's
+`/authorize` endpoint, which sends it back to the app's `redirect_uri` with a one-time `code`; the app then exchanges
+the code for tokens at the token endpoint. A public client, one that cannot keep a secret, such as `warehouse-web`,
+adds **PKCE**: it sends a hash of a random `code_verifier` as `code_challenge` with the first step, and the verifier
+itself with the second.
+
+```mermaid
+sequenceDiagram
+    accTitle: The authorization code flow with PKCE against mock-server
+    participant B as Browser
+    participant A as warehouse-web
+    participant M as mock-server
+    A->>B: redirect to /authorize, with code_challenge and state
+    B->>M: GET /authorize?response_type=code&...
+    M-->>B: 302 to /callback?code=wc-code-1&state=...
+    B->>A: GET /callback?code=wc-code-1&state=...
+    A->>M: POST /oauth/token, code and code_verifier
+    M-->>A: 200, access, refresh and ID tokens
+```
+
+The examples in this section and the next start from an empty server:
+
+```bash
+curl -i -X PUT http://localhost:1080/mockserver/reset
+```
+
+The authorization endpoint answers with a redirect, which carries the `state` the app sent so that the app accepts
+it. A Velocity response template copies `state` from the request into the `Location` header; `$!` writes nothing
+when the request has no `state`:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/authorize",
+    "queryStringParameters": {
+      "response_type": ["code"],
+      "client_id": ["warehouse-web"],
+      "redirect_uri": ["https://warehouse.example.com/callback"],
+      "code_challenge_method": ["S256"],
+      "code_challenge": ["[A-Za-z0-9_-]{43}"]
+    }
+  },
+  "httpResponseTemplate": {
+    "templateType": "VELOCITY",
+    "template": "{\"statusCode\": 302, \"headers\": {\"Location\": [\"https://warehouse.example.com/callback?code=wc-code-1&state=$!request.queryStringParameters.state[0]\"]}}"
+  }
+}'
+```
+
+The challenge differs on every run, so the matcher accepts any 43-character Base64url value, the length of an S256
+challenge. The browser's request is redirected with the code and its own `state`:
+
+```bash
+curl -i 'http://localhost:1080/authorize?response_type=code&client_id=warehouse-web&redirect_uri=https%3A%2F%2Fwarehouse.example.com%2Fcallback&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&state=af0ifjsldkj'
+```
+
+```text
+HTTP/1.1 302 Found
+Location: https://warehouse.example.com/callback?code=wc-code-1&state=af0ifjsldkj
+connection: keep-alive
+content-length: 0
+```
+
+The token endpoint exchanges that code. The verifier also changes on every run, so it is matched by its allowed
+characters and length, 43 to 128:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["authorization_code"],
+        "code": ["wc-code-1"],
+        "redirect_uri": ["https://warehouse.example.com/callback"],
+        "client_id": ["warehouse-web"],
+        "code_verifier": ["[A-Za-z0-9._~-]{43,128}"]
+      }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "headers": { "Cache-Control": ["no-store"] },
+    "body": {
+      "access_token": "wc-access-1",
+      "token_type": "Bearer",
+      "expires_in": 300,
+      "refresh_token": "wc-refresh-1",
+      "id_token": "wc-id-token-1",
+      "scope": "openid profile inventory:read"
+    }
+  }
+}'
+```
+
+```bash
+curl -i -X POST http://localhost:1080/oauth/token \
+  --data-urlencode 'grant_type=authorization_code' \
+  --data-urlencode 'code=wc-code-1' \
+  --data-urlencode 'redirect_uri=https://warehouse.example.com/callback' \
+  --data-urlencode 'client_id=warehouse-web' \
+  --data-urlencode 'code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+```
+
+A confidential client, a server-side app with a secret, sends `client_secret` as one more form field or as Basic
+credentials, as in [Get a token for a service](#get-a-token-for-a-service); add it to the matcher.
+
+These expectations do not check that the verifier hashes to the challenge, and `wc-id-token-1` is a placeholder, not
+a JWT. When the app validates either, use the [built-in OpenID Connect provider](oidc-provider.md): it checks the
+PKCE pair and signs real ID tokens.
+
+## Refresh an expired token
+
+Access tokens expire, and the app trades its **refresh token** for a new one. To test that path, make the API refuse
+the first token once, answer the refresh, and accept the new token. Many servers also **rotate** refresh tokens:
+the answer carries a new refresh token, and the old one stops working. `times` stages that: the refresh succeeds
+once, and the expectation after it answers every later use of `wc-refresh-1` with `invalid_grant`.
+
+```bash status=201,201,201,201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/inventory/42",
+    "headers": { "Authorization": ["Bearer wc-access-1"] }
+  },
+  "httpResponse": {
+    "statusCode": 401,
+    "headers": {
+      "WWW-Authenticate": ["Bearer error=\"invalid_token\", error_description=\"The access token expired\""]
+    }
+  }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["wc-refresh-1"],
+        "client_id": ["warehouse-web"]
+      }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": {
+      "access_token": "wc-access-2",
+      "token_type": "Bearer",
+      "expires_in": 300,
+      "refresh_token": "wc-refresh-2"
+    }
+  },
+  "times": { "remainingTimes": 1 }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["refresh_token"],
+        "refresh_token": ["wc-refresh-1"]
+      }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 400,
+    "body": { "error": "invalid_grant", "error_description": "The refresh token is no longer valid" }
+  }
+}'
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/inventory/42",
+    "headers": { "Authorization": ["Bearer wc-access-2"] }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": { "sku": "42", "inStock": 3 }
+  }
+}'
+```
+
+The app's calls, in order: the expired token is refused, the refresh succeeds, the new token reads the stock level,
+and a second refresh with the old refresh token fails:
+
+```bash status=401,200,200,400
+curl -i http://localhost:1080/inventory/42 -H 'Authorization: Bearer wc-access-1'
+curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=refresh_token&refresh_token=wc-refresh-1&client_id=warehouse-web'
+curl -i http://localhost:1080/inventory/42 -H 'Authorization: Bearer wc-access-2'
+curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=refresh_token&refresh_token=wc-refresh-1&client_id=warehouse-web'
+```
+
+The last answer is what an app sees when a user's session has ended for good; the usual reaction is to send the user
+to sign in again.
+
+## Check what the code sent
+
+The server records every request, so a test can check what the app sent to the authorization server as well as to
+the API. This verification checks that the app exchanged its code exactly once, and sent a PKCE verifier with it:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/.well-known/openid-configuration")
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"))
-    );
+import org.mockserver.verify.VerificationTimes;
+
+mockServer.verify(
+    request()
+        .withMethod("POST")
+        .withPath("/oauth/token")
+        .withBody(params(
+            param("grant_type", "authorization_code"),
+            param("code_verifier", "[A-Za-z0-9._~-]{43,128}")
+        )),
+    VerificationTimes.exactly(1)
+);
 ```
 
 **JavaScript**
 
 ```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/openid-configuration"
+// at least once and at most once
+await mockServer.verify(
+  {
+    method: 'POST',
+    path: '/oauth/token',
+    body: {
+      type: 'PARAMETERS',
+      parameters: {
+        grant_type: ['authorization_code'],
+        code_verifier: ['[A-Za-z0-9._~-]{43,128}'],
+      },
     },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
+  },
+  1,
+  1,
 );
 ```
 
 **Python**
 
 ```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
+from mockserver import VerificationTimes
 
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/openid-configuration"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/.well-known/openid-configuration"
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/.well-known/openid-configuration"
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
+mock_server.verify(
+    HttpRequest(
+        method="POST",
+        path="/oauth/token",
+        body={
+            "type": "PARAMETERS",
+            "parameters": {
+                "grant_type": ["authorization_code"],
+                "code_verifier": ["[A-Za-z0-9._~-]{43,128}"],
             },
-            "body": {
-                "type": "JSON",
-                "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/.well-known/openid-configuration""
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
         },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""issuer\"": \""http://localhost:1080\"", \""authorization_endpoint\"": \""http://localhost:1080/authorize\"", \""token_endpoint\"": \""http://localhost:1080/oauth/token\"", \""userinfo_endpoint\"": \""http://localhost:1080/userinfo\"", \""jwks_uri\"": \""http://localhost:1080/.well-known/jwks.json\"", \""response_types_supported\"": [\""code\"", \""token\"", \""id_token\""], \""subject_types_supported\"": [\""public\""], \""id_token_signing_alg_values_supported\"": [\""RS256\""], \""scopes_supported\"": [\""openid\"", \""profile\"", \""email\""], \""token_endpoint_auth_methods_supported\"": [\""client_secret_basic\"", \""client_secret_post\""], \""grant_types_supported\"": [\""authorization_code\"", \""client_credentials\"", \""refresh_token\""]}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/openid-configuration"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/openid-configuration"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
+    ),
+    VerificationTimes.exactly(1),
+)
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/openid-configuration"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"issuer\": \"http://localhost:1080\", \"authorization_endpoint\": \"http://localhost:1080/authorize\", \"token_endpoint\": \"http://localhost:1080/oauth/token\", \"userinfo_endpoint\": \"http://localhost:1080/userinfo\", \"jwks_uri\": \"http://localhost:1080/.well-known/jwks.json\", \"response_types_supported\": [\"code\", \"token\", \"id_token\"], \"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"], \"scopes_supported\": [\"openid\", \"profile\", \"email\"], \"token_endpoint_auth_methods_supported\": [\"client_secret_basic\", \"client_secret_post\"], \"grant_types_supported\": [\"authorization_code\", \"client_credentials\", \"refresh_token\"]}"
-        }
+```bash status=202
+curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": {
+        "grant_type": ["authorization_code"],
+        "code_verifier": ["[A-Za-z0-9._~-]{43,128}"]
+      }
     }
+  },
+  "times": { "atLeast": 1, "atMost": 1 }
 }'
 ```
 
 <!-- /tabs -->
 
-The discovery document tells OIDC clients where to find all the other endpoints. All URLs point to the server
-(`localhost:1080`) so the client library interacts entirely with the mock.
+The same verification with `"grant_type": ["refresh_token"]` and `"atMost": 1` catches an app that refreshes more
+often than it should; it fails here, with `406`, because the app above refreshed twice. [Verification](verification.md)
+covers counts, sequences and waiting for a request that arrives later.
+
+## Give each request its own token
+
+A fixed token is easiest to assert on. When tests running in parallel must not share one, or the code checks the
+time a token was issued, a response template builds the token per request. `$uuid` is a new random UUID on every
+request, and `$now_epoch` the current time in seconds since 1970. Replace the fixed client credentials answer:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": { "grant_type": ["client_credentials"] }
+    }
+  },
+  "httpResponseTemplate": {
+    "templateType": "VELOCITY",
+    "template": "{\"statusCode\": 200, \"headers\": {\"Content-Type\": [\"application/json\"]}, \"body\": {\"access_token\": \"$uuid\", \"token_type\": \"Bearer\", \"expires_in\": 3600, \"issued_at\": $now_epoch}}"
+  }
+}'
+```
+
+```bash
+curl -s -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credentials'
+```
+
+```text
+{
+  "access_token" : "f4fc2e8f-2a8e-4490-87e2-24c52e2c4200",
+  "token_type" : "Bearer",
+  "expires_in" : 3600,
+  "issued_at" : 1796162310
+}
+```
+
+Mustache templates have the same values as `{{uuid}}` and `{{now_epoch}}`. A `JAVASCRIPT` template is accepted
+when you create the expectation, but this server has no JavaScript engine: a request it matches is answered `500`,
+with the header `x-mockserver-template-error: true`. Use Velocity or Mustache.
+[Response templates](response-templates.md) lists every variable and what a template can read from the request.
+
+## Stage authorization server errors
+
+A token endpoint refuses a request with a status and a JSON body whose `error` field names the reason. These are the
+ones an app most needs to handle:
+
+| `error` | Status | When a real server sends it |
+| --- | --- | --- |
+| `invalid_client` | `401` | the client's id or secret is wrong |
+| `invalid_grant` | `400` | the code or refresh token is expired, used or unknown |
+| `unsupported_grant_type` | `400` | the server does not offer that grant |
+| `invalid_scope` | `400` | the client asked for a scope it may not have |
+| `invalid_request` | `400` | a required field is missing |
+
+Each is one expectation. Start from an empty server, then add three:
+
+```bash
+curl -i -X PUT http://localhost:1080/mockserver/reset
+```
+
+```json expectation
+{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": { "client_id": ["warehouse-sync"], "client_secret": ["!s3cret"] }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 401,
+    "headers": { "WWW-Authenticate": ["Basic realm=\"warehouse\""] },
+    "body": { "error": "invalid_client", "error_description": "Client authentication failed" }
+  }
+}
+```
+
+```json expectation
+{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": { "grant_type": ["authorization_code"], "code": ["wc-code-used"] }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 400,
+    "body": { "error": "invalid_grant", "error_description": "The code has already been used" }
+  }
+}
+```
+
+```json expectation
+{
+  "httpRequest": {
+    "method": "POST",
+    "path": "/oauth/token",
+    "body": {
+      "type": "PARAMETERS",
+      "parameters": { "grant_type": ["password"] }
+    }
+  },
+  "httpResponse": {
+    "statusCode": 400,
+    "body": { "error": "unsupported_grant_type", "error_description": "The password grant is not offered" }
+  }
+}
+```
+
+A wrong secret, a code used twice, and the password grant:
+
+```bash status=401,400,400
+curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credentials&client_id=warehouse-sync&client_secret=guess'
+curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=authorization_code&code=wc-code-used&client_id=warehouse-web'
+curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=password&username=picker-7&password=secret'
+```
+
+A failure that happens only sometimes, such as a token endpoint that answers `503` once and then recovers, is staged
+with `times` and `priority`, as in [How the server picks an answer](getting-started.md#how-the-server-picks-an-answer).
+
+## Serve discovery, JWKS and userinfo
+
+An OpenID Connect client usually starts by reading the provider's **discovery document**,
+`/.well-known/openid-configuration`, which names every other endpoint. Serve it with every URL pointing at this
+server, so the client's later calls come here too:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/.well-known/openid-configuration" },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": {
+      "issuer": "http://localhost:1080",
+      "authorization_endpoint": "http://localhost:1080/authorize",
+      "token_endpoint": "http://localhost:1080/oauth/token",
+      "userinfo_endpoint": "http://localhost:1080/userinfo",
+      "jwks_uri": "http://localhost:1080/.well-known/jwks.json",
+      "response_types_supported": ["code"],
+      "subject_types_supported": ["public"],
+      "id_token_signing_alg_values_supported": ["RS256"],
+      "scopes_supported": ["openid", "profile", "email", "inventory:read", "inventory:write"],
+      "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+      "grant_types_supported": ["authorization_code", "client_credentials", "refresh_token"],
+      "code_challenge_methods_supported": ["S256"]
+    }
+  }
+}'
+```
+
+The `issuer` must be the address the client was configured with, the one it reads the document from; a client that
+runs in a container and reaches the server by another name needs that name here.
+
+The key set, at `jwks_uri`, lists the public keys that ID tokens are signed with. A client that only needs the
+endpoint to exist accepts any well-formed key:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": { "method": "GET", "path": "/.well-known/jwks.json" },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": {
+      "keys": [{
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "kid": "warehouse-key-1",
+        "e": "AQAB",
+        "n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw"
+      }]
+    }
+  }
+}'
+```
+
+The userinfo endpoint returns the signed-in user's claims to a caller with a bearer token:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "httpRequest": {
+    "method": "GET",
+    "path": "/userinfo",
+    "headers": { "Authorization": ["Bearer .+"] }
+  },
+  "httpResponse": {
+    "statusCode": 200,
+    "body": {
+      "sub": "picker-7",
+      "name": "Pat Picker",
+      "email": "pat@example.com",
+      "email_verified": true
+    }
+  }
+}'
+```
+
+```bash
+curl -s http://localhost:1080/.well-known/openid-configuration
+curl -s http://localhost:1080/userinfo -H 'Authorization: Bearer wc-access-1'
+```
 
 > [!TIP]
-> If your application actually verifies JWT signatures, the easiest path is the turnkey OpenID Connect mock provider
-> ([Mock an OIDC / OAuth2 provider](oidc-provider.md)) — it generates a real key pair and signs verifiable tokens for
-> you, so you don't have to hand-roll a matching JWKS and signed tokens. The hand-rolled recipe below is for cases where
-> you only need a static placeholder key.
+> A client that verifies ID token signatures needs a key set whose private key signed the tokens. Rather than generate
+> a key pair and sign tokens yourself, use the built-in provider below.
 
-### Mock JWKS endpoint (JSON Web Key Set)
+### Stand up the whole provider in one call
 
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/.well-known/jwks.json")
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/jwks.json"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/jwks.json"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/.well-known/jwks.json"
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/.well-known/jwks.json"
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/.well-known/jwks.json""
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""keys\"": [{\""kty\"": \""RSA\"", \""use\"": \""sig\"", \""kid\"": \""mock-key-1\"", \""alg\"": \""RS256\"", \""n\"": \""0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\"", \""e\"": \""AQAB\""}]}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/jwks.json"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/jwks.json"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
+`PUT /mockserver/oidc` creates a complete OpenID Connect provider on this server: discovery, key set, token,
+authorization, userinfo, introspection, revocation, logout and device authorization endpoints, with tokens signed by
+a key the provider generates and publishes. Its endpoints are expectations too, added after the ones the server
+already has, and the first match answers; clear the hand-built ones first, or they answer in its place:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/.well-known/jwks.json"
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"kid\": \"mock-key-1\", \"alg\": \"RS256\", \"n\": \"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\", \"e\": \"AQAB\"}]}"
-        }
-    }
-}'
+curl -i -X PUT http://localhost:1080/mockserver/clear -d '{ "path": "/.well-known/.*" }'
+curl -i -X PUT http://localhost:1080/mockserver/clear -d '{ "path": "/userinfo" }'
+curl -i -X PUT http://localhost:1080/mockserver/oidc -d '{}'
 ```
 
-<!-- /tabs -->
-
-The JWKS endpoint exposes public keys that OIDC clients use to verify the signature of ID tokens. For testing purposes
-you can use a placeholder RSA key — unless your application actually validates JWT signatures, in which case you should
-generate a real key pair and sign your mock ID tokens with the corresponding private key.
-
-### Mock UserInfo endpoint
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("GET")
-            .withPath("/userinfo")
-            .withHeader("Authorization", "Bearer .+")
-    )
-    .respond(
-        response()
-            .withStatusCode(200)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/userinfo",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "GET",
-        "path": "/userinfo",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "GET",
-        "path" => "/userinfo",
-        "headers" => {
-            "Authorization" => ["Bearer .+"]
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 200,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "GET",
-            "path": "/userinfo",
-            "headers": {
-                "Authorization": ["Bearer .+"]
-            }
-        },
-        "httpResponse": {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""GET"",
-        ""path"": ""/userinfo"",
-        ""headers"": {
-            ""Authorization"": [""Bearer .+""]
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 200,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""sub\"": \""mock-user-123\"", \""name\"": \""Test User\"", \""email\"": \""test@example.com\"", \""email_verified\"": true, \""picture\"": \""https://example.com/photo.jpg\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/userinfo",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/userinfo",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
+Its token endpoint is `/token`, and its tokens verify against its key set:
 
 ```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "GET",
-        "path": "/userinfo",
-        "headers": {
-            "Authorization": ["Bearer .+"]
-        }
-    },
-    "httpResponse": {
-        "statusCode": 200,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"sub\": \"mock-user-123\", \"name\": \"Test User\", \"email\": \"test@example.com\", \"email_verified\": true, \"picture\": \"https://example.com/photo.jpg\"}"
-        }
-    }
-}'
+curl -s -X POST http://localhost:1080/token \
+  -d 'grant_type=client_credentials&client_id=warehouse-sync&client_secret=s3cret&scope=inventory:read'
+curl -s http://localhost:1080/.well-known/jwks.json
 ```
 
-<!-- /tabs -->
-
-The UserInfo endpoint returns claims about the authenticated user. This is called by OIDC clients after obtaining an
-access token.
-
-## Turnkey OIDC mock identity provider
-
-The examples above show how to build individual OIDC/OAuth2 expectations by hand. For cases where you need a **complete
-identity provider in one call**, the server provides a turnkey OIDC mock via `PUT /mockserver/oidc`. A single request
-stands up a full provider that issues real, cryptographically verifiable tokens, so OIDC client libraries
-([jose](https://github.com/panva/jose), [Nimbus JOSE](https://connect2id.com/products/nimbus-jose-jwt), Spring Security)
-work without modification.
-
-It generates the discovery, JWKS, token, userinfo, introspection, and revocation endpoints, **plus** authorization-code
-(`/authorize`), RP-initiated logout / end-session (`/logout`), and device-authorization (RFC 8628) endpoints. Tokens can
-be signed with RSA (`RS256`/`RS384`/`RS512`) or ECDSA (`ES256`/`ES384`/`ES512`), and you can supply your own key
-(`jwkJson` / `keyId`), enforce client authentication, issue opaque access tokens, and script device-code polling.
-
-**Full reference:** the turnkey provider has its own page, [Mock an OIDC / OAuth2 provider](oidc-provider.md): the
-complete endpoint list, every configuration field (signing algorithms, custom keys, `enforceClientAuthentication`,
-`opaqueAccessToken`, `deviceCodePendingPolls`), the negative-testing flags, and worked examples. The quick start below
-is just enough to get going.
-
-### Create OIDC provider with defaults
-
-The provider's expectations are added after the ones you already have, and the first match answers: a hand-rolled
-discovery, JWKS or UserInfo expectation from the sections above would answer before the provider's. Clear them first:
-
-```bash
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/.well-known/openid-configuration"}'
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/.well-known/jwks.json"}'
-curl -X PUT "http://localhost:1080/mockserver/clear" -d '{"path": "/userinfo"}'
-```
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080).mockOpenIdProvider();
-```
-
-**JavaScript**
-
-```javascript
-const http = require('http');
-
-const req = http.request({
-    host: 'localhost',
-    port: 1080,
-    method: 'PUT',
-    path: '/mockserver/oidc',
-    headers: { 'Content-Type': 'application/json' }
-});
-req.write(JSON.stringify({}));
-req.end();
-```
-
-**Python**
-
-```python
-import json
-import urllib.request
-
-req = urllib.request.Request(
-    "http://localhost:1080/mockserver/oidc",
-    data=json.dumps({}).encode("utf-8"),
-    method="PUT",
-    headers={"Content-Type": "application/json"}
-)
-urllib.request.urlopen(req)
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'uri'
-
-uri = URI('http://localhost:1080/mockserver/oidc')
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = '{}'
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/oidc",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/oidc",
-    new StringContent("{}", Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-client.put("http://localhost:1080/mockserver/oidc")
-    .header("Content-Type", "application/json")
-    .body("{}")
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$ch = curl_init('http://localhost:1080/mockserver/oidc');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => '{}',
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/oidc" \
-  -H "Content-Type: application/json" \
-  -d '{}'
-```
-
-<!-- /tabs -->
-
-The server stands up the full provider with default paths and claims. The token endpoint immediately returns valid
-signed JWTs (by default `RS256`) that verify end-to-end against the JWKS endpoint. See [Mock an OIDC / OAuth2
-provider](oidc-provider.md) for custom claims, alternative signing algorithms, and negative-testing flags.
-
-The provider's discovery document names its endpoints, and a client credentials request to its token endpoint returns
-an RS256-signed access token and ID token whose `kid` is the one key in its JWKS:
-
-```bash
-curl "http://localhost:1080/.well-known/openid-configuration"
-curl -X POST "http://localhost:1080/token" -d "grant_type=client_credentials&client_id=my-client-id&client_secret=my-client-secret&scope=openid"
-curl "http://localhost:1080/.well-known/jwks.json"
-```
-
-## Error responses
-
-Testing error scenarios is critical for building resilient OAuth2 integrations. The OAuth2 specification defines
-[standard error codes](https://datatracker.ietf.org/doc/html/rfc6749#section-5.2) that authorization servers return when
-requests fail.
-
-### Mock invalid client credentials error
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "client_credentials"),
-                    param("client_id", "invalid-client")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(401)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["client_credentials"],
-                "client_id" => ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 401,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["client_credentials"],
-                    "client_id": ["invalid-client"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 401,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""client_credentials""],
-                ""client_id"": [""invalid-client""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 401,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""invalid_client\"", \""error_description\"": \""Client authentication failed\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["client_credentials"],
-                "client_id": ["invalid-client"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 401,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_client\", \"error_description\": \"Client authentication failed\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Mock invalid authorization code error
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "authorization_code"),
-                    param("code", "expired-or-used-code")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(400)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["authorization_code"],
-                "code" => ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 400,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["authorization_code"],
-                    "code": ["expired-or-used-code"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 400,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""authorization_code""],
-                ""code"": [""expired-or-used-code""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 400,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""invalid_grant\"", \""error_description\"": \""The authorization code has expired or has already been used\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["authorization_code"],
-                "code": ["expired-or-used-code"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"invalid_grant\", \"error_description\": \"The authorization code has expired or has already been used\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-### Mock unsupported grant type error
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080)
-    .when(
-        request()
-            .withMethod("POST")
-            .withPath("/oauth/token")
-            .withBody(
-                params(
-                    param("grant_type", "password")
-                )
-            )
-    )
-    .respond(
-        response()
-            .withStatusCode(400)
-            .withHeader("Content-Type", "application/json")
-            .withBody(json("{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"))
-    );
-```
-
-**JavaScript**
-
-```javascript
-var mockServerClient = require('mockserver-client').mockServerClient;
-mockServerClient("localhost", 1080).mockAnyResponse({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["password"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}).then(
-    function () {
-        console.log("expectation created");
-    },
-    function (error) {
-        console.log(error);
-    }
-);
-```
-
-**Python**
-
-```python
-from mockserver.client import MockServerClient
-from mockserver.models import Expectation
-
-client = MockServerClient("localhost", 1080)
-client.upsert(Expectation.from_dict({
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["password"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}))
-```
-
-**Ruby**
-
-```ruby
-require 'mockserver-client'
-
-client = MockServer::Client.new('localhost', 1080)
-client.upsert(MockServer::Expectation.from_hash({
-    "httpRequest" => {
-        "method" => "POST",
-        "path" => "/oauth/token",
-        "body" => {
-            "type" => "PARAMETERS",
-            "parameters" => {
-                "grant_type" => ["password"]
-            }
-        }
-    },
-    "httpResponse" => {
-        "statusCode" => 400,
-        "headers" => {
-            "Content-Type" => ["application/json"]
-        },
-        "body" => {
-            "type" => "JSON",
-            "json" => "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}))
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-        "httpRequest": {
-            "method": "POST",
-            "path": "/oauth/token",
-            "body": {
-                "type": "PARAMETERS",
-                "parameters": {
-                    "grant_type": ["password"]
-                }
-            }
-        },
-        "httpResponse": {
-            "statusCode": 400,
-            "headers": {
-                "Content-Type": ["application/json"]
-            },
-            "body": {
-                "type": "JSON",
-                "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-            }
-        }
-    }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/expectation",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""httpRequest"": {
-        ""method"": ""POST"",
-        ""path"": ""/oauth/token"",
-        ""body"": {
-            ""type"": ""PARAMETERS"",
-            ""parameters"": {
-                ""grant_type"": [""password""]
-            }
-        }
-    },
-    ""httpResponse"": {
-        ""statusCode"": 400,
-        ""headers"": {
-            ""Content-Type"": [""application/json""]
-        },
-        ""body"": {
-            ""type"": ""JSON"",
-            ""json"": ""{\""error\"": \""unsupported_grant_type\"", \""error_description\"": \""The authorization grant type is not supported\""}""
-        }
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/expectation",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["password"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/expectation")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["password"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/expectation');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
-
-**REST API**
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d '{
-    "httpRequest": {
-        "method": "POST",
-        "path": "/oauth/token",
-        "body": {
-            "type": "PARAMETERS",
-            "parameters": {
-                "grant_type": ["password"]
-            }
-        }
-    },
-    "httpResponse": {
-        "statusCode": 400,
-        "headers": {
-            "Content-Type": ["application/json"]
-        },
-        "body": {
-            "type": "JSON",
-            "json": "{\"error\": \"unsupported_grant_type\", \"error_description\": \"The authorization grant type is not supported\"}"
-        }
-    }
-}'
-```
-
-<!-- /tabs -->
-
-## See also
-
-- [**Control plane JWT authentication**](control-plane-auth.md#control-plane-jwt-authentication) — use JWTs (such as
-  those issued by your mocked OAuth2 endpoint) to authenticate control-plane requests
-- [**HTTPS and TLS**](tls.md) — serve the mocked OAuth2 token and JWKS endpoints over HTTPS with a trusted certificate
-- [**CORS**](cors.md) — allow browser-based OAuth2 clients to call the mocked token endpoint cross-origin
-- [**TLS configuration properties**](configuration.md#tls-configuration) — configure the certificate used to serve
-  OAuth2 endpoints over TLS
-
----
-
-*Derived from MockServer's documentation, [Mocking OAuth2
-Flows](https://www.mock-server.com/mock_server/mocking_oauth2.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+[Mock an OIDC / OAuth2 provider](oidc-provider.md) has its endpoints, its claims, its signing keys and algorithms, and
+the switches that make it refuse requests.
+
+## How the matching works
+
+The fields this page uses, all part of an expectation's `httpRequest`:
+
+| To match | Write | Matches |
+| --- | --- | --- |
+| form fields of a token request | `"body": { "type": "PARAMETERS", "parameters": { "grant_type": ["client_credentials"] } }` | a URL-encoded body with each listed field; other fields, their order and `Content-Type` are ignored |
+| a field by pattern | `"code_verifier": ["[A-Za-z0-9._~-]{43,128}"]` | a value the regular expression matches in full |
+| a field with any other value | `"client_secret": ["!s3cret"]` | the field present with a different value |
+| one exact token | `"headers": { "Authorization": ["Bearer wh-token-1"] }` | that header value |
+| any bearer token | `"headers": { "Authorization": ["Bearer .+"] }` | a non-empty bearer token |
+| no `Authorization` header | `"headers": { "!Authorization": [".*"] }` | a request without the header |
+| credentials other than a token | `"headers": { "Authorization": ["!Bearer wh-token-1"] }` | the header present with another value |
+| Basic client credentials | `"headers": { "Authorization": ["Basic d2FyZWhvdXNlLXN5bmM6czNjcmV0"] }` | `client_id:client_secret` in Base64 |
+| a query parameter of `/authorize` | `"queryStringParameters": { "client_id": ["warehouse-web"] }` | the decoded parameter; others are ignored |
+| a JWT's claims | `"jwt": { "claims": { "scope": ".*inventory:write.*" } }` | a bearer JWT whose claims match; the signature is not checked |
+
+The `jwt` matcher's fields:
+
+| Field | Matches | Default |
+| --- | --- | --- |
+| `claims` | each named claim, by exact value or regular expression; `!` negates | none |
+| `issuer` | the `iss` claim | not checked |
+| `audience` | the `aud` claim | not checked |
+| `algorithm` | the token header's `alg` | not checked |
+| `header` | the request header the token is read from | `authorization` |
+| `scheme` | the prefix before the token in that header | `Bearer` |
+
+A claim, issuer, audience or algorithm the token does not carry does not match, unless the criterion is negated
+(`"!admin"`): a negated criterion matches when the value is absent.
+
+When several expectations match a request, the one with the highest `priority` answers, and among equal priorities
+the oldest. `times` limits how often an expectation answers; once used up, the next matching expectation answers.
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| stand up a provider with signed, verifiable tokens | [Mock an OIDC / OAuth2 provider](oidc-provider.md) |
+| match on anything else in a request | [Creating expectations](creating-expectations.md) |
+| build answers from the request | [Response templates](response-templates.md) |
+| serve the token endpoint over HTTPS | [HTTPS and TLS](tls.md) |
+| let a browser app call the token endpoint from another origin | [CORS](cors.md) |
+| require a JWT on the server's own REST API | [Control plane authentication](control-plane-auth.md) |
