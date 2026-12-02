@@ -204,6 +204,13 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
       - run: git submodule update --init --depth 1 upstream/mockserver
+      # Maven's downloads for the Testcontainers tests and the container suites, kept between runs: an uncached run
+      # fetches every plugin from Maven Central, which refuses runners now and then.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: image-m2-${{ hashFiles('conformance/java/pom.xml', 'conformance/containers/**/pom.xml') }}
+          restore-keys: image-m2-
       # MockServer's Testcontainers tests (conformance/java) compile for Java 21.
       - run: |
           sudo apt-get update -qq
