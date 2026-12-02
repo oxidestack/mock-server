@@ -188,10 +188,13 @@ The server under the gate has one tokio worker, so the connection's task always 
 stealing, and no block freed into another thread's mimalloc heap. With two workers, mimalloc's slow paths moved
 `headers`-1 by 0.26 % between the two runners.
 
-Both come from one binary, `cargo build --release --features alloc-count`, in the job's pinned image
+Both come from one binary, `cargo build --profile perf --features alloc-count`, in the job's pinned image
 (`rust:1.98.0-bookworm` by digest, Debian's Valgrind 3.19). Valgrind presents the same CPU to the program on any
 host, so glibc picks the same routines, and the same commit gives the same counts on a 2-vCPU runner and on a
-32-core VM of the same architecture.
+32-core VM of the same architecture. The `perf` profile is the image's code generation (fat LTO, one codegen unit)
+with its symbols kept for callgrind: the release profile's sixteen units let code added anywhere move the unit
+boundaries and the request path's inlining with them (`json`-1000 rose 1.57 % on a change that only touched load
+steps: `json_matches`, `Value::eq` and IndexMap's lookups were inlined differently).
 
 ### One measurement
 
@@ -243,8 +246,8 @@ VM; the Mac must not emulate amd64), from the repository's root:
 ```sh
 docker run --rm -v "$PWD:/src" -w /src rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922 \
   bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends valgrind python3 >/dev/null &&
-           cargo build --locked --release --features alloc-count --bin mock-server &&
-           python3 bench/gate.py target/release/mock-server --record'
+           cargo build --locked --profile perf --features alloc-count --bin mock-server &&
+           python3 bench/gate.py target/perf/mock-server --record'
 ```
 
 or take the `results.json` of the `perf-gate` artifact a CI run keeps. The same command without `--record` is the

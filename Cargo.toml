@@ -211,3 +211,10 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+# The performance gate's build (`bench/gate.py`): the image's code generation, with the symbols callgrind names
+# functions by. With the release profile's sixteen codegen units, code added anywhere in the crate moves the unit
+# boundaries and with them inlining in the request path, so a row's cost moved with changes it never ran.
+[profile.perf]
+inherits = "image"
+strip = "none"
