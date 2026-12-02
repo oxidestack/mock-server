@@ -507,12 +507,14 @@ pub struct HeldStream {
     /// Every frame's `requestTimestamp`, when the holder passes one (`HttpSseResponseActionHandler`'s
     /// `request.getReceivedTimestamp()`; the other holders pass `null`, which the DTO leaves out).
     request_timestamp: Option<i64>,
+    /// Whether the stream's end drops a frame still held, telling its client (`releaseStream`).
+    ends_with_stream: bool,
 }
 
 /// The breakpoint holding the frames of the stream `request` opens in `phase`, if any; the stream is named `id`.
 pub fn stream(state: &Arc<State>, request: &HttpRequest, phase: StreamPhase, id: String, method: &str, path: &str) -> Option<HeldStream> {
     let matcher = state.breakpoints.find(request, phase.name(), None)?;
-    Some(HeldStream { state: state.clone(), matcher, id, phase, method: method.to_string(), path: path.to_string(), sequence: AtomicI64::new(0), portless: true, gate: Mutex::new(None), request_timestamp: None })
+    Some(HeldStream { state: state.clone(), matcher, id, phase, method: method.to_string(), path: path.to_string(), sequence: AtomicI64::new(0), portless: true, gate: Mutex::new(None), request_timestamp: None, ends_with_stream: false })
 }
 
 impl HeldStream {
@@ -520,6 +522,13 @@ impl HeldStream {
     /// its dispatch lines carry the port.
     pub fn on_event_loop(mut self) -> HeldStream {
         self.portless = false;
+        self
+    }
+
+    /// A stream whose end drops a frame still held and tells its client so (`releaseStream`: a streamed HTTP
+    /// response's chunks, an SSE stream's events); other streams' held frames stay until their timeout.
+    pub fn dropped_with_stream(mut self) -> HeldStream {
+        self.ends_with_stream = true;
         self
     }
 
@@ -587,7 +596,7 @@ impl HeldStream {
         }
         let correlation = uuid::Uuid::new_v4().to_string();
         let client = &self.matcher.client_id;
-        let decision = match state.callbacks.hold_frame(client, correlation.clone(), frame, timeout(state), || self.open_gate()).await {
+        let decision = match state.callbacks.hold_frame(client, correlation.clone(), frame, timeout(state), self.ends_with_stream, || self.open_gate()).await {
             Ok(decision) => decision,
             Err(callback::Unanswered::TimedOut) if logged => {
                 let millis = timeout(state).as_millis() as u64;

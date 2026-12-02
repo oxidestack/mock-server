@@ -28,6 +28,11 @@ const CLIENT_ID: &str = "org.mockserver.serialization.model.WebSocketClientIdDTO
 const ERROR: &str = "org.mockserver.serialization.model.WebSocketErrorDTO";
 const PAUSED_FRAME: &str = "org.mockserver.serialization.model.PausedStreamFrameDTO";
 const FRAME_DECISION: &str = "org.mockserver.serialization.model.StreamFrameDecisionDTO";
+const RELEASED: &str = "org.mockserver.serialization.model.BreakpointReleasedDTO";
+/// The capability a client names, in `X-MockServer-Capabilities` or the `capabilities` query parameter, to be sent a
+/// `BreakpointReleasedDTO` when the server ends one of its holds without its answer.
+const RELEASED_CAPABILITY: &str = "breakpointReleased";
+const CAPABILITIES_HEADER: &str = "X-MockServer-Capabilities";
 
 /// Why a hold ended without an answer.
 pub enum Unanswered {
@@ -41,13 +46,38 @@ pub enum Unanswered {
 
 type Held = Arc<Mutex<HashMap<String, (String, oneshot::Sender<Reply>)>>>;
 
+/// What a hold holds, named in its release notice.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Paused {
+    Request,
+    Response,
+    /// A stream frame; `ends_with_stream` when the stream's end drops it (`releaseStream`: a streamed HTTP response's
+    /// chunks, an SSE stream's events), else it stays in flight until its timeout like a request.
+    Frame { ends_with_stream: bool },
+}
+
+impl Paused {
+    fn name(self) -> &'static str {
+        match self {
+            Paused::Request => "request",
+            Paused::Response => "response",
+            Paused::Frame { .. } => "frame",
+        }
+    }
+}
+
 /// A hold's entry, removed when its wait ends. A wait given up early (its stream went away) leaves the entry in
-/// flight until the client answers or `deadline` passes, as upstream's in-flight dispatch outlives the stream.
+/// flight until the client answers or `deadline` passes, as upstream's in-flight dispatch outlives the stream, unless
+/// the hold is a frame the stream's end drops.
 struct Parked {
     held: Held,
     correlation: String,
     deadline: tokio::time::Instant,
     ended: bool,
+    paused: Paused,
+    timeout: Duration,
+    /// Where the release notice goes: the client's connection, when it asked for notices.
+    notice: Option<mpsc::UnboundedSender<Outgoing>>,
 }
 
 impl Drop for Parked {
@@ -55,14 +85,43 @@ impl Drop for Parked {
         let (held, correlation) = (self.held.clone(), std::mem::take(&mut self.correlation));
         if self.ended {
             held.lock().remove(&correlation);
+        } else if self.paused == (Paused::Frame { ends_with_stream: true }) {
+            if held.lock().remove(&correlation).is_some()
+                && let Some(notice) = &self.notice
+            {
+                let _ = notice.send(Outgoing::Text(released(&correlation, "STREAM_ENDED", "The stream ended before the paused frame could be delivered, so MockServer dropped it.")));
+            }
         } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let deadline = self.deadline;
+            let (deadline, notice, what, timeout) = (self.deadline, self.notice.take(), self.paused.name(), self.timeout);
             runtime.spawn(async move {
                 tokio::time::sleep_until(deadline).await;
-                held.lock().remove(&correlation);
+                if held.lock().remove(&correlation).is_some()
+                    && let Some(notice) = notice
+                {
+                    let _ = notice.send(Outgoing::Text(timed_out(&correlation, what, timeout)));
+                }
             });
         }
     }
+}
+
+/// A `BreakpointReleasedDTO` message, its fields in alphabetical order (oracle).
+fn released(correlation: &str, reason: &str, message: &str) -> String {
+    compact_envelope(RELEASED, &json!({"correlationId": correlation, "message": message, "reason": reason}))
+}
+
+/// The notice for a hold `breakpointTimeoutMillis` continued.
+fn timed_out(correlation: &str, what: &str, timeout: Duration) -> String {
+    let message = format!("The paused {what} was not resolved within the breakpoint timeout ({} ms), so MockServer continued it unchanged.", timeout.as_millis());
+    released(correlation, "TIMEOUT", &message)
+}
+
+/// `CallbackWebSocketServerHandler.acceptsBreakpointReleased`: whether the upgrade names the capability in an
+/// `X-MockServer-Capabilities` header or a `capabilities` query parameter, among comma-separated others.
+fn accepts_released(request: &HttpRequest) -> bool {
+    let named = |value: &str| value.split(',').any(|c| c.trim() == RELEASED_CAPABILITY);
+    request.headers.pairs().any(|(name, value)| name.eq_ignore_ascii_case(CAPABILITIES_HEADER) && named(value))
+        || request.query.iter().any(|(name, values)| name == "capabilities" && values.iter().any(|v| named(v)))
 }
 
 /// How long a matched request waits for its client before giving up with a 404.
@@ -94,6 +153,8 @@ struct Client {
     identity: Option<String>,
     /// Told of every pong the connection receives (`CallbackClientIdClaim.pongReceived`).
     pong: Arc<tokio::sync::Notify>,
+    /// Whether it asked to be sent `BreakpointReleasedDTO` notices.
+    notices: bool,
 }
 
 /// `CallbackClientIdClaim.Decision`
@@ -360,11 +421,12 @@ impl Registry {
             }
             h.insert(CORRELATION_HEADER.into(), json!([correlation]));
         }
+        let paused = if response.is_some() { Paused::Response } else { Paused::Request };
         let message = match response {
             None => envelope(HTTP_REQUEST, &request),
             Some(response) => envelope(HTTP_REQUEST_AND_RESPONSE, &json!({"httpRequest": request, "httpResponse": response})),
         };
-        self.park(client_id, correlation, message, timeout, on_sent).await
+        self.park(client_id, correlation, message, timeout, paused, on_sent).await
     }
 
     /// The ids of the connected callback clients.
@@ -374,25 +436,31 @@ impl Registry {
 
     /// A stream-frame hold (`StreamFrameCallbackDispatcher.dispatchFrame`): sends `frame` (a `PausedStreamFrameDTO`
     /// without its correlation id) under `correlation` and waits for the client's `StreamFrameDecisionDTO`.
-    pub async fn hold_frame(&self, client_id: &str, correlation: String, mut frame: serde_json::Map<String, Value>, timeout: Duration, on_sent: impl FnOnce()) -> Result<Value, Unanswered> {
+    /// `ends_with_stream`: see [`Paused::Frame`].
+    pub async fn hold_frame(&self, client_id: &str, correlation: String, mut frame: serde_json::Map<String, Value>, timeout: Duration, ends_with_stream: bool, on_sent: impl FnOnce()) -> Result<Value, Unanswered> {
         frame.insert("correlationId".into(), json!(correlation));
         frame.sort_keys();
         let message = compact_envelope(PAUSED_FRAME, &Value::Object(frame));
-        match self.park(client_id, correlation, message, timeout, on_sent).await? {
+        match self.park(client_id, correlation, message, timeout, Paused::Frame { ends_with_stream }, on_sent).await? {
             Reply::Message(v) => Ok(v),
             _ => Err(Unanswered::Released),
         }
     }
 
     /// Sends `message` to `client_id` and waits up to `timeout` for the answer correlated by `correlation`. The hold
-    /// is forgotten when this ends (see [`Parked`] for a wait dropped with its stream).
-    async fn park(&self, client_id: &str, correlation: String, message: String, timeout: Duration, on_sent: impl FnOnce()) -> Result<Reply, Unanswered> {
+    /// is forgotten when this ends (see [`Parked`] for a wait dropped with its stream). A client that asked for them
+    /// is sent a `BreakpointReleasedDTO` when the hold times out unanswered.
+    async fn park(&self, client_id: &str, correlation: String, message: String, timeout: Duration, paused: Paused, on_sent: impl FnOnce()) -> Result<Reply, Unanswered> {
         let (tx, rx) = oneshot::channel();
         self.held.lock().insert(correlation.clone(), (client_id.to_string(), tx));
         let deadline = tokio::time::Instant::now() + timeout;
-        let mut parked = Parked { held: self.held.clone(), correlation, deadline, ended: true };
-        if !self.clients.lock().get(client_id).is_some_and(|c| c.tx.send(Outgoing::Text(message)).is_ok()) {
-            return Err(Unanswered::NotConnected);
+        let mut parked = Parked { held: self.held.clone(), correlation, deadline, ended: true, paused, timeout, notice: None };
+        {
+            let clients = self.clients.lock();
+            let Some(client) = clients.get(client_id).filter(|c| c.tx.send(Outgoing::Text(message)).is_ok()) else {
+                return Err(Unanswered::NotConnected);
+            };
+            parked.notice = client.notices.then(|| client.tx.clone());
         }
         on_sent();
         parked.ended = false;
@@ -401,7 +469,15 @@ impl Registry {
         match answer {
             Ok(Ok(reply)) => Ok(reply),
             Ok(Err(_)) => Err(Unanswered::Released),
-            Err(_) => Err(Unanswered::TimedOut),
+            Err(_) => {
+                // an answer that came at the deadline took the hold first: then nothing was continued for it
+                if self.held.lock().remove(&parked.correlation).is_some()
+                    && let Some(client) = self.clients.lock().get(client_id).filter(|c| c.notices)
+                {
+                    let _ = client.tx.send(Outgoing::Text(timed_out(&parked.correlation, paused.name(), timeout)));
+                }
+                Err(Unanswered::TimedOut)
+            }
         }
     }
 
@@ -488,7 +564,7 @@ impl Registry {
         let (mut sink, mut source) = ws.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<Outgoing>();
         let pong = Arc::new(tokio::sync::Notify::new());
-        let previous = self.add_client(&client_id, Client { tx, connection, identity, pong: pong.clone() });
+        let previous = self.add_client(&client_id, Client { tx, connection, identity, pong: pong.clone(), notices: accepts_released(request) });
         drop(reservation);
         // the connection decided against, closed once this one has the id; one replaced by the same caller stays open
         match (replaced, previous) {

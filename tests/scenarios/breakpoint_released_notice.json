@@ -1,0 +1,155 @@
+{
+ "properties": {
+  "breakpointTimeoutMillis": "1000"
+ },
+ "steps": [
+  {
+   "wsOpen": "notified",
+   "headers": {
+    "X-CLIENT-REGISTRATION-ID": "bp-released-header",
+    "X-MockServer-Capabilities": "breakpointReleased"
+   },
+   "note": "asks for release notices with the capabilities header"
+  },
+  {
+   "wsRead": "notified"
+  },
+  {
+   "wsOpen": "queried",
+   "path": "/_mockserver_callback_websocket?capabilities=other,%20breakpointReleased",
+   "headers": {
+    "X-CLIENT-REGISTRATION-ID": "bp-released-query"
+   },
+   "note": "asks with the query parameter, among other capabilities"
+  },
+  {
+   "wsRead": "queried"
+  },
+  {
+   "wsOpen": "plain",
+   "headers": {
+    "X-CLIENT-REGISTRATION-ID": "bp-released-plain",
+    "X-MockServer-Capabilities": "BreakpointReleased"
+   },
+   "note": "asks for nothing it knows: the capability is case-sensitive"
+  },
+  {
+   "wsRead": "plain"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/released/.*"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "from the expectation"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/breakpoint/matcher",
+   "body": {
+    "httpRequest": {
+     "path": "/released/request"
+    },
+    "phases": [
+     "REQUEST"
+    ],
+    "clientId": "bp-released-header"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/breakpoint/matcher",
+   "body": {
+    "httpRequest": {
+     "path": "/released/response"
+    },
+    "phases": [
+     "RESPONSE"
+    ],
+    "clientId": "bp-released-query"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/breakpoint/matcher",
+   "body": {
+    "httpRequest": {
+     "path": "/released/plain"
+    },
+    "phases": [
+     "REQUEST"
+    ],
+    "clientId": "bp-released-plain"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/released/request",
+   "async": "request",
+   "note": "held, never answered"
+  },
+  {
+   "wsRead": "notified",
+   "mask": [
+    "(?<=\"X-MockServer-RequestTimestamp\" : \\[ \")\\d+"
+   ],
+   "note": "the held request"
+  },
+  {
+   "wsRead": "notified",
+   "note": "the request hold timed out: the release notice"
+  },
+  {
+   "await": "request",
+   "note": "continued unchanged"
+  },
+  {
+   "method": "GET",
+   "path": "/released/response",
+   "async": "response",
+   "note": "its response held, never answered"
+  },
+  {
+   "wsRead": "queried",
+   "mask": [
+    "(?<=\"X-MockServer-RequestTimestamp\" : \\[ \")\\d+"
+   ],
+   "note": "the held response"
+  },
+  {
+   "wsRead": "queried",
+   "note": "the response hold timed out: the release notice"
+  },
+  {
+   "await": "response",
+   "note": "continued unchanged"
+  },
+  {
+   "method": "GET",
+   "path": "/released/plain",
+   "async": "plain",
+   "note": "held for a client that did not ask for notices"
+  },
+  {
+   "wsRead": "plain",
+   "mask": [
+    "(?<=\"X-MockServer-RequestTimestamp\" : \\[ \")\\d+"
+   ]
+  },
+  {
+   "await": "plain",
+   "note": "continued once the hold timed out"
+  },
+  {
+   "wsRead": "plain",
+   "waitMillis": 1000,
+   "note": "no notice"
+  }
+ ]
+}

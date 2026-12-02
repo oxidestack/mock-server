@@ -1976,7 +1976,7 @@ fn relayed(
         "HTTP_3" => None,
         _ => {
             let id = format!("{}-stream", crate::breakpoint::correlation(request));
-            crate::breakpoint::stream(state, request, crate::breakpoint::StreamPhase::Response, id, &request.method, &request.path)
+            crate::breakpoint::stream(state, request, crate::breakpoint::StreamPhase::Response, id, &request.method, &request.path).map(crate::breakpoint::HeldStream::dropped_with_stream)
         }
     };
     let (chunks, cut) = match held {
@@ -3325,7 +3325,7 @@ async fn sse_stream(state: &Arc<State>, sse: &action::Sse, request: &HttpRequest
     let id = format!("{}-stream", crate::breakpoint::correlation(request));
     // `request.getReceivedTimestamp()`, set as `HttpState.handle` takes the request: the time it is dispatched here
     let received = chrono::Utc::now().timestamp_millis();
-    let held = crate::breakpoint::stream(state, request, crate::breakpoint::StreamPhase::Response, id, &request.method, &request.path).map(|held| held.on_event_loop().received_at(received));
+    let held = crate::breakpoint::stream(state, request, crate::breakpoint::StreamPhase::Response, id, &request.method, &request.path).map(|held| held.on_event_loop().received_at(received).dropped_with_stream());
     // the head goes out once the first event's dispatch has (`HeldStream::dispatched`)
     let first_dispatched = held.as_ref().map(crate::breakpoint::HeldStream::dispatched);
     let (state, request) = (Arc::clone(state), request.clone());
