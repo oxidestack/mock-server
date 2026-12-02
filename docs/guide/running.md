@@ -432,7 +432,7 @@ restart:
 | load expectations from a JSON file or a glob | `--init <fileOrGlob>` | `MOCKSERVER_INITIALIZATION_JSON_PATH` |
 | reload them when the files change | `--watch` | `MOCKSERVER_WATCH_INITIALIZATION_JSON=true` |
 | create expectations from an OpenAPI specification | `--openapi <fileOrUrl>` | `MOCKSERVER_INITIALIZATION_OPENAPI_PATH` |
-| keep expectations in a file across restarts | `--persist <file>` | `MOCKSERVER_PERSIST_EXPECTATIONS=true` and `MOCKSERVER_PERSISTED_EXPECTATIONS_PATH` |
+| keep expectations in a file across restarts | `--persist <file> --init <file>` | `MOCKSERVER_PERSIST_EXPECTATIONS=true`, `MOCKSERVER_PERSISTED_EXPECTATIONS_PATH` and `MOCKSERVER_INITIALIZATION_JSON_PATH` naming the same file |
 
 With the image, mount the files and name them:
 
@@ -494,7 +494,7 @@ mock-server [subcommand] [options]
 | `--init <fileOrGlob>` | creates expectations from a JSON file or a glob at start-up | `initializationJsonPath` |
 | `--openapi <fileOrUrl>` | creates expectations from an OpenAPI specification at start-up | `initializationOpenAPIPath` |
 | `--watch` | reloads the `--init` or `--openapi` files when they change, checking every 5 seconds (`watchInitializationJsonPollPeriodMillis`) | `watchInitializationJson` |
-| `--persist <file>` | writes expectations to the file as they change, and loads it at the next start | `persistExpectations`, `persistedExpectationsPath` |
+| `--persist <file>` | writes expectations to the file as they change; give the same file to `--init` to load it at the next start | `persistExpectations`, `persistedExpectationsPath` |
 | `-l`, `--log-level <level>` | `TRACE`, `DEBUG`, `INFO` (the default), `WARN`, `ERROR` or `OFF`; `FINEST`, `FINE`, `WARNING` and `SEVERE` are accepted too | `logLevel` |
 | `--dev` | dev mode: 1000 expectations and 1000 log entries at most, unless set explicitly ([Many servers in one test run](#many-servers-in-one-test-run)) | `devMode` |
 | `--validate-openapi <spec>` | checks every forwarded or proxied request, and the response to it, against an OpenAPI specification: a file, a URL, or the document itself | `validateProxyOpenAPISpec` |
