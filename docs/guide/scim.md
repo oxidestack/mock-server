@@ -1,76 +1,86 @@
-# Mock a SCIM provider
+# Mock a SCIM service
 
-How to stand up a mock SCIM 2.0 identity provider: generated `Users` and `Groups` CRUD endpoints, filtering, sorting,
-PATCH and the discovery documents, for testing provisioning clients.
+SCIM 2.0 ([RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644)) is the API through which an identity provider or
+an HR system creates, updates and removes an application's users and groups. One request, `PUT /mockserver/scim`,
+gives mock-server that API: users and groups it stores in memory, created, read, listed, filtered, sorted, replaced,
+patched and deleted as a SCIM service does, with the discovery documents a client reads first.
 
-## Mock a SCIM 2.0 provider
+Use it to test the code that provisions users: a directory sync job, a connector, an identity provider's outbound
+SCIM integration. Your code sends real SCIM requests and gets real SCIM answers, and afterwards you ask the server
+what your code left behind.
 
-The server can stand in for a [SCIM 2.0](https://datatracker.ietf.org/doc/html/rfc7644) identity provider, so you can
-test System for Cross-domain Identity Management (SCIM) clients — user provisioning, deprovisioning, group membership
-sync — without a real IdP. A single control-plane call generates a fully functional provider that serves CRUD over
-`Users` and `Groups` plus the SCIM discovery documents, with the data held in memory.
+```mermaid
+sequenceDiagram
+    accTitle: A sync job provisions a new employee through the mock SCIM API
+    accDescr: The job looks the user up, creates her, adds her to a group, and later deactivates her.
+    participant J as Your sync job
+    participant M as mock-server
+    J->>M: GET /scim/v2/Users?filter=userName eq "ada@example.com"
+    M-->>J: 200, totalResults 0
+    J->>M: POST /scim/v2/Users
+    M-->>J: 201, the user with its id
+    J->>M: PATCH /scim/v2/Groups/g-eng (add member)
+    M-->>J: 200, the group with the member
+    J->>M: PATCH /scim/v2/Users/{id} (active false)
+    M-->>J: 200, the deactivated user
+```
 
-Resources are stored and returned in SCIM shapes: every resource carries `schemas`, an `id`, and a `meta` object; lists
-are wrapped in a SCIM `ListResponse` envelope; errors use the SCIM `Error` envelope; and all responses use the
-`application/scim+json` media type.
+The examples on this page mock the SCIM API of a team chat service. The code under test is the job that keeps the
+chat service's users in step with the company directory: it finds the new employee Ada missing, creates her, and adds
+her to the group Engineering, where her colleague Grace already is.
 
-## Create a SCIM provider
+## Create the SCIM service
 
-A single control-plane `PUT /mockserver/scim` creates the provider. Send an empty body to create one with the default
-base path `/scim/v2`, or supply a configuration body to customise the base path, seed initial data, choose the id
-strategy, or require a bearer token. The example below seeds one user and one group and requires a bearer token:
-
-Send an empty body (or omit the configuration entirely) to create a provider with all defaults; the configuration body
-below customises it.
+Send the service's configuration. Every field is optional: an empty body gives a service at `/scim/v2` with no users
+or groups. This one requires the token the sync job sends, and starts with one user and one group:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-// default provider at /scim/v2
-mockServerClient.mockScimProvider();
+import java.util.List;
 
-// or with configuration
-mockServerClient.mockScimProvider(
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.mockserver.client.MockServerClient;
+import org.mockserver.scim.ScimProviderConfiguration;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+ObjectMapper json = new ObjectMapper();
+
+mockServer.mockScimProvider(
     new ScimProviderConfiguration()
-        .setBasePath("/scim/v2")
-        .setIdStrategy(CrudExpectationsDefinition.IdStrategy.UUID)
-        .setEnforceFilter(true)
-        .setEnforcePatch(true)
         .setRequireBearerToken(true)
-        .setExpectedBearerToken("my-test-token")
+        .setExpectedBearerToken("sync-token")
+        .setInitialUsers(List.of((ObjectNode) json.readTree(
+            "{\"id\": \"u-grace\", \"userName\": \"grace@example.com\", \"active\": true,"
+                + " \"name\": {\"givenName\": \"Grace\", \"familyName\": \"Hopper\"}}")))
+        .setInitialGroups(List.of((ObjectNode) json.readTree(
+            "{\"id\": \"g-eng\", \"displayName\": \"Engineering\","
+                + " \"members\": [{\"value\": \"u-grace\", \"display\": \"grace@example.com\"}]}")))
 );
 ```
-
-MockServer's Java client's typed helper exposes the scalar options directly. To seed `initialUsers` / `initialGroups`,
-pass a
-`List<ObjectNode>` of SCIM resource nodes to `setInitialUsers(...)` / `setInitialGroups(...)`, or send the raw JSON
-configuration body shown in the REST API tab.
 
 **JavaScript**
 
 ```javascript
-const config = {
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": true,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": true,
-    "enforcePatch": true,
-    "initialUsers": [
-        { "id": "u1", "userName": "bjensen@example.com", "active": true }
-    ],
-    "initialGroups": [
-        { "id": "g1", "displayName": "Admins", "members": [] }
-    ]
-};
-fetch("http://localhost:1080/mockserver/scim", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(config)
-}).then(function () {
-    console.log("SCIM provider created");
+// mockserver-client has no call for the service: send the configuration over HTTP
+await fetch('http://localhost:1080/mockserver/scim', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    requireBearerToken: true,
+    expectedBearerToken: 'sync-token',
+    initialUsers: [{
+      id: 'u-grace', userName: 'grace@example.com', active: true,
+      name: { givenName: 'Grace', familyName: 'Hopper' },
+    }],
+    initialGroups: [{
+      id: 'g-eng', displayName: 'Engineering',
+      members: [{ value: 'u-grace', display: 'grace@example.com' }],
+    }],
+  }),
 });
 ```
 
@@ -79,283 +89,319 @@ fetch("http://localhost:1080/mockserver/scim", {
 ```python
 import requests
 
-config = {
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": True,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": True,
-    "enforcePatch": True,
-    "initialUsers": [
-        {"id": "u1", "userName": "bjensen@example.com", "active": True}
-    ],
-    "initialGroups": [
-        {"id": "g1", "displayName": "Admins", "members": []}
-    ]
-}
-requests.put("http://localhost:1080/mockserver/scim", json=config)
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-require 'uri'
-
-config = {
-    "basePath" => "/scim/v2",
-    "idStrategy" => "UUID",
-    "requireBearerToken" => true,
-    "expectedBearerToken" => "my-test-token",
-    "enforceFilter" => true,
-    "enforcePatch" => true,
-    "initialUsers" => [
-        { "id" => "u1", "userName" => "bjensen@example.com", "active" => true }
-    ],
-    "initialGroups" => [
-        { "id" => "g1", "displayName" => "Admins", "members" => [] }
-    ]
-}
-
-uri = URI('http://localhost:1080/mockserver/scim')
-request = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-request.body = config.to_json
-Net::HTTP.start(uri.hostname, uri.port) { |http| http.request(request) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": true,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": true,
-    "enforcePatch": true,
-    "initialUsers": [
-        { "id": "u1", "userName": "bjensen@example.com", "active": true }
-    ],
-    "initialGroups": [
-        { "id": "g1", "displayName": "Admins", "members": [] }
-    ]
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/scim",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""basePath"": ""/scim/v2"",
-    ""idStrategy"": ""UUID"",
-    ""requireBearerToken"": true,
-    ""expectedBearerToken"": ""my-test-token"",
-    ""enforceFilter"": true,
-    ""enforcePatch"": true,
-    ""initialUsers"": [
-        { ""id"": ""u1"", ""userName"": ""bjensen@example.com"", ""active"": true }
-    ],
-    ""initialGroups"": [
-        { ""id"": ""g1"", ""displayName"": ""Admins"", ""members"": [] }
-    ]
-}";
-await httpClient.PutAsync(
+# the Python client has no call for the service: send the configuration over HTTP
+requests.put(
     "http://localhost:1080/mockserver/scim",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": true,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": true,
-    "enforcePatch": true,
-    "initialUsers": [
-        { "id": "u1", "userName": "bjensen@example.com", "active": true }
-    ],
-    "initialGroups": [
-        { "id": "g1", "displayName": "Admins", "members": [] }
-    ]
-}"#;
-client.put("http://localhost:1080/mockserver/scim")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": true,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": true,
-    "enforcePatch": true,
-    "initialUsers": [
-        { "id": "u1", "userName": "bjensen@example.com", "active": true }
-    ],
-    "initialGroups": [
-        { "id": "g1", "displayName": "Admins", "members": [] }
-    ]
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/scim');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
+    json={
+        "requireBearerToken": True,
+        "expectedBearerToken": "sync-token",
+        "initialUsers": [{
+            "id": "u-grace", "userName": "grace@example.com", "active": True,
+            "name": {"givenName": "Grace", "familyName": "Hopper"},
+        }],
+        "initialGroups": [{
+            "id": "g-eng", "displayName": "Engineering",
+            "members": [{"value": "u-grace", "display": "grace@example.com"}],
+        }],
+    },
+).raise_for_status()
 ```
 
 **REST API**
 
-Send an empty `PUT` for an all-defaults provider. The response, `201`, lists the expectations the server generated
-for the provider (see the [API reference](api.md)):
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/scim"
-```
-
-Or supply a configuration body:
-
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/scim" -d '{
-    "basePath": "/scim/v2",
-    "idStrategy": "UUID",
-    "requireBearerToken": true,
-    "expectedBearerToken": "my-test-token",
-    "enforceFilter": true,
-    "enforcePatch": true,
-    "initialUsers": [
-        { "id": "u1", "userName": "bjensen@example.com", "active": true }
-    ],
-    "initialGroups": [
-        { "id": "g1", "displayName": "Admins", "members": [] }
-    ]
+```bash status=201
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/scim -d '{
+  "requireBearerToken": true,
+  "expectedBearerToken": "sync-token",
+  "initialUsers": [{
+    "id": "u-grace", "userName": "grace@example.com", "active": true,
+    "name": { "givenName": "Grace", "familyName": "Hopper" }
+  }],
+  "initialGroups": [{
+    "id": "g-eng", "displayName": "Engineering",
+    "members": [{ "value": "u-grace", "display": "grace@example.com" }]
+  }]
 }'
 ```
 
 <!-- /tabs -->
 
-## Configuration options
+The server answers `201 Created` with the fifteen expectations it added, under the base path `/scim/v2`; the Java
+client returns them as an `Expectation[]`. Their ids start with `scim` and the base path, dots for slashes:
+`scim.scim.v2.Users.list`, `scim.scim.v2.Users.create`, and so on.
 
-| Field | Default | Description |
-| --- | --- | --- |
-| `basePath` | `/scim/v2` | Path prefix the SCIM endpoints are served under. Must start with `/` and must not overlap `/mockserver`. |
-| `idStrategy` | `UUID` | How server-assigned ids are generated: `UUID` or `AUTO_INCREMENT`. |
-| `initialUsers` | `[]` | Users to seed the store with. |
-| `initialGroups` | `[]` | Groups to seed the store with. |
-| `enforceFilter` | `true` | When `true`, the `filter` query parameter is applied; when `false`, a filtered list returns `501 Not Implemented`. |
-| `enforcePatch` | `true` | When `false`, `PATCH` returns `501 Not Implemented`. |
-| `requireBearerToken` | `false` | When `true`, resource endpoints require an `Authorization: Bearer …` header (discovery endpoints stay open). |
-| `expectedBearerToken` | `null` | The exact token required; `null` accepts any non-empty bearer token. |
-
-## Generated endpoints
-
-| Method and path | Behaviour |
+| Requests | What they do |
 | --- | --- |
-| `GET {basePath}/Users` | List users (supports `?filter`, `?sortBy`, `?sortOrder`, `?startIndex`, `?count`) — returns a ListResponse. |
-| `POST {basePath}/Users` | Create a user (`userName` required) — `201` with a `Location` header. |
-| `GET {basePath}/Users/{id}` | Get a user — `200` or `404` error envelope. |
-| `PUT {basePath}/Users/{id}` | Replace a user (preserves `id` and `meta.created`). |
-| `PATCH {basePath}/Users/{id}` | Apply a SCIM PatchOp. |
-| `DELETE {basePath}/Users/{id}` | Delete a user — `204` or `404`. |
-| `GET`, `POST`, `GET`, `PUT`, `PATCH`, `DELETE` on `{basePath}/Groups` and `{basePath}/Groups/{id}` | The same six endpoints for groups (`displayName` required on create). |
-| `GET {basePath}/ServiceProviderConfig` | Discovery — advertises supported features (`patch`/`filter` reflect the config; `sort` is `true`; `bulk`/`etag` are `false`; OAuth bearer-token auth scheme). |
-| `GET {basePath}/ResourceTypes` | Discovery — a ListResponse of the User and Group resource types. |
-| `GET {basePath}/Schemas` | Discovery — a ListResponse of the core User and Group schema definitions. |
+| `GET`, `POST /scim/v2/Users` | list users; create one |
+| `GET`, `PUT`, `PATCH`, `DELETE /scim/v2/Users/{id}` | read, replace, patch, delete one user |
+| `GET`, `POST /scim/v2/Groups` | list groups; create one |
+| `GET`, `PUT`, `PATCH`, `DELETE /scim/v2/Groups/{id}` | read, replace, patch, delete one group |
+| `GET /scim/v2/ServiceProviderConfig` | the features the service supports |
+| `GET /scim/v2/ResourceTypes` | the `User` and `Group` resource types and their endpoints |
+| `GET /scim/v2/Schemas` | the `User` and `Group` schemas |
 
-## ListResponse envelope
+Point the code under test at `http://localhost:1080/scim/v2`, and give it the token.
 
-```jsonc
+## Provision a user
+
+A request without the right token gets `401` and a SCIM error:
+
+```bash status=401
+curl -s http://localhost:1080/scim/v2/Users
+```
+
+```text
 {
-    "schemas": [ "urn:ietf:params:scim:api:messages:2.0:ListResponse" ],
-    "totalResults": 2,
-    "startIndex": 1,
-    "itemsPerPage": 2,
-    "Resources": [ /* shaped User or Group resources */ ]
+  "schemas" : [ "urn:ietf:params:scim:api:messages:2.0:Error" ],
+  "detail" : "Unauthorized",
+  "status" : "401"
 }
 ```
 
-## Error envelope
+With it, the sync job looks Ada up by her user name, finds no one, and creates her:
 
-```json
+```bash status=200,201
+curl -s -G http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  --data-urlencode 'filter=userName eq "ada@example.com"' | jq -c '{totalResults, Resources}'
+
+curl -s -i -X POST http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  -H 'Content-Type: application/scim+json' -d '{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "userName": "ada@example.com",
+  "name": { "givenName": "Ada", "familyName": "Lovelace" },
+  "emails": [{ "value": "ada@example.com", "primary": true }],
+  "active": true
+}'
+```
+
+```text
+{"totalResults":0,"Resources":[]}
+HTTP/1.1 201 Created
+content-type: application/scim+json
+Location: http://localhost:1080/scim/v2/Users/5ae79d0d-a8fd-4d02-9791-24e435b51313
+connection: keep-alive
+content-length: 592
+
 {
-    "schemas": [ "urn:ietf:params:scim:api:messages:2.0:Error" ],
-    "scimType": "invalidValue",
-    "detail": "userName is required",
-    "status": "400"
+  "schemas" : [ "urn:ietf:params:scim:schemas:core:2.0:User" ],
+  "userName" : "ada@example.com",
+  "name" : {
+    "givenName" : "Ada",
+    "familyName" : "Lovelace"
+  },
+  "emails" : [ {
+    "value" : "ada@example.com",
+    "primary" : true
+  } ],
+  "active" : true,
+  "meta" : {
+    "created" : "2026-12-01T22:03:36.866093Z",
+    "resourceType" : "User",
+    "lastModified" : "2026-12-01T22:03:36.866109Z",
+    "location" : "http://localhost:1080/scim/v2/Users/5ae79d0d-a8fd-4d02-9791-24e435b51313",
+    "version" : "W/\"89c15fea\""
+  },
+  "id" : "5ae79d0d-a8fd-4d02-9791-24e435b51313"
 }
 ```
 
-## Supported filters
+The server keeps every attribute it is sent, and adds `id` and `meta`; an `id` in the request is ignored. A user
+needs a `userName`, a group a `displayName`: without one the answer is `400` with `scimType` `invalidValue`.
 
-A single `attr op "value"` comparison over a top-level attribute is supported: `eq` (equals), `co` (contains), `sw`
-(starts with), and the presence operator `pr`. For example `?filter=userName eq "bjensen@example.com"`. A filter
-referencing an unknown attribute matches nothing. Compound expressions (`and`/`or`/`not`), value-paths, and the ordered
-operators (`gt`/`ge`/`lt`/`le`) are not yet supported.
+Then the job adds Ada to Engineering, with a `PatchOp` that appends to the group's `members`:
 
-## Sorting
+```bash
+ADA=$(curl -s -G http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  --data-urlencode 'filter=userName eq "ada@example.com"' | jq -r '.Resources[0].id')
 
-List responses can be ordered with the `sortBy` and `sortOrder` query parameters (SCIM RFC 7644). `sortBy` is an
-attribute name, including a nested dotted path such as `name.familyName`; `sortOrder` is `ascending` (the default) or
-`descending`. For example `?sortBy=userName&sortOrder=descending`. Comparison is case-insensitive, and resources whose
-sort attribute has no value are always ordered last (regardless of sort order). Sorting is applied after any `filter`
-and before `startIndex`/`count` pagination. A malformed `sortBy` path, or a `sortOrder` other than
-`ascending`/`descending`, returns a `400` error envelope.
+curl -s -X PATCH http://localhost:1080/scim/v2/Groups/g-eng -H 'Authorization: Bearer sync-token' -d '{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [{
+    "op": "add", "path": "members",
+    "value": [{ "value": "'"$ADA"'", "display": "ada@example.com" }]
+  }]
+}' | jq -c '[.members[].display]'
+```
 
-## Supported PATCH operations
+```text
+["grace@example.com","ada@example.com"]
+```
 
-A SCIM `PatchOp` body (`urn:ietf:params:scim:api:messages:2.0:PatchOp`) with an `Operations` array is supported over a
-top-level attribute (`emails`) or a one-level sub-attribute (`name.familyName`):
+When Ada leaves, the job deactivates her rather than deleting her:
 
-- `replace` with a `path` — set the attribute.
-- `replace` without a `path` — shallow-merge the value object.
-- `add` with a `path` — set a scalar, or append to an array attribute (e.g. `emails`, `members`).
-- `add` without a `path` — shallow-merge the value object.
-- `remove` with a `path` — delete the attribute or sub-attribute.
+```bash
+ADA=$(curl -s -G http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  --data-urlencode 'filter=userName eq "ada@example.com"' | jq -r '.Resources[0].id')
 
-A malformed PatchOp returns a `400` error envelope with `scimType: "invalidSyntax"`.
+curl -s -X PATCH "http://localhost:1080/scim/v2/Users/$ADA" -H 'Authorization: Bearer sync-token' -d '{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [{ "op": "replace", "path": "active", "value": false }]
+}' | jq -c '{userName, active}'
+```
 
----
+```text
+{"userName":"ada@example.com","active":false}
+```
 
-*Derived from MockServer's documentation, [Mock a SCIM
-Provider](https://www.mock-server.com/mock_server/mocking_scim.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+## Check what your code left behind
+
+The store is the evidence: after the code under test has run, read it back and assert on it. These are ordinary
+SCIM reads, so the same requests work from any test code:
+
+```bash
+curl -s -G http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  --data-urlencode 'filter=active eq "false"' | jq -c '[.Resources[].userName]'
+
+curl -s http://localhost:1080/scim/v2/Groups/g-eng -H 'Authorization: Bearer sync-token' \
+  | jq -c '{displayName, members: [.members[].display]}'
+```
+
+```text
+["ada@example.com"]
+{"displayName":"Engineering","members":["grace@example.com","ada@example.com"]}
+```
+
+The server also records every request, so a [verification](verification.md) can check how the code got there, for
+example that it sent exactly one `POST /scim/v2/Users`.
+
+## Filter, sort and page lists
+
+A list request, `GET .../Users` or `GET .../Groups`, takes the query parameters of RFC 7644 and applies them in this
+order:
+
+```mermaid
+flowchart TD
+    accTitle: How the SCIM service answers a list request
+    R[GET /scim/v2/Users?...] --> F{filter?}
+    F -->|yes| K[keep the resources that match]
+    F -->|no| S
+    K --> S{sortBy?}
+    S -->|yes| O[order them, sortOrder ascending or descending]
+    S -->|no| P
+    O --> P[skip to startIndex, take count]
+    P --> L[200, a ListResponse]
+```
+
+- **`filter`** is one comparison on a top-level attribute: `attribute eq "value"`, `co` (contains), `sw` (starts
+  with), or `attribute pr` (present and not empty). Comparisons ignore case, the value is always quoted
+  (`active eq "false"`), and an attribute no resource has matches nothing. Anything else, `and`, `or`, `not`, `gt`,
+  a sub-attribute (`name.familyName eq "Hopper"`) or an unquoted value, answers `400` with `scimType`
+  `invalidFilter`.
+- **`sortBy`** is an attribute, or a sub-attribute such as `name.familyName`; **`sortOrder`** is `ascending`, the
+  default, or `descending`. The order ignores case, and resources without the attribute come last in either order.
+  An attribute path that is not a name, or another `sortOrder`, answers `400` with `invalidValue`.
+- **`startIndex`** (from 1, the default) and **`count`** (all, by default) select a page.
+
+```bash
+curl -s -G http://localhost:1080/scim/v2/Users -H 'Authorization: Bearer sync-token' \
+  --data-urlencode 'sortBy=name.familyName' --data-urlencode 'sortOrder=descending' --data-urlencode 'count=1' \
+  | jq -c '{totalResults, startIndex, itemsPerPage, users: [.Resources[].userName]}'
+```
+
+```text
+{"totalResults":2,"startIndex":1,"itemsPerPage":1,"users":["ada@example.com"]}
+```
+
+`totalResults` counts the resources that matched; `itemsPerPage` those on the page.
+
+## Replace, patch and delete
+
+- **`PUT .../Users/{id}`** replaces the resource with the body. The `id` stays the path's, and `meta.created` stays
+  the original's.
+- **`PATCH .../Users/{id}`** applies a `PatchOp`'s `Operations` in order, all or none:
+
+  | `op` | With a `path` | Without a `path` |
+  | --- | --- | --- |
+  | `add` | appends to the attribute if it is an array (an array value appends each item), else sets it | merges the value's attributes into the resource |
+  | `replace` | sets the attribute | merges the value's attributes into the resource |
+  | `remove` | removes the attribute | `400` |
+
+  A `path` is an attribute (`active`) or one level below it (`name.familyName`); filtered paths such as
+  `members[value eq "u-grace"]` are not supported. Operations on `id`, `meta` and `schemas` are ignored. Another
+  `op`, a deeper path, or a body without an `Operations` array answers `400` with `scimType` `invalidSyntax`.
+- **`DELETE .../Users/{id}`** answers `204 No Content`. The server does not remove the user from the groups that list
+  it: a group's `members` hold whatever your code put there.
+
+A resource that does not exist answers `404` to all three, and to `GET`.
+
+## Test a service that lacks a feature
+
+Real SCIM services differ in what they support, and a client should cope. Two settings turn features off:
+
+- `enforceFilter: false`: a list request with a `filter` answers `501`, and `ServiceProviderConfig` says
+  `"filter": {"supported": false}`;
+- `enforcePatch: false`: every `PATCH` answers `501`, and `ServiceProviderConfig` says
+  `"patch": {"supported": false}`.
+
+```bash status=201,501
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/scim -d '{"basePath": "/basic/scim", "enforceFilter": false}'
+
+curl -s -G http://localhost:1080/basic/scim/Users --data-urlencode 'filter=userName eq "ada@example.com"'
+```
+
+```text
+{
+  "schemas" : [ "urn:ietf:params:scim:api:messages:2.0:Error" ],
+  "detail" : "filtering is not supported",
+  "status" : "501"
+}
+```
+
+Bulk operations, entity tags and password changes are not supported, and `ServiceProviderConfig` says so; sorting is,
+whatever the settings.
+
+## How the service works
+
+### Several services, one per base path
+
+Each `PUT /mockserver/scim` creates a service at its `basePath`, with its own store. Services at different base paths
+run side by side (the one above runs at `/basic/scim` next to `/scim/v2`); a second call with the same base path
+replaces that service, its data included. A request goes to the service with the longest base path it falls under.
+A [reset](clearing-and-resetting.md) removes every service, its data and its expectations.
+
+### Ids
+
+`idStrategy` decides the ids of created resources: `UUID`, the default, gives a random UUID string; `AUTO_INCREMENT`
+gives numbers, `1`, `2`, `3`, continuing after the highest numeric id among the initial resources. An initial
+resource keeps the `id` it is given; one without an `id` is left out.
+
+### What a resource carries
+
+Every resource the server returns has `schemas` (the core `User` or `Group` schema, when it was sent without one),
+`id`, and `meta` with `resourceType`, `created`, `location`, `lastModified` and `version`. `location` is built from
+the request's `Host` header. `lastModified` and `version` are computed each time the resource is returned, so they
+change from one read to the next and say nothing about whether it changed. Lists come in a `ListResponse`; errors are
+a SCIM `Error` with `status`, `detail` and, where SCIM defines one, `scimType`; every answer has the content type
+`application/scim+json`.
+
+Each service holds at most 10,000 users and 10,000 groups; a create beyond that answers `500`.
+
+### The bearer token
+
+With `requireBearerToken`, every request to the users and groups needs `Authorization: Bearer` with the
+`expectedBearerToken`; any other answers `401` with `WWW-Authenticate: Bearer`. Without an `expectedBearerToken` no
+token is accepted, so set both. The discovery documents are answered without a token.
+
+## Configuration
+
+The body of `PUT /mockserver/scim`; every field is optional. The [API reference](api.md) has the schema.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `basePath` | `/scim/v2` | where the service's endpoints are; starts with `/`, a trailing `/` is dropped, and it may not be or lie under `/mockserver` (`400`) |
+| `idStrategy` | `UUID` | the ids of created resources: `UUID` or `AUTO_INCREMENT` |
+| `initialUsers` | none | users the service starts with, each with its `id` |
+| `initialGroups` | none | groups the service starts with, each with its `id` |
+| `enforceFilter` | `true` | apply `filter`; `false` answers a filtered list `501` |
+| `enforcePatch` | `true` | apply `PATCH`; `false` answers it `501` |
+| `requireBearerToken` | `false` | require a bearer token on users and groups |
+| `expectedBearerToken` | none | the token `requireBearerToken` accepts |
+
+## Where to go next
+
+| To | Read |
+| --- | --- |
+| check the requests your code sent, and how often | [Verification](verification.md) |
+| mock the identity provider the users sign in with | [Mock an OpenID Connect provider](oidc-provider.md), [SAML](saml.md) |
+| create the service from the dashboard | [Dashboard](dashboard.md) |
+| store and serve other resources the same way, from your own definition | [CRUD data store](crud-data-store.md) |

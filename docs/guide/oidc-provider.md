@@ -1,73 +1,66 @@
-# Mock an OIDC / OAuth2 provider
+# Mock an OpenID Connect provider
 
-How to stand up a complete mock OpenID Connect / OAuth2 identity provider with one call: discovery, JWKS, token,
-authorize, userinfo, introspection, revocation, logout and device authorization, with tokens that verify end to end.
+Code that logs users in or checks bearer tokens needs an identity provider to talk to. One request,
+`PUT /mockserver/oidc`, turns mock-server into one: it publishes a discovery document and a signing key, and answers
+the authorization, token, userinfo, introspection, revocation, logout and device endpoints. The tokens it issues are
+signed with the key it publishes, so a library that verifies them against the discovery document accepts them as it
+would a real provider's.
 
-## Mock an OIDC / OAuth2 provider in one call
+Use it to test an application that signs users in with OpenID Connect, an API that validates access tokens, or a
+command-line tool that uses the device flow; and to test how they handle a token that is expired, from the wrong
+issuer, or carries a broken signature. To write the provider's answers yourself, one expectation at a time, see
+[OAuth2](oauth2.md).
 
-A single request to `PUT /mockserver/oidc` generates a complete mock OpenID Connect / OAuth2 identity provider. The
-server creates expectations for every standard endpoint and signs all tokens with a key pair whose public key is
-published at the JWKS endpoint, so the tokens your application receives **verify end-to-end** against the discovery
-document — no real identity provider required.
+```mermaid
+sequenceDiagram
+    accTitle: An application signs a user in against the mock provider
+    accDescr: The application reads discovery, sends the browser to authorize, then trades the code for tokens.
+    participant B as Browser
+    participant A as Your application
+    participant M as mock-server
+    A->>M: GET /.well-known/openid-configuration
+    M-->>A: the endpoints and the issuer
+    A->>B: 302 to /authorize
+    B->>M: GET /authorize?response_type=code&...
+    M-->>B: 302 to the redirect_uri with code and state
+    B->>A: GET /callback?code=...&state=...
+    A->>M: POST /token (code, code_verifier)
+    M-->>A: id_token, access_token, refresh_token
+    A->>M: GET /.well-known/jwks.json
+    M-->>A: the public key that verifies them
+```
 
-This is ideal for:
-
-- **Integration tests** for OAuth2/OIDC-secured applications and resource servers
-- **Offline development** against a realistic IdP with no network dependency
-- **Edge-case testing** — expired tokens, wrong issuer, tampered signatures
-
-## Generated endpoints
-
-A single call generates the following expectations (paths are configurable):
-
-| Endpoint | Default path | Purpose |
-| --- | --- | --- |
-| Discovery | `/.well-known/openid-configuration` | OIDC discovery document |
-| JWKS | `/.well-known/jwks.json` | Public signing key(s) |
-| Token | `/token` | Issues tokens for all supported grants |
-| Authorize | `/authorize` | Authorization-code grant (issues a code, supports PKCE + nonce) |
-| Userinfo | `/userinfo` | Returns the subject and additional claims — requires a valid `Authorization: Bearer` access token, otherwise `401` |
-| Introspection | `/introspect` | RFC 7662 token introspection |
-| Revocation | `/revoke` | RFC 7009 token revocation — a revoked token then introspects as `{"active":false}` |
-| End-session (logout) | `/logout` | RP-initiated logout (302 to `post_logout_redirect_uri` or 200) |
-| Device authorization | `/device_authorization` | RFC 8628 device-code grant (issues a `device_code` + `user_code`) |
+The examples on this page mock the provider of a web shop: its web application, `shop-web`, signs in the customer
+Ada and calls the shop's orders API, `orders-api`, with her access token.
 
 ## Create the provider
 
-A single control-plane call to `PUT /mockserver/oidc` generates the whole provider. Use defaults (RS256 signing,
-standard endpoint paths) with an empty body, or supply configuration (the [API reference](api.md) has the schema).
-MockServer's Java client exposes a typed one-call method; every other language sends the JSON body to the
-`/mockserver/oidc` endpoint.
-
-**The issuer is derived automatically from the address you call the provider on.** If you do not set `issuer`, the
-server builds it per request from the `Host` header — so a provider running on a random or container-mapped port
-(Testcontainers, Docker) advertises the URL your client actually used. This matters because the OpenID Connect
-specification requires the `issuer` in the discovery document to match the URL the document was fetched from, and
-libraries such as Spring Security, Nimbus and pac4j will refuse to start if it does not. Set `issuer` explicitly only
-when you need a fixed, externally-meaningful value.
-
-### Create OIDC / OAuth2 provider
+Send the provider's configuration. Every field is optional: an empty body (`{}`) gives a provider with the defaults
+of the [Configuration](#configuration) table. This one names the client, the API the access tokens are for, the
+user, and the claims her tokens carry:
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-// defaults
-new MockServerClient("localhost", 1080).mockOpenIdProvider();
+import java.util.List;
+import java.util.Map;
 
-// or with configuration
-new MockServerClient("localhost", 1080).mockOpenIdProvider(
+import org.mockserver.client.MockServerClient;
+import org.mockserver.oidc.OidcProviderConfiguration;
+
+MockServerClient mockServer = new MockServerClient("localhost", 1080);
+
+mockServer.mockOpenIdProvider(
     new OidcProviderConfiguration()
-        .setIssuer("http://localhost:1080")
-        .setClientId("my-app")
-        .setAudience("my-api")
-        .setScopes(List.of("openid", "profile", "email"))
-        .setSigningAlgorithm("RS256")
-        .setTokenExpirySeconds(3600)
+        .setClientId("shop-web")
+        .setAudience("orders-api")
+        .setSubject("ada")
+        .setScopes(List.of("openid", "profile", "email", "orders:read"))
         .setAdditionalClaims(Map.of(
-            "name", "Test User",
-            "email", "user@example.com",
+            "name", "Ada Lovelace",
+            "email", "ada@example.com",
             "email_verified", true
         ))
 );
@@ -76,523 +69,374 @@ new MockServerClient("localhost", 1080).mockOpenIdProvider(
 **JavaScript**
 
 ```javascript
-const http = require('http');
-
-const body = JSON.stringify({
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": [ "openid", "profile", "email" ],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": true
-    }
+// mockserver-client has no call for the provider: send the configuration over HTTP
+await fetch('http://localhost:1080/mockserver/oidc', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    clientId: 'shop-web',
+    audience: 'orders-api',
+    subject: 'ada',
+    scopes: ['openid', 'profile', 'email', 'orders:read'],
+    additionalClaims: { name: 'Ada Lovelace', email: 'ada@example.com', email_verified: true },
+  }),
 });
-const req = http.request({
-    host: 'localhost',
-    port: 1080,
-    method: 'PUT',
-    path: '/mockserver/oidc',
-    headers: { 'Content-Type': 'application/json' }
-});
-req.write(body);
-req.end();
 ```
 
 **Python**
 
 ```python
-import json
-import urllib.request
+import requests
 
-body = json.dumps({
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": ["openid", "profile", "email"],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": True
-    }
-}).encode("utf-8")
-req = urllib.request.Request(
+# the Python client has no call for the provider: send the configuration over HTTP
+requests.put(
     "http://localhost:1080/mockserver/oidc",
-    data=body,
-    method="PUT",
-    headers={"Content-Type": "application/json"}
-)
-urllib.request.urlopen(req)
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-require 'uri'
-
-uri = URI('http://localhost:1080/mockserver/oidc')
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = {
-    issuer: 'http://localhost:1080',
-    clientId: 'my-app',
-    audience: 'my-api',
-    scopes: ['openid', 'profile', 'email'],
-    signingAlgorithm: 'RS256',
-    tokenExpirySeconds: 3600,
-    additionalClaims: {
-        name: 'Test User',
-        email: 'user@example.com',
-        email_verified: true
-    }
-}.to_json
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": [ "openid", "profile", "email" ],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": true
-    }
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/oidc",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""issuer"": ""http://localhost:1080"",
-    ""clientId"": ""my-app"",
-    ""audience"": ""my-api"",
-    ""scopes"": [ ""openid"", ""profile"", ""email"" ],
-    ""signingAlgorithm"": ""RS256"",
-    ""tokenExpirySeconds"": 3600,
-    ""additionalClaims"": {
-        ""name"": ""Test User"",
-        ""email"": ""user@example.com"",
-        ""email_verified"": true
-    }
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/oidc",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": [ "openid", "profile", "email" ],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": true
-    }
-}"#;
-client.put("http://localhost:1080/mockserver/oidc")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": [ "openid", "profile", "email" ],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": true
-    }
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/oidc');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
+    json={
+        "clientId": "shop-web",
+        "audience": "orders-api",
+        "subject": "ada",
+        "scopes": ["openid", "profile", "email", "orders:read"],
+        "additionalClaims": {"name": "Ada Lovelace", "email": "ada@example.com", "email_verified": True},
+    },
+).raise_for_status()
 ```
 
 **REST API**
 
-```bash
-# defaults
-curl -v -X PUT "http://localhost:1080/mockserver/oidc" -d '{}'
-
-# or with configuration
-curl -v -X PUT "http://localhost:1080/mockserver/oidc" -d '{
-    "issuer": "http://localhost:1080",
-    "clientId": "my-app",
-    "audience": "my-api",
-    "scopes": [ "openid", "profile", "email" ],
-    "signingAlgorithm": "RS256",
-    "tokenExpirySeconds": 3600,
-    "additionalClaims": {
-        "name": "Test User",
-        "email": "user@example.com",
-        "email_verified": true
-    }
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/oidc -d '{
+  "clientId": "shop-web",
+  "audience": "orders-api",
+  "subject": "ada",
+  "scopes": ["openid", "profile", "email", "orders:read"],
+  "additionalClaims": {
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "email_verified": true
+  }
 }'
 ```
 
 <!-- /tabs -->
 
-## Token shapes
+The server answers `201 Created` with the nine expectations it added; the Java client returns them as an
+`Expectation[]`. Each has a fixed `id`, by which you can find it in the [dashboard](dashboard.md) or clear it
+([Clearing and resetting](clearing-and-resetting.md)):
 
-Tokens are minted at request time, so the `nonce` from an `/authorize` request is echoed into the `id_token`. The two
-tokens are kept distinct, per the OIDC core spec:
+| Expectation `id` | Request | What it answers |
+| --- | --- | --- |
+| `oidc.discovery` | `GET /.well-known/openid-configuration` | the discovery document |
+| `oidc.jwks` | `GET /.well-known/jwks.json` | the public signing key, as a JWK set |
+| `oidc.authorize` | `GET /authorize` | a redirect carrying an authorization code |
+| `oidc.token` | `POST /token` | tokens, for every grant below |
+| `oidc.userinfo` | `GET /userinfo` | the user's claims, for a valid access token |
+| `oidc.introspect` | `POST /introspect` | whether a token is active, and its claims |
+| `oidc.revoke` | `POST /revoke` | `200`, and the token is no longer active |
+| `oidc.logout` | `GET /logout` | the end of the session |
+| `oidc.deviceAuthorization` | `POST /device_authorization` | a device code and a user code |
 
-- **`id_token`** — `iss`, `sub`, `aud = clientId`, `exp`, `iat`, `nbf`, `nonce` (when supplied), `at_hash`,
-  profile/email claims for the requested scopes, plus any `additionalClaims`. Issued only when the `openid` scope is
-  requested.
-- **`access_token`** — `iss`, `sub`, `aud = audience`, `exp`, `iat`, `nbf`, `scope`, `client_id`, plus any
-  `additionalClaims`.
+The paths of all but discovery and logout can be changed ([Configuration](#configuration)); the discovery document
+always names the ones in use.
 
-The `token` endpoint returns a `refresh_token` for the `authorization_code`, `refresh_token`, and device-code grants.
-The discovery document advertises the implemented grants (`authorization_code`, `client_credentials`, `refresh_token`,
-`urn:ietf:params:oauth:grant-type:device_code`), the PKCE methods (`S256`, `plain`), the token-endpoint auth methods,
-the `end_session_endpoint`, and the `device_authorization_endpoint`.
+## Point your application at it
 
-## Device authorization grant (RFC 8628)
+Give your application the provider's **issuer**, `http://localhost:1080`. A library that supports discovery reads
+everything else from the discovery document:
 
-The device flow lets input-constrained devices (TVs, CLIs) obtain tokens. Start it at the `/device_authorization`
-endpoint, then poll `/token` with the returned `device_code`:
+```bash
+curl -s http://localhost:1080/.well-known/openid-configuration
+```
 
-### Device authorization grant
+```text
+{
+  "issuer" : "http://localhost:1080",
+  "authorization_endpoint" : "http://localhost:1080/authorize",
+  "token_endpoint" : "http://localhost:1080/token",
+  "userinfo_endpoint" : "http://localhost:1080/userinfo",
+  "jwks_uri" : "http://localhost:1080/.well-known/jwks.json",
+  "introspection_endpoint" : "http://localhost:1080/introspect",
+  "revocation_endpoint" : "http://localhost:1080/revoke",
+  "end_session_endpoint" : "http://localhost:1080/logout",
+  "device_authorization_endpoint" : "http://localhost:1080/device_authorization",
+  "response_types_supported" : [ "code" ],
+  "response_modes_supported" : [ "query" ],
+  "grant_types_supported" : [ "authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code" ],
+  "code_challenge_methods_supported" : [ "S256", "plain" ],
+  "token_endpoint_auth_methods_supported" : [ "client_secret_basic", "client_secret_post", "none" ],
+  "id_token_signing_alg_values_supported" : [ "RS256" ],
+  "scopes_supported" : [ "openid", "profile", "email", "orders:read" ],
+  "subject_types_supported" : [ "public" ],
+  "claims_supported" : [ "iss", "sub", "aud", "exp", "iat", "nbf", "nonce", "at_hash", "name", "preferred_username", "email", "email_verified", "scope" ]
+}
+```
+
+The issuer is the address the request came to: a provider on a port Docker or Testcontainers picked advertises that
+port, which is the one your application used. Libraries such as Spring Security refuse a discovery document whose
+issuer is not the address they fetched it from, so leave `issuer` unset unless your application expects a fixed one
+([The issuer](#the-issuer)).
+
+A Spring Boot resource server needs only the issuer; it fetches the key from `jwks_uri` and verifies every access
+token with it:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:1080
+          audiences: orders-api
+```
+
+## Get a token for a service
+
+A service that calls the orders API on its own behalf uses the client credentials grant. Ask for a scope, and the
+access token carries it:
+
+```bash
+curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials&scope=orders:read'
+```
+
+```text
+{
+  "access_token" : "eyJraWQiOiI0ZjM1...",
+  "token_type" : "Bearer",
+  "expires_in" : 3600,
+  "scope" : "orders:read"
+}
+```
+
+There is no `id_token`, because the scope does not include `openid`. The access token is a JWT; decode its payload to
+see the claims an API checks:
+
+```bash
+curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials&scope=orders:read' \
+  | jq -r .access_token \
+  | jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson'
+```
+
+```text
+{
+  "iss": "http://localhost:1080",
+  "sub": "ada",
+  "aud": "orders-api",
+  "iat": 1796162321,
+  "nbf": 1796162321,
+  "exp": 1796165921,
+  "scope": "orders:read",
+  "client_id": "shop-web",
+  "name": "Ada Lovelace",
+  "email": "ada@example.com",
+  "email_verified": true
+}
+```
+
+A request with no `scope` gets the provider's `scopes`, all four here. A request with any other `grant_type`, or
+none, is answered the same way: the token endpoint checks only the authorization code and device code grants.
+
+## Sign a user in
+
+A web application signs a user in with the authorization code grant, as the diagram at the top of the page shows.
+The browser's visit to `/authorize` needs no login page: the server answers at once with a redirect to the
+`redirect_uri`, carrying a new code and the `state` it was given. The code is the one to exchange at `/token`.
+
+This block plays both the browser and the application. It uses PKCE with the `S256` method; the verifier and its
+challenge are the example pair of RFC 7636:
+
+```bash
+VERIFIER=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+CHALLENGE=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+
+# the browser: GET /authorize, and read the code off the redirect
+LOCATION=$(curl -s -o /dev/null -w '%{redirect_url}' "http://localhost:1080/authorize?response_type=code\
+&client_id=shop-web&redirect_uri=http://localhost:3000/callback&scope=openid%20email\
+&state=st-81&nonce=nc-27&code_challenge=$CHALLENGE&code_challenge_method=S256")
+echo "$LOCATION"
+CODE=$(echo "$LOCATION" | sed 's/.*code=\([^&]*\).*/\1/')
+
+# the application: exchange the code, and decode the id_token
+curl -s -X POST http://localhost:1080/token \
+  -d "grant_type=authorization_code&code=$CODE&redirect_uri=http://localhost:3000/callback&code_verifier=$VERIFIER" \
+  | jq -r .id_token \
+  | jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson'
+```
+
+```text
+http://localhost:3000/callback?code=mock-auth-code-3c11f6d3-cc01-4642-8433-9be548866cfb&state=st-81
+{
+  "iss": "http://localhost:1080",
+  "sub": "ada",
+  "aud": "shop-web",
+  "iat": 1796162327,
+  "nbf": 1796162327,
+  "exp": 1796165927,
+  "nonce": "nc-27",
+  "at_hash": "eS6mSH1CqFK_I0ynvoTwkw",
+  "email": "ada@example.com",
+  "email_verified": true,
+  "name": "Ada Lovelace"
+}
+```
+
+The `id_token` is for the client, `shop-web`, and carries the `nonce` the authorization request sent; `at_hash`
+binds it to the access token issued with it. The response also has an `access_token` for `orders-api` and a
+`refresh_token`.
+
+The token endpoint holds the exchange to the rules a real provider applies, so a mistake in your application's flow
+fails here too. Each answers `400` with `invalid_grant`:
+
+- a code that is unknown, already exchanged, or older than 60 seconds;
+- a `redirect_uri` other than the one the authorization request sent;
+- a missing `code_verifier` when the authorization request sent a `code_challenge`, or one that does not match it
+  (`plain` compares the two as they are; `S256`, the method when none is named, compares the challenge with the
+  verifier's SHA-256 hash).
+
+`/authorize` itself answers `400` when `redirect_uri` is missing, and redirects with
+`error=unsupported_response_type` when `response_type` is anything but `code`.
+
+### Refresh the tokens
+
+The authorization code and device grants return a `refresh_token`. Exchange one for fresh tokens with the
+`refresh_token` grant; the answer carries a new refresh token. The server does not look the refresh token up, so any
+value is accepted:
+
+```bash
+curl -s -X POST http://localhost:1080/token -d 'grant_type=refresh_token&refresh_token=mock-refresh-0d7479be'
+```
+
+## Sign a device in
+
+A television or a command-line tool without a browser uses the device authorization grant (RFC 8628). It asks for a
+device code, shows the user the `user_code` and `verification_uri`, and polls the token endpoint until the user has
+approved it. There is no approval page: the provider's `deviceCodePendingPolls` says how many polls are answered
+`authorization_pending` before the device is approved. Create a provider that makes the device wait two polls:
+
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/oidc -d '{
+  "clientId": "shop-tv",
+  "subject": "ada",
+  "deviceCodePendingPolls": 2
+}'
+```
+
+Then start the flow and poll three times:
+
+```bash status=200,400,400,200
+DEVICE_CODE=$(curl -s -X POST http://localhost:1080/device_authorization -d 'scope=openid profile' \
+  | jq -r .device_code)
+
+for poll in 1 2 3; do
+  curl -s -X POST http://localhost:1080/token \
+    -d "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=$DEVICE_CODE" \
+    | jq -c '{error, scope}'
+done
+```
+
+```text
+{"error":"authorization_pending","scope":null}
+{"error":"authorization_pending","scope":null}
+{"error":null,"scope":"openid profile"}
+```
+
+The device authorization response looks like this; the user code is eight letters from an alphabet without vowels,
+in two groups of four:
+
+```text
+{
+  "device_code" : "mock-device-code-02a71247-a7cd-44fb-9917-a4589b49f701",
+  "user_code" : "NMVS-HZNX",
+  "verification_uri" : "http://localhost:1080/device",
+  "verification_uri_complete" : "http://localhost:1080/device?user_code=NMVS-HZNX",
+  "expires_in" : 300,
+  "interval" : 5
+}
+```
+
+The server serves nothing at `/device`: the URI is there for your tool to show. With the default
+`deviceCodePendingPolls` of `0`, the first poll gets the tokens. A device code gives tokens once; after that, and
+300 seconds after it was issued, the token endpoint answers `400` with `expired_token`. The server does not hold a
+device to `interval`: it answers every poll at once.
+
+## Check, revoke and log out
+
+The provider also answers the calls a resource server or an application makes about a token it holds. Create the
+web shop's provider again, which replaces the device example's:
+
+```bash status=201
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/oidc -d '{
+  "clientId": "shop-web",
+  "audience": "orders-api",
+  "subject": "ada",
+  "scopes": ["openid", "profile", "email", "orders:read"],
+  "additionalClaims": { "name": "Ada Lovelace", "email": "ada@example.com", "email_verified": true }
+}'
+```
+
+Then take a token through userinfo, introspection and revocation:
+
+```bash status=200,200,200,200,200,401
+TOKEN=$(curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials' | jq -r .access_token)
+
+# userinfo: the user's claims, for a valid bearer token
+curl -s http://localhost:1080/userinfo -H "Authorization: Bearer $TOKEN"
+
+# introspection (RFC 7662): active, with the token's claims
+curl -s -X POST http://localhost:1080/introspect -d "token=$TOKEN" | jq -c '{active, sub, aud}'
+
+# revocation (RFC 7009), then both again
+curl -s -X POST http://localhost:1080/revoke -d "token=$TOKEN"
+curl -s -X POST http://localhost:1080/introspect -d "token=$TOKEN" | jq -c .
+curl -s http://localhost:1080/userinfo -H "Authorization: Bearer $TOKEN"
+```
+
+```text
+{
+  "sub" : "ada",
+  "name" : "Ada Lovelace",
+  "email" : "ada@example.com",
+  "email_verified" : true
+}
+{"active":true,"sub":"ada","aud":"orders-api"}
+{"active":false}
+{"error":"invalid_token"}
+```
+
+- **`/userinfo`** answers the token's `sub` and every additional claim. Without an `Authorization: Bearer` header it
+  answers `401` with `WWW-Authenticate: Bearer`; with a token that is not active, `401` with
+  `WWW-Authenticate: Bearer error="invalid_token", ...` and `{"error":"invalid_token"}`.
+- **`/introspect`** checks the token it is given: an opaque token is looked up, a JWT is verified against the
+  provider's key and its `exp`, `nbf` and `iat` (with 60 seconds' leeway). An active token answers `active: true` and
+  its claims; any other (unknown, expired, revoked, tampered with, signed by another key) answers only
+  `{"active": false}`. A request without `token` answers `400` with `invalid_request`.
+- **`/revoke`** answers `200` with an empty body, whatever the token, and from then on the token is not active.
+
+`/logout` ends a session. With a `post_logout_redirect_uri` it redirects there, adding the `state` it was given;
+without one it answers `200` with a short HTML page:
+
+```bash
+curl -s -i 'http://localhost:1080/logout?post_logout_redirect_uri=http://localhost:3000/&state=st-90' | head -2
+```
+
+```text
+HTTP/1.1 302 Found
+location: http://localhost:3000/?state=st-90
+```
+
+## Require client authentication
+
+By default the token endpoint answers anyone. Set `enforceClientAuthentication` to make it check the client's
+credentials, `clientId` and `clientSecret`, sent either way OAuth 2.0 allows: an `Authorization: Basic` header
+(`client_secret_basic`) or the `client_id` and `client_secret` form parameters (`client_secret_post`):
 
 <!-- tabs -->
 
 **Java**
 
 ```java
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-
-HttpClient httpClient = HttpClient.newHttpClient();
-
-HttpResponse<String> post(String path, String form) throws Exception {
-    HttpRequest request = HttpRequest.newBuilder()
-        .uri(URI.create("http://localhost:1080" + path))
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(HttpRequest.BodyPublishers.ofString(form))
-        .build();
-    return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-}
-
-// 1. start the device flow
-post("/device_authorization", "scope=openid profile");
-// => { "device_code": "...", "user_code": "BCDF-GHJK",
-//      "verification_uri": "http://localhost:1080/device",
-//      "expires_in": 300, "interval": 5 }
-
-// 2. poll the token endpoint with the device_code
-post("/token", "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=...");
-// => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-// => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**JavaScript**
-
-```javascript
-const http = require('http');
-
-function post(path, form) {
-    const body = new URLSearchParams(form).toString();
-    const req = http.request({
-        host: 'localhost', port: 1080, method: 'POST', path,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-    });
-    req.write(body);
-    req.end();
-}
-
-// 1. start the device flow
-post('/device_authorization', { scope: 'openid profile' });
-// => { "device_code": "...", "user_code": "BCDF-GHJK",
-//      "verification_uri": "http://localhost:1080/device",
-//      "expires_in": 300, "interval": 5 }
-
-// 2. poll the token endpoint with the device_code
-post('/token', {
-    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    device_code: '...'
-});
-// => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-// => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**Python**
-
-```python
-import urllib.parse
-import urllib.request
-
-def post(path, form):
-    data = urllib.parse.urlencode(form).encode("utf-8")
-    req = urllib.request.Request(
-        "http://localhost:1080" + path, data=data, method="POST",
-        headers={"Content-Type": "application/x-www-form-urlencoded"}
-    )
-    return urllib.request.urlopen(req)
-
-# 1. start the device flow
-post("/device_authorization", {"scope": "openid profile"})
-# => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-# 2. poll the token endpoint with the device_code
-post("/token", {
-    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-    "device_code": "..."
-})
-# => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-# => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'uri'
-
-def post(path, form)
-    uri = URI('http://localhost:1080' + path)
-    req = Net::HTTP::Post.new(uri)
-    req.set_form_data(form)
-    Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-end
-
-# 1. start the device flow
-post('/device_authorization', { 'scope' => 'openid profile' })
-# => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-# 2. poll the token endpoint with the device_code
-post('/token', {
-    'grant_type' => 'urn:ietf:params:oauth:grant-type:device_code',
-    'device_code' => '...'
-})
-# => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-# => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "net/http"
-    "net/url"
-)
-
-func post(path string, form url.Values) {
-    http.PostForm("http://localhost:1080"+path, form)
-}
-
-func main() {
-    // 1. start the device flow
-    post("/device_authorization", url.Values{"scope": {"openid profile"}})
-    // => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-    // 2. poll the token endpoint with the device_code
-    post("/token", url.Values{
-        "grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
-        "device_code": {"..."},
-    })
-    // => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-    // => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-}
-```
-
-**.NET**
-
-```csharp
-using System.Collections.Generic;
-using System.Net.Http;
-
-using var httpClient = new HttpClient();
-
-// 1. start the device flow
-await httpClient.PostAsync(
-    "http://localhost:1080/device_authorization",
-    new FormUrlEncodedContent(new Dictionary<string, string> {
-        { "scope", "openid profile" }
-    })
-);
-// => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-// 2. poll the token endpoint with the device_code
-await httpClient.PostAsync(
-    "http://localhost:1080/token",
-    new FormUrlEncodedContent(new Dictionary<string, string> {
-        { "grant_type", "urn:ietf:params:oauth:grant-type:device_code" },
-        { "device_code", "..." }
-    })
-);
-// => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-// => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-
-// 1. start the device flow
-client.post("http://localhost:1080/device_authorization")
-    .form(&[("scope", "openid profile")])
-    .send()
-    .unwrap();
-// => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-// 2. poll the token endpoint with the device_code
-client.post("http://localhost:1080/token")
-    .form(&[
-        ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-        ("device_code", "..."),
-    ])
-    .send()
-    .unwrap();
-// => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-// => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**PHP**
-
-```php
-function post($path, $form) {
-    $ch = curl_init('http://localhost:1080' . $path);
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => http_build_query($form),
-        CURLOPT_RETURNTRANSFER => true,
-    ]);
-    $body = curl_exec($ch);
-    curl_close($ch);
-    return $body;
-}
-
-// 1. start the device flow
-post('/device_authorization', ['scope' => 'openid profile']);
-// => { "device_code": "...", "user_code": "BCDF-GHJK", "expires_in": 300, "interval": 5 }
-
-// 2. poll the token endpoint with the device_code
-post('/token', [
-    'grant_type'  => 'urn:ietf:params:oauth:grant-type:device_code',
-    'device_code' => '...',
-]);
-// => {"error":"authorization_pending"} (HTTP 400) for the first deviceCodePendingPolls polls
-// => { "access_token": "...", "id_token": "...", "refresh_token": "..." } once approved
-```
-
-**REST API**
-
-```bash status=200,400
-# 1. start the device flow
-curl -s -X POST "http://localhost:1080/device_authorization" -d 'scope=openid profile'
-# => { "device_code": "...", "user_code": "BCDF-GHJK",
-#      "verification_uri": "http://localhost:1080/device",
-#      "verification_uri_complete": "http://localhost:1080/device?user_code=BCDF-GHJK",
-#      "expires_in": 300, "interval": 5 }
-
-# 2. poll the token endpoint with the device_code
-curl -s -X POST "http://localhost:1080/token" \
-  -d 'grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=...'
-# => {"error":"authorization_pending"}  (HTTP 400) for the first deviceCodePendingPolls polls
-# => { "access_token": "...", "id_token": "...", "refresh_token": "..." }  once approved
-```
-
-<!-- /tabs -->
-
-The mock has no device login screen, so approval is simulated by the `deviceCodePendingPolls` setting: the first N polls
-return RFC 8628 `authorization_pending` (HTTP 400), then tokens are minted. The default `0` approves immediately on the
-first poll. A device code is single-use once approved and expires after `expires_in` seconds; an unknown,
-already-redeemed, or expired `device_code` returns `expired_token`.
-
-## Token-endpoint client authentication
-
-By default the mock `/token` endpoint accepts any caller (so tests stay simple). Set `enforceClientAuthentication` to
-`true` to require the client to authenticate with the configured `clientId` / `clientSecret`, using either standard
-method:
-
-- **`client_secret_basic`** — `Authorization: Basic base64(clientId:clientSecret)`
-- **`client_secret_post`** — `client_id` and `client_secret` form parameters
-
-Missing or wrong credentials return RFC 6749 §5.2 `{"error":"invalid_client"}` with HTTP `401` and a `WWW-Authenticate:
-Basic` header. With the flag off (the default), no client authentication is performed.
-
-Create the provider with client authentication enforced:
-
-### Enforce client authentication
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080).mockOpenIdProvider(
+mockServer.mockOpenIdProvider(
     new OidcProviderConfiguration()
-        .setClientId("my-app")
-        .setClientSecret("my-secret")
+        .setClientId("shop-web")
+        .setClientSecret("shop-web-secret")
         .setEnforceClientAuthentication(true)
 );
 ```
@@ -600,511 +444,206 @@ new MockServerClient("localhost", 1080).mockOpenIdProvider(
 **JavaScript**
 
 ```javascript
-const http = require('http');
-
-const body = JSON.stringify({
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": true
+await fetch('http://localhost:1080/mockserver/oidc', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    clientId: 'shop-web',
+    clientSecret: 'shop-web-secret',
+    enforceClientAuthentication: true,
+  }),
 });
-const req = http.request({
-    host: 'localhost',
-    port: 1080,
-    method: 'PUT',
-    path: '/mockserver/oidc',
-    headers: { 'Content-Type': 'application/json' }
-});
-req.write(body);
-req.end();
 ```
 
 **Python**
 
 ```python
-import json
-import urllib.request
-
-body = json.dumps({
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": True
-}).encode("utf-8")
-req = urllib.request.Request(
+requests.put(
     "http://localhost:1080/mockserver/oidc",
-    data=body,
-    method="PUT",
-    headers={"Content-Type": "application/json"}
-)
-urllib.request.urlopen(req)
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-require 'uri'
-
-uri = URI('http://localhost:1080/mockserver/oidc')
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = {
-    clientId: 'my-app',
-    clientSecret: 'my-secret',
-    enforceClientAuthentication: true
-}.to_json
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "bytes"
-    "net/http"
-)
-
-func main() {
-    body := []byte(`{
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": true
-}`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/oidc",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
-```
-
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{
-    ""clientId"": ""my-app"",
-    ""clientSecret"": ""my-secret"",
-    ""enforceClientAuthentication"": true
-}";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/oidc",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-let body = r#"{
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": true
-}"#;
-client.put("http://localhost:1080/mockserver/oidc")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
-
-**PHP**
-
-```php
-$json = <<<'JSON'
-{
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": true
-}
-JSON;
-
-$ch = curl_init('http://localhost:1080/mockserver/oidc');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
+    json={"clientId": "shop-web", "clientSecret": "shop-web-secret", "enforceClientAuthentication": True},
+).raise_for_status()
 ```
 
 **REST API**
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/oidc" -d '{
-    "clientId": "my-app",
-    "clientSecret": "my-secret",
-    "enforceClientAuthentication": true
+```bash status=201
+curl -i -X PUT http://localhost:1080/mockserver/oidc -d '{
+  "clientId": "shop-web",
+  "clientSecret": "shop-web-secret",
+  "enforceClientAuthentication": true
 }'
 ```
 
 <!-- /tabs -->
 
-## Opaque access tokens
+The first request below authenticates with a Basic header, the second with form parameters; the third sends no
+credentials:
 
-Many real IdPs issue *opaque* access tokens — random reference strings that are not JWTs — whose only validation path is
-the introspection endpoint. Set `opaqueAccessToken` to `true` to mock this: the `access_token` becomes a random opaque
-string while the `id_token` stays a signed JWT that still verifies against the JWKS.
-
-Create the provider with opaque access tokens:
-
-### Issue opaque access tokens
-
-<!-- tabs -->
-
-**Java**
-
-```java
-new MockServerClient("localhost", 1080).mockOpenIdProvider(
-    new OidcProviderConfiguration()
-        .setOpaqueAccessToken(true)
-);
+```bash status=200,200,401
+curl -s -o /dev/null -u shop-web:shop-web-secret -X POST http://localhost:1080/token -d 'grant_type=client_credentials'
+curl -s -o /dev/null -X POST http://localhost:1080/token \
+  -d 'grant_type=client_credentials&client_id=shop-web&client_secret=shop-web-secret'
+curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials'
 ```
 
-**JavaScript**
-
-```javascript
-const http = require('http');
-
-const body = JSON.stringify({ "opaqueAccessToken": true });
-const req = http.request({
-    host: 'localhost',
-    port: 1080,
-    method: 'PUT',
-    path: '/mockserver/oidc',
-    headers: { 'Content-Type': 'application/json' }
-});
-req.write(body);
-req.end();
+```text
+{"error":"invalid_client","error_description":"client authentication failed"}
 ```
 
-**Python**
+Missing or wrong credentials get `401` with that body and a `WWW-Authenticate: Basic` header. Without
+`clientSecret` in the configuration the secret is `mock-client-secret`.
 
-```python
-import json
-import urllib.request
+## Issue opaque access tokens
 
-body = json.dumps({"opaqueAccessToken": True}).encode("utf-8")
-req = urllib.request.Request(
-    "http://localhost:1080/mockserver/oidc",
-    data=body,
-    method="PUT",
-    headers={"Content-Type": "application/json"}
-)
-urllib.request.urlopen(req)
+Some providers issue access tokens that are references, not JWTs, and APIs learn about them only by introspection.
+Set `opaqueAccessToken` to issue such tokens; the `id_token` stays a signed JWT:
+
+```bash status=201,200,200
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/oidc -d '{"opaqueAccessToken": true}'
+
+TOKEN=$(curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials' | jq -r .access_token)
+echo "$TOKEN"
+curl -s -X POST http://localhost:1080/introspect -d "token=$TOKEN" | jq -c '{active, sub, scope}'
 ```
 
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'json'
-require 'uri'
-
-uri = URI('http://localhost:1080/mockserver/oidc')
-req = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')
-req.body = { opaqueAccessToken: true }.to_json
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
+```text
+mock-opaque-b747d550-4026-4a80-a2bb-7e6d83032bcf
+{"active":true,"sub":"mock-user","scope":"openid profile email"}
 ```
 
-**Go**
+An opaque token is active until it expires, is revoked, or the server is reset. Such a provider introspects only its
+opaque tokens: a JWT is not active there.
 
-```go
-package main
+## Test the failure paths
 
-import (
-    "bytes"
-    "net/http"
-)
+Three settings make the provider issue tokens your code must refuse, so you can test that it does. Each applies to
+every token the provider issues:
 
-func main() {
-    body := []byte(`{ "opaqueAccessToken": true }`)
-    req, _ := http.NewRequest("PUT",
-        "http://localhost:1080/mockserver/oidc",
-        bytes.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
-    http.DefaultClient.Do(req)
-}
+| Setting | What the tokens get wrong |
+| --- | --- |
+| `issueExpiredToken` | `exp` is an hour in the past |
+| `wrongIssuer` | `iss` is the issuer with `/wrong` appended, so it does not match the discovery document |
+| `tamperedSignature` | the signature's first character is changed, so it does not verify against the JWKS (an opaque access token is left as it is) |
+
+The API under test should answer `401` to each of these tokens. The provider itself does not accept an expired one:
+
+```bash status=201,200,200
+curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/oidc -d '{"issueExpiredToken": true}'
+
+TOKEN=$(curl -s -X POST http://localhost:1080/token -d 'grant_type=client_credentials' | jq -r .access_token)
+curl -s -X POST http://localhost:1080/introspect -d "token=$TOKEN" | jq -c .
 ```
 
-**.NET**
-
-```csharp
-using System.Net.Http;
-using System.Text;
-
-using var httpClient = new HttpClient();
-var json = @"{ ""opaqueAccessToken"": true }";
-await httpClient.PutAsync(
-    "http://localhost:1080/mockserver/oidc",
-    new StringContent(json, Encoding.UTF8, "application/json")
-);
+```text
+{"active":false}
 ```
 
-**Rust**
+To make one test's tokens fail and the next test's pass, create the provider again with the setting changed; the
+next section says what that replaces.
 
-```rust
-use reqwest::blocking::Client;
+## How the provider works
 
-let client = Client::new();
-let body = r#"{ "opaqueAccessToken": true }"#;
-client.put("http://localhost:1080/mockserver/oidc")
-    .header("Content-Type", "application/json")
-    .body(body.to_string())
-    .send()
-    .unwrap();
-```
+### One provider at a time
 
-**PHP**
+Each `PUT /mockserver/oidc` adds its nine expectations under the same fixed ids, so a second call replaces the first
+provider's expectations, and the discovery document describes the newest provider. Codes, device codes, opaque tokens
+and revocations stay in the server until a [reset](clearing-and-resetting.md), which also removes the provider and its
+expectations; after it, `/.well-known/openid-configuration` answers `404`. The server holds at most 10,000 codes,
+device codes, opaque tokens and revocations of each kind, dropping the oldest first.
 
-```php
-$json = '{ "opaqueAccessToken": true }';
+### The signing key
 
-$ch = curl_init('http://localhost:1080/mockserver/oidc');
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST  => 'PUT',
-    CURLOPT_POSTFIELDS     => $json,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=utf-8'],
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-```
+Without key material the server generates a key pair for the `signingAlgorithm` on every call, with a random key id
+(`kid`). A client that cached the JWKS from an earlier provider then meets a key it does not know. To keep the same
+key across calls and server restarts, supply it, with a fixed `keyId`:
 
-**REST API**
+- `jwkJson`: a private JWK, RSA or EC, as a JSON string. Its `kid` is used when `keyId` is not set.
+- `privateKeyPem`: a PEM private key; with `certificatePem`, the published key is the certificate's. An EC key, or an
+  RSA key without its CRT parameters, needs the certificate.
 
-```bash
-curl -v -X PUT "http://localhost:1080/mockserver/oidc" -d '{
-    "opaqueAccessToken": true
-}'
-```
+The key must suit the algorithm: an RSA key for `RS256`, `RS384` and `RS512`, an EC key on the matching curve for
+`ES256` (P-256), `ES384` (P-384) and `ES512` (P-521). A key of the other kind, a public-only JWK or another algorithm
+(`HS256`) is refused with `400` and a message that says why.
 
-<!-- /tabs -->
+### The issuer
 
-Validate a token by introspecting it (RFC 7662): a valid, unexpired token returns `{"active":true, ...claims}` and
-anything else returns `{"active":false}`.
+When `issuer` is not set, every endpoint that names it (the discovery document, the `iss` of each token, the
+verification URI of a device code) builds it from the request: `https` behind a proxy that sends
+`X-Forwarded-Proto: https` or when the request came over TLS, otherwise `http`; then the request's `Host` header.
+With no `Host` header it is `http://localhost:1080`. A set `issuer` is used as it is, without a trailing `/`.
 
-**Introspection checks the token you present.** This works for both token types: an opaque token is looked up by
-reference, and a JWT is verified against the provider's signing key and its own expiry. A token that is unknown,
-expired, tampered with, revoked, or issued by a different provider reports `{"active":false}` — and an inactive response
-contains nothing but `active`, so it cannot leak claims about a token the caller does not hold. A request with no
-`token` parameter returns `400 invalid_request`.
+### What the tokens carry
 
-**Behaviour change from older MockServer releases.** Introspection there ignored the presented token when the provider
-issued JWTs (the default) and answered from static configuration, so any string reported `active:true`. The `/userinfo`
-endpoint likewise served claims to any caller without checking for a bearer token. If a test of yours starts failing
-after upgrading — for example one asserting that your application rejects an expired or revoked token, or that it
-handles a `401` from `/userinfo` — that test was previously passing without exercising the behaviour it claimed to
-cover.
+| Claim | Access token | ID token |
+| --- | --- | --- |
+| `iss` | the issuer | the issuer |
+| `sub` | `subject` | `subject` |
+| `aud` | `audience` | `clientId` |
+| `iat`, `nbf` | the time of issue | the time of issue |
+| `exp` | `iat` plus `tokenExpirySeconds` | the same |
+| `scope` | the scope granted | — |
+| `client_id` | `clientId` | — |
+| `nonce` | — | the authorization request's `nonce`, when it sent one |
+| `at_hash` | — | the left half of the access token's hash (SHA-256, -384 or -512, as the algorithm) |
+| every `additionalClaims` entry | yes | yes |
 
-### Introspect (validate) an opaque token
-
-<!-- tabs -->
-
-**Java**
-
-```java
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-
-HttpClient httpClient = HttpClient.newHttpClient();
-HttpRequest request = HttpRequest.newBuilder()
-    .uri(URI.create("http://localhost:1080/introspect"))
-    .header("Content-Type", "application/x-www-form-urlencoded")
-    .POST(HttpRequest.BodyPublishers.ofString("token=<opaque-access-token>"))
-    .build();
-httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-// => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**JavaScript**
-
-```javascript
-const http = require('http');
-
-const body = new URLSearchParams({ token: '<opaque-access-token>' }).toString();
-const req = http.request({
-    host: 'localhost',
-    port: 1080,
-    method: 'POST',
-    path: '/introspect',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-});
-req.write(body);
-req.end();
-// => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**Python**
-
-```python
-import urllib.parse
-import urllib.request
-
-data = urllib.parse.urlencode({"token": "<opaque-access-token>"}).encode("utf-8")
-req = urllib.request.Request(
-    "http://localhost:1080/introspect",
-    data=data,
-    method="POST",
-    headers={"Content-Type": "application/x-www-form-urlencoded"}
-)
-urllib.request.urlopen(req)
-# => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**Ruby**
-
-```ruby
-require 'net/http'
-require 'uri'
-
-uri = URI('http://localhost:1080/introspect')
-req = Net::HTTP::Post.new(uri)
-req.set_form_data('token' => '<opaque-access-token>')
-Net::HTTP.start(uri.host, uri.port) { |http| http.request(req) }
-# => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**Go**
-
-```go
-package main
-
-import (
-    "net/http"
-    "net/url"
-)
-
-func main() {
-    http.PostForm(
-        "http://localhost:1080/introspect",
-        url.Values{"token": {"<opaque-access-token>"}},
-    )
-    // => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-}
-```
-
-**.NET**
-
-```csharp
-using System.Collections.Generic;
-using System.Net.Http;
-
-using var httpClient = new HttpClient();
-await httpClient.PostAsync(
-    "http://localhost:1080/introspect",
-    new FormUrlEncodedContent(new Dictionary<string, string> {
-        { "token", "<opaque-access-token>" }
-    })
-);
-// => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**Rust**
-
-```rust
-use reqwest::blocking::Client;
-
-let client = Client::new();
-client.post("http://localhost:1080/introspect")
-    .form(&[("token", "<opaque-access-token>")])
-    .send()
-    .unwrap();
-// => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**PHP**
-
-```php
-$ch = curl_init('http://localhost:1080/introspect');
-curl_setopt_array($ch, [
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query(['token' => '<opaque-access-token>']),
-    CURLOPT_RETURNTRANSFER => true,
-]);
-curl_exec($ch);
-curl_close($ch);
-// => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-**REST API**
-
-```bash
-curl -s -X POST "http://localhost:1080/introspect" -d 'token=<opaque-access-token>'
-# => { "active": true, "sub": "mock-user", "scope": "openid profile email", ... }
-```
-
-<!-- /tabs -->
+An ID token is issued only when the granted scope includes `openid`. The scope granted is the one the request asked
+for (the `scope` form parameter, or the authorization or device request's), else the provider's `scopes`. The token
+response carries `token_type` `Bearer`, `expires_in`, `scope`, and for the authorization code, device code and
+refresh token grants a `refresh_token`. Token responses carry `cache-control: no-store`.
 
 ## Configuration
 
-| Field | Default | Description |
+The body of `PUT /mockserver/oidc`; every field is optional. The [API reference](api.md) has the schema.
+
+| Field | Default | Meaning |
 | --- | --- | --- |
-| `issuer` | derived from the `Host` header | Issuer URL; used to build every endpoint URL in the discovery document. Leave unset so it matches whatever address the client reaches the provider on (required by the spec, and essential on random/mapped ports); set it to pin a fixed value. `X-Forwarded-Proto` is honoured behind a TLS-terminating proxy. |
-| `jwksPath` / `tokenPath` / `authorizePath` / `userinfoPath` / `introspectPath` / `revokePath` / `deviceAuthorizationPath` | standard paths | Override individual endpoint paths |
-| `subject` | `mock-user` | `sub` claim in tokens and userinfo |
-| `clientId` | `mock-client` | Audience of the `id_token` and `client_id` in the `access_token` |
-| `clientSecret` | `mock-client-secret` | Expected client secret when `enforceClientAuthentication` is on |
-| `audience` | `mock-audience` | Audience of the `access_token` |
-| `scopes` | `["openid","profile","email"]` | Default scopes; an `id_token` is issued only when `openid` is present |
-| `tokenExpirySeconds` | `3600` | Token lifetime (`expires_in` / `exp`) |
-| `additionalClaims` | `{}` | Extra claims merged into the issued tokens and userinfo |
-| `signingAlgorithm` | `RS256` | `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512` |
-| `privateKeyPem` + `certificatePem` | *generated* | Supply your own signing key (PEM). The public key is published at the JWKS endpoint |
-| `jwkJson` | *generated* | Alternatively, supply the signing key as a private JWK |
-| `keyId` | *random* | Stable `kid` so JWKS-caching clients keep working across restarts |
-| `deviceCodePendingPolls` | `0` | Device flow: number of `/token` polls that return `authorization_pending` before approval (`0` = approve immediately) |
-| `enforceClientAuthentication` | `false` | Require `client_secret_basic` / `client_secret_post` at the token endpoint |
-| `opaqueAccessToken` | `false` | Issue an opaque (non-JWT) `access_token` validated via introspection; `id_token` stays a signed JWT |
-| `issueExpiredToken` | `false` | Negative test: issue tokens whose `exp` is in the past |
-| `wrongIssuer` | `false` | Negative test: sign tokens with an `iss` that does not match the discovery document |
-| `tamperedSignature` | `false` | Negative test: corrupt the signature so verification fails |
+| `issuer` | from the request | the issuer URL ([The issuer](#the-issuer)) |
+| `subject` | `mock-user` | the user: `sub` in tokens and userinfo |
+| `clientId` | `mock-client` | the client: `aud` of the ID token, `client_id` of the access token |
+| `clientSecret` | `mock-client-secret` | the secret `enforceClientAuthentication` checks |
+| `audience` | `mock-audience` | `aud` of the access token |
+| `scopes` | `["openid", "profile", "email"]` | the scope granted when a request names none; also `scopes_supported` |
+| `tokenExpirySeconds` | `3600` | the tokens' lifetime: `expires_in`, and `exp` after `iat` |
+| `additionalClaims` | none | claims added to both tokens and to userinfo |
+| `signingAlgorithm` | `RS256` | `RS256`, `RS384`, `RS512`, `ES256`, `ES384` or `ES512` |
+| `jwkJson` | generated | the signing key as a private JWK ([The signing key](#the-signing-key)) |
+| `privateKeyPem`, `certificatePem` | generated | the signing key as PEM, and its certificate |
+| `keyId` | the JWK's `kid`, else random | the `kid` of the key and of every token |
+| `jwksPath` | `/.well-known/jwks.json` | the JWKS endpoint's path |
+| `authorizePath` | `/authorize` | the authorization endpoint's path |
+| `tokenPath` | `/token` | the token endpoint's path |
+| `userinfoPath` | `/userinfo` | the userinfo endpoint's path |
+| `introspectPath` | `/introspect` | the introspection endpoint's path |
+| `revokePath` | `/revoke` | the revocation endpoint's path |
+| `deviceAuthorizationPath` | `/device_authorization` | the device authorization endpoint's path |
+| `deviceCodePendingPolls` | `0` | polls answered `authorization_pending` before a device is approved |
+| `enforceClientAuthentication` | `false` | check the client's credentials at the token endpoint |
+| `opaqueAccessToken` | `false` | issue access tokens that are references, checked by introspection |
+| `issueExpiredToken` | `false` | issue tokens whose `exp` has passed |
+| `wrongIssuer` | `false` | issue tokens whose `iss` does not match the discovery document |
+| `tamperedSignature` | `false` | issue tokens whose signature does not verify |
 
-When the default (generated) key is used, the key pair is fresh per call, so a client that has cached the JWKS before
-re-generating the provider will see a new `kid`. Supply a fixed `keyId` (and key material) for a stable JWKS across
-restarts.
+## Errors the endpoints answer
 
-## Spring Security example
+| Endpoint | When | Status | Body or header |
+| --- | --- | --- | --- |
+| `PUT /mockserver/oidc` | an unknown `signingAlgorithm`, or a key that cannot be read or does not suit it | `400` | the reason, as text |
+| `/authorize` | no `redirect_uri` | `400` | `invalid_request` |
+| `/authorize` | `response_type` other than `code` | `302` | `error=unsupported_response_type` on the redirect |
+| `/token` | client authentication enforced and failed | `401` | `invalid_client`, `WWW-Authenticate: Basic` |
+| `/token` | a bad code, `redirect_uri` or PKCE verifier | `400` | `invalid_grant` |
+| `/token` | a device not yet approved | `400` | `authorization_pending` |
+| `/token` | a device code unknown, used or expired | `400` | `expired_token` |
+| `/userinfo` | no bearer token | `401` | `WWW-Authenticate: Bearer` |
+| `/userinfo` | a token that is not active | `401` | `invalid_token` |
+| `/introspect` | no `token` parameter | `400` | `invalid_request` |
 
-Point a Spring Security resource server (or OAuth2 login client) at the mock provider's issuer; Spring discovers the
-endpoints and JWKS automatically:
+## Where to go next
 
-```yaml
-# application.yml
-spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: http://localhost:1080
-```
-
-Because the issued tokens verify against the published JWKS, Spring Security validates them with no further
-configuration. For the OAuth2 login (authorization-code) flow, the mock `/authorize` endpoint issues a code (echoing
-`state` and recording any PKCE challenge and `nonce`), and the `/token` endpoint exchanges it for tokens carrying the
-`nonce`.
-
-## Related pages
-
-This page covers the **turnkey** provider — a complete IdP in one call with verifiable tokens. If instead you want to
-**hand-roll individual OAuth2/OIDC expectations** (discovery, JWKS, userinfo, PKCE, bearer-token recipes) for
-fine-grained control, see [OAuth2](oauth2.md).
-
----
-
-*Derived from MockServer's documentation, [Mock OpenID Connect
-Provider](https://www.mock-server.com/mock_server/mock_openid_connect_provider.html),
-© the MockServer authors, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and
-changed for mock-server; the changes are licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](../../NOTICE).*
+| To | Read |
+| --- | --- |
+| write the provider's answers yourself, or mock a provider's single endpoint | [OAuth2](oauth2.md) |
+| mock a SAML identity provider instead | [SAML](saml.md) |
+| start a server for each test run, on a port Docker picks | [Testcontainers](testcontainers.md) |
+| create the provider from the dashboard | [Dashboard](dashboard.md) |
