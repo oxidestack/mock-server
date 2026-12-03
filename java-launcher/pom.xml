@@ -185,6 +185,11 @@
                     <excludes>
                         <exclude>org/mockserver/springtest/**</exclude>
                     </excludes>
+                    <!-- Upstream's validation-error tests compare the whole 400 body, whose last lines link upstream's
+                         OpenAPI document and website; ours link this project's documentation (docs/divergences.md,
+                         "Links to documentation in the server's output"). They are ported, expecting our links, to
+                         tests/upstream/validation_errors.rs. A method filter is allowed only in a file. -->
+                    <excludesFile>${project.basedir}/upstream-test-excludes.txt</excludesFile>
                     <systemPropertyVariables>
                         <mockServer.binary>${mockServerBin}</mockServer.binary>
                         <mockServer.log>${project.build.directory}/server-logs/mock-server.log</mockServer.log>
