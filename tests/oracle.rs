@@ -2653,6 +2653,9 @@ fn normalise_masks_timing_and_client_port_in_a_multi_megabyte_body() {
 /// ([`image_analytics::as_ours`]) and upstream's documentation links read as ours ([`docs_links::as_ours`]) in its
 /// body, its `content-length` changed by what that changed; `None` when the step shows neither.
 fn golden_analytics_as_ours(step: &Value) -> Option<Value> {
+    if let Some(raw) = step.get("tcpText").and_then(Value::as_str) {
+        return golden_tcp_text_as_ours(step, raw);
+    }
     let body = step.get("body")?.as_str()?;
     let analytics = image_analytics::as_ours(body);
     let ours = docs_links::as_ours(&analytics);
@@ -2674,6 +2677,32 @@ fn golden_analytics_as_ours(step: &Value) -> Option<Value> {
             }
         }
     }
+    Some(step)
+}
+
+/// A raw TCP answer (`tcpText`) with upstream's documentation links read as ours ([`docs_links::as_ours`]) in its
+/// body, the `content-length` line of its head changed by what that changed; `None` when it has none.
+fn golden_tcp_text_as_ours(step: &Value, raw: &str) -> Option<Value> {
+    let (head, body) = raw.split_once("\r\n\r\n")?;
+    let ours = docs_links::as_ours(body);
+    if ours == body {
+        return None;
+    }
+    static ROW: std::sync::Once = std::sync::Once::new();
+    ROW.call_once(docs_links::assert_row_recorded);
+    let delta = ours.len() as isize - body.len() as isize;
+    let head: Vec<String> = head
+        .split("\r\n")
+        .map(|line| match line.split_once(": ") {
+            Some((name, n)) if name.eq_ignore_ascii_case("content-length") => match n.parse::<isize>() {
+                Ok(n) if n + delta >= 0 => format!("{name}: {}", n + delta),
+                _ => line.to_string(),
+            },
+            _ => line.to_string(),
+        })
+        .collect();
+    let mut step = step.clone();
+    step["tcpText"] = Value::String(format!("{}\r\n\r\n{ours}", head.join("\r\n")));
     Some(step)
 }
 
