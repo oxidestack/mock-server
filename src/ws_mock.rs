@@ -239,6 +239,15 @@ where
                             // a reset is taken as written by `WriteStallIo`, which ends the output instead
                             _ if output.output_ended() => Some(WriteFailure::OutputShutdown),
                             Ok(()) => None,
+                            // The client's close was read before this frame: tungstenite refuses the frame and holds
+                            // the close's echo, which the reader's `Out::Flush` (queued behind this frame) would
+                            // write; it is written here, as the writer stops.
+                            Err(tokio_tungstenite::tungstenite::Error::Protocol(
+                                tokio_tungstenite::tungstenite::error::ProtocolError::SendAfterClosing,
+                            )) => {
+                                let _ = sink.flush().await;
+                                Some(WriteFailure::Closed)
+                            }
                             Err(_) => Some(WriteFailure::Closed),
                         },
                         gone = gone_w.wait_for(Option::is_some) => gone.map_or(Some(WriteFailure::Closed), |gone| *gone),
