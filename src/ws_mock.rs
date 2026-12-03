@@ -234,21 +234,22 @@ where
                         }
                         return;
                     }
+                    // The client's close was read before this frame: tungstenite refuses the frame and holds the
+                    // close's echo, which the reader's `Out::Flush` (queued behind this frame) would write; it is
+                    // written below, as the writer stops.
+                    let mut echo_held = false;
                     let failed = tokio::select! {
                         sent = sink.send(message) => match sent {
                             // a reset is taken as written by `WriteStallIo`, which ends the output instead
                             _ if output.output_ended() => Some(WriteFailure::OutputShutdown),
                             Ok(()) => None,
-                            // The client's close was read before this frame: tungstenite refuses the frame and holds
-                            // the close's echo, which the reader's `Out::Flush` (queued behind this frame) would
-                            // write; it is written here, as the writer stops.
-                            Err(tokio_tungstenite::tungstenite::Error::Protocol(
-                                tokio_tungstenite::tungstenite::error::ProtocolError::SendAfterClosing,
-                            )) => {
-                                let _ = sink.flush().await;
+                            Err(e) => {
+                                echo_held = matches!(
+                                    e,
+                                    tokio_tungstenite::tungstenite::Error::Protocol(tokio_tungstenite::tungstenite::error::ProtocolError::SendAfterClosing)
+                                );
                                 Some(WriteFailure::Closed)
                             }
-                            Err(_) => Some(WriteFailure::Closed),
                         },
                         gone = gone_w.wait_for(Option::is_some) => gone.map_or(Some(WriteFailure::Closed), |gone| *gone),
                     };
@@ -263,6 +264,9 @@ where
                             Some(failure) if scripted.logged => log_client_left(&state_w, &request_w, scripted.number, failure),
                             Some(_) => {}
                         }
+                    }
+                    if echo_held {
+                        let _ = sink.flush().await;
                     }
                     if failed.is_some() {
                         return;
