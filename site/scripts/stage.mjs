@@ -356,7 +356,12 @@ function tabsJsx(source) {
  */
 function mdxProse(source) {
   const uncommented = overProse(source, (text) => {
-    const stripped = text.replace(/<!--[\s\S]*?-->\n?/g, '')
+    // to a fixed point, so no comment survives the removal of another
+    let stripped = text
+    for (let before = null; before !== stripped; ) {
+      before = stripped
+      stripped = stripped.replace(/<!--[\s\S]*?-->\n?/g, '')
+    }
     // an unclosed comment would reach MDX as markup: refuse the page instead
     if (stripped.includes('<!--')) throw new Error(`an HTML comment with no closing -->: ${stripped.slice(stripped.indexOf('<!--'), stripped.indexOf('<!--') + 60)}`)
     return stripped
