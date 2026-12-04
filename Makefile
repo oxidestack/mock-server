@@ -127,6 +127,17 @@ QUICKSTART_IMAGE ?= $(IMAGE):latest
 image-quickstart:
 	sh tools/ci/quickstart.sh $(QUICKSTART_IMAGE)
 
+# Control-plane operations at real-project sizes against our image and the oracle (tools/scale/README.md):
+# CASES=<names or prefixes> (default all), SCALE_IMAGE=<our image> (default the 9.2.0 release; `make image`
+# builds mock-server:latest), SCALE_ARGS for more options (--memory, --cpus, --timeout, --json ...).
+SCALE_IMAGE ?= quay.io/oxidestack/mock-server:9.2.0
+SCALE_CASES ?= $(if $(CASES),$(subst $(comma), ,$(CASES)),all)
+SCALE_ARGS ?=
+comma := ,
+.PHONY: scale
+scale:
+	$(PY) tools/scale/scale.py --image $(SCALE_IMAGE) $(SCALE_ARGS) $(SCALE_CASES)
+
 # The Kubernetes admission webhook's image, upstream's mockserver/mockserver-webhook: its own binary,
 # built from k8s-webhook/Dockerfile.
 WEBHOOK_IMAGE ?= $(IMAGE)-webhook
