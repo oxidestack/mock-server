@@ -355,7 +355,12 @@ function tabsJsx(source) {
  * and a brace (an expression to MDX).
  */
 function mdxProse(source) {
-  const uncommented = overProse(source, (text) => text.replace(/<!--[\s\S]*?-->\n?/g, ''), { spans: true })
+  const uncommented = overProse(source, (text) => {
+    const stripped = text.replace(/<!--[\s\S]*?-->\n?/g, '')
+    // an unclosed comment would reach MDX as markup: refuse the page instead
+    if (stripped.includes('<!--')) throw new Error(`an HTML comment with no closing -->: ${stripped.slice(stripped.indexOf('<!--'), stripped.indexOf('<!--') + 60)}`)
+    return stripped
+  }, { spans: true })
   return overProse(uncommented, (text) =>
     text.replace(/<(https?:\/\/[^>\s]+)>/g, '[$1]($1)').replace(/[{}]/g, (c) => `\\${c}`),
   )
