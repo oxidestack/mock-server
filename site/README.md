@@ -137,4 +137,7 @@ parse, or has no `accTitle:`, fails the build, naming its page and line. Its tes
 
 ## The logo
 
-None yet: `astro.config.mjs` marks where `logo` and `favicon` go.
+`src/assets/mock-server-mark.svg` (beside the title) and `public/favicon.svg` are unchanged copies of
+`projects/mock-server/mark.svg` in [oxidestack/artwork](https://github.com/oxidestack/artwork), where every OxideStack
+logo is made, since Starlight takes a logo only from a local file. When the mark changes there, copy it again over both;
+never edit them here. The READMEs and the Helm chart's `icon` show the site's copy.

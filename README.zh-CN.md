@@ -5,6 +5,8 @@
 <!-- languages:end -->
 <!-- translation of README.md: dccbfa67e996 -->
 
+![mock-server 标志](site/src/assets/mock-server-mark.svg)
+
 [![CI](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml?query=branch%3Amain)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/oxidestack/mock-server/badge)](https://scorecard.dev/viewer/?uri=github.com/oxidestack/mock-server)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)

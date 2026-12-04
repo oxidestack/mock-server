@@ -19,8 +19,10 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'mock-server',
-      // PLACEHOLDER: no logo or favicon yet; they go here
-      // (`logo: { src: './src/assets/<mark>.svg' }`, `favicon`) once the artwork exists.
+      // The project's mark, beside the title, and as the favicon (public/favicon.svg): copies of oxidestack/artwork's
+      // projects/mock-server/mark.svg (site/README.md).
+      logo: { src: './src/assets/mock-server-mark.svg', alt: '' },
+      favicon: '/favicon.svg',
       description: 'A drop-in for MockServer, written in Rust: the same API, the same clients, one static binary and no JVM.',
       customCss: ['./src/styles/diagrams.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/oxidestack/mock-server' }],
