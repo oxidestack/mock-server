@@ -6,7 +6,12 @@ import { noticesPlugin } from './scripts/notices.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    // The `en-XA` pseudo-locale and the missing-message record: in `vite` and `vite build --mode development`, never
+    // in the bundle the server embeds.
+    __DEV_TOOLS__: JSON.stringify(mode !== 'production'),
+  },
   // Every URL in index.html and the chunks is relative. index.html's first script sets <base href> to the page's own
   // `.../mockserver/dashboard/` before any asset URL is read, so the page works with or without the trailing slash
   // and under any path prefix a reverse proxy adds.
@@ -25,4 +30,4 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));
