@@ -60,11 +60,7 @@ start-up, from an initializer file or from your tests, are gone after the restar
 
 Run your test suite against the new release before it serves anyone else's.
 
-## Upgrading to X.Y.Z (first release, version and date not yet set)
-
-<!-- Placeholder: replace "X.Y.Z" in this heading and the Unreleased heading of CHANGELOG.md with the first release's
-     number when it is cut (tags follow upstream; the first is expected to be 9.2.0). Every later release gets its
-     own section above this one. -->
+## Upgrading to 9.2.0
 
 The first release of mock-server. It serves the REST API, the data plane and the configuration of the 9.2.0 release
 it is numbered after, the `version` response header included, so clients of version 9.2.0 work unchanged; every known

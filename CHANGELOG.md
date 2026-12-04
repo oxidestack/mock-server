@@ -12,7 +12,9 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
-The first release, version and date not yet set: a drop-in replacement for the MockServer 9.2.0 image, as Rust. Its
+## [9.2.0] - 2026-12-04
+
+The first release: a drop-in replacement for the MockServer 9.2.0 image, as Rust. Its
 differences from that image are in [`docs/divergences.md`](docs/divergences.md); what a deployment has to change is
 in [Upgrading](docs/guide/upgrading.md).
 

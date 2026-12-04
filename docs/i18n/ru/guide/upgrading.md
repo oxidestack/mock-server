@@ -41,11 +41,7 @@ mock-server хранит ожидания и журнал событий в п
 3. Понаблюдайте первые минуты: проверку работоспособности контейнера, статус первых запросов и, если вы собираете
    метрики, `/mockserver/metrics`. Чтобы откатиться, выполните шаг 2 с прежней версией.
 
-## Обновление до X.Y.Z (первый выпуск, версия и дата ещё не заданы)
-
-<!-- Placeholder: replace "X.Y.Z" in this heading and the Unreleased heading of CHANGELOG.md with the first release's
-     number when it is cut (tags follow upstream; the first is expected to be 9.2.0). Every later release gets its
-     own section above this one. -->
+## Обновление до 9.2.0
 
 Первый выпуск mock-server. Он обслуживает REST API, data plane и конфигурацию выпуска 9.2.0, по которому назван,
 включая заголовок `version`, так что клиентам версии 9.2.0 менять ничего не нужно. Все известные расхождения

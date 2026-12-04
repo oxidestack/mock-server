@@ -41,11 +41,7 @@ más, y una reversión es el mismo paso con la versión anterior. Las expectativ
 3. Vigila los primeros minutos: la comprobación de salud del contenedor, el estado de tus primeras peticiones y, si lo
    recoges, `/mockserver/metrics`. Para revertir, ejecuta el paso 2 con la versión que tenías.
 
-## Actualización a X.Y.Z (primera versión, versión y fecha aún sin fijar)
-
-<!-- Placeholder: replace "X.Y.Z" in this heading and the Unreleased heading of CHANGELOG.md with the first release's
-     number when it is cut (tags follow upstream; the first is expected to be 9.2.0). Every later release gets its
-     own section above this one. -->
+## Actualización a 9.2.0
 
 La primera versión de mock-server. Sirve la API REST, el plano de datos y la configuración de la versión 9.2.0 cuyo
 número lleva, incluida la cabecera `version`, de modo que los clientes de la versión 9.2.0 no necesitan cambios. Todas

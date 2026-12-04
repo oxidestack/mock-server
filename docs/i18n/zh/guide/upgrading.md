@@ -31,11 +31,7 @@ mock-server 把期望和事件日志保存在内存中，除非你配置了持�
    - Helm：把发布升级到新版本的 chart `oci://quay.io/oxidestack/charts/mock-server`，并使用你自己的 values 文件；chart 会安装同一版本的镜像。
 3. 观察最初几分钟：容器的健康检查、最初几个请求的状态，以及（如果你抓取它的话）`/mockserver/metrics`。要回滚，用你原来的版本重复第 2 步。
 
-## 升级到 X.Y.Z（首个版本，版本号和日期尚未确定）
-
-<!-- Placeholder: replace "X.Y.Z" in this heading and the Unreleased heading of CHANGELOG.md with the first release's
-     number when it is cut (tags follow upstream; the first is expected to be 9.2.0). Every later release gets its
-     own section above this one. -->
+## 升级到 9.2.0
 
 mock-server 的首个版本。它提供其编号所对应的 9.2.0 版本的 REST API、数据面和配置，包括 `version` 头，因此 9.2.0 版本的
 客户端无需任何更改。所有已知差异列于 [`docs/divergences.md`](../../../divergences.md)；下面是从 Java 镜像迁移过来的部署
