@@ -41,7 +41,9 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
 - `cargo build` builds the server; the Rust version it needs is `rust-version` in `Cargo.toml`.
 - `make image` builds the container image for your machine's architecture; it needs Docker.
 - `make dashboard` builds MockServer's dashboard bundle into the binary (Node 22); without it the build embeds none
-  unless it can build one itself.
+  unless it can build one itself. `make dashboard UI=ours` builds the project's own dashboard (`dashboard-ui/`, a
+  preview) instead, and `MOCK_SERVER_DASHBOARD_UI=ours cargo build` embeds it; in `dashboard-ui/`, `npm ci` and then
+  `npm run typecheck`, `npm test` and `npm run build` check and build it.
 
 ## Testing
 

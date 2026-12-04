@@ -1,16 +1,19 @@
-//! Embeds MockServer's dashboard UI bundle so `GET /mockserver/dashboard` serves it the way upstream serves the bundle
-//! from its jar (`DashboardHandler`). The bundle is the first of:
+//! Embeds the dashboard UI bundle so `GET /mockserver/dashboard` serves it the way upstream serves the bundle from its
+//! jar (`DashboardHandler`). `MOCK_SERVER_DASHBOARD_UI` chooses the dashboard: `mockserver` (the default),
+//! MockServer's mockserver-ui, or `ours`, this repository's own (`dashboard-ui/`). The bundle is the first of:
 //! 1. the directory in `MOCK_SERVER_DASHBOARD_DIR` (the Docker image's `ui` stage);
-//! 2. `dashboard/`, when `make dashboard` (`scripts/build-dashboard.sh`) has built one there;
-//! 3. a bundle this script builds itself with `scripts/build-dashboard.sh` into `<target>/dashboard-bundle`, as
-//!    upstream's `build-ui` Maven profile builds `mockserver-ui` whenever its sources are there. It needs
-//!    the `upstream/mockserver` submodule and node 22 on PATH, or `MOCK_SERVER_DASHBOARD_NODE=download`, which
-//!    installs node from nodejs.org as `frontend-maven-plugin` does (never by default: `npm ci` is the only network
-//!    use of a default build). The script's stamp skips npm when the bundle is current.
+//! 2. `dashboard/`, when `make dashboard` (`scripts/build-dashboard.sh`) has built one there: any one when
+//!    `MOCK_SERVER_DASHBOARD_UI` is not set, else only the one it names (the script writes the bundle's `.ui`);
+//! 3. a bundle this script builds itself with `scripts/build-dashboard.sh` into `<target>/dashboard-bundle` (ours:
+//!    `dashboard-bundle-ours`), as upstream's `build-ui` Maven profile builds `mockserver-ui` whenever its sources are
+//!    there. MockServer's needs the `upstream/mockserver` submodule, ours only `dashboard-ui/`; both need node 22 on
+//!    PATH, or `MOCK_SERVER_DASHBOARD_NODE=download`, which installs node from nodejs.org as `frontend-maven-plugin`
+//!    does (never by default: `npm ci` is the only network use of a default build). The script's stamp skips npm when
+//!    the bundle is current.
 //!
 //! Without any of them the binary embeds nothing, `GET /mockserver/dashboard` answers 404 and a `cargo:warning` names
-//! what is missing, as upstream's jar built without `mockserver-ui/`. Each file is stored gzip-compressed (the bundle
-//! is ~19 MB raw, ~5 MB compressed) and inflated once, on first use, by `control::dashboard`.
+//! what is missing, as upstream's jar built without `mockserver-ui/`. Each file is stored gzip-compressed (MockServer's
+//! bundle is ~19 MB raw, ~5 MB compressed) and inflated once, on first use, by `control::dashboard`.
 //!
 //! `dashboard/` is tracked (its `.gitignore`), so it always exists and cargo can watch it: a missing
 //! `rerun-if-changed` path counts as always stale and would rebuild the crate on every build. For the same reason the
@@ -27,6 +30,13 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=MOCK_SERVER_DASHBOARD_DIR");
     println!("cargo:rerun-if-env-changed=MOCK_SERVER_DASHBOARD_NODE");
+    println!("cargo:rerun-if-env-changed=MOCK_SERVER_DASHBOARD_UI");
+    let chosen = std::env::var("MOCK_SERVER_DASHBOARD_UI").ok().filter(|ui| !ui.is_empty());
+    let ui = match chosen.as_deref() {
+        None | Some("mockserver") => Ui::MockServer,
+        Some("ours") => Ui::Ours,
+        Some(other) => panic!("MOCK_SERVER_DASHBOARD_UI is {other:?}: it must be `mockserver` or `ours`"),
+    };
     build_info();
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
@@ -44,7 +54,10 @@ fn main() {
         None => {
             let dashboard = manifest_dir.join("dashboard");
             println!("cargo:rerun-if-changed={}", dashboard.display());
-            if dashboard.join("index.html").is_file() { dashboard } else { build_bundle(&manifest_dir, &out_dir) }
+            // The script names the dashboard a bundle holds in its `.ui`; a bundle without one is MockServer's.
+            let holds = std::fs::read_to_string(dashboard.join(".ui")).unwrap_or_else(|_| "mockserver".into());
+            let fits = chosen.is_none() || holds.trim() == ui.name();
+            if fits && dashboard.join("index.html").is_file() { dashboard } else { build_bundle(&manifest_dir, &out_dir, ui) }
         }
     };
 
@@ -119,34 +132,56 @@ fn build_info() {
     println!("cargo:rustc-env=MOCK_SERVER_GIT_HASH={}", git_hash.trim());
 }
 
-/// Builds the bundle with `scripts/build-dashboard.sh` into `<target>/dashboard-bundle` and returns that directory,
-/// which holds a bundle only when the build succeeded (or was current); otherwise a `cargo:warning` says why. The
-/// working copy, the bundle, its notices and any downloaded node all stay under the target directory: the default
-/// build writes nothing into the source tree.
-fn build_bundle(manifest_dir: &Path, out_dir: &Path) -> PathBuf {
-    let script = manifest_dir.join("scripts/build-dashboard.sh");
-    let ui = manifest_dir.join("upstream/mockserver/mockserver-ui");
-    for input in [script.clone(), manifest_dir.join("scripts/dashboard-vite.config.ts"),
-                  manifest_dir.join("scripts/dashboard-notices.py")] {
-        println!("cargo:rerun-if-changed={}", input.display());
+/// Which dashboard to embed: `MOCK_SERVER_DASHBOARD_UI`.
+#[derive(Clone, Copy)]
+enum Ui {
+    MockServer,
+    Ours,
+}
+
+impl Ui {
+    fn name(self) -> &'static str {
+        match self {
+            Ui::MockServer => "mockserver",
+            Ui::Ours => "ours",
+        }
     }
-    if ui.exists() {
-        println!("cargo:rerun-if-changed={}", ui.display());
-        // build-dashboard.sh's `siblings`: read by mockserver-ui's build from outside its directory.
-        let rust_client = manifest_dir.join("upstream/mockserver/mockserver-client-rust/Cargo.toml");
-        println!("cargo:rerun-if-changed={}", rust_client.display());
-    } else {
-        // The submodule's directory exists (empty) before `git submodule update --init`, which then changes it.
-        let submodule = manifest_dir.join("upstream/mockserver");
-        if submodule.exists() {
-            println!("cargo:rerun-if-changed={}", submodule.display());
+
+    /// The suffix of the directories this script builds the UI in, under the target directory.
+    fn suffix(self) -> &'static str {
+        match self {
+            Ui::MockServer => "",
+            Ui::Ours => "-ours",
+        }
+    }
+}
+
+/// Builds the bundle with `scripts/build-dashboard.sh` into `<target>/dashboard-bundle[-ours]` and returns that
+/// directory, which holds a bundle only when the build succeeded (or was current); otherwise a `cargo:warning` says
+/// why. The working copy, the bundle, its notices and any downloaded node all stay under the target directory: the
+/// default build writes nothing into the source tree.
+fn build_bundle(manifest_dir: &Path, out_dir: &Path, ui: Ui) -> PathBuf {
+    let script = manifest_dir.join("scripts/build-dashboard.sh");
+    println!("cargo:rerun-if-changed={}", script.display());
+    println!("cargo:rerun-if-changed={}", manifest_dir.join("scripts/dashboard-node.sh").display());
+    match ui {
+        Ui::MockServer => watch_mockserver_ui(manifest_dir),
+        // Its sources, not the directory: node_modules/ and dist/ beside them change with every build.
+        Ui::Ours => {
+            for input in ["src", "public", "scripts", "index.html", "package.json", "package-lock.json", "vite.config.ts",
+                          "tsconfig.json", ".nvmrc"] {
+                let path = manifest_dir.join("dashboard-ui").join(input);
+                if path.exists() {
+                    println!("cargo:rerun-if-changed={}", path.display());
+                }
+            }
         }
     }
     // OUT_DIR is <target>[/<triple>]/<profile>/build/<package>-<hash>/out: one bundle per target directory, shared by
     // every profile and by `make dashboard`'s working copy (node_modules).
     let target = out_dir.ancestors().nth(4).unwrap_or(out_dir).to_path_buf();
-    let bundle = target.join("dashboard-bundle");
-    let log = target.join("dashboard-build.log");
+    let bundle = target.join(format!("dashboard-bundle{}", ui.suffix()));
+    let log = target.join(format!("dashboard-build{}.log", ui.suffix()));
     let not_embedded = "dashboard UI not embedded, `GET /mockserver/dashboard` answers 404";
     let Ok(log_file) = std::fs::File::create(&log) else {
         println!("cargo:warning={not_embedded}: cannot write {}", log.display());
@@ -159,8 +194,9 @@ fn build_bundle(manifest_dir: &Path, out_dir: &Path) -> PathBuf {
     }
     command.arg(&script)
         .env("DASHBOARD_OUT", &bundle)
-        .env("DASHBOARD_WORK", target.join("dashboard-ui"))
-        .env("DASHBOARD_NOTICES", target.join("DASHBOARD-THIRD-PARTY-NOTICES.txt"))
+        .env("MOCK_SERVER_DASHBOARD_UI", ui.name())
+        .env("DASHBOARD_WORK", target.join(format!("dashboard-ui{}", ui.suffix())))
+        .env("DASHBOARD_NOTICES", target.join(format!("DASHBOARD-THIRD-PARTY-NOTICES{}.txt", ui.suffix())))
         .env("DASHBOARD_AUTO", "1")
         .stdout(log_file.try_clone().unwrap())
         .stderr(log_file);
@@ -189,6 +225,26 @@ fn build_bundle(manifest_dir: &Path, out_dir: &Path) -> PathBuf {
         }
     }
     bundle
+}
+
+/// MockServer's UI sources, and the scripts that build it.
+fn watch_mockserver_ui(manifest_dir: &Path) {
+    let ui = manifest_dir.join("upstream/mockserver/mockserver-ui");
+    for input in [manifest_dir.join("scripts/dashboard-vite.config.ts"), manifest_dir.join("scripts/dashboard-notices.py")] {
+        println!("cargo:rerun-if-changed={}", input.display());
+    }
+    if ui.exists() {
+        println!("cargo:rerun-if-changed={}", ui.display());
+        // build-dashboard.sh's `siblings`: read by mockserver-ui's build from outside its directory.
+        let rust_client = manifest_dir.join("upstream/mockserver/mockserver-client-rust/Cargo.toml");
+        println!("cargo:rerun-if-changed={}", rust_client.display());
+    } else {
+        // The submodule's directory exists (empty) before `git submodule update --init`, which then changes it.
+        let submodule = manifest_dir.join("upstream/mockserver");
+        if submodule.exists() {
+            println!("cargo:rerun-if-changed={}", submodule.display());
+        }
+    }
 }
 
 /// Every regular file under `dir`, as (`/relative/path`, absolute path); dotfiles (`.gitignore`, the build's `.stamp`)
