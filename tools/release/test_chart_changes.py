@@ -6,6 +6,7 @@ scope and hash are left out; a release without a section has none. Needs only sh
 """
 
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -113,11 +114,16 @@ class Changes(unittest.TestCase):
         self.assertEqual(changes("9.9.9"), "")
 
     def test_the_tree_s_own_unreleased_section_parses(self):
-        # Whatever CHANGELOG.md says now, a pre-release's changes are a list of kinds and quoted descriptions.
+        # Whatever CHANGELOG.md says now, a pre-release's changes are a list of kinds and quoted descriptions: the
+        # Unreleased section's, or, right after a release has gathered them, the newest release's.
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
-            out = changes("0.0.0-rc.1", f.read())
+            text = f.read()
+        out = changes("0.0.0-rc.1", text)
+        newest = re.search(r"^## \[(\d+\.\d+\.\d+)\]", text, re.M)
+        if not out and newest:
+            out = changes(newest.group(1), text)
         lines = out.splitlines()
-        self.assertTrue(lines, "no entry from CHANGELOG.md's Unreleased section")
+        self.assertTrue(lines, "no entry from CHANGELOG.md's Unreleased section or its newest release")
         for kind, description in zip(lines[::2], lines[1::2]):
             self.assertRegex(kind, r"^- kind: (added|changed|fixed|security|deprecated|removed)$")
             self.assertRegex(description, r'^  description: ".+"$')
