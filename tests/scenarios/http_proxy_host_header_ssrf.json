@@ -1,0 +1,206 @@
+{
+ "source": "InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress, throughHttpProxy): through forwardHttpProxy the request's Host header, which the proxy is sent as the URI, is a forward target too (HttpForwardAction.sendRequest, HttpActionHandler.requestSender for load steps)",
+ "properties": {
+  "forwardProxyBlockPrivateNetworks": "true",
+  "forwardHttpProxy": "upstream-proxy-for-mockserver.invalid:3128",
+  "metricsEnabled": "true",
+  "loadGenerationEnabled": "true",
+  "driftDetectionEnabled": "false"
+ },
+ "steps": [
+  {
+   "note": "a forward whose socket address is public and whose Host is loopback",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "proxied-host",
+     "httpRequest": {
+      "path": "/proxied/host"
+     },
+     "httpOverrideForwardedRequest": {
+      "requestOverride": {
+       "path": "/target",
+       "socketAddress": {
+        "host": "93.184.216.34",
+        "port": 80,
+        "scheme": "HTTP"
+       },
+       "headers": {
+        "Host": [
+         "127.0.0.1:{{deadport}}"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "note": "refused for its Host: 502",
+   "method": "GET",
+   "path": "/proxied/host"
+  },
+  {
+   "note": "log",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/proxied/.*"
+   },
+   "mask": [
+    "^content-length: \\d+$"
+   ]
+  },
+  {
+   "note": "a forward template whose socket address is public and whose Host is loopback",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "proxied-template",
+     "httpRequest": {
+      "path": "/proxied/template"
+     },
+     "httpForwardTemplate": {
+      "templateType": "VELOCITY",
+      "template": "{ \"path\" : \"/target\", \"headers\" : { \"Host\" : [ \"127.0.0.1:{{deadport}}\" ] }, \"socketAddress\" : { \"host\" : \"93.184.216.34\", \"port\" : 80, \"scheme\" : \"HTTP\" } }"
+     }
+    },
+    {
+     "id": "proxied-class",
+     "httpRequest": {
+      "path": "/proxied/class"
+     },
+     "httpForwardClassCallback": {
+      "callbackClass": "com.example.NoSuchCallback"
+     }
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "note": "template refused for its Host: 502",
+   "method": "GET",
+   "path": "/proxied/template"
+  },
+  {
+   "note": "a class callback with no class forwards the request to its loopback Host: refused, 502",
+   "method": "GET",
+   "path": "/proxied/class",
+   "headers": {
+    "Host": "127.0.0.1:{{deadport}}"
+   }
+  },
+  {
+   "note": "log",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/proxied/.*"
+   },
+   "mask": [
+    "^content-length: \\d+$"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario",
+   "note": "a load step to a public socket address with a loopback Host",
+   "body": {
+    "name": "proxied",
+    "steps": [
+     {
+      "request": {
+       "method": "GET",
+       "path": "/load/proxied",
+       "socketAddress": {
+        "host": "93.184.216.34",
+        "port": 80,
+        "scheme": "HTTP"
+       },
+       "headers": {
+        "Host": [
+         "127.0.0.1:{{deadport}}"
+        ]
+       }
+      }
+     }
+    ],
+    "profile": {
+     "stages": [
+      {
+       "vus": 1,
+       "durationMillis": 30000
+      }
+     ]
+    },
+    "maxRequests": 2
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario/start",
+   "note": "start",
+   "body": {
+    "names": [
+     "proxied"
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/loadScenario/proxied",
+   "note": "status once the run ends",
+   "pollUntil": "\"state\" : \"(COMPLETED|STOPPED)\"",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    {
+     "regex": "\"(startedAt|endedAt|elapsedMillis|p50Millis|p95Millis|p99Millis|p999Millis|observed)\" : [0-9.E-]+",
+     "replace": "\"${1}\" : <varies>"
+    },
+    {
+     "regex": "content-length: \\d+",
+     "replace": "content-length: <varies with the masked values>"
+    }
+   ]
+  },
+  {
+   "note": "the load error counter",
+   "method": "GET",
+   "path": "/mockserver/metrics",
+   "mask": [
+    {
+     "regex": "(?s)\\A.*?(mock_server_load_errors_total\\{[^\\n]*)\\n.*\\z",
+     "replace": "${1}",
+     "reason": "only the load error counter is under test"
+    },
+    "content-length: \\d+"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario/stop",
+   "note": "stop all",
+   "body": {
+    "all": true
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/mockserver/loadScenario",
+   "note": "clear"
+  }
+ ]
+}

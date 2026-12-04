@@ -273,7 +273,8 @@ traffic](#from-recorded-traffic) see it.
 
 A step's destination is checked as a forward's is. With `forwardProxyBlockPrivateNetworks=true`, or
 `forwardProxyAllowedHosts` / `forwardProxyDeniedHosts` set, a step to a destination they refuse (a loopback, private or
-link-local address, the cloud metadata endpoint, a host the lists refuse) is not sent. It fails as a `blocked` error,
+link-local address, the cloud metadata endpoint, a host the lists refuse) is not sent; a plain HTTP step sent through
+[`forwardHttpProxy`](configuration.md#http-proxy-for-forwarded-requests) is refused for its `Host` header as well. It fails as a `blocked` error,
 and the first refusal of each run is logged on the console at WARN:
 `load scenario:<name> request blocked by SSRF policy:<reason>`.
 

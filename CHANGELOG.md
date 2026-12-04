@@ -42,6 +42,9 @@ in [Upgrading](docs/guide/upgrading.md).
 - Load-scenario steps apply `forwardProxyBlockPrivateNetworks` and the forward host lists, as MockServer does: a step
   to a refused destination (a loopback or private address, the cloud metadata endpoint) is not sent and counts as a
   `blocked` error. A timed-out step counts as `timeout`, no longer `connection`.
+- Through `forwardHttpProxy`, a plain HTTP forward, proxied request, load step or webhook is also refused for its
+  `Host` header, which the proxy is sent as the request's URI, as MockServer does: a public destination with a loopback
+  or private `Host` no longer reaches it through the proxy. Forward callbacks now apply the policy too.
 
 ### Other changes
 

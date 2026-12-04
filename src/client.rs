@@ -1660,6 +1660,19 @@ impl UpstreamProxies {
     }
 }
 
+/// The second check of `InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress,
+/// throughHttpProxy)`: when the request goes through `forwardHttpProxy` (`NettyHttpClient.sendsThroughHttpProxy`: it is
+/// not secure and its `destination`, the host it is sent to, is not on `noProxyHosts`), the proxy is sent its `Host`
+/// header as the URI, so that header's host is a target too. The host to check, or none.
+pub(crate) fn host_sent_to_http_proxy(config: &Config, destination: Option<&str>, secure: bool, host_header: Option<&str>) -> Option<String> {
+    if secure {
+        return None;
+    }
+    let host_header = host_header.filter(|h| !h.trim().is_empty())?;
+    UpstreamProxies::for_destination(config, destination.unwrap_or_default()).http?;
+    Some(crate::replay::split_host_port(host_header).0).filter(|h| !h.is_empty())
+}
+
 /// `connect_forward` to an upstream proxy, as `NettyHttpClient.proxyFailure` reports a failure: one to resolve, or to
 /// connect to, the proxy (a `SocketException`, `UnknownHostException` or `UnresolvedAddressException`) is told to the
 /// [`OnTls`] hook as [`ClientEvent::ProxyUnreachable`] before the forward fails with it. `tunnel`: a
@@ -5065,5 +5078,41 @@ mod socket_tests {
         assert_eq!(socket.tcp_keepalive_time().unwrap(), Duration::from_secs(61));
         assert_eq!(socket.tcp_keepalive_interval().unwrap(), Duration::from_secs(1));
         assert_eq!(socket.tcp_keepalive_retries().unwrap(), 1);
+    }
+}
+
+/// `NettyHttpClient.sendsThroughHttpProxy` with the `Host` header check of
+/// `InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress, throughHttpProxy)`.
+#[cfg(test)]
+mod host_sent_to_http_proxy_tests {
+    use super::*;
+
+    fn proxied() -> Config {
+        Config::for_tests().with_property("forwardHttpProxy", "proxy.example.com:3128").with_property("noProxyHosts", "*.example.net")
+    }
+
+    #[test]
+    fn a_plain_request_through_the_http_proxy_names_its_host_header() {
+        assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), false, Some("127.0.0.1:8080")).as_deref(), Some("127.0.0.1"));
+        assert_eq!(host_sent_to_http_proxy(&proxied(), None, false, Some("[::1]:80")).as_deref(), Some("::1"));
+    }
+
+    #[test]
+    fn a_secure_request_tunnels_and_its_host_header_is_not_a_target() {
+        assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), true, Some("127.0.0.1")), None);
+    }
+
+    #[test]
+    fn without_an_http_proxy_or_for_a_no_proxy_destination_nothing_more_is_checked() {
+        assert_eq!(host_sent_to_http_proxy(&Config::for_tests(), Some("8.8.8.8"), false, Some("127.0.0.1")), None);
+        let https_only = Config::for_tests().with_property("forwardHttpsProxy", "proxy.example.com:3128");
+        assert_eq!(host_sent_to_http_proxy(&https_only, Some("8.8.8.8"), false, Some("127.0.0.1")), None);
+        assert_eq!(host_sent_to_http_proxy(&proxied(), Some("api.example.net"), false, Some("127.0.0.1")), None);
+    }
+
+    #[test]
+    fn a_blank_or_missing_host_header_names_nothing() {
+        assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), false, Some(" ")), None);
+        assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), false, None), None);
     }
 }

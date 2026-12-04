@@ -1373,7 +1373,7 @@ fn proxy_pass(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'
             let reply = Reply { status: crate::forward_loop::LOOP_DETECTED, reason: Some("Loop Detected".into()), body: body.into(), ..Reply::default() };
             return Outcome::respond(reply.finalize(&request, &state.config));
         }
-        if let Some(reply) = proxy_refused(state, &request, mapping.host()).await {
+        if let Some(reply) = proxy_refused(state, &request, mapping.host(), mapping.secure(), mapping.sent_host_header(state, &request).as_deref()).await {
             return Outcome::respond(reply);
         }
         let started = std::time::Instant::now();
@@ -1459,10 +1459,17 @@ fn proxy_pass(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'
 
 /// `refusedByPrivateNetworkBlock`: a request no expectation matched, refused by `InetAddressValidator` for its
 /// destination `host`, is logged (WARN `proxied request blocked by SSRF policy:…`) and answered 502 by
-/// `returnBadGateway` with the refusal as the error.
-async fn proxy_refused(state: &State, request: &HttpRequest, host: &str) -> Option<Reply> {
+/// `returnBadGateway` with the refusal as the error. Through `forwardHttpProxy` the `Host` it is sent with (`sent_host`)
+/// is checked too ([`crate::client::host_sent_to_http_proxy`]).
+async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure: bool, sent_host: Option<&str>) -> Option<Reply> {
     use crate::recorded::{Arg, Kind, Level, LogEntry};
-    let reason = crate::ws_relay::blocked(state, host).await?;
+    let reason = match crate::ws_relay::blocked(state, host).await {
+        Some(reason) => reason,
+        None => {
+            let proxied = crate::client::host_sent_to_http_proxy(&state.config, Some(host), secure, sent_host)?;
+            crate::ws_relay::blocked(state, &proxied).await?
+        }
+    };
     if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
         let entry = LogEntry::new(Kind::Warn, "proxied request blocked by SSRF policy:{}").level(Level::Warn).request(request).args([reason.clone()]);
         crate::log::entry_as(state, Level::Warn, &entry);
@@ -1522,7 +1529,9 @@ fn unmatched_forward(state: &Arc<State>, request: HttpRequest) -> crate::boxed::
         if let Some(reply) = crate::llm::budget::check(state, None, &request) {
             return Outcome::respond(reply.finalize(&request, &state.config));
         }
-        if invalid_target.is_none() && let Some(reply) = proxy_refused(state, &request, &host).await {
+        if invalid_target.is_none()
+            && let Some(reply) = proxy_refused(state, &request, &host, request.secure, crate::forward::unmatched_sent_host_header(state, &request, exploratory).as_deref()).await
+        {
             return Outcome::respond(reply);
         }
         let started = std::time::Instant::now();

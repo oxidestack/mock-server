@@ -467,6 +467,13 @@ impl Forward {
                     return Ok(bad_gateway_answer(request.clone(), sent));
                 }
                 let (host, port, secure) = destination(&target, Some(&generated));
+                if let Some(reason) = blocked_through_http_proxy(state, Some(&host), secure, &target).await {
+                    // about the templated request, as `sendRequest` logs it
+                    let entry = recorded::LogEntry::new(recorded::Kind::Warn, "forward template action blocked by SSRF policy:{}").args([reason]);
+                    log_about(state, LogLevel::Warn, entry, &target);
+                    let sent = (crate::canonical::request_definition(&generated), crate::curl::to_curl(&as_generated, None));
+                    return Ok(bad_gateway_answer(request.clone(), sent));
+                }
                 // `sendRequest(templatedRequest, null, fn)`: streaming stays enabled whatever the override or
                 // modifier does (no `isHeaderOnlyResponseModification` here).
                 let out = Outbound { http2: matched_http2(state, request, secure), may_stream: may_stream(state, None), ..outbound_marked(state, request, &target) };
@@ -488,6 +495,9 @@ impl Forward {
                 let mut target = HttpRequest { method: String::new(), ..HttpRequest::default() };
                 apply_request_override(&mut target, &generated);
                 let (host, port, secure) = destination(&target, Some(&generated));
+                if let Some(refused) = refused_forward(state, "forward object callback action", request, &target, &generated, secure).await {
+                    return Ok(refused);
+                }
                 // `sendRequest(callbackRequest, null, null)` streams; a response callback needs the whole response.
                 let out = Outbound { http2: matched_http2(state, request, secure), may_stream: may_stream(state, None) && !*response_callback, ..outbound_marked(state, request, &target) };
                 let result = send_forward(state, request, &target.method, &host, port, secure, &out).await;
@@ -521,6 +531,9 @@ impl Forward {
                 let Some(forwarding) = forwarding else {
                     // Neither interface: the request goes out unchanged, to its `Host`.
                     let (host, port, secure) = destination(request, None);
+                    if let Some(refused) = refused_forward(state, "forward class callback action", request, request, &Value::Null, secure).await {
+                        return Ok(refused);
+                    }
                     let out = Outbound { http2: matched_http2(state, request, secure), may_stream: may_stream(state, None), ..outbound_marked(state, request, request) };
                     let result = send_forward(state, request, &request.method, &host, port, secure, &out).await;
                     return Ok(Forwarded { retried: retries_apply(state, &request.method), ..finish(None, request.clone(), result, None, None) });
@@ -541,6 +554,9 @@ impl Forward {
                     target.headers.edit(|h| h.sort_by_key(|(k, _)| order.keys().position(|o| o.eq_ignore_ascii_case(k)).unwrap_or(usize::MAX)));
                 }
                 let (host, port, secure) = destination(&target, Some(&generated));
+                if let Some(refused) = refused_forward(state, "forward class callback action", request, &target, &generated, secure).await {
+                    return Ok(refused);
+                }
                 // A forward-only class streams (`sendRequest(request, null, fn)` with the identity); a response
                 // callback builds a new response from the whole upstream one, which is then answered buffered.
                 let out = Outbound { http2: matched_http2(state, request, secure), may_stream: may_stream(state, None) && with_response.is_none(), ..outbound_marked(state, request, &target) };
@@ -698,6 +714,16 @@ impl Forward {
                     }
                     address
                 });
+                // then the `Host` it goes to `forwardHttpProxy` with, as `requestToSend` carries it
+                if let Some(reason) = blocked_through_http_proxy(state, Some(&host), secure, &target).await {
+                    let entry = recorded::LogEntry::new(recorded::Kind::Warn, "override forwarded request action blocked by SSRF policy:{}").args([reason]);
+                    log_about(state, LogLevel::Warn, entry, &target);
+                    let logged = match &addressed {
+                        Some(address) => with_socket_address(crate::recorded::logged(&target), address),
+                        None => crate::recorded::logged(&target),
+                    };
+                    return Ok(bad_gateway_answer(request.clone(), (logged, crate::curl::to_curl(&target, None))));
+                }
                 let out = Outbound { http2: matched_http2(state, request, secure), may_stream: may_stream(state, None) && header_only(response_override.as_ref(), response_modifier.as_ref(), response_template.is_some()), ..outbound_marked(state, request, &target) };
                 let result = send_forward(state, request, &target.method, &host, port, secure, &out).await;
                 let sent = match addressed {
@@ -931,6 +957,9 @@ async fn send_to_inline(state: &State, action: &str, target: &Target, received: 
     };
     let sent = sent_as(request, address, port);
     if let Some(reason) = crate::ws_relay::blocked(state, address).await {
+        return ssrf_blocked(state, action, &reason, request, target);
+    }
+    if let Some(reason) = blocked_through_http_proxy(state, Some(address), target.secure, request).await {
         return ssrf_blocked(state, action, &reason, request, target);
     }
     Sent::Done(send_forward(state, received, &request.method, address, port, target.secure, out).await, sent)
@@ -1175,17 +1204,8 @@ pub async fn unmatched(state: &State, request: &HttpRequest, host: &str, port: u
     let mut forwarded = request.clone();
     forwarded.headers.retain(|(k, _)| !HOP_BY_HOP_REQUEST.iter().any(|h| k.eq_ignore_ascii_case(h)));
     forwarded.headers.push((LOOP_HEADER.into(), vec![state.forwarded_by.clone()]));
-    if let Some(default_host) = state.config.property("forwardDefaultHostHeader").filter(|h| !h.trim().is_empty()) {
-        set_host(&mut forwarded, default_host);
-    } else if let Some(remote_host) = state.config.property("proxyRemoteHost").filter(|h| !exploratory && !h.trim().is_empty()) {
-        // `adjustHostHeaderForUnmatchedRequest`: with a remote socket and a `proxyRemoteHost`, `Host` names it, the
-        // port appended unless it is unset, 80 or 443 (scenario `proxy_remote_host_runtime`)
-        let port = state.config.property("proxyRemotePort").and_then(|p| p.trim().parse::<i64>().ok());
-        let value = match port {
-            None | Some(80) | Some(443) => remote_host,
-            Some(port) => format!("{remote_host}:{port}"),
-        };
-        set_host(&mut forwarded, value);
+    if let Some(host) = unmatched_host_replacement(state, exploratory) {
+        set_host(&mut forwarded, host);
     }
     let identity = request.secure.then(|| state.forward_identity(host)).flatten();
     let mut echoed = false;
@@ -1201,6 +1221,26 @@ pub async fn unmatched(state: &State, request: &HttpRequest, host: &str, port: u
         finished.reply.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(LOOP_HEADER));
     }
     (finished, echoed)
+}
+
+/// `adjustHostHeaderForUnmatchedRequest`: the `Host` an unmatched request is forwarded with in place of its own,
+/// `forwardDefaultHostHeader`, else (not exploratory, a remote socket) a set `proxyRemoteHost`, the port appended unless
+/// it is unset, 80 or 443 (scenario `proxy_remote_host_runtime`); none when it keeps its own.
+fn unmatched_host_replacement(state: &State, exploratory: bool) -> Option<String> {
+    if let Some(default_host) = state.config.property("forwardDefaultHostHeader").filter(|h| !h.trim().is_empty()) {
+        return Some(default_host);
+    }
+    let remote_host = state.config.property("proxyRemoteHost").filter(|h| !exploratory && !h.trim().is_empty())?;
+    let port = state.config.property("proxyRemotePort").and_then(|p| p.trim().parse::<i64>().ok());
+    Some(match port {
+        None | Some(80) | Some(443) => remote_host,
+        Some(port) => format!("{remote_host}:{port}"),
+    })
+}
+
+/// The `Host` header [`unmatched`] sends `request` with.
+pub fn unmatched_sent_host_header(state: &State, request: &HttpRequest, exploratory: bool) -> Option<String> {
+    unmatched_host_replacement(state, exploratory).or_else(|| request.first_header("host").map(str::to_string))
 }
 
 /// A `ProxyPassMapping` (`mockserver.proxyPass`, a JSON array): requests under `pathPrefix` are forwarded to
@@ -1280,6 +1320,19 @@ impl ProxyPass {
     /// The target's host.
     pub fn host(&self) -> &str {
         &self.host
+    }
+
+    /// Whether the target is `https`.
+    pub fn secure(&self) -> bool {
+        self.secure
+    }
+
+    /// The `Host` header [`ProxyPass::forward`] sends `request` with: the target's, unless preserved.
+    pub fn sent_host_header(&self, state: &State, request: &HttpRequest) -> Option<String> {
+        if !self.preserve_host && state.config.bool_property("forwardAdjustHostHeader", true) {
+            return Some(host_header(&self.host, self.port, self.secure));
+        }
+        request.first_header("host").map(str::to_string)
     }
 
     /// The path a request under this mapping's prefix is sent to: the prefix replaced by the target's path.
@@ -1552,6 +1605,9 @@ pub async fn send_json_checked(state: &State, request: &Value) -> Result<client:
         return Err(SendFailure::Blocked(reason));
     }
     let (host, port, secure) = destination(&target, Some(request));
+    if let Some(reason) = blocked_through_http_proxy(state, Some(&host), secure, &target).await {
+        return Err(SendFailure::Blocked(reason));
+    }
     let out = outbound(&target);
     send_via(state, &host, port, secure, &out, secure.then(|| state.forward_identity(&host)).flatten(), client::connect_timeout(&state.config)).await.map_err(SendFailure::Failed)
 }
@@ -1566,13 +1622,45 @@ fn host_header_host(request: &HttpRequest) -> Option<String> {
     request.first_header("host").filter(|h| !h.trim().is_empty()).map(|h| crate::replay::split_host_port(h).0)
 }
 
+/// Why [`crate::ws_relay::blocked`] refuses the host `forwardHttpProxy` would be sent as the URI: `request`'s `Host`
+/// header's, when it goes through that proxy ([`client::host_sent_to_http_proxy`]); `destination` is the host it is
+/// sent to. The second check of `InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress,
+/// throughHttpProxy)`, after the destination's own.
+async fn blocked_through_http_proxy(state: &State, destination: Option<&str>, secure: bool, request: &HttpRequest) -> Option<String> {
+    let host = client::host_sent_to_http_proxy(&state.config, destination, secure, request.first_header("host"))?;
+    crate::ws_relay::blocked(state, &host).await
+}
+
+/// `HttpForwardAction.sendRequest`'s `validateForwardTarget` for a forward sent with no remote address (the callback
+/// and class callback actions): the destination `generated` names ([`template_forward_host`]), then the `Host` it goes
+/// to `forwardHttpProxy` with. A refusal is logged (WARN) as `<label> blocked by SSRF policy:…` about `target`, and
+/// answered as `badGatewayFuture(target)`.
+async fn refused_forward(state: &State, label: &str, received: &HttpRequest, target: &HttpRequest, generated: &Value, secure: bool) -> Option<Forwarded> {
+    let destination = template_forward_host(target, generated);
+    let reason = match destination.as_deref() {
+        Some(host) => crate::ws_relay::blocked(state, host).await,
+        None => None,
+    };
+    let reason = match reason {
+        Some(reason) => reason,
+        None => blocked_through_http_proxy(state, destination.as_deref(), secure, target).await?,
+    };
+    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} blocked by SSRF policy:{{}}")).args([reason]);
+    log_about(state, LogLevel::Warn, entry, target);
+    Some(bad_gateway_answer(received.clone(), (crate::recorded::logged(target), crate::curl::to_curl(target, None))))
+}
+
 /// `HttpActionHandler.refusedWebhook`: why `InetAddressValidator.validateForwardTarget` refuses a webhook (input JSON
 /// form), checked on the destination it names (`unresolvedSocketAddressFromHostHeader`: the socket address's host,
 /// else the `Host` header's); a webhook that names none is not refused here. The refusal is logged (WARN) as
 /// `<label> webhook blocked by SSRF policy:…` about `trigger`.
 pub async fn refused_webhook(state: &State, webhook: &Value, trigger: &HttpRequest, label: &str) -> Option<String> {
-    let host = socket_host_of(webhook).map(str::to_string).or_else(|| host_header_host(&request_from_json(webhook)))?;
-    let reason = crate::ws_relay::blocked(state, &host).await?;
+    let target = request_from_json(webhook);
+    let host = socket_host_of(webhook).map(str::to_string).or_else(|| host_header_host(&target))?;
+    let reason = match crate::ws_relay::blocked(state, &host).await {
+        Some(reason) => reason,
+        None => blocked_through_http_proxy(state, Some(&host), destination(&target, Some(webhook)).2, &target).await?,
+    };
     let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} webhook blocked by SSRF policy:{{}}")).args([reason.clone()]);
     log_about(state, LogLevel::Warn, entry, trigger);
     Some(reason)
