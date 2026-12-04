@@ -43,7 +43,9 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
 - `make dashboard` builds MockServer's dashboard bundle into the binary (Node 22); without it the build embeds none
   unless it can build one itself. `make dashboard UI=ours` builds the project's own dashboard (`dashboard-ui/`, a
   preview) instead, and `MOCK_SERVER_DASHBOARD_UI=ours cargo build` embeds it; in `dashboard-ui/`, `npm ci` and then
-  `npm run typecheck`, `npm test` and `npm run build` check and build it.
+  `npm run typecheck`, `npm test` and `npm run build` check and build it, `npm run size` holds the build to
+  `budgets.json`, and `npm run test:browser` runs its browser tests against `target/release/mock-server` (or
+  `MOCK_SERVER_BIN`) built with it embedded (`npx playwright install chromium` once).
 
 ## Testing
 

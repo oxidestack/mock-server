@@ -102,28 +102,109 @@ jobs:
           if-no-files-found: ignore
 
   dashboard:
-    # The dashboard bundle build.rs embeds, built as upstream's `build-ui` profile does (node 22.14.0). The full image:
-    # the script needs git, python3 and shasum. Only upstream/mockserver: the build reads nothing else.
+    # Both dashboards build.rs can embed (MOCK_SERVER_DASHBOARD_UI), one matrix entry each, on node 22. `mockserver`:
+    # MockServer's bundle, built as upstream's `build-ui` profile does (node 22.14.0), the bundle the image and the
+    # release still carry; the full image: the script needs git, python3 and shasum; only upstream/mockserver, its
+    # build reads nothing else. `ours`: dashboard-ui/, failing fast in this order: type check, unit tests, the build,
+    # the size budgets (budgets.json), the third-party notices its build writes against the committed copy, and their
+    # licences against deny.toml's allowlist. Each bundle is kept for the jobs after this one.
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    name: dashboard (${{ matrix.ui }})
+    strategy:
+      fail-fast: false
+      matrix:
+        ui: [mockserver, ours]
     runs-on: ubuntu-24.04
     permissions:
       contents: read  # actions/checkout reads the repository
     container: node:22.14.0-bookworm@sha256:e5ddf893cc6aeab0e5126e4edae35aa43893e2836d1d246140167ccc2616f5d7
     timeout-minutes: 20
+    env:
+      MOCK_SERVER_DASHBOARD_UI: ${{ matrix.ui }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - run: git submodule update --init --depth 1 upstream/mockserver
-      - run: scripts/build-dashboard.sh
+      - if: ${{ matrix.ui == 'mockserver' }}
+        run: git submodule update --init --depth 1 upstream/mockserver
+      - if: ${{ matrix.ui == 'mockserver' }}
+        run: scripts/build-dashboard.sh
       # The third-party notices are generated from what the bundle contains; a stale committed copy is a failure.
-      - run: git diff --exit-code -- DASHBOARD-THIRD-PARTY-NOTICES.txt
+      - if: ${{ matrix.ui == 'mockserver' }}
+        run: git diff --exit-code -- DASHBOARD-THIRD-PARTY-NOTICES.txt
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm ci --no-audit --no-fund
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm run typecheck
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm test
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm run build
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm run size
+      - if: ${{ matrix.ui == 'ours' }}
+        run: git diff --exit-code -- dashboard-ui/THIRD-PARTY-NOTICES.txt
+      # With no exceptions: tools/noncargo-licence-exceptions.txt names MockServer's bundle's packages, and ours needs
+      # none.
+      - if: ${{ matrix.ui == 'ours' }}
+        run: python3 tools/check-noncargo-licenses.py --exceptions /dev/null npm --notices dashboard-ui/THIRD-PARTY-NOTICES.txt
+      # The bundle build.rs embeds; for ours dist/, whose `.vite/` manifest stays behind (hidden files are not uploaded).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: dashboard
-          path: dashboard/
+          name: ${{ matrix.ui == 'mockserver' && 'dashboard' || 'dashboard-ours' }}
+          path: ${{ matrix.ui == 'mockserver' && 'dashboard/' || 'dashboard-ui/dist/' }}
           retention-days: 1
           if-no-files-found: error
+
+  dashboard-browser:
+    # Our dashboard's browser tests (dashboard-ui/tests/, Playwright) against the release binary with the bundle the
+    # `dashboard (ours)` job built embedded: the spec starts the binary itself and drives the page it serves. Node for
+    # Playwright comes from nodejs.org at dashboard-ui/.nvmrc's version, checked against its SHASUMS256.txt
+    # (scripts/dashboard-node.sh); Chromium and its system libraries from Playwright's own installer. The Playwright report is
+    # kept on failure.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    needs: [dashboard]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    container: rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+          key: dashboard-browser-${{ hashFiles('Cargo.lock') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dashboard-ours
+          path: dashboard
+      - run: MOCK_SERVER_DASHBOARD_DIR="$PWD/dashboard" cargo build --locked --release --bin mock-server
+      - run: bash scripts/dashboard-node.sh "$(cat dashboard-ui/.nvmrc)" "$RUNNER_TEMP/node" >> "$GITHUB_PATH"
+      - working-directory: dashboard-ui
+        run: npm ci --no-audit --no-fund
+      - working-directory: dashboard-ui
+        run: npx playwright install --with-deps chromium
+      - working-directory: dashboard-ui
+        run: MOCK_SERVER_BIN="$GITHUB_WORKSPACE/target/release/mock-server" CI=1 npx playwright test
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dashboard-browser-report
+          path: |
+            dashboard-ui/playwright-report/
+            dashboard-ui/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   conformance:
     # MockServer's own suites T1–T5, unmodified, against the release binary (target `rs-process`). JDK 17 and Maven
