@@ -8,8 +8,9 @@ cd "$(dirname "$0")"
 # Every package of the lockfile against deny.toml's licence allowlist, before npm fetches one (scripts/licences.mjs).
 node scripts/licences.mjs
 # The Benchmarks page generator's own tests: every figure on the page is read from the results, none typed by hand
-# (scripts/benchmarks.mjs; the build's prebuild runs its check on the committed results itself).
-node --test scripts/benchmarks.test.mjs
+# (scripts/benchmarks.mjs; the build's prebuild runs its check on the committed results itself). They expect the
+# default base: a release's site built under /mock-server/<x.y>/ (site/versions/build.sh) must not change them.
+SITE_BASE= node --test scripts/benchmarks.test.mjs
 # npm's cache stays in the repository's target/ (SITE_NPM_CACHE overrides), never in the source tree or a home directory.
 npm ci --ignore-scripts --no-audit --no-fund --no-update-notifier --cache "${SITE_NPM_CACHE:-../target/site/npm-cache}" --loglevel=error
 # The diagram plugin's tests: a ```mermaid block is drawn as a themed inline SVG, and one without an accTitle or that

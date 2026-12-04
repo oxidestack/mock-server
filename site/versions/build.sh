@@ -23,6 +23,9 @@ build() {
 		echo "site-versions: $tag's site does not read SITE_BASE, so it cannot be served under $base" >&2
 		exit 1
 	}
+	# A tree from before the generator's tests ran at the default base (v9.2.0) ran them under the version's base,
+	# where they fail; run them as a later tree does. The tests ship nothing: the built pages are the tag's own.
+	sed -i 's|^node --test scripts/benchmarks.test.mjs$|SITE_BASE= node --test scripts/benchmarks.test.mjs|' "$tree/site/build.sh"
 	SITE_BASE=$base SITE_REF=$tag sh "$tree/site/build.sh"
 	rm -rf "$out"
 	mkdir -p "$(dirname "$out")"
