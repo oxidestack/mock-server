@@ -1045,6 +1045,406 @@ case("dash-openapi-350", [setup("openapi", lambda port: put(port, "/mockserver/o
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Many calls timed as one step: expectations by the ten thousand, a long request log.
+
+def _decoded(data):
+    try:
+        return json.loads(data)
+    except ValueError:
+        return data.decode("utf-8", "replace")
+
+
+def many(requests, keep=True):
+    """A measured step of many calls in order on one keep-alive connection. `requests()` gives (method, path, body,
+    content_type) tuples, built once and shared by the two servers. The step's status counts the answers by status
+    (`201x10000`), its time is the whole sequence's; with `keep`, its body lists every answer's status and body for
+    the comparison."""
+    cache = {}
+
+    def run(port, timeout):
+        if "r" not in cache:
+            cache["r"] = list(requests())
+        t0 = time.monotonic()
+        deadline = t0 + timeout
+        conn, counts, answers = None, collections.Counter(), []
+        try:
+            for method, path, body, ctype in cache["r"]:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return Answer("TIMEOUT", time.monotonic() - t0, error="timeout")
+                if conn is None:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=max(0.5, left))
+                headers = {"Host": "localhost:1080", "Accept": "application/json"}
+                if body is not None:
+                    headers["Content-Type"] = ctype
+                elif method in ("PUT", "POST"):
+                    headers["Content-Length"] = "0"
+                try:
+                    conn.request(method, path, body=body, headers=headers)
+                    r = conn.getresponse()
+                    data = r.read()
+                except socket.timeout:
+                    return Answer("TIMEOUT", time.monotonic() - t0, error="timeout")
+                except (OSError, http.client.HTTPException) as e:
+                    return Answer("ERROR", time.monotonic() - t0, error=f"{type(e).__name__}: {e}")
+                if r.will_close:
+                    conn.close()
+                    conn = None
+                counts[r.status] += 1
+                if keep:
+                    answers.append([r.status, _decoded(data)])
+        finally:
+            if conn is not None:
+                conn.close()
+        status = ",".join(f"{s}x{n}" for s, n in sorted(counts.items()))
+        return Answer(status, time.monotonic() - t0, jbytes(answers) if keep else b"")
+    return run
+
+
+def synth_expectation(i, priority=None, times=None, ttl=None):
+    """A typical REST expectation: method, path, query parameter and header matchers, a JSON response of about
+    300 bytes; its id `exp-<i>` so it can be updated by id."""
+    e = {"id": f"exp-{i}",
+         "httpRequest": {"method": ["GET", "POST", "PUT", "DELETE"][i % 4], "path": f"/api/r{i % 100}/item{i}",
+                         "queryStringParameters": {"page": [str(i % 5)]},
+                         "headers": {"Accept": ["application/json"]}},
+         "httpResponse": {"statusCode": 200, "headers": {"Content-Type": ["application/json"]},
+                          "body": {"id": i, "name": WORDS[i % 12], "tags": WORDS[:i % 5], "price": i * 0.25,
+                                   "note": "n" * 160}}}
+    if priority is not None:
+        e["priority"] = priority
+    if times is not None:
+        e["times"] = times
+    if ttl is not None:
+        e["timeToLive"] = ttl
+    return e
+
+
+def expectation_probe(i):
+    """The request expectation `i` matches."""
+    return ["GET", "POST", "PUT", "DELETE"][i % 4], f"/api/r{i % 100}/item{i}?page={i % 5}", None, None
+
+
+def matching_probes(n, name="match"):
+    """500 requests to the expectations created last (each scans all the others first at equal priority), 300
+    spread over all of them, 200 that match none."""
+    def gen():
+        out = [expectation_probe(i) for i in range(n - 1, max(-1, n - 501), -1)]
+        out += [expectation_probe(i) for i in range(0, n, max(1, n // 300))][:300]
+        out += [("GET", f"/api/r{i % 100}/missing{i}?page=0", None, None) for i in range(200)]
+        return out
+    return Step(name, run=many(gen))
+
+
+def expectations_array(n, **kw):
+    return lambda: jbytes([synth_expectation(i, **kw) for i in range(n)])
+
+
+def update_by_id_step(n):
+    def body():
+        out = []
+        for i in range(0, n, max(1, n // 1000)):
+            e = synth_expectation(i)
+            e["httpResponse"]["body"]["name"] = "updated"
+            out.append(e)
+        return jbytes(out)
+    return Step("update-by-id", "PUT", "/mockserver/expectation", body)
+
+
+def expectation_lifecycle_steps(n):
+    """Matching with all n active, retrieve, update a thousand by id, clear by two filters, retrieve, reset."""
+    return [matching_probes(n), retrieve_step(), update_by_id_step(n),
+            Step("clear-by-method", "PUT", "/mockserver/clear?type=expectations", lambda: jbytes({"method": "DELETE"})),
+            Step("clear-by-path", "PUT", "/mockserver/clear?type=expectations",
+                 lambda: jbytes({"path": "/api/r7/item7"})),
+            Step("retrieve-after", "PUT", "/mockserver/retrieve?type=active_expectations&format=json"),
+            Step("reset", "PUT", "/mockserver/reset", compare="status")]
+
+
+# maxExpectations defaults to at most 15000 on both servers; the tens-of-thousands cases lift it as a user with that
+# many has to. The default-cap case measures the eviction instead.
+MANY_EXPECTATIONS = {"MOCKSERVER_MAX_EXPECTATIONS": "100000"}
+for n in (20000, 50000):
+    case(f"expectations-one-call-{n}",
+         [Step("create", "PUT", "/mockserver/expectation", expectations_array(n))] + expectation_lifecycle_steps(n),
+         f"{n} expectations in one PUT, then match, retrieve, update by id, clear by filter, reset",
+         env={**MANY_EXPECTATIONS, **BIG_BODY})
+case("expectations-many-calls-10000",
+     [Step("create", run=many(lambda: [("PUT", "/mockserver/expectation", jbytes(synth_expectation(i)),
+                                        "application/json") for i in range(10000)]))]
+     + expectation_lifecycle_steps(10000),
+     "10000 expectations one PUT each, then match, retrieve, update by id, clear by filter, reset",
+     env=MANY_EXPECTATIONS)
+case("expectations-batches-200x100",
+     [Step("create", run=many(lambda: [("PUT", "/mockserver/expectation",
+                                        jbytes([synth_expectation(i) for i in range(b * 100, b * 100 + 100)]),
+                                        "application/json") for b in range(200)], keep=False)),
+      matching_probes(20000), retrieve_step()],
+     "20000 expectations in 200 PUTs of 100, then match and retrieve", env=MANY_EXPECTATIONS)
+case("expectations-default-cap-20000",
+     [Step("create", "PUT", "/mockserver/expectation", expectations_array(20000)), retrieve_step(),
+      matching_probes(20000)],
+     "20000 expectations in one PUT under the default maxExpectations (eviction)", env=BIG_BODY)
+case("expectations-priority-times-ttl-20000",
+     [Step("create", "PUT", "/mockserver/expectation",
+           lambda: jbytes([synth_expectation(i, priority=i % 10, times={"remainingTimes": 1 + i % 2, "unlimited": False},
+                                             ttl={"timeUnit": "HOURS", "timeToLive": 1, "unlimited": False})
+                           for i in range(20000)])),
+      matching_probes(20000), matching_probes(20000, "match-again"), retrieve_step(),
+      Step("clear-by-path", "PUT", "/mockserver/clear?type=expectations", lambda: jbytes({"path": "/api/r7/item7"})),
+      Step("reset", "PUT", "/mockserver/reset", compare="status")],
+     "20000 expectations with priorities, remainingTimes 1-2 and timeToLive; matching twice uses them up",
+     env={**MANY_EXPECTATIONS, **BIG_BODY})
+
+
+def log_traffic(n):
+    """n requests in order: even ones GET (matched by the catch-all expectation), odd ones POST with a 1 KB JSON
+    body (matched by none)."""
+    def gen():
+        out = []
+        for i in range(n):
+            if i % 2 == 0:
+                out.append(("GET", f"/api/r{i % 100}/item{i}?page={i % 5}", None, None))
+            else:
+                out.append(("POST", f"/api/r{i % 100}/item{i}", jbytes({"id": i, "name": WORDS[i % 12],
+                                                                         "items": list(range(i % 20)),
+                                                                         "note": "p" * 900}), "application/json"))
+        return out
+    return gen
+
+
+def log_steps(n):
+    def seq(idx):
+        return lambda: jbytes({"httpRequests": [{"method": "GET" if i % 2 == 0 else "POST",
+                                                 "path": f"/api/r{i % 100}/item{i}"} for i in idx]})
+    per_r8 = len(range(8, n, 100))
+    retrieve = "/mockserver/retrieve?type="
+    return [
+        Step("expectation", "PUT", "/mockserver/expectation",
+             lambda: jbytes({"httpRequest": {"method": "GET", "path": "/api/.*"},
+                             "httpResponse": {"statusCode": 200, "body": "ok"}})),
+        Step("record", run=many(log_traffic(n), keep=False)),
+        Step("requests-json", "PUT", retrieve + "requests&format=json"),
+        Step("requests-log-entries", "PUT", retrieve + "requests&format=log_entries"),
+        Step("requests-java", "PUT", retrieve + "requests&format=java"),
+        Step("request-responses", "PUT", retrieve + "request_responses&format=json"),
+        Step("logs", "PUT", retrieve + "logs"),
+        Step("requests-filtered", "PUT", retrieve + "requests&format=json", lambda: jbytes({"path": "/api/r8/.*"})),
+        Step("verify-hit", "PUT", "/mockserver/verify",
+             lambda: jbytes({"httpRequest": {"path": f"/api/r{(n - 2) % 100}/item{n - 2}"}, "times": {"atLeast": 1}})),
+        Step("verify-count", "PUT", "/mockserver/verify",
+             lambda: jbytes({"httpRequest": {"method": "GET", "path": "/api/r8/.*"},
+                             "times": {"atLeast": per_r8, "atMost": per_r8}})),
+        Step("verify-miss", "PUT", "/mockserver/verify",
+             lambda: jbytes({"httpRequest": {"path": "/never/sent"}, "times": {"atLeast": 1}})),
+        Step("sequence-first", "PUT", "/mockserver/verifySequence", seq([0, 1, 2])),
+        Step("sequence-last", "PUT", "/mockserver/verifySequence", seq([n - 3, n - 2, n - 1])),
+        Step("sequence-miss", "PUT", "/mockserver/verifySequence", seq([n - 1, n - 2])),
+        Step("clear-log-by-path", "PUT", "/mockserver/clear?type=log", lambda: jbytes({"path": "/api/r8/.*"})),
+        Step("requests-after-clear", "PUT", retrieve + "requests&format=json", lambda: jbytes({"path": "/api/r8/.*"})),
+        Step("reset", "PUT", "/mockserver/reset", compare="status"),
+    ]
+
+
+case("log-30000", log_steps(30000), "30000 requests logged (default maxLogEntries), then every retrieve format, "
+     "verify, verifySequence, clear by filter, reset")
+case("log-100000", log_steps(100000), "100000 requests logged, past the default maxLogEntries (250000 entries)")
+case("log-evict-20000", log_steps(60000), "60000 requests logged under maxLogEntries 20000 (eviction)",
+     env={"MOCKSERVER_MAX_LOG_ENTRIES": "20000"})
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Multi-megabyte bodies against body matchers, templates and OpenAPI validation.
+
+def big_items(n, broken=False):
+    """n records of about 220 bytes each; `broken` changes only the last one (id, price type), so a matcher has to
+    read to the end to tell."""
+    items = []
+    for i in range(n):
+        items.append({"id": i, "sku": f"SKU-{i:08d}", "name": f"{WORDS[i % 12]} {WORDS[(i * 7) % 12]}",
+                      "price": round(i * 0.37 % 1000, 2), "active": i % 3 != 0, "tags": WORDS[i % 5:i % 5 + 3],
+                      "address": {"street": f"{i} Main St", "city": WORDS[i % 12].title(), "zip": f"{i % 100000:05d}",
+                                  "country": ["US", "DE", "KZ"][i % 3]}})
+    if broken:
+        items[-1]["id"] = -1
+        items[-1]["price"] = "free"
+    return items
+
+
+BIG_N = 20000  # about 4 MB of JSON, 5.5 MB of XML
+
+
+def big_json(broken=False, version="1"):
+    return {"meta": {"version": version, "count": BIG_N, "source": "scale"}, "items": big_items(BIG_N, broken)}
+
+
+def _cached(fn):
+    """fn's value, computed on the first call."""
+    cache = {}
+
+    def get():
+        if "v" not in cache:
+            cache["v"] = fn()
+        return cache["v"]
+    return get
+
+
+def big_json_bytes(**kw):
+    return _cached(lambda: jbytes(big_json(**kw)))
+
+
+def big_xml(broken=False):
+    parts = ['<?xml version="1.0" encoding="UTF-8"?><catalog version="1">']
+    for it in big_items(BIG_N, broken):
+        a = it["address"]
+        parts.append(f'<item id="{it["id"]}"><sku>{it["sku"]}</sku><name>{it["name"]}</name>'
+                     f'<price>{it["price"]}</price><active>{str(it["active"]).lower()}</active>'
+                     f'<tags>{"".join(f"<tag>{t}</tag>" for t in it["tags"])}</tags>'
+                     f'<address><street>{a["street"]}</street><city>{a["city"]}</city><zip>{a["zip"]}</zip>'
+                     f'<country>{a["country"]}</country></address></item>')
+    parts.append("</catalog>")
+    return "".join(parts)
+
+
+ITEM_SCHEMA = {"type": "object", "required": ["id", "sku", "name", "price", "active"], "properties": {
+    "id": {"type": "integer", "minimum": 0}, "sku": {"type": "string", "pattern": "^SKU-[0-9]{8}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 64}, "price": {"type": "number", "minimum": 0},
+    "active": {"type": "boolean"}, "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
+    "address": {"type": "object", "required": ["street", "city"], "properties": {
+        "street": {"type": "string"}, "city": {"type": "string"}, "zip": {"type": "string", "pattern": "^[0-9]{5}$"},
+        "country": {"type": "string", "enum": ["US", "DE", "KZ"]}}}}}
+DOC_SCHEMA = {"type": "object", "required": ["meta", "items"], "properties": {
+    "meta": {"type": "object", "required": ["version"], "properties": {"version": {"type": "string"},
+                                                                       "count": {"type": "integer"}}},
+    "items": {"type": "array", "items": ITEM_SCHEMA}}}
+
+XML_SCHEMA = ('<?xml version="1.0" encoding="UTF-8"?><xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">'
+              '<xs:element name="catalog"><xs:complexType><xs:sequence>'
+              '<xs:element name="item" maxOccurs="unbounded"><xs:complexType><xs:sequence>'
+              '<xs:element name="sku" type="xs:string"/><xs:element name="name" type="xs:string"/>'
+              '<xs:element name="price" type="xs:decimal"/><xs:element name="active" type="xs:boolean"/>'
+              '<xs:element name="tags"><xs:complexType><xs:sequence>'
+              '<xs:element name="tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>'
+              '</xs:complexType></xs:element>'
+              '<xs:element name="address"><xs:complexType><xs:sequence>'
+              '<xs:element name="street" type="xs:string"/><xs:element name="city" type="xs:string"/>'
+              '<xs:element name="zip" type="xs:string"/><xs:element name="country" type="xs:string"/>'
+              '</xs:sequence></xs:complexType></xs:element>'
+              '</xs:sequence><xs:attribute name="id" type="xs:nonNegativeInteger" use="required"/>'
+              '</xs:complexType></xs:element></xs:sequence>'
+              '<xs:attribute name="version" type="xs:string"/></xs:complexType></xs:element></xs:schema>')
+
+
+def body_matcher_case(matcher, hit, miss, ctype="application/json"):
+    """An expectation with one body matcher; a multi-megabyte request it matches, one it does not (logged with
+    the reason), then the request log holding both retrieved."""
+    return [Step("expectation", "PUT", "/mockserver/expectation",
+                 lambda: jbytes({"httpRequest": {"method": "POST", "path": "/big", "body": matcher()},
+                                 "httpResponse": {"statusCode": 200, "body": "matched"}})),
+            Step("match", "POST", "/big", hit, content_type=ctype),
+            Step("miss", "POST", "/big", miss, content_type=ctype, compare="status"),
+            Step("requests", "PUT", "/mockserver/retrieve?type=requests&format=json")]
+
+
+
+
+BIG_XML = _cached(lambda: big_xml().encode())
+BIG_XML_BROKEN = _cached(lambda: big_xml(broken=True).encode())
+
+case("body-json-partial-5mb",
+     body_matcher_case(lambda: {"type": "JSON", "json": {"meta": {"version": "1"}}, "matchType": "ONLY_MATCHING_FIELDS"},
+                       big_json_bytes(), big_json_bytes(version="2")),
+     "JSON matcher ONLY_MATCHING_FIELDS (a small subset) against a 4 MB body", env=BIG_BODY)
+case("body-json-strict-5mb",
+     body_matcher_case(lambda: {"type": "JSON", "json": big_json(), "matchType": "STRICT"},
+                       big_json_bytes(), big_json_bytes(broken=True)),
+     "JSON matcher STRICT with the whole 4 MB document", env=BIG_BODY)
+case("body-json-schema-5mb",
+     body_matcher_case(lambda: {"type": "JSON_SCHEMA", "jsonSchema": DOC_SCHEMA},
+                       big_json_bytes(), big_json_bytes(broken=True)),
+     "JSON Schema matcher against a 4 MB body, 20000 items", env=BIG_BODY)
+case("body-jsonpath-5mb",
+     body_matcher_case(lambda: {"type": "JSON_PATH", "jsonPath": f"$.items[?(@.id == {BIG_N - 1})]"},
+                       big_json_bytes(), big_json_bytes(broken=True)),
+     "JSONPath filter over a 4 MB body", env=BIG_BODY)
+case("body-string-exact-5mb",
+     body_matcher_case(lambda: {"type": "STRING", "string": big_json_bytes()().decode()},
+                       big_json_bytes(), big_json_bytes(broken=True), ctype="text/plain"),
+     "exact string matcher with the whole 4 MB text", env=BIG_BODY)
+case("body-xpath-5mb",
+     body_matcher_case(lambda: {"type": "XPATH", "xpath": f"/catalog/item[@id='{BIG_N - 1}']/name"},
+                       BIG_XML, BIG_XML_BROKEN, ctype="application/xml"),
+     "XPath over a 5.5 MB XML body", env=BIG_BODY)
+case("body-xml-exact-5mb",
+     body_matcher_case(lambda: {"type": "XML", "xml": BIG_XML().decode()}, BIG_XML, BIG_XML_BROKEN,
+                       ctype="application/xml"),
+     "XML matcher with the whole 5.5 MB document", env=BIG_BODY)
+case("body-xml-schema-5mb",
+     body_matcher_case(lambda: {"type": "XML_SCHEMA", "xmlSchema": XML_SCHEMA}, BIG_XML, BIG_XML_BROKEN,
+                       ctype="application/xml"),
+     "XML Schema matcher against a 5.5 MB body", env=BIG_BODY)
+
+
+def template_case(kind, template):
+    return [Step("expectation", "PUT", "/mockserver/expectation",
+                 lambda: jbytes({"httpRequest": {"method": "POST", "path": "/tpl"},
+                                 "httpResponseTemplate": {"templateType": kind, "template": template}})),
+            Step("render", "POST", "/tpl", big_json_bytes()),
+            Step("render-again", "POST", "/tpl", big_json_bytes())]
+
+
+case("template-velocity-json-5mb",
+     template_case("VELOCITY", '#set($j = $json.parse($request.body)){"statusCode": 200, "body": '
+                               '"$j.items.size() $j.items[19999].sku $j.meta.version"}'),
+     "Velocity template parsing a 4 MB request body", env=BIG_BODY)
+case("template-velocity-echo-5mb",
+     template_case("VELOCITY", '{"statusCode": 200, "body": "$request.body.length()"}'),
+     "Velocity template reading a 4 MB request body", env=BIG_BODY)
+case("template-mustache-jsonpath-5mb",
+     template_case("MUSTACHE", '{"statusCode": 200, "body": "{{#jsonPath}}$.items[19999].sku{{/jsonPath}}'
+                               '{{jsonPathResult}}"}'),
+     "Mustache template with a JSONPath over a 4 MB request body", env=BIG_BODY)
+
+
+def bulk_spec():
+    """synth_openapi(2000)'s 1 MB of operations and schemas, plus /bulk whose request and response bodies are the
+    multi-megabyte document."""
+    spec = synth_openapi(2000)
+    spec.pop("servers")
+    spec["components"]["schemas"]["Item"] = ITEM_SCHEMA
+    spec["components"]["schemas"]["Doc"] = {**DOC_SCHEMA, "properties": {
+        **DOC_SCHEMA["properties"], "items": {"type": "array", "items": {"$ref": "#/components/schemas/Item"}}}}
+    doc = {"application/json": {"schema": {"$ref": "#/components/schemas/Doc"}}}
+    spec["paths"]["/bulk"] = {
+        "post": {"operationId": "bulkCreate", "requestBody": {"required": True, "content": doc},
+                 "responses": {"201": {"description": "created"}}},
+        "get": {"operationId": "bulkList", "responses": {"200": {"description": "ok", "content": doc}}}}
+    return json.dumps(spec, separators=(",", ":"))
+
+
+BULK_SPEC = _cached(bulk_spec)
+
+case("openapi-validate-request-5mb",
+     [Step("expectation", "PUT", "/mockserver/expectation",
+           lambda: jbytes({"httpRequest": {"specUrlOrPayload": BULK_SPEC(), "operationId": "bulkCreate"},
+                           "httpResponse": {"statusCode": 201, "body": "created"}})),
+      Step("match", "POST", "/bulk", big_json_bytes()),
+      Step("miss", "POST", "/bulk", big_json_bytes(broken=True), compare="status"),
+      Step("requests", "PUT", "/mockserver/retrieve?type=requests&format=json")],
+     "an OpenAPI operation matcher (1 MB spec) against 4 MB request bodies", env=BIG_BODY)
+case("openapi-validate-response-5mb",
+     [Step("expectation", "PUT", "/mockserver/expectation",
+           lambda: jbytes({"httpRequest": {"specUrlOrPayload": BULK_SPEC(), "operationId": "bulkList"},
+                           "httpResponse": {"statusCode": 200, "headers": {"Content-Type": ["application/json"]},
+                                            "body": big_json()}})),
+      Step("respond", "GET", "/bulk"),
+      Step("respond-again", "GET", "/bulk"),
+      Step("logs", "PUT", "/mockserver/retrieve?type=logs", compare="status")],
+     "openAPIResponseValidation of a 4 MB mock response against a 1 MB spec",
+     env={**BIG_BODY, "MOCKSERVER_OPENAPI_RESPONSE_VALIDATION": "true"})
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # Docker.
 
 def log(msg):
@@ -1440,8 +1840,17 @@ def main():
     p.add_argument("--dir", default=os.environ.get("SCALE_DIR", DEFAULT_DIR), help="inputs cache, answers, results")
     p.add_argument("--keep-answers", action="store_true", help="write each answer body under DIR/answers/")
     p.add_argument("--json", default=None, help="write the results as JSON to this file")
+    p.add_argument("--openapi-file", default=None,
+                   help="add the case `openapi-file`: this file, a PUT /mockserver/openapi body, imported as the "
+                        "dashboard does (`includeLoadProblems=true`), then retrieved; for a spec that cannot be "
+                        "committed")
     ARGS = p.parse_args()
     ARGS.sides = ["java", "rs"] if ARGS.side == "both" else [ARGS.side]
+    if ARGS.openapi_file:
+        path = ARGS.openapi_file
+        case("openapi-file", [Step("import", "PUT", "/mockserver/openapi?includeLoadProblems=true",
+                                   lambda: open(path, "rb").read()), retrieve_step()],
+             f"PUT /openapi with {os.path.basename(path)}", env=BIG_BODY)
 
     if ARGS.list:
         for n, (_, note) in CASES.items():

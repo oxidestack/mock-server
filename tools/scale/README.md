@@ -83,6 +83,28 @@ dashboards open and idle for 10 s, and a 20000-request load run with none, one o
 the count of answers per status class, so the two servers are compared on it; its `info` column carries the rate and,
 for dashboard sessions, the frames pushed per dashboard per second and the largest frame.
 
+The state the control plane accumulates, at size:
+
+- **Expectations by the ten thousand** (`expectations-`): 20000 and 50000 created in one `PUT`, 10000 in one
+  `PUT` each, 20000 in 200 `PUT`s of 100; then 1000 requests matched with all of them active (500 to the ones
+  created last, which every other is tried before, 300 spread, 200 that match none), retrieve, a thousand updated
+  by id, clear by two filters, reset. Variants run under the default `maxExpectations` (eviction) and with
+  priorities, `remainingTimes` and `timeToLive`.
+- **A long request log** (`log-`): 30000 and 100000 requests recorded (half matched, half `POST`s with a 1 KB body
+  matched by none), the last past the default `maxLogEntries`, and 60000 under `maxLogEntries` 20000; then retrieve
+  in every type and format, retrieve by filter, `verify` (a hit, a count, a miss), `verifySequence` (first, last,
+  out of order), clear by filter, reset.
+- **Multi-megabyte bodies** (`body-`, `template-`, `openapi-validate-`): a 4 MB JSON and a 5.5 MB XML document of
+  20000 records against the JSON (partial and strict), JSON Schema, JSONPath, string, XPath, XML and XML Schema
+  matchers, a request each that matches and one that differs only in its last record; Velocity and Mustache
+  templates over such a request; an OpenAPI operation matcher and `openAPIResponseValidation` with a 1 MB spec.
+
+A step that is a sequence of calls (`many` in `scale.py`) is timed as a whole; its status counts the answers by
+status (`201x10000`) and the comparison takes every answer.
+
+`--openapi-file <path>` adds the case `openapi-file`: the file, a `PUT /mockserver/openapi` body, imported as the
+dashboard's Import does. It measures a spec that cannot be committed; nothing of it is written to the repository.
+
 Adding a case: a list of `Step`s registered with `case(...)` in `scale.py`; a step's body is a callable, built once
 per case and shared by the two servers. A step with `run` is a callable instead of one request: `setup(...)` runs it
 unmeasured, a measured one returns the answer (`h2load`, `dash_session`, `timed_calls`, `mcp_calls`). `case(...)`
