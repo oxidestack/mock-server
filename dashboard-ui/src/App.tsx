@@ -1,22 +1,43 @@
-import { onMount } from 'solid-js';
+import { createMemo, onCleanup, onMount, Show } from 'solid-js';
 import { AppBar } from './shell/AppBar.tsx';
+import { ConnectionBanners, ConnectionChip } from './shell/Connection.tsx';
+import { FeedContext } from './shell/feedContext.ts';
+import { acquire, type Feed, release } from './shell/feeds.ts';
 import { ShortcutsDialog } from './shell/ShortcutsDialog.tsx';
 import { startShortcuts } from './shell/shortcuts.ts';
+import { activeBase } from './shell/target.ts';
 import { Toasts } from './shell/Toasts.tsx';
 import { ViewHost } from './shell/ViewHost.tsx';
 
-/** The app shell: the bar, the view area, the toasts and the dialogs mounted once. */
+/** The app shell: the bar, the banners, the view area, the toasts and the dialogs mounted once. */
 export function App() {
+  // The active target's feed; everything under the bar is created anew when the target changes, so no state leaks
+  // from one server to another.
+  const feed = createMemo<Feed>((previous) => {
+    const base = activeBase();
+    if (previous?.base === base) return previous;
+    const next = acquire(base);
+    if (previous !== undefined) release(previous.base);
+    return next;
+  });
+  onCleanup(() => release(feed().base));
   onMount(() => {
     startShortcuts();
     performance.mark('shell-ready');
   });
   return (
     <>
-      <AppBar />
-      <main class="view-area">
-        <ViewHost />
-      </main>
+      <AppBar controls={<ConnectionChip feed={feed()} />} />
+      <Show when={feed()} keyed>
+        {(current) => (
+          <FeedContext.Provider value={current}>
+            <ConnectionBanners feed={current} />
+            <main class="view-area">
+              <ViewHost />
+            </main>
+          </FeedContext.Provider>
+        )}
+      </Show>
       <Toasts />
       <ShortcutsDialog />
     </>

@@ -4,7 +4,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,33 +64,98 @@ function startProxy(target: string, prefix: string): Promise<Server> {
     upstream.on('error', () => outgoing.writeHead(502).end());
     incoming.pipe(upstream);
   });
+  // WebSocket upgrades: the prefix stripped, then the bytes piped both ways.
+  const upgraded = new Set<{ destroy(): void }>();
+  proxy.on('close', () => upgraded.forEach((socket) => socket.destroy()));
+  proxy.on('upgrade', (incoming, socket, head) => {
+    upgraded.add(socket);
+    const url = incoming.url ?? '/';
+    if (!url.startsWith(prefix + '/')) {
+      socket.destroy();
+      return;
+    }
+    const { hostname, port } = new URL(target);
+    const upstream = connect(Number(port), hostname, () => {
+      const lines = [`${incoming.method} ${url.slice(prefix.length)} HTTP/1.1`];
+      for (let i = 0; i < incoming.rawHeaders.length; i += 2) lines.push(`${incoming.rawHeaders[i]}: ${incoming.rawHeaders[i + 1]}`);
+      upstream.write(lines.join('\r\n') + '\r\n\r\n');
+      upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    upgraded.add(upstream);
+    upstream.on('error', () => socket.destroy());
+    socket.on('error', () => upstream.destroy());
+  });
   return new Promise((resolve) => proxy.listen(0, '127.0.0.1', () => resolve(proxy)));
 }
 
-export const test = base.extend<{ prefixProxy: PrefixProxy }, { server: MockServer }>({
-  server: [
-    async ({}, use) => {
-      const port = await freePort();
-      const origin = `http://127.0.0.1:${port}`;
-      // A working directory of its own: the server writes its CA certificate there.
-      const cwd = mkdtempSync(join(tmpdir(), 'mock-server-dashboard-'));
-      // MOCK_SERVER_DASHBOARD_DIST=<dir>: a binary built without an embedded dashboard serves <dir> from its working
-      // directory, so trying a change to the UI takes `npm run build`, not a cargo build.
-      const dist = process.env.MOCK_SERVER_DASHBOARD_DIST;
-      if (dist) {
-        mkdirSync(join(cwd, 'org', 'mockserver'), { recursive: true });
-        symlinkSync(resolve(dist), join(cwd, 'org', 'mockserver', 'dashboard'));
-      }
-      const child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
+export interface OwnServer extends MockServer {
+  /** stops the process; the port stays the server's */
+  stop(): Promise<void>;
+  /** starts it again on the same port, with a fresh state */
+  start(): Promise<void>;
+  cwd: string;
+}
+
+/** A mock-server process on a free port, in a working directory of its own (it writes its CA certificate there). */
+export async function startServer(): Promise<OwnServer> {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const cwd = mkdtempSync(join(tmpdir(), 'mock-server-dashboard-'));
+  // MOCK_SERVER_DASHBOARD_DIST=<dir>: a binary built without an embedded dashboard serves <dir> from its working
+  // directory, so trying a change to the UI takes `npm run build`, not a cargo build.
+  const dist = process.env.MOCK_SERVER_DASHBOARD_DIST;
+  if (dist) {
+    mkdirSync(join(cwd, 'org', 'mockserver'), { recursive: true });
+    symlinkSync(resolve(dist), join(cwd, 'org', 'mockserver', 'dashboard'));
+  }
+  let child: ChildProcess | undefined;
+  const server: OwnServer = {
+    origin,
+    cwd,
+    async start() {
+      child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
         cwd,
         stdio: ['ignore', 'ignore', 'inherit'],
       });
+      await untilReady(origin, child);
+    },
+    async stop() {
+      const running = child;
+      child = undefined;
+      if (running === undefined || running.exitCode !== null) return;
+      const exited = new Promise((done) => running.once('exit', done));
+      running.kill();
+      await exited;
+    },
+  };
+  await server.start();
+  return server;
+}
+
+/** Stops `server` and removes its working directory. */
+async function dispose(server: OwnServer): Promise<void> {
+  await server.stop();
+  rmSync(server.cwd, { recursive: true, force: true });
+}
+
+export const test = base.extend<{ prefixProxy: PrefixProxy; ownServer: OwnServer }, { server: MockServer }>({
+  ownServer: async ({}, use) => {
+    const server = await startServer();
+    try {
+      await use(server);
+    } finally {
+      await dispose(server);
+    }
+  },
+  server: [
+    async ({}, use) => {
+      const server = await startServer();
       try {
-        await untilReady(origin, child);
-        await use({ origin });
+        await use({ origin: server.origin });
       } finally {
-        child.kill();
-        rmSync(cwd, { recursive: true, force: true });
+        await dispose(server);
       }
     },
     { scope: 'worker' },
@@ -100,7 +165,10 @@ export const test = base.extend<{ prefixProxy: PrefixProxy }, { server: MockServ
     const proxy = await startProxy(server.origin, prefix);
     const { port } = proxy.address() as AddressInfo;
     await use({ base: `http://127.0.0.1:${port}${prefix}`, prefix });
-    await new Promise((resolve) => proxy.close(resolve));
+    const closed = new Promise((resolve) => proxy.close(resolve));
+    proxy.closeAllConnections();
+    proxy.emit('close');
+    await closed;
   },
 });
 
