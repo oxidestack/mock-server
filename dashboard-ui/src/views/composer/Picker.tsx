@@ -14,6 +14,11 @@ export function actionSummary(facts: ExpectationFacts): string {
   const record = typeof action === 'object' && action !== null ? (action as Record<string, unknown>) : {};
   if (facts.action === 'httpResponse') return String(record.statusCode ?? 200);
   if (facts.action === 'httpForward') return `→ ${String(record.host ?? '')}:${String(record.port ?? '')}`;
+  if (facts.action === 'dnsResponse') {
+    const answers = Array.isArray(record.answerRecords) ? record.answerRecords : [];
+    const first = answers[0] as Record<string, unknown> | undefined;
+    return first === undefined ? String(record.responseCode ?? '') : `→ ${String(first.value ?? '')}`;
+  }
   return facts.action;
 }
 

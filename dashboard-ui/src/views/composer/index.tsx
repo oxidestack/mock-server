@@ -21,6 +21,7 @@ import {
   writeQuick,
 } from '../../lib/mockForm.ts';
 import { EMPTY_EXTRAS, type Extras as ExtrasForm, extrasProblem, readExtras, writeExtras } from '../../lib/mockExtras.ts';
+import { dnsProblem, type DnsForm, grpcPath, type Kind, KINDS, kindOf, readDns, writeDns } from '../../lib/kinds.ts';
 import type { ExpectationFacts } from '../../lib/rows.ts';
 import { readFormat } from '../../lib/importing.ts';
 import { type ReadableError, readableError } from '../../lib/serverError.ts';
@@ -33,6 +34,7 @@ import { session } from '../../shell/store.ts';
 import { Advanced } from './Advanced.tsx';
 import { Extras } from './Extras.tsx';
 import { Playground, TryIt } from './MatcherTools.tsx';
+import { DnsEditor, GrpcPanel, McpTools } from './Kinds.tsx';
 import { Picker } from './Picker.tsx';
 import { Quick } from './Quick.tsx';
 import { Review } from './Review.tsx';
@@ -66,6 +68,8 @@ export default function Mocks() {
   const [quick, setQuick] = createSignal<QuickForm>({ ...EMPTY_QUICK });
   const [advanced, setAdvanced] = createSignal<AdvancedForm>({ ...EMPTY_ADVANCED });
   const [extras, setExtras] = createSignal<ExtrasForm>(structuredClone(EMPTY_EXTRAS));
+  const [kind, setKindSignal] = createSignal<Kind>('http');
+  const [dns, setDns] = createSignal<DnsForm>(readDns(undefined));
   const [saved, setSaved] = createSignal<Saved | undefined>();
   const [error, setError] = createSignal<ReadableError | undefined>();
   const [busy, setBusy] = createSignal(false);
@@ -85,7 +89,27 @@ export default function Mocks() {
     setQuick(readQuick(expectation).form);
     setAdvanced(readAdvanced(expectation).form);
     setExtras(readExtras(expectation).extras);
+    setDns(readDns(expectation));
+    // MCP is the HTTP form with the tools beside it: it stays chosen while HTTP mocks are picked
+    const loaded = kindOf(expectation);
+    setKindSignal((current) => (current === 'mcp' && loaded === 'http' ? 'mcp' : loaded));
     setError(undefined);
+  };
+  /** Choosing gRPC presets POST and a method path when there is none; leaving it undoes that. */
+  const setKind = (next: Kind) => {
+    const previous = kind();
+    if (next === previous) return;
+    if (next === 'dns' || previous === 'dns') {
+      // a DNS mock and an HTTP one share nothing but their id and limits
+      const keep: Json = {};
+      for (const key of ['id', 'priority', 'times', 'timeToLive']) if (mergeBase()?.[key] !== undefined) keep[key] = mergeBase()![key];
+      setMergeBase(Object.keys(keep).length === 0 ? undefined : keep);
+      setAdvanced(readAdvanced(undefined).form);
+      setExtras(readExtras(undefined).extras);
+      setDns(readDns(undefined));
+    } else if (next === 'grpc' && grpcPath(advanced().path) === undefined) setAdvanced((form) => ({ ...form, method: 'POST', path: '/package.Service/Method' }));
+    else if (previous === 'grpc' && grpcPath(advanced().path) !== undefined) setAdvanced((form) => ({ ...form, method: 'GET', path: '/' }));
+    setKindSignal(next);
   };
   /** Switching keeps every value: the draft so far becomes what the other form starts from. */
   const setMode = (next: Mode) => {
@@ -151,8 +175,9 @@ export default function Mocks() {
   };
 
   const stepsKept = () => readExtras(mergeBase()).stepsKept;
-  const draft = (): Json => (mode() === 'quick' ? writeQuick(quick(), mergeBase()) : writeExtras(extras(), writeAdvanced(advanced(), mergeBase()), stepsKept()));
-  const problem = () => (mode() === 'quick' ? quickProblem(quick()) : extras().steps.length > 0 ? extrasProblem(extras()) : (advancedProblem(advanced()) ?? extrasProblem(extras())));
+  const draft = (): Json =>
+    mode() === 'quick' ? writeQuick(quick(), mergeBase()) : kind() === 'dns' ? writeDns(dns(), mergeBase()) : writeExtras(extras(), writeAdvanced(advanced(), mergeBase()), stepsKept());
+  const problem = () => (mode() === 'quick' ? quickProblem(quick()) : kind() === 'dns' ? dnsProblem(dns()) : extras().steps.length > 0 ? extrasProblem(extras()) : (advancedProblem(advanced()) ?? extrasProblem(extras())));
   const save = async () => {
     setBusy(true);
     setError(undefined);
@@ -239,7 +264,7 @@ export default function Mocks() {
             {editingId() === undefined ? t('mocks.creating') : t('mocks.editing', { id: editingId()! })}
           </p>
           <div class="tabs" role="tablist" aria-label={t('mocks.mode')}>
-            <button type="button" role="tab" class="tab" aria-selected={mode() === 'quick'} onClick={() => setMode('quick')}>
+            <button type="button" role="tab" class="tab" aria-selected={mode() === 'quick'} disabled={kind() === 'dns'} title={kind() === 'dns' ? t('mocks.kind.quickHttpOnly') : undefined} onClick={() => setMode('quick')}>
               {t('mocks.mode.quick')}
             </button>
             <button type="button" role="tab" class="tab" aria-selected={mode() === 'advanced'} onClick={() => setMode('advanced')}>
@@ -263,9 +288,34 @@ export default function Mocks() {
               />
             }
           >
-            <Advanced form={advanced()} set={(patch) => setAdvanced((form) => ({ ...form, ...patch }))} base={feed.base} stepsReplace={extras().steps.length > 0 || stepsKept()} />
-            <Extras extras={extras()} set={(patch) => setExtras((form) => ({ ...form, ...patch }))} stepsKept={stepsKept()} />
-            <Show when={readAdv().preserved.length > 0}>
+            <div class="field-inline" role="radiogroup" aria-label={t('mocks.kind')}>
+              <span>{t('mocks.kind')}</span>
+              <For each={KINDS}>
+                {(k) => (
+                  <label class="field-inline">
+                    <input type="radio" name="mock-kind" checked={kind() === k} onChange={() => setKind(k)} />
+                    <span>{t(`mocks.kind.${k}`)}</span>
+                  </label>
+                )}
+              </For>
+              <button type="button" class="link-button" onClick={() => showPane('import')}>
+                {t('mocks.kind.import')}
+              </button>
+            </div>
+            <Show
+              when={kind() !== 'dns'}
+              fallback={<DnsEditor form={dns()} set={(patch) => setDns((form) => ({ ...form, ...patch }))} />}
+            >
+              <Show when={kind() === 'grpc'}>
+                <GrpcPanel base={feed.base} path={advanced().path} onPick={(m) => setAdvanced((form) => ({ ...form, method: 'POST', path: `/${m.service}/${m.method}` }))} />
+              </Show>
+              <Show when={kind() === 'mcp'}>
+                <McpTools base={feed.base} editing={editingId()} onEdit={(id) => void pick({ id, truncated: true })} />
+              </Show>
+              <Advanced form={advanced()} set={(patch) => setAdvanced((form) => ({ ...form, ...patch }))} base={feed.base} stepsReplace={extras().steps.length > 0 || stepsKept()} />
+              <Extras extras={extras()} set={(patch) => setExtras((form) => ({ ...form, ...patch }))} stepsKept={stepsKept()} />
+            </Show>
+            <Show when={kind() !== 'dns' && readAdv().preserved.length > 0}>
               <details class="preserved">
                 <summary>{t('mocks.adv.cannotExpress', { count: readAdv().preserved.length })}</summary>
                 <ul>
@@ -285,12 +335,14 @@ export default function Mocks() {
             <button type="button" class="button button-primary" disabled={busy() || problem() !== undefined} title={problem() === undefined ? undefined : t(problem()!)} onClick={() => void save()}>
               {editingId() === undefined ? t('mocks.register') : t('mocks.update')}
             </button>
+            <Show when={kind() !== 'dns'}>
             <button type="button" class="button" onClick={() => setTool('try')}>
               {t('mocks.try.open')}
             </button>
             <button type="button" class="button" onClick={() => setTool('play')}>
               {t('mocks.play.open')}
             </button>
+            </Show>
             <Show when={problem()}>{(key) => <span class="field-error">{t(key())}</span>}</Show>
           </div>
           <Show when={tool() === 'try'}>

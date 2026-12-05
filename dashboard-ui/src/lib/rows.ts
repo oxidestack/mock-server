@@ -207,8 +207,9 @@ export function expectationFacts(row: Row): ExpectationFacts | undefined {
   return {
     key: row.key,
     id: text(value.id) || row.key,
-    method: text(request.method),
-    path: text(request.path),
+    // a DNS mock shows its question: the record type where the method goes, the name where the path goes
+    method: typeof request.dnsName === 'string' ? `DNS ${text(request.dnsType)}`.trim() : text(request.method),
+    path: typeof request.dnsName === 'string' ? request.dnsName : text(request.path),
     action: ACTIONS.find((action) => value[action] !== undefined && value[action] !== null) ?? '',
     priority: typeof value.priority === 'number' ? value.priority : 0,
     value,
