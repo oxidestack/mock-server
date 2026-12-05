@@ -28,6 +28,7 @@ import { active, setSearch } from '../../shell/workspaces.ts';
 import { FilterBar } from './FilterBar.tsx';
 import { MismatchDialog } from './Mismatch.tsx';
 import { Panel } from './Panel.tsx';
+import { PressureBanner } from './Pressure.tsx';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
@@ -233,6 +234,7 @@ export default function LiveView() {
           </p>
         </Show>
         <Show when={data().error}>{(error) => <p class="banner banner-bad live-banner" role="alert">{t('live.filterRefused', { error: error() })}</p>}</Show>
+        <PressureBanner base={feed.base} />
       </div>
       <Show when={filtersOpen()}>
         <FilterBar showForwarded={showForwarded} setShowForwarded={setShowForwarded} />
