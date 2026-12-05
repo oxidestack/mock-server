@@ -1672,6 +1672,8 @@ def run_side(side, case_name, steps, sock):
             out["responsive"] = "yes" if a.status == 200 else f"no ({a.status})"
         else:
             out["responsive"] = "dead (OOM)" if out["oom"] else f"dead (exit {st.get('ExitCode')})"
+        if side == "java":
+            out["log_losses"] = container_log_losses(name)
         if ARGS.keep_answers:
             d = os.path.join(ARGS.dir, "answers", case_name)
             os.makedirs(d, exist_ok=True)
@@ -1706,6 +1708,39 @@ def normalise(v):
 
 def canon(v):
     return json.dumps(v, sort_keys=True, separators=(",", ":"))
+
+
+# The oracle's event log takes entries through a fixed ring drained by one logging thread; when they arrive faster
+# than it records them, or their bodies exceed the in-flight byte cap, it drops them and warns once per cause. A
+# dropped request is missing from retrieve and verify, so the answers that follow depend on thread timing. Our log
+# records synchronously and drops none.
+LOG_LOSS_WARNINGS = (("Log event ring buffer full", "ring full"),
+                     ("Log event in-flight byte budget reached", "in-flight bytes"))
+
+
+def log_losses(lines):
+    """The causes of dropped log events the oracle's log lines warn about, in the order first seen."""
+    found = []
+    for line in lines:
+        for marker, cause in LOG_LOSS_WARNINGS:
+            if marker in line and cause not in found:
+                found.append(cause)
+    return found
+
+
+def container_log_losses(name):
+    """`log_losses` over a container's whole output, streamed (an oracle at INFO writes hundreds of MB)."""
+    with subprocess.Popen(["docker", "logs", name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors="replace") as p:
+        return log_losses(p.stdout)
+
+
+def with_losses(agree, losses):
+    """A disagreement on a case where the oracle dropped log events says so: its answers then rest on the entries
+    its logging thread happened to keep."""
+    if not losses or agree in ("yes", "-"):
+        return agree
+    return f"{agree}, java dropped log events ({', '.join(losses)})"
 
 
 def compare(mode, a, b):
@@ -1803,11 +1838,14 @@ def run_case(case_name, sock):
             log(f"  {side} {st['name']}: {st['status']} {st.get('seconds') or 0:.2f}s "
                 f"cpu {st.get('cpu') or 0:.2f}s {st.get('bytes', 0)} B{' ' + st['error'] if st.get('error') else ''}{info}")
         log(f"  {side} peak {fmt_bytes(res[side]['peak'])} responsive {res[side]['responsive']}")
+        if res[side].get("log_losses"):
+            log(f"  {side} dropped log events: {', '.join(res[side]['log_losses'])}")
     measured = ([Step("startup", compare="status")] if case_name in CASE_STARTUP else []) + [s for s in steps if s.measured]
     res["agree"] = []
     for i, s in enumerate(measured):
         if res["java"] and res["rs"]:
-            res["agree"].append(compare(s.compare, res["java"]["steps"][i], res["rs"]["steps"][i]))
+            res["agree"].append(with_losses(compare(s.compare, res["java"]["steps"][i], res["rs"]["steps"][i]),
+                                            res["java"].get("log_losses")))
         else:
             res["agree"].append("-")
     for s in steps:

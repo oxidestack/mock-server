@@ -35,7 +35,7 @@ Reported per measured step:
 | status, time | the HTTP answer and its wall time, measured by the client |
 | cpu | the container's CPU time during the step: `cpu_stats.cpu_usage.total_usage` from the Docker Engine API (`GET /containers/<name>/stats?one-shot=true` on the Docker socket), read before and after the step. The API reads the container's cgroup from the VM side, so it works for the oracle and for our `FROM scratch` image alike, where `docker exec cat /sys/fs/cgroup/cpu.stat` cannot run. |
 | peak | the case's peak working set over all its steps: the same API's memory usage minus `inactive_file` (what `docker stats` shows), sampled every 100 ms |
-| agree | both statuses equal, and the bodies equal after masking: keys `id`, `epochTime`, `timestamp` and the like dropped, UUIDs and ISO timestamps masked, arrays compared as multisets. When they differ the cell says how many array elements match (`812/1288 same`), or the two sizes. |
+| agree | both statuses equal, and the bodies equal after masking: keys `id`, `epochTime`, `timestamp` and the like dropped, UUIDs and ISO timestamps masked, arrays compared as multisets. When they differ the cell says how many array elements match (`812/1288 same`), or the two sizes. A disagreement on a case where the oracle dropped log events adds `java dropped log events (ring full)` (or `in-flight bytes`): see below. |
 | responsive | whether `PUT /mockserver/status` answers 200 within 2 s after the last step; `dead (OOM)` when the container was killed |
 
 On GitHub Actions, `.github/workflows/scale.yml` runs the cases on arm64 runners (a manual run: `gh workflow run
@@ -99,6 +99,12 @@ The state the control plane accumulates, at size:
   matched by none), the last past the default `maxLogEntries`, and 60000 under `maxLogEntries` 20000; then retrieve
   in every type and format, retrieve by filter, `verify` (a hit, a count, a miss), `verifySequence` (first, last,
   out of order), clear by filter, reset.
+  The oracle records log events through a ring of 16384 slots drained by one logging thread. When requests arrive
+  faster than that thread records them (a fast runner, thousands of requests a second) the ring fills and the oracle
+  drops events, newest requests included, and warns once (`Log event ring buffer full`). Its retrieve then returns
+  a window that reaches further back, and `verify` of the last requests answers 406. Which events go depends on
+  thread timing, so no server can answer the same; ours records every event. The harness reads the oracle's output
+  for that warning and names the loss on each disagreeing row of the case.
 - **Multi-megabyte bodies** (`body-`, `template-`, `openapi-validate-`): a 4 MB JSON and a 5.5 MB XML document of
   20000 records against the JSON (partial and strict), JSON Schema, JSONPath, string, XPath, XML and XML Schema
   matchers, a request each that matches and one that differs only in its last record; Velocity and Mustache

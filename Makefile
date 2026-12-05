@@ -16,6 +16,7 @@ tools-test: ## the tests of tools/
 	$(PY) -m unittest discover -s tools/public
 	$(PY) -m unittest discover -s tools/lint
 	$(PY) -m unittest discover -s tools/release
+	$(PY) -m unittest discover -s tools/scale
 
 release-notes: ## draft the next release's section at the top of CHANGELOG.md (git-cliff in Docker); REPO=<dir> drafts another repository's
 	sh tools/release/release-notes.sh $(REPO)
