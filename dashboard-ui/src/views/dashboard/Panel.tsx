@@ -29,6 +29,15 @@ export interface PanelProps<T extends { key: string }> {
   actions?: JSX.Element;
   live?: boolean;
   searchRef?: (input: HTMLInputElement) => void;
+  /** select mode: a checkbox on each row */
+  selection?: {
+    on: () => boolean;
+    has: (key: string) => boolean;
+    toggle: (key: string) => void;
+    label: (row: T) => string;
+  };
+  /** told the rows the search leaves shown, for actions over them (select all) */
+  onShown?: (rows: readonly T[]) => void;
 }
 
 export function Panel<T extends { key: string }>(props: PanelProps<T>) {
@@ -45,6 +54,7 @@ export function Panel<T extends { key: string }>(props: PanelProps<T>) {
     if (query.words.length === 0 && query.regex === undefined && Object.keys(query.operators).length === 0) return all;
     return all.filter((row) => matches(query, props.facts(row)));
   });
+  createEffect(() => props.onShown?.(shown()));
   const filtered = () => shown().length !== props.rows().length;
   const count = () => {
     const total = props.total?.() ?? props.rows().length;
@@ -142,6 +152,15 @@ export function Panel<T extends { key: string }>(props: PanelProps<T>) {
                   classList={{ selected: selected() === item.row.key }}
                   style={{ transform: `translateY(${item.index * ROW_HEIGHT}px)` }}
                 >
+                  <Show when={props.selection?.on()}>
+                    <input
+                      type="checkbox"
+                      class="row-check"
+                      aria-label={props.selection!.label(item.row)}
+                      checked={props.selection!.has(item.row.key)}
+                      onChange={() => props.selection!.toggle(item.row.key)}
+                    />
+                  </Show>
                   <button type="button" class="row-button" aria-expanded={selected() === item.row.key} onClick={() => select(item.row.key)}>
                     {props.summary(item.row)}
                   </button>

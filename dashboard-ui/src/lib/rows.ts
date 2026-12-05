@@ -78,6 +78,14 @@ export function isUnmatched(row: LogRow): boolean {
   return row.entries.some((entry) => UNMATCHED.has(entry.type));
 }
 
+/** Entry types the server's explain endpoint can say something about, for a row with a correlation id. */
+const EXPLAINABLE = new Set(['RECEIVED_REQUEST', 'EXPECTATION_RESPONSE', 'FORWARDED_REQUEST', 'NO_MATCH_RESPONSE', 'EXPECTATION_NOT_MATCHED', 'EXPECTATION_MATCHED']);
+
+/** A log row the Explain dialog can take: a group about one request. */
+export function isExplainable(row: LogRow): boolean {
+  return row.correlationId !== undefined && row.entries.some((entry) => EXPLAINABLE.has(entry.type));
+}
+
 export function isForwarded(row: LogRow): boolean {
   return row.entries.some((entry) => entry.colour === FORWARDED_COLOUR);
 }
@@ -96,6 +104,7 @@ export interface RequestFacts {
   time: string;
   correlationId: string | undefined;
   request: Record<string, unknown>;
+  response: Record<string, unknown> | undefined;
   /** the server's one-line description (DNS and binary rows put their own words here) */
   description: string;
 }
@@ -127,6 +136,7 @@ export function requestFacts(row: Row): RequestFacts | undefined {
     time: timestamp.split(' ')[1] ?? timestamp,
     correlationId: typeof row.correlationId === 'string' ? row.correlationId : undefined,
     request,
+    response,
     description: text(row.description),
   };
 }
@@ -163,6 +173,31 @@ export interface ExpectationFacts {
   description: string;
   /** the frame shortened the expectation: load it whole before copying or editing */
   truncated: boolean;
+  llm: LlmFacts | undefined;
+}
+
+/** What an LLM expectation's badges show. */
+export interface LlmFacts {
+  provider: string;
+  model: string;
+  streaming: boolean;
+  tools: number;
+  /** the conversation turn, from a `turn_<n>` scenario state */
+  turn: number | undefined;
+}
+
+function llmFacts(value: Record<string, unknown>): LlmFacts | undefined {
+  const llm = value.httpLlmResponse;
+  if (!isRecord(llm)) return undefined;
+  const completion = isRecord(llm.completion) ? llm.completion : {};
+  const turn = /^turn_(\d+)$/.exec(text(value.scenarioState));
+  return {
+    provider: text(llm.provider),
+    model: text(llm.model),
+    streaming: completion.streaming === true,
+    tools: Array.isArray(completion.toolCalls) ? completion.toolCalls.length : 0,
+    turn: turn === null ? undefined : Number(turn[1]),
+  };
 }
 
 export function expectationFacts(row: Row): ExpectationFacts | undefined {
@@ -179,6 +214,7 @@ export function expectationFacts(row: Row): ExpectationFacts | undefined {
     value,
     description: text(row.description),
     truncated: row.truncatedExpectation !== undefined && row.truncatedExpectation !== null,
+    llm: llmFacts(value),
   };
 }
 

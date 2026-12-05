@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipCount, expectationFacts, isForwarded, isUnmatched, logRow, logText, requestFacts } from './rows.ts';
+import { chipCount, expectationFacts, isExplainable, isForwarded, isUnmatched, logRow, logText, requestFacts } from './rows.ts';
 
 const style = (color: string) => ({ color, whiteSpace: 'nowrap' });
 const group = {
@@ -80,6 +80,32 @@ describe('expectation rows', () => {
       truncatedExpectation: { id: 'id-1' },
     })!;
     expect([facts.id, facts.method, facts.path, facts.action, facts.priority, facts.truncated]).toEqual(['id-1', 'GET', '/hello', 'httpForward', 5, true]);
+  });
+});
+
+describe('LLM expectations', () => {
+  it('give provider, model, streaming, tool calls and the turn of a conversation', () => {
+    const facts = expectationFacts({
+      key: 'l',
+      value: {
+        id: 'l',
+        scenarioState: 'turn_3',
+        httpRequest: { path: '/v1/messages' },
+        httpLlmResponse: { provider: 'ANTHROPIC', model: 'claude', completion: { streaming: true, toolCalls: [{ name: 'a' }, { name: 'b' }] } },
+      },
+    })!;
+    expect(facts.action).toBe('httpLlmResponse');
+    expect(facts.llm).toEqual({ provider: 'ANTHROPIC', model: 'claude', streaming: true, tools: 2, turn: 3 });
+    expect(expectationFacts({ key: 'h', value: { httpResponse: {} } })!.llm).toBeUndefined();
+  });
+});
+
+describe('explainable log rows', () => {
+  it('are groups with a correlation id about a request', () => {
+    const entry = (type: string) => ({ key: type, value: { description: `12-05 06:00:00.000 ${type}`, messageParts: [] } });
+    expect(isExplainable(logRow({ key: 'g', correlationId: 'c', value: [entry('NO_MATCH_RESPONSE')] })!)).toBe(true);
+    expect(isExplainable(logRow({ key: 'g', value: [entry('NO_MATCH_RESPONSE')] })!)).toBe(false);
+    expect(isExplainable(logRow({ key: 'g', correlationId: 'c', value: [entry('INFO')] })!)).toBe(false);
   });
 });
 

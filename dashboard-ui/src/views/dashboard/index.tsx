@@ -1,14 +1,16 @@
 // The live view: log messages, active expectations, received and proxied requests as the server's live feed brings
 // them, in a 2 x 2 grid with splitters (one column on narrow windows), each panel with its own search and, for the log
 // and the requests, its own follow; the request filter above them; why a request did not match.
-import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, lazy, onCleanup, onMount, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
+import { Confirm } from '../../kit/Dialog.tsx';
 import { toast } from '../../kit/toast.ts';
 import { reconcile, type Row } from '../../lib/frame.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
 import {
   type ExpectationFacts,
   expectationFacts,
+  isExplainable,
   isForwarded,
   isUnmatched,
   type LogEntry,
@@ -25,10 +27,16 @@ import { useFeed } from '../../shell/feedContext.ts';
 import { local, shellEvents, takeLogSearchRequest } from '../../shell/store.ts';
 import { activeTarget } from '../../shell/target.ts';
 import { active, setSearch } from '../../shell/workspaces.ts';
+import { handToMocks } from '../../shell/handoff.ts';
+import { CaptureDialog } from './Capture.tsx';
+import { ExplainDialog } from './Explain.tsx';
 import { FilterBar } from './FilterBar.tsx';
 import { MismatchDialog } from './Mismatch.tsx';
 import { Panel } from './Panel.tsx';
 import { PressureBanner } from './Pressure.tsx';
+import { StubDialog } from './Stub.tsx';
+
+const LintDialog = lazy(() => import('../../tools/lint/index.tsx'));
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
@@ -138,6 +146,14 @@ export default function LiveView() {
   const [showForwarded, setShowForwarded] = createSignal(true);
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   const [mismatch, setMismatch] = createSignal<Record<string, unknown> | undefined>();
+  const [explain, setExplain] = createSignal<string | undefined>();
+  const [stub, setStub] = createSignal<Record<string, unknown> | undefined>();
+  const [capture, setCapture] = createSignal<RequestFacts | undefined>();
+  const [lint, setLint] = createSignal(false);
+  const [selecting, setSelecting] = createSignal(false);
+  const [chosen, setChosen] = createSignal<ReadonlySet<string>>(new Set());
+  const [confirmDelete, setConfirmDelete] = createSignal(false);
+  let shownExpectations: readonly ExpectationFacts[] = [];
   const [col, setColSignal] = createSignal(readSplit(local.getItem(KEYS.gridCol)) ?? 50);
   const [row, setRowSignal] = createSignal(readSplit(local.getItem(KEYS.gridRow)) ?? 50);
   const setCol = (n: number) => {
@@ -183,13 +199,41 @@ export default function LiveView() {
     if (answer.status >= 200 && answer.status < 300) toast(t('live.expectation.deleted'), 'success');
     else toast(t('live.expectation.deleteFailed', { status: answer.status }), 'error');
   };
-  const copyExpectation = async (facts: ExpectationFacts) => {
-    if (!facts.truncated) return copy(pretty(facts.value));
-    // the feed shortened it: the whole one from the server
+  /** The expectation as the server keeps it: fetched whole when the feed shortened it. */
+  const whole = async (facts: ExpectationFacts): Promise<Record<string, unknown> | undefined> => {
+    if (!facts.truncated) return facts.value;
     const answer = await call(feed.base, 'retrieve?type=active_expectations&format=json', { method: 'PUT', body: JSON.stringify({ id: facts.id }) });
-    const whole = json<unknown[]>(answer)?.[0];
-    if (whole === undefined) toast(t('live.copyFailed'), 'error');
-    else copy(pretty(whole));
+    const found = json<Record<string, unknown>[]>(answer)?.[0];
+    if (found === undefined) toast(t('live.expectation.loadFailed'), 'error');
+    return found;
+  };
+  const copyExpectation = async (facts: ExpectationFacts) => {
+    const value = await whole(facts);
+    if (value !== undefined) copy(pretty(value));
+  };
+  const editExpectation = async (facts: ExpectationFacts, duplicate: boolean) => {
+    const value = await whole(facts);
+    if (value === undefined) return;
+    if (!duplicate) return handToMocks({ expectation: value, kind: 'edit' });
+    const { id: _id, ...rest } = value;
+    handToMocks({ expectation: rest, kind: 'draft' });
+  };
+  const toggleChosen = (key: string) =>
+    setChosen((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const chosenFacts = () => expectations().filter((e) => chosen().has(e.key));
+  /** One call per id; the ones the server refused are counted. */
+  const deleteChosen = async () => {
+    const ids = chosenFacts().map((e) => e.id);
+    const answers = await Promise.all(ids.map((id) => call(feed.base, 'clear?type=expectations', { method: 'PUT', body: JSON.stringify({ id }) })));
+    const failed = answers.filter((a) => a.status < 200 || a.status >= 300).length;
+    if (failed === 0) toast(t('live.select.deleted', { count: ids.length }), 'success');
+    else toast(t('live.select.partial', { failed, count: ids.length }), 'error');
+    setChosen(new Set<string>());
+    setSelecting(false);
   };
 
   const requestRow = (facts: RequestFacts): JSX.Element => (
@@ -209,7 +253,13 @@ export default function LiveView() {
           <button type="button" class="button" onClick={() => setMismatch(facts.request)}>
             {t('live.whyNot')}
           </button>
+          <button type="button" class="button" onClick={() => setStub(facts.request)}>
+            {t('live.stub.open')}
+          </button>
         </Show>
+        <button type="button" class="button" onClick={() => setCapture(facts)}>
+          {t('live.capture.open')}
+        </button>
         <button type="button" class="button" onClick={() => copy(pretty(facts.request))}>
           {t('live.copy')}
         </button>
@@ -236,6 +286,20 @@ export default function LiveView() {
         <Show when={data().error}>{(error) => <p class="banner banner-bad live-banner" role="alert">{t('live.filterRefused', { error: error() })}</p>}</Show>
         <PressureBanner base={feed.base} />
       </div>
+      <Show when={selecting()}>
+        <div class="select-bar" role="toolbar" aria-label={t('live.select.toolbar')}>
+          <span>{t('live.select.count', { count: chosen().size })}</span>
+          <button type="button" class="button" onClick={() => setChosen(new Set(shownExpectations.map((e) => e.key)))}>
+            {t('live.select.all')}
+          </button>
+          <button type="button" class="button" disabled={chosen().size === 0} onClick={() => setChosen(new Set<string>())}>
+            {t('live.select.none')}
+          </button>
+          <button type="button" class="button button-danger" disabled={chosen().size === 0} onClick={() => setConfirmDelete(true)}>
+            {t('live.select.delete', { count: chosen().size })}
+          </button>
+        </div>
+      </Show>
       <Show when={filtersOpen()}>
         <FilterBar showForwarded={showForwarded} setShowForwarded={setShowForwarded} />
       </Show>
@@ -277,11 +341,23 @@ export default function LiveView() {
                     </button>
                   )}
                 </Show>
+                <Show when={isExplainable(r) && r.correlationId}>
+                  {(id) => (
+                    <button type="button" class="button" onClick={() => setExplain(id())}>
+                      {t('live.explain.open')}
+                    </button>
+                  )}
+                </Show>
                 <Show when={isUnmatched(r) && r.entries.find((e) => e.request)}>
                   {(entry) => (
-                    <button type="button" class="button" onClick={() => setMismatch(entry().request)}>
-                      {t('live.whyNot')}
-                    </button>
+                    <>
+                      <button type="button" class="button" onClick={() => setMismatch(entry().request)}>
+                        {t('live.whyNot')}
+                      </button>
+                      <button type="button" class="button" onClick={() => setStub(entry().request)}>
+                        {t('live.stub.open')}
+                      </button>
+                    </>
                   )}
                 </Show>
                 <button type="button" class="button" onClick={() => copy(r.entries.map((e) => [`${e.time} ${e.type}`, ...e.parts.map((p) => pretty(p.value))].join('\n')).join('\n\n'))}>
@@ -306,6 +382,31 @@ export default function LiveView() {
           facts={(e) => ({ text: `${e.id} ${e.method} ${e.path} ${e.action}`, method: e.method, path: e.path })}
           search={search('expectations')}
           setSearch={searchSetter('expectations')}
+          onShown={(rows) => (shownExpectations = rows)}
+          selection={{
+            on: selecting,
+            has: (key) => chosen().has(key),
+            toggle: toggleChosen,
+            label: (e) => t('live.select.one', { expectation: `${e.method} ${e.path}`.trim() || e.id }),
+          }}
+          actions={
+            <>
+              <button
+                type="button"
+                class="chip chip-button"
+                aria-pressed={selecting()}
+                onClick={() => {
+                  setSelecting(!selecting());
+                  setChosen(new Set<string>());
+                }}
+              >
+                {t('live.select.mode')}
+              </button>
+              <button type="button" class="chip chip-button" onClick={() => setLint(true)}>
+                {t('live.lint')}
+              </button>
+            </>
+          }
           summary={(e) => (
             <>
               <span class="muted id">{e.id.slice(0, 8)}</span>
@@ -315,11 +416,38 @@ export default function LiveView() {
               <Show when={e.priority !== 0}>
                 <span class="chip">{t('live.expectation.priority', { priority: e.priority })}</span>
               </Show>
+              <Show when={e.llm}>
+                {(llm) => (
+                  <>
+                    <Show when={llm().provider}>
+                      <span class="chip chip-llm">{llm().provider}</span>
+                    </Show>
+                    <Show when={llm().model}>
+                      <span class="chip">{llm().model}</span>
+                    </Show>
+                    <Show when={llm().streaming}>
+                      <span class="chip">{t('live.llm.stream')}</span>
+                    </Show>
+                    <Show when={llm().tools > 0}>
+                      <span class="chip">{t('live.llm.tools', { count: llm().tools })}</span>
+                    </Show>
+                    <Show when={llm().turn !== undefined}>
+                      <span class="chip">{t('live.llm.turn', { n: llm().turn! })}</span>
+                    </Show>
+                  </>
+                )}
+              </Show>
             </>
           )}
           detail={(e) => (
             <>
               <div class="detail-actions">
+                <button type="button" class="button" onClick={() => void editExpectation(e, false)}>
+                  {t('live.expectation.edit')}
+                </button>
+                <button type="button" class="button" onClick={() => void editExpectation(e, true)}>
+                  {t('live.expectation.duplicate')}
+                </button>
                 <button type="button" class="button" onClick={() => void copyExpectation(e)}>
                   {t('live.copy')}
                 </button>
@@ -335,7 +463,8 @@ export default function LiveView() {
           )}
           empty={() => (
             <p>
-              {t('live.empty.expectations')} <a href="#/composer">{t('live.empty.toMocks')}</a>
+              {t('live.empty.expectations')} <a href="#/composer">{t('live.empty.toMocks')}</a>{' '}
+              <a href="#/composer?import=openapi">{t('live.empty.toImport')}</a>
             </p>
           )}
         />
@@ -379,6 +508,31 @@ export default function LiveView() {
       <Show when={mismatch()} keyed>
         {(request) => <MismatchDialog base={feed.base} request={request} onClose={() => setMismatch(undefined)} />}
       </Show>
+      <Show when={explain()} keyed>
+        {(id) => <ExplainDialog base={feed.base} correlationId={id} onClose={() => setExplain(undefined)} />}
+      </Show>
+      <Show when={stub()} keyed>
+        {(request) => <StubDialog base={feed.base} request={request} onClose={() => setStub(undefined)} />}
+      </Show>
+      <Show when={capture()} keyed>
+        {(facts) => <CaptureDialog base={feed.base} request={facts.request} response={facts.response} onClose={() => setCapture(undefined)} />}
+      </Show>
+      <Show when={lint()}>
+        <LintDialog base={feed.base} onClose={() => setLint(false)} onEdit={(id) => {
+          setLint(false);
+          const facts = expectations().find((e) => e.id === id);
+          if (facts !== undefined) void editExpectation(facts, false);
+        }} />
+      </Show>
+      <Confirm
+        open={confirmDelete()}
+        title={t('live.select.confirmTitle')}
+        message={t('live.select.confirm', { count: chosen().size })}
+        confirm={t('live.select.delete', { count: chosen().size })}
+        danger
+        onConfirm={() => void deleteChosen()}
+        onClose={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }
