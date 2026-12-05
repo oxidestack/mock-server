@@ -1,6 +1,7 @@
 // The Mocks editor's model: an expectation read into the quick or the advanced form, and the form written back. The
 // form output is merged onto the expectation it was loaded from, so whatever the form does not model survives an edit;
 // what the form leaves out is listed, so the person knows it is kept.
+import { EXTRA_TOP_KEYS, type TemplateType, TEMPLATE_TYPES } from './mockExtras.ts';
 import { isRecord } from './storage.ts';
 
 type Json = Record<string, unknown>;
@@ -8,7 +9,7 @@ type Json = Record<string, unknown>;
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 export const BODY_TYPES = ['', 'STRING', 'JSON', 'REGEX', 'JSON_PATH', 'XPATH', 'JSON_SCHEMA', 'XML'] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
-export const ACTIONS = ['response', 'forward', 'error'] as const;
+export const ACTIONS = ['response', 'forward', 'error', 'template', 'forwardTemplate'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 function str(value: unknown): string {
@@ -203,7 +204,7 @@ export function quickProblem(form: QuickForm): string | undefined {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The advanced form: the request matcher in full, and one of three actions.
+// The advanced form: the request matcher in full, and one of five actions.
 
 export interface AdvancedForm {
   id: string;
@@ -236,6 +237,9 @@ export interface AdvancedForm {
   forwardScheme: 'HTTP' | 'HTTPS';
   dropConnection: boolean;
   responseBytes: string;
+  /** the template actions: the engine and the template that renders the response or the forwarded request */
+  templateType: TemplateType;
+  template: string;
 }
 
 export const EMPTY_ADVANCED: AdvancedForm = {
@@ -264,15 +268,19 @@ export const EMPTY_ADVANCED: AdvancedForm = {
   forwardScheme: 'HTTP',
   dropConnection: true,
   responseBytes: '',
+  templateType: 'VELOCITY',
+  template: '',
 };
 
-const ADVANCED_REQUEST = new Set(['method', 'path', 'headers', 'queryStringParameters', 'cookies', 'pathParameters', 'body', 'secure']);
-const ACTION_KEYS: Readonly<Record<Action, string>> = { response: 'httpResponse', forward: 'httpForward', error: 'httpError' };
-const ADVANCED_TOP = new Set(['id', 'priority', 'times', 'timeToLive', 'httpRequest', 'httpResponse', 'httpForward', 'httpError']);
+const ADVANCED_REQUEST = new Set(['method', 'path', 'headers', 'queryStringParameters', 'cookies', 'pathParameters', 'body', 'secure', 'jwt']);
+export const ACTION_KEYS: Readonly<Record<Action, string>> = { response: 'httpResponse', forward: 'httpForward', error: 'httpError', template: 'httpResponseTemplate', forwardTemplate: 'httpForwardTemplate' };
+const ADVANCED_TOP = new Set(['id', 'priority', 'times', 'timeToLive', 'httpRequest', ...Object.values(ACTION_KEYS), ...EXTRA_TOP_KEYS]);
 const ADVANCED_ACTION: Readonly<Record<Action, ReadonlySet<string>>> = {
   response: new Set(['statusCode', 'headers', 'body', 'delay']),
   forward: new Set(['host', 'port', 'scheme']),
   error: new Set(['dropConnection', 'responseBytes']),
+  template: new Set(['templateType', 'template', 'delay']),
+  forwardTemplate: new Set(['templateType', 'template', 'delay']),
 };
 
 export interface AdvancedRead {
@@ -338,9 +346,14 @@ export function readAdvanced(expectation: Json | undefined): AdvancedRead {
     form.forwardHost = str(action.host);
     form.forwardPort = str(action.port) || '80';
     form.forwardScheme = action.scheme === 'HTTPS' ? 'HTTPS' : 'HTTP';
-  } else {
+  } else if (form.action === 'error') {
     form.dropConnection = action.dropConnection === true;
     form.responseBytes = typeof action.responseBytes === 'string' ? bytesToText(action.responseBytes) : '';
+  } else {
+    const type = str(action.templateType);
+    form.templateType = (TEMPLATE_TYPES as readonly string[]).includes(type) ? (type as TemplateType) : 'VELOCITY';
+    form.template = str(action.template);
+    if (isRecord(action.delay)) form.delayMs = String(str(action.delay.timeUnit) === 'SECONDS' ? Number(action.delay.value) * 1000 : Number(action.delay.value));
   }
   for (const key of Object.keys(action)) if (!ADVANCED_ACTION[form.action].has(key)) preserved.push(`${ACTION_KEYS[form.action]}.${key}`);
   for (const key of Object.keys(expectation)) if (!ADVANCED_TOP.has(key)) preserved.push(key);
@@ -407,9 +420,13 @@ export function writeAdvanced(form: AdvancedForm, original: Json | undefined): J
     action.host = form.forwardHost.trim();
     action.port = Number(form.forwardPort);
     action.scheme = form.forwardScheme;
-  } else {
+  } else if (form.action === 'error') {
     action.dropConnection = form.dropConnection;
     setOrDelete(action, 'responseBytes', form.responseBytes === '' ? undefined : btoa(form.responseBytes));
+  } else {
+    action.templateType = form.templateType;
+    action.template = form.template;
+    setOrDelete(action, 'delay', form.delayMs.trim() === '' ? undefined : { timeUnit: 'MILLISECONDS', value: Number(form.delayMs) });
   }
   out[key] = action;
   return out;
@@ -439,6 +456,10 @@ export function advancedProblem(form: AdvancedForm): string | undefined {
   }
   if (form.action === 'response') {
     if (!/^[1-9]\d{2}$/.test(form.status.trim())) return 'mocks.problem.status';
+    if (form.delayMs.trim() !== '' && !DIGITS.test(form.delayMs.trim())) return 'mocks.problem.delay';
+  }
+  if (form.action === 'template' || form.action === 'forwardTemplate') {
+    if (form.template.trim() === '') return 'mocks.problem.template';
     if (form.delayMs.trim() !== '' && !DIGITS.test(form.delayMs.trim())) return 'mocks.problem.delay';
   }
   if (form.action === 'forward') {

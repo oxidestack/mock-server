@@ -19,6 +19,7 @@ import {
   writeAdvanced,
   writeQuick,
 } from '../../lib/mockForm.ts';
+import { EMPTY_EXTRAS, type Extras as ExtrasForm, extrasProblem, readExtras, writeExtras } from '../../lib/mockExtras.ts';
 import type { ExpectationFacts } from '../../lib/rows.ts';
 import { readFormat } from '../../lib/importing.ts';
 import { type ReadableError, readableError } from '../../lib/serverError.ts';
@@ -29,6 +30,7 @@ import { navigate, query } from '../../shell/router.ts';
 import { KEYS } from '../../lib/storage.ts';
 import { session } from '../../shell/store.ts';
 import { Advanced } from './Advanced.tsx';
+import { Extras } from './Extras.tsx';
 import { Picker } from './Picker.tsx';
 import { Quick } from './Quick.tsx';
 import { Review } from './Review.tsx';
@@ -60,6 +62,7 @@ export default function Mocks() {
   const [mode, setModeSignal] = createSignal<Mode>(storedMode());
   const [quick, setQuick] = createSignal<QuickForm>({ ...EMPTY_QUICK });
   const [advanced, setAdvanced] = createSignal<AdvancedForm>({ ...EMPTY_ADVANCED });
+  const [extras, setExtras] = createSignal<ExtrasForm>(structuredClone(EMPTY_EXTRAS));
   const [saved, setSaved] = createSignal<Saved | undefined>();
   const [error, setError] = createSignal<ReadableError | undefined>();
   const [busy, setBusy] = createSignal(false);
@@ -77,6 +80,7 @@ export default function Mocks() {
     setMergeBase(expectation);
     setQuick(readQuick(expectation).form);
     setAdvanced(readAdvanced(expectation).form);
+    setExtras(readExtras(expectation).extras);
     setError(undefined);
   };
   /** Switching keeps every value: the draft so far becomes what the other form starts from. */
@@ -86,6 +90,7 @@ export default function Mocks() {
     setMergeBase(current);
     setQuick(readQuick(current).form);
     setAdvanced(readAdvanced(current).form);
+    setExtras(readExtras(current).extras);
     setModeSignal(next);
     session.setItem(KEYS.composerMode, next);
   };
@@ -140,8 +145,9 @@ export default function Mocks() {
     void pick({ id, truncated: true });
   };
 
-  const draft = (): Json => (mode() === 'quick' ? writeQuick(quick(), mergeBase()) : writeAdvanced(advanced(), mergeBase()));
-  const problem = () => (mode() === 'quick' ? quickProblem(quick()) : advancedProblem(advanced()));
+  const stepsKept = () => readExtras(mergeBase()).stepsKept;
+  const draft = (): Json => (mode() === 'quick' ? writeQuick(quick(), mergeBase()) : writeExtras(extras(), writeAdvanced(advanced(), mergeBase()), stepsKept()));
+  const problem = () => (mode() === 'quick' ? quickProblem(quick()) : extras().steps.length > 0 ? extrasProblem(extras()) : (advancedProblem(advanced()) ?? extrasProblem(extras())));
   const save = async () => {
     setBusy(true);
     setError(undefined);
@@ -246,7 +252,8 @@ export default function Mocks() {
               />
             }
           >
-            <Advanced form={advanced()} set={(patch) => setAdvanced((form) => ({ ...form, ...patch }))} />
+            <Advanced form={advanced()} set={(patch) => setAdvanced((form) => ({ ...form, ...patch }))} base={feed.base} stepsReplace={extras().steps.length > 0 || stepsKept()} />
+            <Extras extras={extras()} set={(patch) => setExtras((form) => ({ ...form, ...patch }))} stepsKept={stepsKept()} />
             <Show when={readAdv().preserved.length > 0}>
               <details class="preserved">
                 <summary>{t('mocks.adv.cannotExpress', { count: readAdv().preserved.length })}</summary>

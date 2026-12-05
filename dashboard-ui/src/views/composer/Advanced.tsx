@@ -1,16 +1,18 @@
 // The advanced form: the request matcher in full (id, method and path, either negated with a leading `!`, headers,
 // query, cookies and path parameters one per line, the body by type, TLS, priority, times and time to live) and one of
-// three actions: a response, a forward, or an error. Lines without a separator are reported, not sent.
+// five actions: a response, a forward, an error, or a template that renders the response or the forwarded request.
+// Lines without a separator are reported, not sent.
 import { For, type JSX, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS } from '../../lib/mockForm.ts';
+import { TemplateEditor } from './Template.tsx';
 
 /** The API's scheme words, shown as they are. */
 const SCHEMES = { HTTP: 'HTTP', HTTPS: 'HTTPS' } as const;
 
 type LineField = 'headers' | 'query' | 'cookies' | 'pathParameters' | 'responseHeaders';
 
-export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<AdvancedForm>) => void }) {
+export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<AdvancedForm>) => void; base: string; stepsReplace: boolean }) {
   const ignored = () => ignoredLines(props.form);
   const text = (key: keyof AdvancedForm, label: string, extra: JSX.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label class="field">
@@ -92,7 +94,10 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
       </fieldset>
       <fieldset class="mock-section">
         <legend>{t('mocks.adv.action')}</legend>
-        <div class="field-inline">
+        <Show when={props.stepsReplace}>
+          <p class="banner" role="note">{t('mocks.steps.replace')}</p>
+        </Show>
+        <div class="field-inline" classList={{ 'is-muted': props.stepsReplace }}>
           <For each={ACTIONS}>
             {(action) => (
               <label class="field-inline">
@@ -125,6 +130,16 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
               </select>
             </label>
           </div>
+        </Show>
+        <Show when={props.form.action === 'template' || props.form.action === 'forwardTemplate'}>
+          <TemplateEditor
+            forward={props.form.action === 'forwardTemplate'}
+            templateType={props.form.templateType}
+            template={props.form.template}
+            set={(patch) => props.set(patch)}
+            base={props.base}
+          />
+          <div class="filter-row">{text('delayMs', t('mocks.adv.delay'), { inputMode: 'numeric' })}</div>
         </Show>
         <Show when={props.form.action === 'error'}>
           <label class="field-inline">

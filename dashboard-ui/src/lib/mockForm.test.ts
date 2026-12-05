@@ -106,13 +106,13 @@ describe('the advanced form', () => {
       httpResponse: { statusCode: 202, headers: { 'Content-Type': ['text/plain'] }, body: 'ok', delay: { timeUnit: 'SECONDS', value: 2 }, reasonPhrase: 'Fine' },
       times: { remainingTimes: 3, unlimited: false },
       timeToLive: { timeUnit: 'MINUTES', timeToLive: 2, unlimited: false },
-      scenarioName: 'flow',
+      percentage: 50,
     };
     const read = readAdvanced(original);
     expect(read.form).toMatchObject({ path: '!/x', bodyType: 'STRING', subString: true, status: '202', responseBody: 'ok', delayMs: '2000', times: '3', timeToLive: '120' });
-    expect(read.preserved).toEqual(['httpRequest.keepAlive', 'httpResponse.reasonPhrase', 'scenarioName']);
+    expect(read.preserved).toEqual(['httpRequest.keepAlive', 'httpResponse.reasonPhrase', 'percentage']);
     const again = writeAdvanced(read.form, original);
-    expect(again).toMatchObject({ httpRequest: { keepAlive: true, path: { not: true, value: '/x' } }, httpResponse: { reasonPhrase: 'Fine', body: 'ok', delay: { timeUnit: 'MILLISECONDS', value: 2000 } }, scenarioName: 'flow' });
+    expect(again).toMatchObject({ httpRequest: { keepAlive: true, path: { not: true, value: '/x' } }, httpResponse: { reasonPhrase: 'Fine', body: 'ok', delay: { timeUnit: 'MILLISECONDS', value: 2000 } }, percentage: 50 });
     const errored = writeAdvanced({ ...read.form, action: 'error', dropConnection: true, responseBytes: 'x' }, original);
     expect(errored.httpResponse).toBeUndefined();
     expect(errored.httpError).toEqual({ dropConnection: true, responseBytes: 'eA==' });
