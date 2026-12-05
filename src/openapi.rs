@@ -61,7 +61,7 @@ pub fn described_request_matchers(definition: &Map<String, Value>) -> Result<Vec
     let operation_id = definition.get("operationId").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
     let configured = CONFIGURED_CONTEXT_PATH_PREFIX.with(|c| c.borrow().clone());
     let prefix = definition.get("contextPathPrefix").and_then(Value::as_str).filter(|p| !p.trim().is_empty()).unwrap_or(&configured);
-    let mut openapi = load(&spec).map_err(|message| {
+    let mut openapi = load_cached(&spec, false).map(|cached| cached.request_view.get_or_init(|| request_view(&cached.openapi)).clone()).map_err(|message| {
         if message.trim().is_empty() || !message.contains(OPEN_API_LOAD_ERROR) {
             format!("{OPEN_API_LOAD_ERROR}{}{message}", if message.trim().is_empty() { "" } else { ", " })
         } else {
@@ -109,14 +109,257 @@ pub fn load(spec: &str) -> Result<Value, String> {
     cached.json.get_or_init(|| json_form(&cached.openapi)).clone()
 }
 
+/// [`load`]'s JSON form of a parsed model, written on a deep stack and bounded ([`bounded_json`]).
 fn json_form(openapi: &swagger_parser::models::OpenAPI) -> Result<Value, String> {
-    let text = if openapi.0.read().openapi.as_deref().is_some_and(|v| v.starts_with("3.1")) {
-        swagger_parser::models::json31_string(openapi)
-    } else {
-        swagger_parser::models::json_string(openapi)
+    let mapper = mapper_of(openapi);
+    on_deep_stack(|| bounded_json(openapi, mapper, MAX_WRITE_DEPTH)).map_err(|e| format!("{OPEN_API_LOAD_ERROR}, {e}"))
+}
+
+/// The parts of a parsed spec its request matchers read, in [`load`]'s JSON form: the servers, security
+/// requirements and security schemes, and each operation's id, servers, security, parameters and request body. Upstream
+/// writes each parameter's and each request body's schema on its own (`OBJECT_WRITER.writeValueAsString(schema)`)
+/// and never writes the responses or the component schemas, which fully resolved can be vast (Stripe's whole document
+/// writes out to more than 3 GiB, and its deepest paths overflowed a worker's stack first). A schema that cannot be written ([`MAX_WRITE_DEPTH`]) costs only its own part, as upstream's caught
+/// exception does: a parameter is left out, a request body's media type keeps no schema, so its matcher has no body.
+fn request_view(openapi: &swagger_parser::models::OpenAPI) -> Value {
+    use swagger_parser::models::{Operation, PathItem, Serialize};
+    let mapper = mapper_of(openapi);
+    // `{"schema": …}` and `{"content": {type: {"schema": …}}}` put the schema one or three levels below the root
+    // that upstream writes it from.
+    let write = |v: &dyn Serialize, below: usize| bounded_json(v, mapper, MAX_WRITE_DEPTH + below).ok();
+    fn item_view(item: &PathItem, write: &dyn Fn(&dyn Serialize, usize) -> Option<Value>) -> Value {
+        let mut out = Map::new();
+        if let Some(servers) = item.get_servers() {
+            out.insert("servers".into(), Value::Array(servers.to_vec().iter().filter_map(|s| write(s, 0)).collect()));
+        }
+        let operations: [(&str, Option<Operation>); 8] = [
+            ("get", item.get_get()),
+            ("put", item.get_put()),
+            ("post", item.get_post()),
+            ("patch", item.get_patch()),
+            ("delete", item.get_delete()),
+            ("head", item.get_head()),
+            ("options", item.get_options()),
+            ("trace", item.get_trace()),
+        ];
+        for (method, operation) in operations {
+            if let Some(operation) = operation {
+                out.insert(method.into(), operation_view(&operation, write));
+            }
+        }
+        Value::Object(out)
+    }
+    fn operation_view(operation: &Operation, write: &dyn Fn(&dyn Serialize, usize) -> Option<Value>) -> Value {
+        let mut out = Map::new();
+        if let Some(id) = operation.get_operation_id() {
+            out.insert("operationId".into(), Value::String(id));
+        }
+        if let Some(servers) = operation.get_servers() {
+            out.insert("servers".into(), Value::Array(servers.to_vec().iter().filter_map(|s| write(s, 0)).collect()));
+        }
+        if let Some(security) = operation.get_security() {
+            out.insert("security".into(), Value::Array(security.to_vec().iter().filter_map(|s| write(s, 0)).collect()));
+        }
+        if let Some(parameters) = operation.get_parameters() {
+            let parameters = parameters.to_vec();
+            let written = parameters.iter().filter_map(|p| write(p, if p.get_schema().is_some() { 1 } else { 3 }));
+            out.insert("parameters".into(), Value::Array(written.collect()));
+        }
+        if let Some(body) = operation.get_request_body() {
+            let mut view = Map::new();
+            if let Some(required) = body.get_required() {
+                view.insert("required".into(), Value::Bool(required));
+            }
+            if let Some(content) = body.get_content() {
+                let types = content.keys().into_iter().filter_map(|t| content.get(&t).map(|m| (t, m)));
+                let written = types.map(|(t, media)| (t, write(&media, 1).unwrap_or_else(|| Value::Object(Map::new()))));
+                view.insert("content".into(), Value::Object(written.collect()));
+            }
+            out.insert("requestBody".into(), Value::Object(view));
+        }
+        Value::Object(out)
+    }
+    on_deep_stack(|| {
+        let mut out = Map::new();
+        if let Some(version) = openapi.get_openapi() {
+            out.insert("openapi".into(), Value::String(version));
+        }
+        if let Some(servers) = openapi.get_servers() {
+            out.insert("servers".into(), Value::Array(servers.to_vec().iter().filter_map(|s| write(s, 0)).collect()));
+        }
+        if let Some(security) = openapi.get_security() {
+            out.insert("security".into(), Value::Array(security.to_vec().iter().filter_map(|s| write(s, 0)).collect()));
+        }
+        if let Some(schemes) = openapi.get_components().and_then(|c| c.get_security_schemes()).and_then(|s| write(&s, 0)) {
+            out.insert("components".into(), json!({"securitySchemes": schemes}));
+        }
+        if let Some(paths) = openapi.get_paths() {
+            let items = paths.keys().into_iter().filter_map(|p| paths.get(&p).map(|item| (p, item_view(&item, &write))));
+            out.insert("paths".into(), Value::Object(items.collect()));
+        }
+        if let Some(webhooks) = openapi.get_webhooks() {
+            let items = webhooks.keys().into_iter().filter_map(|n| webhooks.get(&n).map(|item| (n, item_view(&item, &write))));
+            out.insert("webhooks".into(), Value::Object(items.collect()));
+        }
+        Value::Object(out)
+    })
+}
+
+/// The swagger-core mapper a model is written with: `Json31` for an OpenAPI 3.1 spec, else `Json30`.
+fn mapper_of(openapi: &swagger_parser::models::OpenAPI) -> swagger_parser::models::Mapper {
+    use swagger_parser::models::Mapper;
+    if openapi.get_openapi().is_some_and(|v| v.starts_with("3.1")) { Mapper::Json31 } else { Mapper::Json30 }
+}
+
+/// `StreamWriteConstraints.DEFAULT_MAX_DEPTH`: the deepest nesting a Jackson (2.16+) generator writes; opening one
+/// more object or array throws `StreamConstraintsException`. A fully resolved model is a graph of shared schemas,
+/// written out in full at each use: as deep as the spec's schemas reach, and without an end were it cyclic
+/// (`ResolverFully` hands back a schema still being resolved, by identity). Upstream's writer stops at this depth, and
+/// so does ours ([`bounded_json`]).
+pub(crate) const MAX_WRITE_DEPTH: usize = 1000;
+
+/// The stack [`on_deep_stack`] gives a parse or a write: [`MAX_WRITE_DEPTH`] levels of the serializer's recursion, and
+/// the reader's own 1000 (`StreamReadConstraints`), take far less in a debug build; it is reserved, not committed.
+const DEEP_STACK: usize = 256 << 20;
+
+/// Runs `f`, which recurses as deep as a spec nests, on a thread of its own with [`DEEP_STACK`] of stack: a server
+/// worker's 2 MiB would overflow first, and an overflow ends the process. The caller's worker is handed off for the
+/// duration ([`crate::blocking::off_worker`]); thread-locals do not cross, so `f` must not rely on the caller's.
+fn on_deep_stack<R: Send>(f: impl FnOnce() -> R + Send) -> R {
+    crate::blocking::off_worker(|| {
+        std::thread::scope(|s| {
+            match std::thread::Builder::new().name("openapi-deep".into()).stack_size(DEEP_STACK).spawn_scoped(s, f) {
+                Ok(handle) => handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                Err(e) => panic!("cannot start a thread for an OpenAPI spec: {e}"),
+            }
+        })
+    })
+}
+
+/// `v` written as JSON by mapper `m` and read back, or the error that ends the write: a nesting deeper than
+/// `max_depth` (Jackson's `StreamConstraintsException`, with its message) or a value `serde_json` cannot read back.
+pub(crate) fn bounded_json(v: &dyn swagger_parser::models::Serialize, m: swagger_parser::models::Mapper, max_depth: usize) -> Result<Value, String> {
+    let mut writer = DepthBounded {
+        inner: jackson::json::JsonWriter::new(jackson::json::WriteFeatures { pretty: false, big_decimal_as_plain: true, quote_non_numeric_numbers: true }),
+        depth: 0,
+        max_depth,
+        written: 0,
     };
-    let text = text.map_err(|e| format!("{OPEN_API_LOAD_ERROR}, {e}"))?;
-    serde_json::from_str(&text).map_err(|e| format!("{OPEN_API_LOAD_ERROR}, {e}"))
+    v.serialize_with(&mut writer, m).map_err(|e| e.to_string())?;
+    serde_json::from_str(&writer.inner.into_string()).map_err(|e| e.to_string())
+}
+
+/// A JSON writer that refuses to open a container past `max_depth` (`StreamWriteConstraints.validateNestingDepth`).
+struct DepthBounded {
+    inner: jackson::json::JsonWriter,
+    depth: usize,
+    max_depth: usize,
+    /// About the bytes written so far: each name and string's length, and one for every other token.
+    written: usize,
+}
+
+/// The most [`bounded_json`] writes. A fully resolved model writes every schema out in full wherever it is used, so a
+/// spec that reuses schemas widely grows without a bound on depth: Stripe's whole document passes 3 GiB (GitHub's,
+/// the largest common one, is 26 MB). Upstream never writes a whole document; ours stops with an error rather than
+/// run the server out of memory.
+const MAX_WRITTEN_BYTES: usize = 128 << 20;
+
+impl DepthBounded {
+    fn charge(&mut self, bytes: usize) -> Result<(), jackson::JacksonError> {
+        self.written += bytes + 1;
+        if self.written > MAX_WRITTEN_BYTES {
+            return Err(jackson::JacksonError {
+                class: "java.lang.OutOfMemoryError".into(),
+                message: format!("the fully resolved spec writes out to more than {} MiB", MAX_WRITTEN_BYTES >> 20),
+            });
+        }
+        Ok(())
+    }
+
+    fn open(&mut self) -> Result<(), jackson::JacksonError> {
+        self.charge(0)?;
+        self.depth += 1;
+        if self.depth > self.max_depth {
+            return Err(jackson::JacksonError {
+                class: "com.fasterxml.jackson.core.exc.StreamConstraintsException".into(),
+                message: format!(
+                    "Document nesting depth ({}) exceeds the maximum allowed ({}, from `StreamWriteConstraints.getMaxNestingDepth()`)",
+                    self.depth, self.max_depth
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl jackson::JsonGenerator for DepthBounded {
+    fn write_start_object(&mut self) -> Result<(), jackson::JacksonError> {
+        self.open()?;
+        self.inner.write_start_object()
+    }
+    fn write_end_object(&mut self) -> Result<(), jackson::JacksonError> {
+        self.depth -= 1;
+        self.inner.write_end_object()
+    }
+    fn write_start_array(&mut self) -> Result<(), jackson::JacksonError> {
+        self.open()?;
+        self.inner.write_start_array()
+    }
+    fn write_end_array(&mut self) -> Result<(), jackson::JacksonError> {
+        self.depth -= 1;
+        self.inner.write_end_array()
+    }
+    fn write_field_name(&mut self, name: &str) -> Result<(), jackson::JacksonError> {
+        self.charge(name.len())?;
+        self.inner.write_field_name(name)
+    }
+    fn write_string(&mut self, value: &str) -> Result<(), jackson::JacksonError> {
+        self.charge(value.len())?;
+        self.inner.write_string(value)
+    }
+    fn write_boolean(&mut self, value: bool) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_boolean(value)
+    }
+    fn write_null(&mut self) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_null()
+    }
+    fn write_number_i16(&mut self, value: i16) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_i16(value)
+    }
+    fn write_number_i32(&mut self, value: i32) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_i32(value)
+    }
+    fn write_number_i64(&mut self, value: i64) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_i64(value)
+    }
+    fn write_number_big_integer(&mut self, value: &num_bigint::BigInt) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_big_integer(value)
+    }
+    fn write_number_f32(&mut self, value: f32) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_f32(value)
+    }
+    fn write_number_f64(&mut self, value: f64) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_f64(value)
+    }
+    fn write_number_big_decimal(&mut self, value: &jackson::BigDecimal) -> Result<(), jackson::JacksonError> {
+        self.charge(8)?;
+        self.inner.write_number_big_decimal(value)
+    }
+    fn write_binary(&mut self, value: &[u8]) -> Result<(), jackson::JacksonError> {
+        self.charge(value.len() * 4 / 3)?;
+        self.inner.write_binary(value)
+    }
+    fn mark_any_getter(&mut self) {
+        self.inner.mark_any_getter();
+    }
 }
 
 /// `OpenAPIParser.buildOpenAPI`: the parsed, fully resolved model.
@@ -150,6 +393,8 @@ struct CachedSpec {
     problems: Vec<crate::openapi_load_problems::Problem>,
     /// [`load`]'s JSON form, made on first use.
     json: std::sync::OnceLock<Result<Value, String>>,
+    /// [`request_view`] of the model, made on first use: every expectation over the spec reads the same one.
+    request_view: std::sync::OnceLock<Value>,
 }
 
 /// The server's parse cache while a request is handled on this thread ([`logging_load_problems`]), else `None`.
@@ -167,7 +412,12 @@ fn load_cached(spec: &str, inline_json_schema: bool) -> Result<std::sync::Arc<Ca
     {
         return Ok(hit);
     }
-    let (parsed, refusal) = parse_spec_guarded(spec);
+    // The parse recurses as deep as the spec nests (the reader takes 1000 levels); the fetch checks go with it.
+    let checks = FETCH_CHECKS.with(|c| c.borrow().clone());
+    let (parsed, refusal) = on_deep_stack(move || {
+        FETCH_CHECKS.with(|c| *c.borrow_mut() = checks);
+        parse_spec_guarded(spec)
+    });
     if let Some(cache) = cache {
         // SAFETY: as above
         unsafe { &*cache }.parses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -185,7 +435,7 @@ fn load_cached(spec: &str, inline_json_schema: bool) -> Result<std::sync::Arc<Ca
         return Err(format!("{OPEN_API_LOAD_ERROR}, {reason}"));
     }
     let loaded = parsed?;
-    let cached = std::sync::Arc::new(CachedSpec { openapi: loaded.openapi, problems: loaded.problems, json: std::sync::OnceLock::new() });
+    let cached = std::sync::Arc::new(CachedSpec { openapi: loaded.openapi, problems: loaded.problems, json: std::sync::OnceLock::new(), request_view: std::sync::OnceLock::new() });
     LOAD_LOG.with(|log| {
         if let Some(log) = log.borrow_mut().as_mut() {
             // SAFETY: as above
@@ -943,6 +1193,32 @@ mod tests {
         let mut m = Map::new();
         m.insert("specUrlOrPayload".into(), Value::String(spec));
         m
+    }
+
+    /// A spec whose only operation answers a schema nested `levels` objects deep (`properties.a.properties.a…`), each
+    /// level two JSON levels.
+    fn deep_response_spec(levels: usize) -> String {
+        // Written by hand: `serde_json` recurses as deep as the value.
+        let schema = format!("{}{{\"type\":\"string\"}}{}", r#"{"type":"object","properties":{"a":"#.repeat(levels), "}}".repeat(levels));
+        format!(
+            r#"{{"openapi":"3.0.0","info":{{"title":"deep","version":"1"}},"paths":{{"/deep":{{"get":{{"operationId":"deep","responses":{{"200":{{"description":"ok","content":{{"application/json":{{"schema":{schema}}}}}}}}}}}}}}}}}"#
+        )
+    }
+
+    /// A deep response schema (upstream's reader takes 1000 levels) neither overflows the stack of the thread that
+    /// compiles the matcher nor stops the request matchers, which never write the responses (as upstream's).
+    #[test]
+    fn a_deep_response_schema_leaves_the_request_matchers_alone() {
+        let mut definition = Map::new();
+        definition.insert("specUrlOrPayload".into(), Value::String(deep_response_spec(490)));
+        let matchers = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || request_matchers(&definition))
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        assert_eq!(matchers, [json!({"method": "GET", "path": "/deep"})]);
     }
 
     #[test]

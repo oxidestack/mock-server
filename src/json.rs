@@ -155,7 +155,7 @@ pub fn compact<T: Serialize + ?Sized>(value: &T) -> String {
 pub fn parse_lenient(bytes: &[u8]) -> Result<serde_json::Value, serde_json::Error> {
     match serde_json::from_slice(bytes) {
         Ok(v) => Ok(v),
-        Err(strict) => std::str::from_utf8(bytes).ok().and_then(|text| Lenient { s: text.as_bytes(), i: 0, non_finite_as_text: false }.root()).ok_or(strict),
+        Err(strict) => std::str::from_utf8(bytes).ok().and_then(|text| Lenient { s: text.as_bytes(), i: 0, non_finite_as_text: false, depth: 0 }.root()).ok_or(strict),
     }
 }
 
@@ -164,7 +164,7 @@ pub fn parse_lenient(bytes: &[u8]) -> Result<serde_json::Value, serde_json::Erro
 pub fn parse_lenient_non_finite_as_text(bytes: &[u8]) -> Result<serde_json::Value, serde_json::Error> {
     match serde_json::from_slice(bytes) {
         Ok(v) => Ok(v),
-        Err(strict) => std::str::from_utf8(bytes).ok().and_then(|text| Lenient { s: text.as_bytes(), i: 0, non_finite_as_text: true }.root()).ok_or(strict),
+        Err(strict) => std::str::from_utf8(bytes).ok().and_then(|text| Lenient { s: text.as_bytes(), i: 0, non_finite_as_text: true, depth: 0 }.root()).ok_or(strict),
     }
 }
 
@@ -172,9 +172,22 @@ struct Lenient<'a> {
     s: &'a [u8],
     i: usize,
     non_finite_as_text: bool,
+    /// The objects and arrays open at the cursor.
+    depth: usize,
 }
 
+/// The most objects and arrays [`Lenient`] keeps open at once: what the strict parser it stands in for takes
+/// (`serde_json`'s recursion limit, 128 less the one its check spends). Each level is a recursion, and a document
+/// deeper than this would overflow a server worker's stack, which ends the process.
+const LENIENT_MAX_DEPTH: usize = 127;
+
 impl Lenient<'_> {
+    /// Opens an object or array, or refuses one past [`LENIENT_MAX_DEPTH`].
+    fn enter(&mut self) -> Option<()> {
+        self.depth += 1;
+        (self.depth <= LENIENT_MAX_DEPTH).then_some(())
+    }
+
     fn root(mut self) -> Option<serde_json::Value> {
         self.skip();
         // `FAIL_ON_TRAILING_TOKENS` is off: whatever follows the first value is ignored.
@@ -239,6 +252,7 @@ impl Lenient<'_> {
     }
 
     fn object(&mut self) -> Option<serde_json::Value> {
+        self.enter()?;
         self.i += 1;
         let mut map = serde_json::Map::new();
         loop {
@@ -246,6 +260,7 @@ impl Lenient<'_> {
             match self.peek()? {
                 b'}' => {
                     self.i += 1;
+                    self.depth -= 1;
                     return Some(serde_json::Value::Object(map));
                 }
                 q @ (b'"' | b'\'') => {
@@ -283,6 +298,7 @@ impl Lenient<'_> {
     }
 
     fn array(&mut self) -> Option<serde_json::Value> {
+        self.enter()?;
         self.i += 1;
         let mut items = Vec::new();
         loop {
@@ -290,6 +306,7 @@ impl Lenient<'_> {
             match self.peek()? {
                 b']' => {
                     self.i += 1;
+                    self.depth -= 1;
                     return Some(serde_json::Value::Array(items));
                 }
                 // `ALLOW_MISSING_VALUES`: `[1,,2]` holds a null.
@@ -813,6 +830,17 @@ mod tests {
         assert_eq!(v.to_string(), r#"{"a":"x\ny","b":[1,null,7,2.50],"c":"q"}"#);
         assert!(parse_lenient(b"hello /m32").is_err());
         assert!(parse_lenient(b"").is_err());
+    }
+
+    /// A lenient document nested as deep as the strict parser takes parses; one level more is refused, as the strict
+    /// parser refuses it, instead of recursing until a worker's stack overflows (an OpenAPI spec 1000 levels deep did).
+    #[test]
+    fn lenient_nesting_is_bounded_like_the_strict_parser() {
+        let nested = |levels: usize| format!("{}// lenient\n1{}", "{a:[".repeat(levels / 2), "]}".repeat(levels / 2)).into_bytes();
+        let parse = |text: Vec<u8>| std::thread::Builder::new().stack_size(2 << 20).spawn(move || parse_lenient(&text).is_ok()).unwrap().join().unwrap();
+        assert!(parse(nested(126)));
+        assert!(!parse(nested(128)));
+        assert!(!parse(nested(100_000)));
     }
 
     /// [`super::pretty_text_into`] writes what the tree [`parse_lenient`] reads prints, or nothing.
