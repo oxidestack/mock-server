@@ -1,5 +1,6 @@
 // Chaos: faults for the services the server forwards to, read every 4 seconds while shown. HTTP host profiles with a
-// quick strip and the auto-halt breaker come first, then gRPC chaos and health, TCP chaos and preemption (Tools.tsx). `#/chaos?host=<host>` fills the host, for a hand-off from a
+// quick strip and the auto-halt breaker come first, then gRPC chaos and health, TCP chaos and preemption (Tools.tsx), and staged
+// experiments (Experiments.tsx). `#/chaos?host=<host>` fills the host, for a hand-off from a
 // traffic row.
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
@@ -11,6 +12,7 @@ import { query } from '../../shell/router.ts';
 import './chaos.css';
 import { serverError } from './errors.ts';
 import { type AutoHalt, AutoHaltRow, HttpChaos, QuickStrip } from './Http.tsx';
+import { Experiments } from './Experiments.tsx';
 import { HealthTool, PreemptionTool, ProfileTool } from './Tools.tsx';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
@@ -106,6 +108,7 @@ export default function Chaos() {
               onError={setActionError}
             />
             <PreemptionTool base={feed.base} onError={setActionError} />
+            <Experiments base={feed.base} host={host} onError={setActionError} />
           </>
         )}
       </Show>

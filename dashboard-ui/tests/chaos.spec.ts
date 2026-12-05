@@ -144,6 +144,50 @@ test('overrides gRPC health and drains the server as a preempted node', async ({
   await expect(preemption.locator('.chaos-preemption')).toContainText('inactive');
 });
 
+test('runs a staged experiment, stops it, saves it, applies it and lists the runs', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin, '#/chaos?host=stage.test');
+  const card = page.getByRole('group', { name: 'Experiments' });
+  await card.locator('summary').click();
+  await expect(card.locator('.chaos-exp-state')).toHaveText('no experiment');
+  const editor = card.getByRole('form', { name: 'Experiment editor' });
+  await editor.getByLabel('Name').fill('stages');
+  await expect(editor.getByLabel('Host, stage 1')).toHaveValue('stage.test');
+  await editor.getByLabel('Duration, s, stage 1').fill('30');
+  await editor.getByRole('button', { name: 'Add stage' }).click();
+  await editor.getByLabel('Error status, stage 2').fill('');
+  await editor.getByLabel('Error probability, stage 2').fill('');
+  await editor.getByLabel('Drop probability, stage 2').fill('2');
+  await expect(editor.getByText(/Each stage needs a duration/)).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Start experiment' })).toBeDisabled();
+  await editor.getByLabel('Drop probability, stage 2').fill('1');
+  await editor.getByRole('button', { name: 'Start experiment' }).click();
+
+  const current = card.getByRole('region', { name: 'Current experiment' });
+  await expect(current.locator('.chaos-exp-state')).toHaveText('running');
+  await expect(current).toContainText('stage 1 of 2');
+  await expect(current.getByRole('progressbar')).toBeVisible();
+  await expect(current.locator('.chaos-exp-current')).toContainText('30 s — stage.test: errorProbability, errorStatus');
+  expect((await get(ownServer.origin, 'serviceChaos')).services['stage.test']).toEqual({ errorStatus: 503, errorProbability: 0.5 });
+  await current.getByRole('button', { name: 'Stop' }).click();
+  await expect(current.locator('.chaos-exp-state')).toHaveText('stopped');
+  await expect(card.locator('.chaos-exp-history')).toContainText('stages');
+
+  await editor.getByRole('button', { name: 'Save under this name' }).click();
+  const saved = card.getByRole('row', { name: /^stages/ }).filter({ has: page.getByRole('button', { name: 'Start' }) });
+  await expect(saved).toBeVisible();
+  await editor.getByLabel('Name').fill('other');
+  await saved.getByRole('button', { name: 'Edit' }).click();
+  await expect(editor.getByLabel('Name')).toHaveValue('stages');
+  await expect(editor.getByLabel('Drop probability, stage 2')).toHaveValue('1');
+  await saved.getByRole('button', { name: 'Start' }).click();
+  await expect(current.locator('.chaos-exp-state')).toHaveText('running');
+  await current.getByRole('button', { name: 'Edit and restart' }).click();
+  await expect(editor.getByLabel('Duration, s, stage 1')).toHaveValue('30');
+  await current.getByRole('button', { name: 'Stop' }).click();
+  await saved.getByRole('button', { name: 'Remove' }).click();
+  await expect(card.getByText('No saved experiments.')).toBeVisible();
+});
+
 test('Chaos speaks Chinese', async ({ page, server }) => {
   await open(page, server.origin, '#/chaos', 'zh');
   await expect(page.getByRole('heading', { name: '快速混沌' })).toBeVisible();
