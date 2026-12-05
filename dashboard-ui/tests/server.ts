@@ -98,8 +98,11 @@ export interface OwnServer extends MockServer {
   cwd: string;
 }
 
-/** A mock-server process on a free port, in a working directory of its own (it writes its CA certificate there). */
-export async function startServer(): Promise<OwnServer> {
+/**
+ * A mock-server process on a free port, in a working directory of its own (it writes its CA certificate there).
+ * `env` adds environment variables, for settings a server takes only at start (`MOCKSERVER_…`).
+ */
+export async function startServer(env: Record<string, string> = {}): Promise<OwnServer> {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const cwd = mkdtempSync(join(tmpdir(), 'mock-server-dashboard-'));
@@ -117,6 +120,7 @@ export async function startServer(): Promise<OwnServer> {
     async start() {
       child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
         cwd,
+        env: { ...process.env, ...env },
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       await untilReady(origin, child);
@@ -135,7 +139,7 @@ export async function startServer(): Promise<OwnServer> {
 }
 
 /** Stops `server` and removes its working directory. */
-async function dispose(server: OwnServer): Promise<void> {
+export async function dispose(server: OwnServer): Promise<void> {
   await server.stop();
   rmSync(server.cwd, { recursive: true, force: true });
 }
