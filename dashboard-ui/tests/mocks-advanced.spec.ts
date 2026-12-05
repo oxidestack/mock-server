@@ -1,6 +1,7 @@
 // The advanced form against a real server: the whole matcher and a forward are registered as written, switching forms
 // keeps every value and the choice survives a reload, the review shows the changes and the code in every language,
-// lines without a separator are reported, and a refusal lists the server's validation errors.
+// lines without a separator are reported, a refusal lists the server's validation errors, and a body matcher or an
+// action the form has no fields for is edited as JSON.
 import type { Page } from '@playwright/test';
 import { expect, test } from './server.ts';
 
@@ -79,4 +80,29 @@ test('lines without a separator are reported, and a refusal lists the server err
   await expect(alert).toContainText('$.httpRequest.pathParameters.id');
   await alert.getByText('What the server said').click();
   await expect(alert).toContainText('incorrect expectation json format');
+});
+
+test('a body matcher and an action without a form of their own are written as JSON, and read back', async ({ page, ownServer }) => {
+  await put(ownServer.origin, 'expectation', { id: 'gql', httpRequest: { path: '/graphql', body: { type: 'GRAPHQL', query: '{ a }' } }, httpResponse: { statusCode: 200 } });
+  await open(page, ownServer.origin);
+  await page.getByRole('tab', { name: 'Advanced' }).click();
+  await page.getByRole('complementary').getByRole('button', { name: /\/graphql/ }).click();
+  await expect(page.getByRole('combobox', { name: /^Request body/ })).toHaveValue('OTHER');
+  await page.getByLabel('Body matcher as JSON').fill('{"type": "GRAPHQL", "query": "{ b }"}');
+  await page.getByRole('radio', { name: 'Other (JSON)' }).check();
+  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('httpSseResponse');
+  const json = page.getByLabel('httpSseResponse as JSON');
+  await json.fill('{"events": [');
+  await expect(page.getByText('The action is not a JSON object')).toBeVisible();
+  await json.fill('{"events": [{"data": "hi"}]}');
+  await page.getByRole('button', { name: 'Update' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved:' })).toBeVisible();
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpRequest.body).toMatchObject({ type: 'GRAPHQL', query: '{ b }' });
+  expect(e!.httpSseResponse).toMatchObject({ events: [{ data: 'hi' }] });
+  expect(e!.httpResponse).toBeUndefined();
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/graphql/ }).click();
+  await expect(page.getByRole('radio', { name: 'Other (JSON)' })).toBeChecked();
+  await expect(page.getByRole('combobox', { name: 'Action', exact: true })).toHaveValue('httpSseResponse');
 });

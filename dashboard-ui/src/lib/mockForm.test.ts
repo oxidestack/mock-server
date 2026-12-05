@@ -118,11 +118,35 @@ describe('the advanced form', () => {
     expect(errored.httpError).toEqual({ dropConnection: true, responseBytes: 'eA==' });
   });
 
-  it('keeps a body type it cannot edit', () => {
+  it('edits a body matcher it has no field for as JSON', () => {
     const original = { httpRequest: { path: '/w', body: { type: 'WASM', module: 'm' } }, httpResponse: { statusCode: 200 } };
     const read = readAdvanced(original);
-    expect(read.preserved).toContain('httpRequest.body');
+    expect(read.form.bodyType).toBe('OTHER');
+    expect(read.preserved).not.toContain('httpRequest.body');
     expect(writeAdvanced(read.form, original).httpRequest).toMatchObject({ body: { type: 'WASM', module: 'm' } });
+    const changed = writeAdvanced({ ...read.form, body: '{"type": "GRAPHQL", "query": "{ a }"}' }, original);
+    expect((changed.httpRequest as Record<string, unknown>).body).toEqual({ type: 'GRAPHQL', query: '{ a }' });
+    expect(advancedProblem({ ...read.form, body: '[1]' })).toBe('mocks.problem.bodyMatcher');
+  });
+
+  it('edits an action it has no form for as JSON, and switching away drops it', () => {
+    const original = { httpRequest: { path: '/s' }, httpSseResponse: { events: [{ data: 'hi' }] } };
+    const read = readAdvanced(original);
+    expect(read.form.action).toBe('other');
+    expect(read.form.otherAction).toBe('httpSseResponse');
+    expect(read.preserved).not.toContain('httpSseResponse');
+    const again = writeAdvanced({ ...read.form, otherJson: '{"events": [{"data": "bye"}]}' }, original);
+    expect(again.httpSseResponse).toEqual({ events: [{ data: 'bye' }] });
+    expect(again.httpResponse).toBeUndefined();
+    const plain = writeAdvanced({ ...read.form, action: 'response' }, original);
+    expect(plain.httpSseResponse).toBeUndefined();
+    expect(plain.httpResponse).toMatchObject({ statusCode: 200 });
+    const fresh = writeAdvanced({ ...EMPTY_ADVANCED, action: 'other' }, undefined);
+    expect(fresh.httpOverrideForwardedRequest).toMatchObject({ httpRequest: { headers: { Host: ['backend:8080'] } } });
+    expect(fresh.httpResponse).toBeUndefined();
+    expect(advancedProblem({ ...read.form, otherJson: '{' })).toBe('mocks.problem.otherAction');
+    // half-typed JSON is still written, for the review to show
+    expect(writeAdvanced({ ...read.form, otherJson: '{' }, original).httpSseResponse).toBe('{');
   });
 
   it('says why it cannot be saved', () => {

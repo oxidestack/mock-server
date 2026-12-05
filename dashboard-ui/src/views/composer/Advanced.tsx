@@ -4,7 +4,7 @@
 // Lines without a separator are reported, not sent.
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
-import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS } from '../../lib/mockForm.ts';
+import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS, OTHER_ACTIONS } from '../../lib/mockForm.ts';
 import { withMatcherLine } from '../../lib/matcherTools.ts';
 import { DateTimeDialog } from './MatcherTools.tsx';
 import { TemplateEditor } from './Template.tsx';
@@ -85,7 +85,7 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
         </div>
         <Show when={props.form.bodyType !== ''}>
           <label class="field">
-            <span>{t('mocks.adv.requestBody')}</span>
+            <span>{props.form.bodyType === 'OTHER' ? t('mocks.adv.bodyMatcher') : t('mocks.adv.requestBody')}</span>
             <textarea rows="4" class="code" spellcheck={false} value={props.form.body} onInput={(e) => props.set({ body: e.currentTarget.value })} />
           </label>
         </Show>
@@ -157,6 +157,18 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
             base={props.base}
           />
           <div class="filter-row">{text('delayMs', t('mocks.adv.delay'), { inputMode: 'numeric' })}</div>
+        </Show>
+        <Show when={props.form.action === 'other'}>
+          <label class="field">
+            <span>{t('mocks.adv.otherAction')}</span>
+            <select value={props.form.otherAction} onChange={(e) => props.set({ otherAction: e.currentTarget.value as AdvancedForm['otherAction'] })}>
+              <For each={OTHER_ACTIONS}>{(key) => <option value={key}>{t(`mocks.adv.other.${key}`)}</option>}</For>
+            </select>
+          </label>
+          <label class="field">
+            <span>{t('mocks.adv.otherJson', { field: props.form.otherAction })}</span>
+            <textarea rows="8" class="code" spellcheck={false} value={props.form.otherJson} onInput={(e) => props.set({ otherJson: e.currentTarget.value })} />
+          </label>
         </Show>
         <Show when={props.form.action === 'error'}>
           <label class="field-inline">
