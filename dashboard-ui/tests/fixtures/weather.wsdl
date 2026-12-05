@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+             xmlns:tns="http://example.com/weather"
+             targetNamespace="http://example.com/weather"
+             name="WeatherService">
+  <message name="GetWeatherRequest"/>
+  <message name="GetWeatherResponse"/>
+  <portType name="WeatherPortType">
+    <operation name="GetWeather">
+      <input message="tns:GetWeatherRequest"/>
+      <output message="tns:GetWeatherResponse"/>
+    </operation>
+  </portType>
+  <binding name="WeatherBinding" type="tns:WeatherPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="GetWeather">
+      <soap:operation soapAction="http://example.com/GetWeather"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+  <service name="WeatherService">
+    <port name="WeatherPort" binding="tns:WeatherBinding">
+      <soap:address location="http://localhost/ws/weather"/>
+    </port>
+  </service>
+</definitions>
