@@ -61,8 +61,10 @@ export function readJson(value: string | null): unknown {
   }
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A plain JSON object (not an array, not null). */
+export function isRecord(candidate: unknown): candidate is Record<string, unknown> {
+  if (candidate === null || Array.isArray(candidate)) return false;
+  return typeof candidate === 'object';
 }
 
 export type ThemeChoice = 'dark' | 'light' | 'system';

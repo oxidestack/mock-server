@@ -106,7 +106,8 @@ jobs:
     # MockServer's bundle, built as upstream's `build-ui` profile does (node 22.14.0), the bundle the image and the
     # release still carry; the full image: the script needs git, python3 and shasum; only upstream/mockserver, its
     # build reads nothing else. `ours`: dashboard-ui/, failing fast in this order: type check, unit tests, the text
-    # check (every message in four languages, translated, in the ICU subset; no text outside the catalogue), the build,
+    # check (every message in four languages, translated, in the ICU subset; no text outside the catalogue), the
+    # clean-room check (no code, text, palette or file shared with MockServer's dashboard), the build,
     # the size budgets (budgets.json), the third-party notices its build writes against the committed copy, and their
     # licences against deny.toml's allowlist. Each bundle is kept for the jobs after this one.
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
@@ -126,8 +127,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - if: ${{ matrix.ui == 'mockserver' }}
-        run: git submodule update --init --depth 1 upstream/mockserver
+      # mockserver builds from the submodule; ours compares itself with it (the clean-room check)
+      - run: git submodule update --init --depth 1 upstream/mockserver
       - if: ${{ matrix.ui == 'mockserver' }}
         run: scripts/build-dashboard.sh
       # The third-party notices are generated from what the bundle contains; a stale committed copy is a failure.
@@ -145,6 +146,9 @@ jobs:
       - if: ${{ matrix.ui == 'ours' }}
         working-directory: dashboard-ui
         run: npm run i18n-check
+      - if: ${{ matrix.ui == 'ours' }}
+        working-directory: dashboard-ui
+        run: npm run clean-room
       - if: ${{ matrix.ui == 'ours' }}
         working-directory: dashboard-ui
         run: npm run build
