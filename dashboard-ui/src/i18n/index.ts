@@ -18,6 +18,44 @@ const loaders = import.meta.glob<Messages>(['./ru.json', './zh.json', './es.json
 
 const [language, setLanguageSignal] = createSignal<DisplayLanguage>('en');
 const [messages, setMessages] = createSignal<Messages>(english);
+/** English with every loaded chunk's English merged in: the fallback. */
+let englishAll: Messages = english;
+
+/** A chunk's message files (`src/views/<id>/i18n/*.json`, `src/tools/<id>/i18n/*.json`), by path. */
+export type ChunkMessages = Record<string, () => Promise<Messages>>;
+const chunks: ChunkMessages[] = [];
+/** Each loaded chunk's messages, per language, merged over the shell's. */
+const loadedChunks = new Map<ChunkMessages, Partial<Record<Language, Messages>>>();
+
+function fileOf(files: ChunkMessages, lang: Language): (() => Promise<Messages>) | undefined {
+  return Object.entries(files).find(([path]) => path.endsWith(`/${lang}.json`))?.[1];
+}
+
+async function chunkMessages(files: ChunkMessages, lang: Language): Promise<Messages> {
+  const cached = loadedChunks.get(files)?.[lang];
+  if (cached !== undefined) return cached;
+  const loaded = (await fileOf(files, lang)?.()) ?? {};
+  loadedChunks.set(files, { ...loadedChunks.get(files), [lang]: loaded });
+  return loaded;
+}
+
+function baseLanguage(lang: DisplayLanguage): Language {
+  return lang === 'en-XA' ? 'en' : lang;
+}
+
+/**
+ * Adds a chunk's messages: English (the fallback) and the current language's, loaded before the promise resolves.
+ * A view module awaits it at its top level, so the view renders with its text; later language switches load the
+ * chunk's file of the new language too.
+ */
+export async function loadMessages(files: ChunkMessages): Promise<void> {
+  if (chunks.includes(files)) return;
+  chunks.push(files);
+  const lang = baseLanguage(language());
+  const [en, current] = await Promise.all([chunkMessages(files, 'en'), chunkMessages(files, lang)]);
+  englishAll = { ...englishAll, ...en };
+  setMessages((previous) => ({ ...previous, ...current }));
+}
 
 export { language };
 
@@ -39,7 +77,7 @@ export function t(key: string, args: Args = {}): string {
   const current = language();
   return translate(key, args, {
     messages: messages(),
-    english,
+    english: englishAll,
     locale: htmlLang(current),
     pseudo: current === 'en-XA',
     onMissing: missing,
@@ -65,7 +103,9 @@ function store(value: DisplayLanguage): void {
 /** Switches to `next`, after its messages have loaded; `remember` keeps the choice for the next visit. */
 export async function setLanguage(next: DisplayLanguage, remember = true): Promise<void> {
   const loader = next === 'en' || next === 'en-XA' ? undefined : loaders[`./${next satisfies Language}.json`];
-  const loaded = loader === undefined ? english : await loader();
+  const shell = loader === undefined ? english : await loader();
+  const parts = await Promise.all(chunks.map((files) => chunkMessages(files, baseLanguage(next))));
+  const loaded = Object.assign({}, shell, ...parts) as Messages;
   batch(() => {
     setMessages(loaded);
     setLanguageSignal(next);

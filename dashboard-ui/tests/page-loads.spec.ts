@@ -1,6 +1,7 @@
 // The dashboard loads from the server's own binary at every address it is reached by: with and without the trailing
 // slash, with the target query parameters, and behind a reverse proxy that adds a path prefix. Every request the page
-// makes is answered, and every asset comes from under the page's own `.../mockserver/dashboard/`.
+// makes is answered, every asset comes from under the page's own `.../mockserver/dashboard/` and every control-plane
+// call from its `.../mockserver/`.
 import type { Page } from '@playwright/test';
 import { expect, test } from './server.ts';
 
@@ -15,7 +16,9 @@ async function load(page: Page, url: string, assetBase: string): Promise<void> {
   page.on('response', (response) => {
     if (response.status() >= 400) failures.push(`${response.url()}: ${response.status()}`);
     const path = new URL(response.url()).pathname;
-    if (!path.startsWith(assetBase) && !path.endsWith('/mockserver/dashboard')) outside.push(response.url());
+    // assets from under the page's own .../mockserver/dashboard/, control-plane calls from its .../mockserver/
+    const apiBase = assetBase.slice(0, -'dashboard/'.length);
+    if (!path.startsWith(assetBase) && !path.endsWith('/mockserver/dashboard') && !path.startsWith(apiBase)) outside.push(response.url());
   });
   await page.goto(url);
   await expect(page.getByRole('banner')).toContainText('MockServer');

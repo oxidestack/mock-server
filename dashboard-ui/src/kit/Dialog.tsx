@@ -1,4 +1,4 @@
-import { createEffect, type JSX, onCleanup, Show } from 'solid-js';
+import { createEffect, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { t } from '../i18n/index.ts';
 
 export interface DialogProps {
@@ -14,11 +14,18 @@ export interface DialogProps {
 /** A modal dialog over the native `<dialog>`: focus moves in and back, Escape and the close button close it. */
 export function Dialog(props: DialogProps) {
   let element: HTMLDialogElement | undefined;
-  createEffect(() => {
+  // Modal only while connected: a dialog moved in the document (a Suspense boundary inserting what it rendered
+  // offscreen) loses its modal state and is shown again as modal once it is in place.
+  const sync = () => {
     if (element === undefined) return;
-    if (props.open && !element.open) element.showModal();
+    if (props.open && element.isConnected && !element.matches(':modal')) {
+      if (element.open) element.close();
+      element.showModal();
+    }
     if (!props.open && element.open) element.close();
-  });
+  };
+  createEffect(sync);
+  onMount(() => queueMicrotask(sync));
   onCleanup(() => element?.open && element.close());
   return (
     <dialog

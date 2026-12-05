@@ -1,6 +1,7 @@
 import { createMemo, onCleanup, onMount, Show } from 'solid-js';
 import { AppBar } from './shell/AppBar.tsx';
 import { ConnectionBanners, ConnectionChip } from './shell/Connection.tsx';
+import { AnalyticsNotice, ClearMenu, ConfigButton, Http3Chip, ModeSelect } from './shell/Controls.tsx';
 import { FeedContext } from './shell/feedContext.ts';
 import { acquire, type Feed, release } from './shell/feeds.ts';
 import { ShortcutsDialog } from './shell/ShortcutsDialog.tsx';
@@ -31,10 +32,18 @@ export function App() {
     <>
       <AppBar
         controls={
-          <>
-            <ConnectionChip feed={feed()} />
-            <NewWorkspaceButton />
-          </>
+          <Show when={feed().base} keyed>
+            {(base) => (
+              <>
+                <ModeSelect base={base} />
+                <Http3Chip base={base} />
+                <ConnectionChip feed={feed()} />
+                <ClearMenu base={base} />
+                <ConfigButton base={base} />
+                <NewWorkspaceButton />
+              </>
+            )}
+          </Show>
         }
       />
       <WorkspaceTabs />
@@ -43,6 +52,7 @@ export function App() {
         {(_key) => (
           <FeedContext.Provider value={feed()}>
             <ConnectionBanners feed={feed()} />
+            <AnalyticsNotice base={feed().base} />
             <main class="view-area">
               <ViewHost />
             </main>
