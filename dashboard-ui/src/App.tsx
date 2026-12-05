@@ -8,6 +8,7 @@ import { ShortcutsDialog } from './shell/ShortcutsDialog.tsx';
 import { startShortcuts } from './shell/shortcuts.ts';
 import { activeBase } from './shell/target.ts';
 import { Toasts } from './shell/Toasts.tsx';
+import { ToolsMenu } from './shell/ToolsMenu.tsx';
 import { NewWorkspaceButton, UrlNotices, WorkspaceTabs } from './shell/Workspaces.tsx';
 import { active } from './shell/workspaces.ts';
 import { ViewHost } from './shell/ViewHost.tsx';
@@ -40,6 +41,7 @@ export function App() {
                 <ConnectionChip feed={feed()} />
                 <ClearMenu base={base} />
                 <ConfigButton base={base} />
+                <ToolsMenu base={base} />
                 <NewWorkspaceButton />
               </>
             )}
