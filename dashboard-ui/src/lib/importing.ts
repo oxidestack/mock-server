@@ -175,3 +175,8 @@ export function groupProblems(problems: readonly LoadProblem[]): { label: string
   }
   return [...groups.values()];
 }
+
+/** The format a link names (`?import=<format>`), or undefined for none or an unknown one. */
+export function readFormat(value: string | null | undefined): Format | undefined {
+  return (FORMATS as readonly string[]).includes(value ?? '') ? (value as Format) : undefined;
+}

@@ -16,10 +16,6 @@ const LintDialog = lazy(() => import('../lint/index.tsx'));
 
 type Source = 'paste' | 'url' | 'file';
 
-export function readFormat(value: string | null | undefined): Format | undefined {
-  return (FORMATS as readonly string[]).includes(value ?? '') ? (value as Format) : undefined;
-}
-
 export function ImportForm(props: { base: string; format?: Format; onEdit?: (id: string) => void; onDone?: (result: ImportResult) => void }) {
   const [format, setFormat] = createSignal<Format>(props.format ?? 'openapi');
   const [source, setSource] = createSignal<Source>(isBinary(props.format ?? 'openapi') ? 'file' : 'paste');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupProblems, importCall, MAX_PROBLEMS, readImportAnswer } from './importing.ts';
+import { groupProblems, importCall, MAX_PROBLEMS, readFormat, readImportAnswer } from './importing.ts';
 
 const none = () => null;
 
@@ -54,5 +54,14 @@ describe('import answers', () => {
     expect(readImportAnswer('detect', 400, 'unable to auto-detect import format', none)).toMatchObject({ ok: false, error: 'unable to auto-detect import format' });
     expect(readImportAnswer('asyncapi', 201, '{"loaded":true,"specTitle":"Orders","channelCount":1}', none).spec).toEqual({ title: 'Orders', channels: 1 });
     expect(readImportAnswer('grpc', 201, '{"status":"loaded"}', none).count).toBe(1);
+  });
+});
+
+describe('formats named by a link', () => {
+  it('takes a known format and nothing else', () => {
+    expect(readFormat('wsdl')).toBe('wsdl');
+    expect(readFormat('')).toBeUndefined();
+    expect(readFormat(null)).toBeUndefined();
+    expect(readFormat('toString')).toBeUndefined();
   });
 });

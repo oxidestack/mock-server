@@ -19,8 +19,8 @@ test('the advanced form registers the whole matcher and a forward', async ({ pag
   await page.getByLabel('Body to match').fill('{"kind":"book"}');
   await page.getByLabel('Times it answers').fill('2');
   await page.getByRole('radio', { name: 'Forward' }).check();
-  await page.getByLabel('Host').fill('backend.local');
-  await page.getByLabel('Port').fill('8443');
+  await page.getByLabel('Host', { exact: true }).fill('backend.local');
+  await page.getByLabel('Port', { exact: true }).fill('8443');
   await page.getByLabel('Scheme').selectOption('HTTPS');
   await page.getByRole('button', { name: 'Register' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved: POST /orders/{id}' })).toBeVisible();

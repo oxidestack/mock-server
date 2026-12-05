@@ -1,6 +1,7 @@
 // Mocks: the existing mocks beside an editor. Picking one loads it (whole, when the live feed shortened it) and the
 // editor updates it in place; New starts a fresh one. Other views hand an expectation over to edit or a draft to
-// refine. Saving shows what was registered, with its lint warnings, or the server's error made readable.
+// refine. Saving shows what was registered, with its lint warnings, or the server's error made readable. The Import tab
+// (`#/composer?import=<format>`) imports into the server, and a mock its lint names opens here to edit.
 import { createEffect, createSignal, For, lazy, on, onMount, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
@@ -19,11 +20,12 @@ import {
   writeQuick,
 } from '../../lib/mockForm.ts';
 import type { ExpectationFacts } from '../../lib/rows.ts';
+import { readFormat } from '../../lib/importing.ts';
 import { type ReadableError, readableError } from '../../lib/serverError.ts';
 import { call, json } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
 import { pendingHandOff, takeHandOff } from '../../shell/handoff.ts';
-import { navigate } from '../../shell/router.ts';
+import { navigate, query } from '../../shell/router.ts';
 import { KEYS } from '../../lib/storage.ts';
 import { session } from '../../shell/store.ts';
 import { Advanced } from './Advanced.tsx';
@@ -34,6 +36,7 @@ import { Review } from './Review.tsx';
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
 const LintDialog = lazy(() => import('../../tools/lint/index.tsx'));
+const ImportForm = lazy(() => import('../../tools/import/index.tsx').then((module) => ({ default: module.ImportForm })));
 
 type Json = Record<string, unknown>;
 
@@ -92,10 +95,10 @@ export default function Mocks() {
     setSaved(undefined);
   };
   /** A later pick cancels an earlier one still loading. */
-  const pick = async (facts: ExpectationFacts) => {
+  const pick = async (facts: Pick<ExpectationFacts, 'id' | 'truncated'> & { value?: Json }) => {
     const ask = ++picking;
     let value: Json | undefined = facts.value;
-    if (facts.truncated) {
+    if (facts.truncated || value === undefined) {
       const answer = await call(feed.base, 'retrieve?type=active_expectations&format=json', { method: 'PUT', body: JSON.stringify({ id: facts.id }) });
       value = json<Json[]>(answer)?.[0];
       if (value === undefined) {
@@ -127,6 +130,16 @@ export default function Mocks() {
   onMount(takeOver);
   createEffect(on(pendingHandOff, (next) => next !== undefined && takeOver(), { defer: true }));
 
+  /** The tab shown is the URL's: `?import` opens Import, with the format it names. */
+  const importing = () => query().has('import');
+  const showPane = (pane: 'compose' | 'import') => navigate('composer', pane === 'import' ? new URLSearchParams({ import: '' }) : new URLSearchParams(), true);
+  const editImported = (id: string) => {
+    showPane('compose');
+    setModeSignal('advanced');
+    session.setItem(KEYS.composerMode, 'advanced');
+    void pick({ id, truncated: true });
+  };
+
   const draft = (): Json => (mode() === 'quick' ? writeQuick(quick(), mergeBase()) : writeAdvanced(advanced(), mergeBase()));
   const problem = () => (mode() === 'quick' ? quickProblem(quick()) : advancedProblem(advanced()));
   const save = async () => {
@@ -152,6 +165,20 @@ export default function Mocks() {
       <div class="mocks-layout">
         <Picker editing={editingId()} onPick={(facts) => void pick(facts)} onNew={startNew} />
         <div class="mocks-editor">
+          <div class="tabs" role="tablist" aria-label={t('mocks.pane')}>
+            <button type="button" role="tab" class="tab" aria-selected={!importing()} onClick={() => showPane('compose')}>
+              {t('mocks.pane.compose')}
+            </button>
+            <button type="button" role="tab" class="tab" aria-selected={importing()} onClick={() => showPane('import')}>
+              {t('mocks.pane.import')}
+            </button>
+          </div>
+          <Show when={importing()}>
+            <Show when={readFormat(query().get('import'))} keyed fallback={<ImportForm base={feed.base} onEdit={editImported} />}>
+              {(format) => <ImportForm base={feed.base} format={format} onEdit={editImported} />}
+            </Show>
+          </Show>
+          <div class="mocks-compose" hidden={importing()}>
           <Show when={saved()}>
             {(s) => (
               <div class="banner" role="status">
@@ -241,6 +268,7 @@ export default function Mocks() {
               {editingId() === undefined ? t('mocks.register') : t('mocks.update')}
             </button>
             <Show when={problem()}>{(key) => <span class="field-error">{t(key())}</span>}</Show>
+          </div>
           </div>
         </div>
       </div>
