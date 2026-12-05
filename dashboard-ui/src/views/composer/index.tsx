@@ -1,7 +1,8 @@
 // Mocks: the existing mocks beside an editor. Picking one loads it (whole, when the live feed shortened it) and the
 // editor updates it in place; New starts a fresh one. Other views hand an expectation over to edit or a draft to
 // refine. Saving shows what was registered, with its lint warnings, or the server's error made readable. The Import tab
-// (`#/composer?import=<format>`) imports into the server, and a mock its lint names opens here to edit.
+// (`#/composer?import=<format>`) imports into the server, and a mock its lint names opens here to edit. The Scenarios
+// tab (`#/composer?scenarios`) is the Scenarios view in place.
 import { createEffect, createSignal, For, lazy, on, onMount, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
@@ -39,6 +40,7 @@ import { Review } from './Review.tsx';
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
 const LintDialog = lazy(() => import('../../tools/lint/index.tsx'));
+const Scenarios = lazy(() => import('../scenarios/index.tsx'));
 const ImportForm = lazy(() => import('../../tools/import/index.tsx').then((module) => ({ default: module.ImportForm })));
 
 type Json = Record<string, unknown>;
@@ -139,7 +141,8 @@ export default function Mocks() {
 
   /** The tab shown is the URL's: `?import` opens Import, with the format it names. */
   const importing = () => query().has('import');
-  const showPane = (pane: 'compose' | 'import') => navigate('composer', pane === 'import' ? new URLSearchParams({ import: '' }) : new URLSearchParams(), true);
+  const scenarios = () => !importing() && query().has('scenarios');
+  const showPane = (pane: 'compose' | 'import' | 'scenarios') => navigate('composer', pane === 'compose' ? new URLSearchParams() : new URLSearchParams({ [pane]: '' }), true);
   const editImported = (id: string) => {
     showPane('compose');
     setModeSignal('advanced');
@@ -174,19 +177,25 @@ export default function Mocks() {
         <Picker editing={editingId()} onPick={(facts) => void pick(facts)} onNew={startNew} />
         <div class="mocks-editor">
           <div class="tabs" role="tablist" aria-label={t('mocks.pane')}>
-            <button type="button" role="tab" class="tab" aria-selected={!importing()} onClick={() => showPane('compose')}>
+            <button type="button" role="tab" class="tab" aria-selected={!importing() && !scenarios()} onClick={() => showPane('compose')}>
               {t('mocks.pane.compose')}
             </button>
             <button type="button" role="tab" class="tab" aria-selected={importing()} onClick={() => showPane('import')}>
               {t('mocks.pane.import')}
             </button>
+            <button type="button" role="tab" class="tab" aria-selected={scenarios()} onClick={() => showPane('scenarios')}>
+              {t('mocks.pane.scenarios')}
+            </button>
           </div>
+          <Show when={scenarios()}>
+            <Scenarios embedded />
+          </Show>
           <Show when={importing()}>
             <Show when={readFormat(query().get('import'))} keyed fallback={<ImportForm base={feed.base} onEdit={editImported} />}>
               {(format) => <ImportForm base={feed.base} format={format} onEdit={editImported} />}
             </Show>
           </Show>
-          <div class="mocks-compose" hidden={importing()}>
+          <div class="mocks-compose" hidden={importing() || scenarios()}>
           <Show when={saved()}>
             {(s) => (
               <div class="banner" role="status">

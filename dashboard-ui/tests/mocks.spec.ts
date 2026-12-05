@@ -1,6 +1,6 @@
 // Mocks against a real server: the quick form registers a mock and says why it cannot when it cannot, a picked mock is
-// updated in place with the fields the form does not show kept (or removed), the list searches, and the live view
-// hands mocks over to edit and drafts to refine.
+// updated in place with the fields the form does not show kept (or removed), the list searches, the live view hands
+// mocks over to edit and drafts to refine, and the Scenarios tab shows the Scenarios view in place.
 import type { Page } from '@playwright/test';
 import { expect, test } from './server.ts';
 
@@ -95,4 +95,17 @@ test('Mocks speaks Chinese', async ({ page, server }) => {
   await open(page, server.origin, 'zh');
   await expect(page.getByRole('heading', { name: '已有模拟' })).toBeVisible();
   await expect(page.getByRole('button', { name: '注册' })).toBeVisible();
+});
+
+test('the Scenarios tab shows the scenarios in place, and Edit returns to the editor', async ({ page, server }) => {
+  await fetch(`${server.origin}/mockserver/expectation`, { method: 'PUT', body: JSON.stringify({ id: 'tab-scn', httpRequest: { path: '/tab-scn' }, httpResponse: { statusCode: 200 }, scenarioName: 'Tabbed', scenarioState: 'Started' }) });
+  await put(server.origin, 'scenario/Tabbed', { state: 'Started' });
+  await page.goto(`${server.origin}/mockserver/dashboard/?lang=en#/composer`);
+  await page.getByRole('tab', { name: 'Scenarios' }).click();
+  await expect(page).toHaveURL(/#\/composer\?scenarios/);
+  await page.getByRole('button', { name: 'Tabbed: Started' }).click();
+  const card = page.getByRole('article', { name: 'Scenario Tabbed' });
+  await card.getByRole('button', { name: /Edit/ }).first().click();
+  await expect(page.getByRole('tab', { name: 'Scenarios' })).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByText('Editing tab-scn')).toBeVisible();
 });
