@@ -1,0 +1,77 @@
+// The advanced form against a real server: the whole matcher and a forward are registered as written, switching forms
+// keeps every value and the choice survives a reload, the review shows the changes and the code, lines without a
+// separator are reported, and a refusal lists the server's validation errors.
+import type { Page } from '@playwright/test';
+import { expect, test } from './server.ts';
+
+const put = (origin: string, path: string, body: unknown) => fetch(`${origin}/mockserver/${path}`, { method: 'PUT', body: JSON.stringify(body) });
+const stored = async (origin: string) => (await (await fetch(`${origin}/mockserver/retrieve?type=active_expectations&format=json`, { method: 'PUT' })).json()) as Record<string, any>[];
+const open = (page: Page, origin: string) => page.goto(`${origin}/mockserver/dashboard/?lang=en#/composer`);
+
+test('the advanced form registers the whole matcher and a forward', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByRole('tab', { name: 'Advanced' }).click();
+  await page.getByLabel('Method').fill('POST');
+  await page.getByLabel('Path', { exact: true }).fill('/orders/{id}');
+  await page.getByLabel('Headers', { exact: true }).fill('X-Tenant: acme');
+  await page.getByLabel('Path parameters').fill('id: [0-9]+');
+  await page.getByRole('combobox', { name: /^Request body/ }).selectOption('JSON');
+  await page.getByLabel('Body to match').fill('{"kind":"book"}');
+  await page.getByLabel('Times it answers').fill('2');
+  await page.getByRole('radio', { name: 'Forward' }).check();
+  await page.getByLabel('Host').fill('backend.local');
+  await page.getByLabel('Port').fill('8443');
+  await page.getByLabel('Scheme').selectOption('HTTPS');
+  await page.getByRole('button', { name: 'Register' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved: POST /orders/{id}' })).toBeVisible();
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpRequest).toMatchObject({ method: 'POST', path: '/orders/{id}', headers: { 'X-Tenant': ['acme'] }, pathParameters: { id: ['[0-9]+'] } });
+  // the server keeps a JSON body with the default match type in its short form
+  expect(e!.httpRequest.body).toEqual({ kind: 'book' });
+  expect(e!.times).toMatchObject({ remainingTimes: 2 });
+  expect(e!.times.unlimited).not.toBe(true);
+  expect(e!.httpForward).toEqual({ host: 'backend.local', port: 8443, scheme: 'HTTPS' });
+});
+
+test('switching forms keeps the values, and the choice survives a reload', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path').fill('/kept');
+  await page.getByLabel('Status').fill('202');
+  await page.getByRole('tab', { name: 'Advanced' }).click();
+  await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/kept');
+  await expect(page.getByLabel('Status')).toHaveValue('202');
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Advanced' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Quick' }).click();
+  await expect(page.getByLabel('Status')).toHaveValue('200');
+});
+
+test('the review shows what changes and the code', async ({ page, ownServer }) => {
+  await put(ownServer.origin, 'expectation', { id: 'rev', httpRequest: { path: '/r' }, httpResponse: { statusCode: 200 } });
+  await open(page, ownServer.origin);
+  const review = page.getByRole('region', { name: 'Review' });
+  await expect(review.getByRole('tabpanel')).toContainText('"path": "/"');
+  await review.getByRole('tab', { name: 'Java' }).click();
+  await expect(review.getByRole('tabpanel')).toContainText('.withPath("/")');
+  await review.getByRole('tab', { name: 'curl' }).click();
+  await expect(review.getByRole('tabpanel')).toContainText(`curl -X PUT '${ownServer.origin}/mockserver/expectation'`);
+  await page.getByRole('complementary', { name: 'Existing mocks' }).getByRole('button', { name: /\/r/ }).click();
+  await review.getByRole('tab', { name: 'Changes' }).click();
+  await expect(review.getByRole('tabpanel')).toContainText('No changes yet.');
+  await page.getByLabel('Status').fill('418');
+  await expect(review.getByRole('tabpanel')).toContainText('- "statusCode": 200');
+  await expect(review.getByRole('tabpanel')).toContainText('+ "statusCode": 418');
+});
+
+test('lines without a separator are reported, and a refusal lists the server errors', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByRole('tab', { name: 'Advanced' }).click();
+  await page.getByLabel('Headers', { exact: true }).fill('X-Ok: 1\nno separator here');
+  await expect(page.getByText('Lines 2 have no separator and are not sent')).toBeVisible();
+  await page.getByLabel('Path parameters').fill('id: {"not": "a matcher"}');
+  await page.getByRole('button', { name: 'Register' }).click();
+  const alert = page.getByRole('alert').filter({ hasText: 'The server did not accept the mock:' });
+  await expect(alert).toContainText('$.httpRequest.pathParameters.id');
+  await alert.getByText('What the server said').click();
+  await expect(alert).toContainText('incorrect expectation json format');
+});

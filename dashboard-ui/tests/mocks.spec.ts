@@ -85,7 +85,7 @@ test('the live view hands a mock over to edit, and a captured exchange as a draf
   await dialog.getByRole('button', { name: 'Refine in Mocks' }).click();
   await expect(page).toHaveURL(/#\/composer$/);
   await expect(page.getByText('A new mock.')).toBeVisible();
-  await expect(page.getByLabel('Path')).toHaveValue('/hello/copy');
+  await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/hello/copy');
   await page.getByRole('button', { name: 'Register' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved:' })).toBeVisible();
   expect(await stored(ownServer.origin)).toHaveLength(2);

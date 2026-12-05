@@ -5,21 +5,43 @@ import { createEffect, createSignal, For, lazy, on, onMount, Show } from 'solid-
 import { loadMessages, t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
-import { EMPTY_QUICK, type QuickForm, quickProblem, readQuick, withoutField, writeQuick } from '../../lib/mockForm.ts';
+import {
+  advancedProblem,
+  type AdvancedForm,
+  EMPTY_ADVANCED,
+  EMPTY_QUICK,
+  type QuickForm,
+  quickProblem,
+  readAdvanced,
+  readQuick,
+  withoutField,
+  writeAdvanced,
+  writeQuick,
+} from '../../lib/mockForm.ts';
 import type { ExpectationFacts } from '../../lib/rows.ts';
 import { type ReadableError, readableError } from '../../lib/serverError.ts';
 import { call, json } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
 import { pendingHandOff, takeHandOff } from '../../shell/handoff.ts';
 import { navigate } from '../../shell/router.ts';
+import { KEYS } from '../../lib/storage.ts';
+import { session } from '../../shell/store.ts';
+import { Advanced } from './Advanced.tsx';
 import { Picker } from './Picker.tsx';
 import { Quick } from './Quick.tsx';
+import { Review } from './Review.tsx';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
 const LintDialog = lazy(() => import('../../tools/lint/index.tsx'));
 
 type Json = Record<string, unknown>;
+
+type Mode = 'quick' | 'advanced';
+
+function storedMode(): Mode {
+  return session.getItem(KEYS.composerMode) === 'advanced' ? 'advanced' : 'quick';
+}
 
 interface Saved {
   label: string;
@@ -30,7 +52,11 @@ export default function Mocks() {
   const feed = useFeed();
   /** the expectation being edited as the server has it; undefined for a new one */
   const [original, setOriginal] = createSignal<Json | undefined>();
+  /** what the form output is merged onto: the original, then the draft as it was when the mode last changed */
+  const [mergeBase, setMergeBase] = createSignal<Json | undefined>();
+  const [mode, setModeSignal] = createSignal<Mode>(storedMode());
   const [quick, setQuick] = createSignal<QuickForm>({ ...EMPTY_QUICK });
+  const [advanced, setAdvanced] = createSignal<AdvancedForm>({ ...EMPTY_ADVANCED });
   const [saved, setSaved] = createSignal<Saved | undefined>();
   const [error, setError] = createSignal<ReadableError | undefined>();
   const [busy, setBusy] = createSignal(false);
@@ -41,11 +67,24 @@ export default function Mocks() {
     const id = original()?.id;
     return typeof id === 'string' ? id : undefined;
   };
-  const read = () => readQuick(original());
-  const load = (expectation: Json | undefined) => {
-    setOriginal(expectation);
+  const read = () => readQuick(mergeBase());
+  const readAdv = () => readAdvanced(mergeBase());
+  const load = (expectation: Json | undefined, server: Json | undefined = expectation) => {
+    setOriginal(server);
+    setMergeBase(expectation);
     setQuick(readQuick(expectation).form);
+    setAdvanced(readAdvanced(expectation).form);
     setError(undefined);
+  };
+  /** Switching keeps every value: the draft so far becomes what the other form starts from. */
+  const setMode = (next: Mode) => {
+    if (next === mode()) return;
+    const current = draft();
+    setMergeBase(current);
+    setQuick(readQuick(current).form);
+    setAdvanced(readAdvanced(current).form);
+    setModeSignal(next);
+    session.setItem(KEYS.composerMode, next);
   };
   const startNew = () => {
     picking++;
@@ -73,21 +112,23 @@ export default function Mocks() {
     const handOff = takeHandOff();
     if (handOff === undefined) return;
     picking++;
-    if (handOff.kind === 'edit') load(handOff.expectation);
-    else {
+    // an edit opens in the advanced form, which shows the whole matcher
+    if (handOff.kind === 'edit') {
+      setModeSignal('advanced');
+      session.setItem(KEYS.composerMode, 'advanced');
+      load(handOff.expectation);
+    } else {
       // a draft is new: no id, so saving cannot overwrite another expectation
-      const { id: _id, ...draft } = handOff.expectation;
-      setOriginal(draft);
-      setQuick(readQuick(draft).form);
-      setError(undefined);
+      const { id: _id, ...fresh } = handOff.expectation;
+      load(fresh, undefined);
     }
     setSaved(undefined);
   };
   onMount(takeOver);
   createEffect(on(pendingHandOff, (next) => next !== undefined && takeOver(), { defer: true }));
 
-  const draft = () => writeQuick(quick(), original());
-  const problem = () => quickProblem(quick());
+  const draft = (): Json => (mode() === 'quick' ? writeQuick(quick(), mergeBase()) : writeAdvanced(advanced(), mergeBase()));
+  const problem = () => (mode() === 'quick' ? quickProblem(quick()) : advancedProblem(advanced()));
   const save = async () => {
     setBusy(true);
     setError(undefined);
@@ -153,17 +194,48 @@ export default function Mocks() {
           <p class="muted">
             {editingId() === undefined ? t('mocks.creating') : t('mocks.editing', { id: editingId()! })}
           </p>
-          <Quick
-            form={quick()}
-            set={(patch) => setQuick((form) => ({ ...form, ...patch }))}
-            fileBody={read().fileBody}
-            plainResponse={read().plainResponse}
-            preserved={read().preserved}
-            onRemove={(field) => {
-              const current = original();
-              if (current !== undefined) setOriginal(withoutField(current, field));
-            }}
-          />
+          <div class="tabs" role="tablist" aria-label={t('mocks.mode')}>
+            <button type="button" role="tab" class="tab" aria-selected={mode() === 'quick'} onClick={() => setMode('quick')}>
+              {t('mocks.mode.quick')}
+            </button>
+            <button type="button" role="tab" class="tab" aria-selected={mode() === 'advanced'} onClick={() => setMode('advanced')}>
+              {t('mocks.mode.advanced')}
+            </button>
+          </div>
+          <Show
+            when={mode() === 'advanced'}
+            fallback={
+              <Quick
+                form={quick()}
+                set={(patch) => setQuick((form) => ({ ...form, ...patch }))}
+                fileBody={read().fileBody}
+                plainResponse={read().plainResponse}
+                preserved={read().preserved}
+                onRemove={(field) => {
+                  const current = mergeBase();
+                  if (current !== undefined) setMergeBase(withoutField(current, field));
+                }}
+                onAdvanced={() => setMode('advanced')}
+              />
+            }
+          >
+            <Advanced form={advanced()} set={(patch) => setAdvanced((form) => ({ ...form, ...patch }))} />
+            <Show when={readAdv().preserved.length > 0}>
+              <details class="preserved">
+                <summary>{t('mocks.adv.cannotExpress', { count: readAdv().preserved.length })}</summary>
+                <ul>
+                  <For each={readAdv().preserved}>
+                    {(field) => (
+                      <li>
+                        <code>{field}</code>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </details>
+            </Show>
+          </Show>
+          <Review draft={draft()} original={original()} editing={editingId() !== undefined} base={feed.base} />
           <div class="detail-actions">
             <button type="button" class="button button-primary" disabled={busy() || problem() !== undefined} title={problem() === undefined ? undefined : t(problem()!)} onClick={() => void save()}>
               {editingId() === undefined ? t('mocks.register') : t('mocks.update')}
