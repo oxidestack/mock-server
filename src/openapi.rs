@@ -105,11 +105,15 @@ fn describe(spec: &str, operation_id: Option<&str>, content_type: &str) -> Strin
 
 /// `OpenAPIParser.buildOpenAPI`, as swagger-core's JSON form of the parsed, fully resolved model.
 pub fn load(spec: &str) -> Result<Value, String> {
-    let openapi = load_model(spec)?;
+    let cached = load_cached(spec, false)?;
+    cached.json.get_or_init(|| json_form(&cached.openapi)).clone()
+}
+
+fn json_form(openapi: &swagger_parser::models::OpenAPI) -> Result<Value, String> {
     let text = if openapi.0.read().openapi.as_deref().is_some_and(|v| v.starts_with("3.1")) {
-        swagger_parser::models::json31_string(&openapi)
+        swagger_parser::models::json31_string(openapi)
     } else {
-        swagger_parser::models::json_string(&openapi)
+        swagger_parser::models::json_string(openapi)
     };
     let text = text.map_err(|e| format!("{OPEN_API_LOAD_ERROR}, {e}"))?;
     serde_json::from_str(&text).map_err(|e| format!("{OPEN_API_LOAD_ERROR}, {e}"))
@@ -136,51 +140,93 @@ pub fn load_spec(spec: &str) -> Result<LoadedSpec, String> {
 /// [`load_spec`] for a spec that is really a JSON Schema the response synthesizer wrapped in an OpenAPI document
 /// (`buildOpenAPIForInlineJsonSchema`): its problems are logged at DEBUG, worded for a schema.
 pub fn load_spec_as(spec: &str, inline_json_schema: bool) -> Result<LoadedSpec, String> {
+    load_cached(spec, inline_json_schema).map(|cached| LoadedSpec { openapi: cached.openapi.clone(), problems: cached.problems.clone() })
+}
+
+/// A loaded spec as the parse cache keeps it: shared by every caller naming the same spec, as upstream's cache shares
+/// the `OpenAPI` object; nothing changes the model once it is parsed.
+struct CachedSpec {
+    openapi: swagger_parser::models::OpenAPI,
+    problems: Vec<crate::openapi_load_problems::Problem>,
+    /// [`load`]'s JSON form, made on first use.
+    json: std::sync::OnceLock<Result<Value, String>>,
+}
+
+/// The server's parse cache while a request is handled on this thread ([`logging_load_problems`]), else `None`.
+fn current_cache() -> Option<*const ParseCache> {
+    LOAD_LOG.with(|log| log.borrow().as_ref().map(|log| log.cache))
+}
+
+/// `OpenAPIParser.loadOpenAPI` through its cache: a hit returns the spec parsed before, without parsing, fetching or
+/// logging; a miss parses, and a parse that loaded and was not refused becomes the cached one.
+fn load_cached(spec: &str, inline_json_schema: bool) -> Result<std::sync::Arc<CachedSpec>, String> {
+    let cache = current_cache();
+    // SAFETY: the cache outlives the log, which `logging_load_problems` removes before its borrow of it ends
+    if let Some(cache) = cache
+        && let Some(hit) = unsafe { &*cache }.get(spec, inline_json_schema)
+    {
+        return Ok(hit);
+    }
     let (parsed, refusal) = parse_spec_guarded(spec);
+    if let Some(cache) = cache {
+        // SAFETY: as above
+        unsafe { &*cache }.parses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     if let Some(reason) = refusal {
         // `parseOpenAPI` logged the problems of a spec that parsed before `whileParsing` refused it; the refused
         // parse is not cached, so the next one logs them again.
         if let Ok(loaded) = &parsed {
             LOAD_LOG.with(|log| {
                 if let Some(log) = log.borrow_mut().as_mut() {
-                    pend_load_logs(&mut log.pending, loaded, inline_json_schema);
+                    pend_load_logs(&mut log.pending, &loaded.openapi, &loaded.problems, inline_json_schema);
                 }
             });
         }
         return Err(format!("{OPEN_API_LOAD_ERROR}, {reason}"));
     }
     let loaded = parsed?;
+    let cached = std::sync::Arc::new(CachedSpec { openapi: loaded.openapi, problems: loaded.problems, json: std::sync::OnceLock::new() });
     LOAD_LOG.with(|log| {
-        // SAFETY: the cache outlives the log, which `logging_load_problems` removes before its borrow of it ends
-        if let Some(log) = log.borrow_mut().as_mut() && unsafe { &*log.cache }.parsed(spec, inline_json_schema) {
-            pend_load_logs(&mut log.pending, &loaded, inline_json_schema);
+        if let Some(log) = log.borrow_mut().as_mut() {
+            // SAFETY: as above
+            unsafe { &*log.cache }.insert(spec, inline_json_schema, cached.clone());
+            pend_load_logs(&mut log.pending, &cached.openapi, &cached.problems, inline_json_schema);
         }
     });
-    Ok(loaded)
+    Ok(cached)
 }
 
 /// What one parse of `loaded` logs: its problems (`logLoadProblems`), then each repeated operationId
 /// `addMissingOperationIds` renames.
-fn pend_load_logs(pending: &mut Vec<Pending>, loaded: &LoadedSpec, inline_json_schema: bool) {
-    if !loaded.problems.is_empty() {
-        pending.push(Pending::Problems { inline_json_schema, problems: crate::openapi_load_problems::describe_problems(&loaded.problems) });
+fn pend_load_logs(
+    pending: &mut Vec<Pending>,
+    openapi: &swagger_parser::models::OpenAPI,
+    problems: &[crate::openapi_load_problems::Problem],
+    inline_json_schema: bool,
+) {
+    if !problems.is_empty() {
+        pending.push(Pending::Problems { inline_json_schema, problems: crate::openapi_load_problems::describe_problems(problems) });
     }
-    for (candidate, disambiguated) in crate::openapi_expectations::duplicate_operation_ids(&loaded.openapi) {
+    for (candidate, disambiguated) in crate::openapi_expectations::duplicate_operation_ids(openapi) {
         pending.push(Pending::DuplicateOperationId { candidate, disambiguated });
     }
 }
 
-/// The keys of `OpenAPIParser`'s parse cache (`CacheKey`: the spec and whether it is an inline JSON Schema), an LRU
-/// of 250 whose entries expire 30 minutes after their last use. Upstream's cache is static; each of our servers has
-/// its own, as each oracle container is a JVM of its own. It decides only when a spec's problems are logged: once
-/// per parse, not on a cache hit. `reset` leaves it alone, as upstream's.
+/// `OpenAPIParser`'s parse cache (`CacheKey`: the spec and whether it is an inline JSON Schema), an LRU of 250 whose
+/// entries expire 30 minutes after their last use. Upstream's cache is static; each of our servers has its own, as
+/// each oracle container is a JVM of its own. A spec is parsed, and its problems logged, once while it is cached,
+/// however many expectations, verifications and dashboard frames name it. `reset` leaves it alone, as upstream's.
 #[derive(Default)]
-pub struct ParseCache(std::sync::Mutex<ParseCacheEntries>);
+pub struct ParseCache {
+    entries: std::sync::Mutex<ParseCacheEntries>,
+    /// How many specs were parsed under this cache: a test's measure of what the cache saves.
+    parses: std::sync::atomic::AtomicUsize,
+}
 
 #[derive(Default)]
 struct ParseCacheEntries {
-    /// Key → expiry, and the keys from least to most recently used.
-    expiries: std::collections::HashMap<(String, bool), std::time::Instant>,
+    /// Key → expiry and the loaded spec, and the keys from least to most recently used.
+    expiries: std::collections::HashMap<(String, bool), (std::time::Instant, std::sync::Arc<CachedSpec>)>,
     queue: std::collections::VecDeque<(String, bool)>,
 }
 
@@ -188,20 +234,30 @@ const PARSE_CACHE_SIZE: usize = 250;
 const PARSE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 impl ParseCache {
-    /// `getOrCompute` for a spec that just loaded: whether this load was a parse (the key was absent or expired),
-    /// which then becomes the cached one; a hit refreshes the entry's place and expiry.
-    fn parsed(&self, spec: &str, inline_json_schema: bool) -> bool {
-        let mut entries = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    /// `getOrCompute`'s hit: the cached spec, its entry made the most recently used and its expiry renewed; an
+    /// expired entry is dropped.
+    fn get(&self, spec: &str, inline_json_schema: bool) -> Option<std::sync::Arc<CachedSpec>> {
+        let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let key = (spec.to_string(), inline_json_schema);
+        let (expiry, cached) = entries.expiries.get(&key).cloned()?;
+        entries.queue.retain(|k| k != &key);
         let now = std::time::Instant::now();
-        if let Some(expiry) = entries.expiries.get(&key).copied() {
-            entries.queue.retain(|k| k != &key);
-            if expiry > now {
-                entries.queue.push_back(key.clone());
-                entries.expiries.insert(key, now + PARSE_CACHE_TTL);
-                return false;
-            }
+        if expiry <= now {
             entries.expiries.remove(&key);
+            return None;
+        }
+        entries.queue.push_back(key.clone());
+        entries.expiries.insert(key, (now + PARSE_CACHE_TTL, cached.clone()));
+        Some(cached)
+    }
+
+    /// `getOrCompute`'s miss: a spec that just loaded becomes the cached one, the least recently used entry
+    /// making room.
+    fn insert(&self, spec: &str, inline_json_schema: bool, cached: std::sync::Arc<CachedSpec>) {
+        let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let key = (spec.to_string(), inline_json_schema);
+        if entries.expiries.remove(&key).is_some() {
+            entries.queue.retain(|k| k != &key);
         }
         while entries.queue.len() >= PARSE_CACHE_SIZE {
             if let Some(oldest) = entries.queue.pop_front() {
@@ -209,13 +265,17 @@ impl ParseCache {
             }
         }
         entries.queue.push_back(key.clone());
-        entries.expiries.insert(key, now + PARSE_CACHE_TTL);
-        true
+        entries.expiries.insert(key, (std::time::Instant::now() + PARSE_CACHE_TTL, cached));
+    }
+
+    /// How many specs were parsed under this cache.
+    pub fn parses(&self) -> usize {
+        self.parses.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// `OpenAPIParser.clearCache`: a spec URL re-imported through `PUT /mockserver/openapi` is parsed again.
     pub fn clear(&self, spec: &str) {
-        let mut entries = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for inline in [false, true] {
             let key = (spec.to_string(), inline);
             if entries.expiries.remove(&key).is_some() {
@@ -954,6 +1014,24 @@ mod tests {
             e.starts_with("Unable to load API spec, 1 problem found:\n\n  other problem (1):\n    - Cannot construct instance of `java.util.LinkedHashMap`"),
             "{e}"
         );
+    }
+
+    /// `OpenAPIParser`'s cache keeps the parsed model: a spec named again, in the same request or a later one, is
+    /// not parsed again. Without it an import of N operations parsed its spec N times more, once per expectation.
+    #[test]
+    fn a_spec_is_parsed_once_across_requests() {
+        let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+        let spec = petstore()["specUrlOrPayload"].as_str().unwrap().to_string();
+        let first = logging_load_problems(&state, || load_model(&spec).unwrap());
+        let same_request = logging_load_problems(&state, || (load_model(&spec).unwrap(), load(&spec).unwrap()));
+        let later_request = logging_load_problems(&state, || load_model(&spec).unwrap());
+        assert!(first.ptr_eq(&same_request.0) && first.ptr_eq(&later_request));
+        assert_eq!(same_request.1["paths"]["/pets"]["get"]["operationId"], "listPets");
+        assert_eq!(state.openapi_parses.parses(), 1);
+        // a re-import of a spec URL is parsed again (`clearCache`)
+        state.openapi_parses.clear(&spec);
+        logging_load_problems(&state, || load_model(&spec).unwrap());
+        assert_eq!(state.openapi_parses.parses(), 2);
     }
 
     #[test]

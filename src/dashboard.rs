@@ -1344,8 +1344,9 @@ pub fn log_entry_body(state: &State, request: &HttpRequest) -> crate::reply::Rep
 
 /// `sendUpdate` for `filter` (a request matcher, `None` for every request): the current frame.
 pub fn frame_for(state: &State, filter: Option<&Value>) -> Value {
-    // `DescriptionProcessor.buildOpenAPI(…, configuration)`: the specs it describes are parsed under the forward target checks.
-    crate::openapi::checking_spec_fetches(&state.config, || frame_for_unchecked(state, filter))
+    // `DescriptionProcessor.buildOpenAPI(…, configuration)`: the specs it describes are read through the server's
+    // parse cache, and a spec it has to parse is parsed under the forward target checks.
+    crate::openapi::logging_load_problems(state, || frame_for_unchecked(state, filter))
 }
 
 fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
@@ -1647,4 +1648,35 @@ fn caught(state: &State, exception: &str) {
     let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::Error, "web socket server caught exception").text("web socket server caught exception");
     let _ = exception;
     state.log.message(entry);
+}
+
+#[cfg(test)]
+mod spec_cache_tests {
+    use super::*;
+
+    /// A frame describes each OpenAPI expectation from its parsed spec. It reads the server's parse cache, as
+    /// `DescriptionProcessor.buildOpenAPI` reads `OpenAPIParser`'s: a frame after an import parses nothing again.
+    /// Without it each frame parsed the spec once per expectation, and an import of a few hundred operations kept
+    /// the server busy for good.
+    #[test]
+    fn frames_read_specs_from_the_parse_cache() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let spec = std::fs::read_to_string("upstream/mockserver/examples/java/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json").unwrap();
+        let body = serde_json::json!({ "specUrlOrPayload": spec }).to_string();
+        let import = crate::request::HttpRequest {
+            method: "PUT".into(),
+            path: "/mockserver/openapi".into(),
+            body: bytes::Bytes::from(body),
+            ..Default::default()
+        };
+        let reply = crate::control::route(&state, &import).expect("the control plane answers an import");
+        assert_eq!(reply.status, 201);
+        // the spec as given, and as each expectation keeps it (printed again): twice, whatever the operation count
+        let parsed = state.openapi_parses.parses();
+        assert_eq!(parsed, 2, "the import parses its spec once per text, not once per operation");
+        let first = frame_for(&state, None);
+        frame_for(&state, None);
+        assert_eq!(state.openapi_parses.parses(), parsed, "a frame parses no spec the import parsed");
+        assert!(first.to_string().contains("listPets"));
+    }
 }
