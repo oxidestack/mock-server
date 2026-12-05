@@ -24,9 +24,9 @@ import {
   withBodies,
 } from '../../lib/traffic.ts';
 import { verificationQuery } from '../../lib/verification.ts';
+import { CreateFromMenu } from '../../shell/CreateFrom.tsx';
 import { call, json } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
-import { handToMocks } from '../../shell/handoff.ts';
 import { navigate, query } from '../../shell/router.ts';
 import { local } from '../../shell/store.ts';
 import { activeTarget } from '../../shell/target.ts';
@@ -278,8 +278,6 @@ export default function Traffic() {
       .filter((token) => token !== '' && !token.toLowerCase().startsWith('host:'));
     setSearch('traffic', [...rest, `host:${host}`].join(' '));
   };
-  const createFrom = (row: TrafficRow) =>
-    handToMocks({ kind: 'draft', expectation: { httpRequest: { method: row.method, path: row.path }, httpResponse: { statusCode: row.status ?? 200 } } });
 
   return (
     <section class="page traffic">
@@ -534,9 +532,7 @@ export default function Traffic() {
                     <button type="button" class="button" onClick={() => setCapture(withWhole(row))}>
                       {t('traffic.action.capture')}
                     </button>
-                    <button type="button" class="button" onClick={() => createFrom(row)}>
-                      {t('traffic.action.createFrom')}
-                    </button>
+                    <CreateFromMenu request={withWhole(row).request} status={row.status} />
                     <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(withWhole(row).request))}>
                       {t('traffic.action.verify')}
                     </button>

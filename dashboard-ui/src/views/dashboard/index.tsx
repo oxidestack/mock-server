@@ -30,6 +30,7 @@ import { active, setSearch } from '../../shell/workspaces.ts';
 import { handToMocks } from '../../shell/handoff.ts';
 import { navigate } from '../../shell/router.ts';
 import { verificationQuery } from '../../lib/verification.ts';
+import { CreateFromMenu } from '../../shell/CreateFrom.tsx';
 import { CaptureDialog } from './Capture.tsx';
 import { ExplainDialog } from './Explain.tsx';
 import { FilterBar } from './FilterBar.tsx';
@@ -265,6 +266,7 @@ export default function LiveView() {
         <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(facts.request))}>
           {t('live.verify')}
         </button>
+        <CreateFromMenu request={facts.request} status={facts.status} onMock={() => setCapture(facts)} />
         <button type="button" class="button" onClick={() => copy(pretty(facts.request))}>
           {t('live.copy')}
         </button>
@@ -355,9 +357,12 @@ export default function LiveView() {
                 </Show>
                 <Show when={r.entries.find((e) => e.request)?.request}>
                   {(request) => (
-                    <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(request()))}>
-                      {t('live.verify')}
-                    </button>
+                    <>
+                      <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(request()))}>
+                        {t('live.verify')}
+                      </button>
+                      <CreateFromMenu request={request()} />
+                    </>
                   )}
                 </Show>
                 <Show when={isUnmatched(r) && r.entries.find((e) => e.request)}>
