@@ -7,6 +7,8 @@ import { ShortcutsDialog } from './shell/ShortcutsDialog.tsx';
 import { startShortcuts } from './shell/shortcuts.ts';
 import { activeBase } from './shell/target.ts';
 import { Toasts } from './shell/Toasts.tsx';
+import { NewWorkspaceButton, UrlNotices, WorkspaceTabs } from './shell/Workspaces.tsx';
+import { active } from './shell/workspaces.ts';
 import { ViewHost } from './shell/ViewHost.tsx';
 
 /** The app shell: the bar, the banners, the view area, the toasts and the dialogs mounted once. */
@@ -27,11 +29,20 @@ export function App() {
   });
   return (
     <>
-      <AppBar controls={<ConnectionChip feed={feed()} />} />
-      <Show when={feed()} keyed>
-        {(current) => (
-          <FeedContext.Provider value={current}>
-            <ConnectionBanners feed={current} />
+      <AppBar
+        controls={
+          <>
+            <ConnectionChip feed={feed()} />
+            <NewWorkspaceButton />
+          </>
+        }
+      />
+      <WorkspaceTabs />
+      <UrlNotices />
+      <Show when={`${active().id} ${feed().base}`} keyed>
+        {(_key) => (
+          <FeedContext.Provider value={feed()}>
+            <ConnectionBanners feed={feed()} />
             <main class="view-area">
               <ViewHost />
             </main>
