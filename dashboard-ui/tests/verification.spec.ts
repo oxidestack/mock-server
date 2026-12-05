@@ -81,3 +81,38 @@ test('Verify speaks Russian', async ({ page, ownServer }) => {
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Проверка не пройдена');
 });
+
+test('verifies with a status range, and writes the verification in Java and as programs', async ({ page, ownServer }) => {
+  await traffic(ownServer.origin);
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path').fill('/orders');
+  await page.getByLabel('Status code').fill('2xx');
+  await page.getByRole('main').getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Verified' })).toBeVisible();
+  await page.getByLabel('Status code').fill('>= 400');
+  await page.getByRole('main').getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText("Verification failed. The server's report:");
+  await page.getByLabel('Status code').fill('2x');
+  await expect(page.getByText('Write a status code (201), a class (4xx) or a comparison (>= 500).')).toBeVisible();
+  await page.getByLabel('Status code').fill('>= 400');
+  await page.getByRole('tab', { name: 'Java' }).click();
+  await expect(page.locator('.verify-code-text')).toContainText('.withStatusCodeRange(">= 400")');
+  await expect(page.locator('.verify-code-text')).toContainText('VerificationTimes.atLeast(1)');
+  for (const [tab, text] of <[string, string][]>[['Node.js', 'const verification'], ['Python', 'urllib.request'], ['Go', 'http.NewRequest'], ['C#', 'HttpClient'], ['Ruby', 'Net::HTTP'], ['Rust', 'reqwest']]) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await expect(page.locator('.verify-code-text')).toContainText(text);
+    await expect(page.locator('.verify-code-text')).toContainText('/mockserver/verify"');
+  }
+});
+
+test('the live view opens Verify filled from a received request', async ({ page, ownServer }) => {
+  await traffic(ownServer.origin);
+  await open(page, ownServer.origin, '#/dashboard');
+  const received = page.getByRole('region', { name: 'Received requests' });
+  await received.getByRole('button', { name: /\/orders/ }).first().click();
+  await received.getByRole('button', { name: 'Verify this request' }).click();
+  await expect(page).toHaveURL(/#\/verification\?request=/);
+  await expect(page.getByLabel('Path')).toHaveValue('/orders');
+  await page.getByRole('main').getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Verified' })).toBeVisible();
+});

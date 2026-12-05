@@ -23,7 +23,11 @@ import {
   type TimesForm,
   verification,
   verifyCurl,
+  verifyJava,
+  verifyProgram,
 } from '../../lib/verification.ts';
+import { REST_LANGUAGES, type RestLanguage } from '../../lib/codegen.ts';
+import { activeTarget } from '../../shell/target.ts';
 import { call } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
 import { query } from '../../shell/router.ts';
@@ -32,6 +36,8 @@ import './verification.css';
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
 type Mode = 'single' | 'sequence';
+type CodeTab = 'json' | 'curl' | 'java' | RestLanguage;
+const CODE_TABS: readonly CodeTab[] = ['json', 'curl', 'java', ...REST_LANGUAGES];
 type Result = { kind: 'passed' } | { kind: 'failed'; report: string } | { kind: 'error'; message: string };
 
 function copy(text: string): void {
@@ -100,7 +106,7 @@ function ResponseFields(props: { form: ResponseForm; set: (field: keyof Response
       <div class="verify-row">
         <label class="field verify-status">
           <span>{t('verify.status')}</span>
-          <input inputmode="numeric" value={props.form.status} placeholder="200" onInput={(e) => props.set('status', e.currentTarget.value)} />
+          <input value={props.form.status} placeholder={t('verify.statusHint')} onInput={(e) => props.set('status', e.currentTarget.value)} />
         </label>
         <label class="field verify-grow">
           <span>{t('verify.headers')}</span>
@@ -131,7 +137,7 @@ export default function Verification() {
   const [scope, setScope] = createSignal('');
   const [result, setResult] = createSignal<Result | undefined>();
   const [running, setRunning] = createSignal(false);
-  const [code, setCode] = createSignal<'json' | 'curl'>('json');
+  const [code, setCode] = createSignal<CodeTab>('json');
 
   const built = createMemo<Built<Record<string, unknown>>>(() =>
     mode() === 'single' ? verification(single.request, single.response, single.times) : sequence(steps),
@@ -141,7 +147,11 @@ export default function Verification() {
   const codeText = () => {
     const value = built().value;
     if (value === undefined) return '';
-    return code() === 'json' ? JSON.stringify(value, null, 2) : verifyCurl(endpoint(), value, origin());
+    const tab = code();
+    if (tab === 'json') return JSON.stringify(value, null, 2);
+    if (tab === 'curl') return verifyCurl(endpoint(), value, origin());
+    if (tab === 'java') return verifyJava(endpoint(), value, activeTarget().host, activeTarget().port);
+    return verifyProgram(tab, endpoint(), value, origin());
   };
 
   const applyScope = (text: string) => {
@@ -274,12 +284,13 @@ export default function Verification() {
         <aside class="verify-code" aria-label={t('verify.code')}>
           <div class="verify-code-head">
             <div class="tabs" role="tablist" aria-label={t('verify.code')}>
-              <button type="button" role="tab" class="tab" aria-selected={code() === 'json'} onClick={() => setCode('json')}>
-                {t('verify.code.json')}
-              </button>
-              <button type="button" role="tab" class="tab" aria-selected={code() === 'curl'} onClick={() => setCode('curl')}>
-                {t('verify.code.curl')}
-              </button>
+              <For each={CODE_TABS}>
+                {(tab) => (
+                  <button type="button" role="tab" class="tab" aria-selected={code() === tab} onClick={() => setCode(tab)}>
+                    {t(`verify.code.${tab}`)}
+                  </button>
+                )}
+              </For>
             </div>
             <button type="button" class="button" disabled={codeText() === ''} onClick={() => copy(codeText())}>
               {t('verify.copy')}

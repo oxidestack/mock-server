@@ -28,6 +28,8 @@ import { local, shellEvents, takeLogSearchRequest } from '../../shell/store.ts';
 import { activeTarget } from '../../shell/target.ts';
 import { active, setSearch } from '../../shell/workspaces.ts';
 import { handToMocks } from '../../shell/handoff.ts';
+import { navigate } from '../../shell/router.ts';
+import { verificationQuery } from '../../lib/verification.ts';
 import { CaptureDialog } from './Capture.tsx';
 import { ExplainDialog } from './Explain.tsx';
 import { FilterBar } from './FilterBar.tsx';
@@ -260,6 +262,9 @@ export default function LiveView() {
         <button type="button" class="button" onClick={() => setCapture(facts)}>
           {t('live.capture.open')}
         </button>
+        <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(facts.request))}>
+          {t('live.verify')}
+        </button>
         <button type="button" class="button" onClick={() => copy(pretty(facts.request))}>
           {t('live.copy')}
         </button>
@@ -345,6 +350,13 @@ export default function LiveView() {
                   {(id) => (
                     <button type="button" class="button" onClick={() => setExplain(id())}>
                       {t('live.explain.open')}
+                    </button>
+                  )}
+                </Show>
+                <Show when={r.entries.find((e) => e.request)?.request}>
+                  {(request) => (
+                    <button type="button" class="button" onClick={() => navigate('verification', verificationQuery(request()))}>
+                      {t('live.verify')}
                     </button>
                   )}
                 </Show>

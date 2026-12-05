@@ -21,7 +21,7 @@ export function asCurl(expectation: unknown, origin: string): string {
 const JAVA_ESCAPES: Readonly<Record<string, string>> = { '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' };
 
 /** A Java string literal. */
-function javaString(text: string): string {
+export function javaString(text: string): string {
   let out = '"';
   for (const ch of text) out += JAVA_ESCAPES[ch] ?? ch;
   return `${out}"`;
@@ -44,7 +44,7 @@ function javaBody(body: unknown, notes: string[]): string | undefined {
       const json = typeof body.json === 'string' ? body.json : JSON.stringify(body.json);
       return `json(${javaString(json)})`;
     }
-    if (body.type === 'STRING' && typeof body.string === 'string') return javaString(body.string);
+    if (body.type === 'STRING' && typeof body.string === 'string') return body.subString === true ? `subString(${javaString(body.string)})` : javaString(body.string);
     if (body.type === 'XML' && typeof body.xml === 'string') return `xml(${javaString(body.xml)})`;
     if (body.type === 'REGEX' && typeof body.regex === 'string') return `regex(${javaString(body.regex)})`;
     if (body.type === undefined) return `json(${javaString(JSON.stringify(body))})`;
@@ -57,12 +57,8 @@ function javaHeaders(method: string, value: unknown): string[] {
   return pairs(value).map(([name, values]) => `.${method}(${[name, ...values].map(javaString).join(', ')})`);
 }
 
-/** Java over `org.mockserver.client.MockServerClient` and the model's static builders. */
-export function asJava(expectation: unknown, host: string, port: number): string {
-  const e = isRecord(expectation) ? expectation : {};
-  const notes: string[] = [];
-  const request = isRecord(e.httpRequest) ? e.httpRequest : {};
-  const response = isRecord(e.httpResponse) ? e.httpResponse : undefined;
+/** `request()` and its builder calls for a request matcher, one call per line; what it cannot say goes in `notes`. */
+export function javaRequest(request: Record<string, unknown>, notes: string[]): string[] {
   const lines: string[] = ['request()'];
   if (typeof request.method === 'string') lines.push(`.withMethod(${javaString(request.method)})`);
   if (typeof request.path === 'string') lines.push(`.withPath(${javaString(request.path)})`);
@@ -71,18 +67,45 @@ export function asJava(expectation: unknown, host: string, port: number): string
   for (const [name, values] of pairs(request.cookies)) lines.push(`.withCookie(${javaString(name)}, ${javaString(values[0] ?? '')})`);
   const requestBody = javaBody(request.body, notes);
   if (requestBody !== undefined) lines.push(`.withBody(${requestBody})`);
+  return lines;
+}
+
+/** `response()` and its builder calls, one call per line (a status range as `withStatusCodeRange`). */
+export function javaResponse(response: Record<string, unknown>, notes: string[]): string[] {
+  const parts: string[] = ['response()'];
+  if (typeof response.statusCode === 'number') parts.push(`.withStatusCode(${response.statusCode})`);
+  if (typeof response.statusCodeRange === 'string') parts.push(`.withStatusCodeRange(${javaString(response.statusCodeRange)})`);
+  if (typeof response.reasonPhrase === 'string') parts.push(`.withReasonPhrase(${javaString(response.reasonPhrase)})`);
+  parts.push(...javaHeaders('withHeader', response.headers));
+  for (const [name, values] of pairs(response.cookies)) parts.push(`.withCookie(${javaString(name)}, ${javaString(values[0] ?? '')})`);
+  const body = javaBody(response.body, notes);
+  if (body !== undefined) parts.push(`.withBody(${body})`);
+  return parts;
+}
+
+/** The static imports the body builders in `code` need. */
+export function javaBodyImports(code: string): string[] {
+  const imports: string[] = [];
+  if (code.includes('json(')) imports.push('import static org.mockserver.model.JsonBody.json;');
+  if (code.includes('xml(')) imports.push('import static org.mockserver.model.XmlBody.xml;');
+  if (code.includes('regex(')) imports.push('import static org.mockserver.model.RegexBody.regex;');
+  if (code.includes('subString(')) imports.push('import static org.mockserver.model.StringBody.subString;');
+  return imports;
+}
+
+/** Java over `org.mockserver.client.MockServerClient` and the model's static builders. */
+export function asJava(expectation: unknown, host: string, port: number): string {
+  const e = isRecord(expectation) ? expectation : {};
+  const notes: string[] = [];
+  const request = isRecord(e.httpRequest) ? e.httpRequest : {};
+  const response = isRecord(e.httpResponse) ? e.httpResponse : undefined;
+  const lines = javaRequest(request, notes);
   const out: string[] = [`new MockServerClient(${javaString(host)}, ${port})`, `    .when(`, `        ${lines.join('\n            ')}`];
   const times = isRecord(e.times) && e.times.unlimited === false && typeof e.times.remainingTimes === 'number' ? `, Times.exactly(${e.times.remainingTimes})` : '';
   out[out.length - 1] += `${times}`;
   out.push('    )');
   if (response !== undefined) {
-    const parts: string[] = ['response()'];
-    if (typeof response.statusCode === 'number') parts.push(`.withStatusCode(${response.statusCode})`);
-    if (typeof response.reasonPhrase === 'string') parts.push(`.withReasonPhrase(${javaString(response.reasonPhrase)})`);
-    parts.push(...javaHeaders('withHeader', response.headers));
-    for (const [name, values] of pairs(response.cookies)) parts.push(`.withCookie(${javaString(name)}, ${javaString(values[0] ?? '')})`);
-    const body = javaBody(response.body, notes);
-    if (body !== undefined) parts.push(`.withBody(${body})`);
+    const parts = javaResponse(response, notes);
     out.push(`    .respond(`, `        ${parts.join('\n            ')}`, '    );');
   } else {
     out[out.length - 1] += ';';
@@ -92,9 +115,7 @@ export function asJava(expectation: unknown, host: string, port: number): string
   if (response !== undefined) imports.push('import static org.mockserver.model.HttpResponse.response;');
   if (times !== '') imports.push('import org.mockserver.matchers.Times;');
   const code = out.join('\n');
-  if (code.includes('json(')) imports.push('import static org.mockserver.model.JsonBody.json;');
-  if (code.includes('xml(')) imports.push('import static org.mockserver.model.XmlBody.xml;');
-  if (code.includes('regex(')) imports.push('import static org.mockserver.model.RegexBody.regex;');
+  imports.push(...javaBodyImports(code));
   const left = notes.length === 0 ? '' : `// Not written here, see the JSON: ${notes.join('; ')}\n`;
   return `${imports.join('\n')}\n\n${left}${code}\n`;
 }
@@ -119,45 +140,49 @@ function cString(text: string): string {
   return JSON.stringify(text);
 }
 
-function node(body: string, url: string): string {
+function node(body: string, url: string, name = 'expectation', readsJson = true): string {
   return [
     '// Node.js 18 or later: fetch is built in.',
-    `const expectation = ${body};`,
+    `const ${name} = ${body};`,
     '',
     `const response = await fetch(${cString(url)}, {`,
     "  method: 'PUT',",
     "  headers: { 'Content-Type': 'application/json' },",
-    '  body: JSON.stringify(expectation),',
+    `  body: JSON.stringify(${name}),`,
     '});',
     'if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);',
-    'console.log(await response.json());',
+    readsJson ? 'console.log(await response.json());' : 'console.log(response.status);',
     '',
   ].join('\n');
 }
 
-function python(body: string, url: string): string {
+function python(body: string, url: string, name = 'expectation'): string {
   // a raw triple-quoted string keeps the JSON as it is, unless the JSON itself holds the quotes or ends in a backslash
   const literal = body.includes("'''") || body.endsWith('\\') ? cString(body) : `r'''${body}'''`;
   return [
     '# Python 3, standard library only.',
     'import json',
+    'import urllib.error',
     'import urllib.request',
     '',
-    `expectation = json.loads(${literal})`,
+    `${name} = json.loads(${literal})`,
     '',
     'request = urllib.request.Request(',
     `    ${cString(url)},`,
-    "    data=json.dumps(expectation).encode('utf-8'),",
+    `    data=json.dumps(${name}).encode('utf-8'),`,
     "    headers={'Content-Type': 'application/json'},",
     "    method='PUT',",
     ')',
-    'with urllib.request.urlopen(request) as response:',
-    "    print(response.status, response.read().decode('utf-8'))",
+    'try:',
+    '    with urllib.request.urlopen(request) as response:',
+    "        print(response.status, response.read().decode('utf-8'))",
+    'except urllib.error.HTTPError as error:',
+    "    print(error.code, error.read().decode('utf-8'))",
     '',
   ].join('\n');
 }
 
-function go(body: string, url: string): string {
+function go(body: string, url: string, name = 'expectation'): string {
   const literal = body.includes('`') ? cString(body) : `\`${body}\``;
   return [
     'package main',
@@ -169,10 +194,10 @@ function go(body: string, url: string): string {
     '\t"strings"',
     ')',
     '',
-    `const expectation = ${literal}`,
+    `const ${name} = ${literal}`,
     '',
     'func main() {',
-    `\trequest, err := http.NewRequest(http.MethodPut, ${cString(url)}, strings.NewReader(expectation))`,
+    `\trequest, err := http.NewRequest(http.MethodPut, ${cString(url)}, strings.NewReader(${name}))`,
     '\tif err != nil {',
     '\t\tpanic(err)',
     '\t}',
@@ -189,7 +214,7 @@ function go(body: string, url: string): string {
   ].join('\n');
 }
 
-function csharp(body: string, url: string): string {
+function csharp(body: string, url: string, name = 'expectation'): string {
   // a raw string literal (C# 11) opens with more quotes than any run inside it
   const quotes = '"'.repeat(Math.max(3, longestRun(body, '"') + 1));
   const indented = body.split('\n').map((line) => `    ${line}`).join('\n');
@@ -198,19 +223,19 @@ function csharp(body: string, url: string): string {
     'using System.Net.Http;',
     'using System.Text;',
     '',
-    `var expectation = ${quotes}`,
+    `var ${name} = ${quotes}`,
     indented,
     `    ${quotes};`,
     '',
     'using var client = new HttpClient();',
-    'var content = new StringContent(expectation, Encoding.UTF8, "application/json");',
+    `var content = new StringContent(${name}, Encoding.UTF8, "application/json");`,
     `var response = await client.PutAsync(${cString(url)}, content);`,
     'Console.WriteLine($"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");',
     '',
   ].join('\n');
 }
 
-function ruby(body: string, url: string): string {
+function ruby(body: string, url: string, name = 'expectation'): string {
   // a quoted heredoc keeps the JSON as it is; its terminator must not be a line of the JSON
   let tag = 'JSON';
   while (body.split('\n').some((line) => line.trim() === tag)) tag += '_';
@@ -219,20 +244,20 @@ function ruby(body: string, url: string): string {
     "require 'json'",
     "require 'net/http'",
     '',
-    `expectation = JSON.parse(<<~'${tag}')`,
+    `${name} = JSON.parse(<<~'${tag}')`,
     ...body.split('\n').map((line) => `  ${line}`),
     tag,
     '',
     `uri = URI(${cString(url)})`,
     "request = Net::HTTP::Put.new(uri, 'Content-Type' => 'application/json')",
-    'request.body = JSON.generate(expectation)',
+    `request.body = JSON.generate(${name})`,
     "response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == 'https') { |http| http.request(request) }",
     'puts "#{response.code} #{response.body}"',
     '',
   ].join('\n');
 }
 
-function rust(body: string, url: string): string {
+function rust(body: string, url: string, name = 'expectation'): string {
   // a raw string closes at `"` followed by as many `#` as it opened with: one more than any such run inside
   let hashes = 1;
   while (body.includes(`"${'#'.repeat(hashes)}`)) hashes++;
@@ -240,11 +265,11 @@ function rust(body: string, url: string): string {
   return [
     '// Cargo.toml: reqwest = { version = "0.12", features = ["blocking"] }',
     'fn main() -> Result<(), Box<dyn std::error::Error>> {',
-    `    let expectation = r${fence}"${body}"${fence};`,
+    `    let ${name} = r${fence}"${body}"${fence};`,
     '    let response = reqwest::blocking::Client::new()',
     `        .put(${cString(url)})`,
     '        .header("Content-Type", "application/json")',
-    '        .body(expectation)',
+    `        .body(${name})`,
     '        .send()?;',
     '    println!("{} {}", response.status(), response.text()?);',
     '    Ok(())',
@@ -253,9 +278,17 @@ function rust(body: string, url: string): string {
   ].join('\n');
 }
 
-const REST_WRITERS: Readonly<Record<RestLanguage, (body: string, url: string) => string>> = { node, python, go, csharp, ruby, rust };
+const REST_WRITERS: Readonly<Record<RestLanguage, (body: string, url: string, name?: string, readsJson?: boolean) => string>> = { node, python, go, csharp, ruby, rust };
 
 /** A program in `language` that creates the expectation on the server at `origin` (`http://host:port`, plus any base path). */
 export function asProgram(language: RestLanguage, expectation: unknown, origin: string): string {
   return REST_WRITERS[language](asJson(expectation), `${origin.replace(/\/$/, '')}/mockserver/expectation`);
+}
+
+/**
+ * A program in `language` that sends `body` with `PUT <origin>/mockserver/<path>`, holding it in a variable called
+ * `name`; for an endpoint whose success has no JSON to print (a verification's 202), `readsJson` is false.
+ */
+export function asCall(language: RestLanguage, body: unknown, origin: string, path: string, name: string, readsJson: boolean): string {
+  return REST_WRITERS[language](asJson(body), `${origin.replace(/\/$/, '')}/mockserver/${path}`, name, readsJson);
 }

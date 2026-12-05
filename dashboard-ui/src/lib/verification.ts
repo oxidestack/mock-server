@@ -2,6 +2,7 @@
 // matcher, how many times) and `PUT /mockserver/verifySequence` (request matchers in order, each with an optional
 // response matcher). The server answers 202 when the verification passes and 406 with its report when it fails.
 // Problems are message keys of the Verify view.
+import { asCall, javaBodyImports, javaRequest, javaResponse, javaString, type RestLanguage } from './codegen.ts';
 import { parseLines } from './mockForm.ts';
 import { parseSearch } from './search.ts';
 
@@ -73,14 +74,27 @@ export function requestMatcher(form: RequestForm): Built<Json> {
   return { value: out };
 }
 
+/**
+ * The status field as the server's response matcher reads it: a code (`201`) is `statusCode`; a class (`4xx`) or a
+ * comparison (`>= 500`, `<400`) is `statusCodeRange`, written as the server parses it (`4XX`, `>= 500`). Empty is no
+ * constraint (`{}`); anything else is undefined.
+ */
+export function statusMatcher(text: string): { statusCode?: number; statusCodeRange?: string } | undefined {
+  const status = text.trim();
+  if (status === '') return {};
+  if (/^[1-5]\d\d$/.test(status)) return { statusCode: Number(status) };
+  if (/^[1-5][xX]{2}$/.test(status)) return { statusCodeRange: `${status[0]}XX` };
+  const comparison = /^(>=|<=|==|>|<)\s*(\d{3})$/.exec(status);
+  if (comparison !== null) return { statusCodeRange: `${comparison[1]} ${comparison[2]}` };
+  return undefined;
+}
+
 /** The response matcher, or undefined when the form is empty. */
 export function responseMatcher(form: ResponseForm): Built<Json | undefined> {
   const out: Json = {};
-  const status = form.status.trim();
-  if (status !== '') {
-    if (!/^[1-5]\d\d$/.test(status)) return { problem: 'verify.problem.status' };
-    out.statusCode = Number(status);
-  }
+  const status = statusMatcher(form.status);
+  if (status === undefined) return { problem: 'verify.problem.status' };
+  Object.assign(out, status);
   const headers = parseLines(form.headers, ':');
   if (headers.ignored.length > 0) return { problem: 'verify.problem.headerLine' };
   if (headers.value !== undefined) out.headers = headers.value;
@@ -182,4 +196,58 @@ export function requestFormOf(request: unknown): RequestForm {
     query: lines(r.queryStringParameters, '='),
     body: bodyText,
   };
+}
+
+type Endpoint = 'verify' | 'verifySequence';
+
+/** `VerificationTimes` for the server's `{atLeast, atMost}`. */
+function javaTimes(times: unknown): string {
+  const t = typeof times === 'object' && times !== null ? (times as { atLeast?: number; atMost?: number }) : {};
+  if (t.atLeast !== undefined && t.atMost !== undefined) return t.atLeast === t.atMost ? `VerificationTimes.exactly(${t.atLeast})` : `VerificationTimes.between(${t.atLeast}, ${t.atMost})`;
+  if (t.atMost !== undefined) return `VerificationTimes.atMost(${t.atMost})`;
+  return `VerificationTimes.atLeast(${t.atLeast ?? 1})`;
+}
+
+const indent = (lines: string[], depth: string) => lines.map((line, i) => (i === 0 ? line : `${depth}    ${line}`)).join('\n');
+
+/**
+ * The verification in Java over `MockServerClient.verify`: one request matcher with an optional response matcher and
+ * its `VerificationTimes`, or the request matchers of a sequence in order (a sequence's response matchers are left to
+ * the JSON form, and a comment says so).
+ */
+export function verifyJava(endpoint: Endpoint, body: Json, host: string, port: number): string {
+  const notes: string[] = [];
+  const depth = '        ';
+  const args: string[] = [];
+  if (endpoint === 'verify') {
+    args.push(indent(javaRequest((body.httpRequest as Json | undefined) ?? {}, notes), depth));
+    if (typeof body.httpResponse === 'object' && body.httpResponse !== null) args.push(indent(javaResponse(body.httpResponse as Json, notes), depth));
+    args.push(javaTimes(body.times));
+  } else {
+    for (const request of (body.httpRequests as Json[] | undefined) ?? []) args.push(indent(javaRequest(request, notes), depth));
+    if (Array.isArray(body.httpResponses)) notes.push('the response matchers of the steps');
+  }
+  const code = [`new MockServerClient(${javaString(host)}, ${port})`, '    .verify(', `${depth}${args.join(`,\n${depth}`)}`, '    );'].join('\n');
+  const imports = ['import org.mockserver.client.MockServerClient;', 'import static org.mockserver.model.HttpRequest.request;'];
+  if (code.includes('response()')) imports.push('import static org.mockserver.model.HttpResponse.response;');
+  if (code.includes('VerificationTimes.')) imports.push('import org.mockserver.verify.VerificationTimes;');
+  imports.push(...javaBodyImports(code));
+  const left = notes.length === 0 ? '' : `// Not written here, see the JSON: ${notes.join('; ')}\n`;
+  return `${imports.join('\n')}\n\n// Throws an AssertionError with the server's report when the verification fails.\n${left}${code}\n`;
+}
+
+/** The verification as a program in `language` that sends it to the server; a 202 is a pass, a 406 the report. */
+export function verifyProgram(language: RestLanguage, endpoint: Endpoint, body: Json, origin: string): string {
+  return asCall(language, body, origin, endpoint, 'verification', false);
+}
+
+/**
+ * The hash query that opens Verify filled from a request the server logged: its method, path, query parameters and
+ * body (`#/verification?request=…`). Headers are left out: a logged request carries the client's, which rarely belong
+ * in a verification.
+ */
+export function verificationQuery(request: Record<string, unknown>): URLSearchParams {
+  const kept: Json = {};
+  for (const field of ['method', 'path', 'queryStringParameters', 'body']) if (request[field] !== undefined) kept[field] = request[field];
+  return new URLSearchParams({ request: JSON.stringify(kept) });
 }
