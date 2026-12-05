@@ -35,6 +35,7 @@ import { Advanced } from './Advanced.tsx';
 import { Extras } from './Extras.tsx';
 import { Playground, TryIt } from './MatcherTools.tsx';
 import { DnsEditor, GrpcPanel, McpTools } from './Kinds.tsx';
+import { LlmConversations } from './Llm.tsx';
 import { Picker } from './Picker.tsx';
 import { Quick } from './Quick.tsx';
 import { Review } from './Review.tsx';
@@ -99,7 +100,7 @@ export default function Mocks() {
   const setKind = (next: Kind) => {
     const previous = kind();
     if (next === previous) return;
-    if (next === 'dns' || previous === 'dns') {
+    if (next === 'dns' || previous === 'dns' || next === 'llm' || previous === 'llm') {
       // a DNS mock and an HTTP one share nothing but their id and limits
       const keep: Json = {};
       for (const key of ['id', 'priority', 'times', 'timeToLive']) if (mergeBase()?.[key] !== undefined) keep[key] = mergeBase()![key];
@@ -264,7 +265,7 @@ export default function Mocks() {
             {editingId() === undefined ? t('mocks.creating') : t('mocks.editing', { id: editingId()! })}
           </p>
           <div class="tabs" role="tablist" aria-label={t('mocks.mode')}>
-            <button type="button" role="tab" class="tab" aria-selected={mode() === 'quick'} disabled={kind() === 'dns'} title={kind() === 'dns' ? t('mocks.kind.quickHttpOnly') : undefined} onClick={() => setMode('quick')}>
+            <button type="button" role="tab" class="tab" aria-selected={mode() === 'quick'} disabled={kind() === 'dns' || kind() === 'llm'} title={kind() === 'dns' || kind() === 'llm' ? t('mocks.kind.quickHttpOnly') : undefined} onClick={() => setMode('quick')}>
               {t('mocks.mode.quick')}
             </button>
             <button type="button" role="tab" class="tab" aria-selected={mode() === 'advanced'} onClick={() => setMode('advanced')}>
@@ -303,8 +304,8 @@ export default function Mocks() {
               </button>
             </div>
             <Show
-              when={kind() !== 'dns'}
-              fallback={<DnsEditor form={dns()} set={(patch) => setDns((form) => ({ ...form, ...patch }))} />}
+              when={kind() !== 'dns' && kind() !== 'llm'}
+              fallback={kind() === 'llm' ? <LlmConversations base={feed.base} select={typeof original()?.scenarioName === 'string' ? (original()!.scenarioName as string) : undefined} /> : <DnsEditor form={dns()} set={(patch) => setDns((form) => ({ ...form, ...patch }))} />}
             >
               <Show when={kind() === 'grpc'}>
                 <GrpcPanel base={feed.base} path={advanced().path} onPick={(m) => setAdvanced((form) => ({ ...form, method: 'POST', path: `/${m.service}/${m.method}` }))} />
@@ -330,6 +331,7 @@ export default function Mocks() {
               </details>
             </Show>
           </Show>
+          <Show when={!(mode() === 'advanced' && kind() === 'llm')}>
           <Review draft={draft()} original={original()} editing={editingId() !== undefined} base={feed.base} />
           <div class="detail-actions">
             <button type="button" class="button button-primary" disabled={busy() || problem() !== undefined} title={problem() === undefined ? undefined : t(problem()!)} onClick={() => void save()}>
@@ -350,6 +352,7 @@ export default function Mocks() {
           </Show>
           <Show when={tool() === 'play'}>
             <Playground draft={draft()} onClose={() => setTool(undefined)} />
+          </Show>
           </Show>
           </div>
         </div>

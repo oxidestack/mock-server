@@ -1,11 +1,11 @@
-// Kinds of mock beyond plain HTTP: which kind an expectation is, the DNS form (a DNS question and the records that
+// Kinds of mock beyond plain HTTP (DNS, gRPC, LLM conversations, MCP tools): which kind an expectation is, the DNS form (a DNS question and the records that
 // answer it), gRPC methods as the paths the server matches them on, and the MCP tools the server derives from the
 // mocks (`list_mock_tools`, over an MCP session: initialize, then the call).
 import { isRecord } from './storage.ts';
 
 type Json = Record<string, unknown>;
 
-export const KINDS = ['http', 'grpc', 'dns', 'mcp'] as const;
+export const KINDS = ['http', 'grpc', 'dns', 'llm', 'mcp'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'SRV', 'TXT', 'PTR'] as const;
@@ -16,11 +16,12 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 }
 
-/** The kind an expectation is: DNS by its question, gRPC by a `/package.Service/Method` path, else HTTP. */
+/** The kind an expectation is: DNS by its question, an LLM conversation by its completion, gRPC by a `/package.Service/Method` path, else HTTP. */
 export function kindOf(expectation: Json | undefined): Kind {
   if (expectation === undefined) return 'http';
   const request = isRecord(expectation.httpRequest) ? expectation.httpRequest : {};
   if (typeof request.dnsName === 'string' || isRecord(expectation.dnsResponse)) return 'dns';
+  if (isRecord(expectation.httpLlmResponse)) return 'llm';
   if (isRecord(expectation.grpcStreamResponse) || (typeof request.path === 'string' && grpcPath(request.path) !== undefined)) return 'grpc';
   return 'http';
 }
