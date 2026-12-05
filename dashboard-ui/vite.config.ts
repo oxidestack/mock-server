@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import solid from 'vite-plugin-solid';
 import { defineConfig } from 'vitest/config';
 import { basePathPlugin } from './scripts/base-path.ts';
+import { compileHintsPlugin } from './scripts/compile-hints.ts';
 import { noticesPlugin } from './scripts/notices.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => ({
   // `.../mockserver/dashboard/` before any asset URL is read, so the page works with or without the trailing slash
   // and under any path prefix a reverse proxy adds.
   base: './',
-  plugins: [solid(), basePathPlugin(), noticesPlugin(root)],
+  plugins: [solid(), basePathPlugin(), compileHintsPlugin(), noticesPlugin(root)],
   build: {
     outDir: 'dist',
     assetsDir: 'assets',

@@ -1,4 +1,4 @@
-import { createUniqueId, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, type JSX, Show } from 'solid-js';
 
 export interface MenuProps {
   /** The button's content */
@@ -13,11 +13,14 @@ export interface MenuProps {
 /**
  * A dropdown over the Popover API: the button toggles it, a click outside or Escape closes it, and it opens under the
  * button (kept inside the window). Items are `<button role="menuitem">` or links; choosing one closes the menu.
+ * The items are created when the menu first opens, not with the page: the bar holds eight menus and two lists of
+ * every view, and drawing them all would delay the first render for nothing.
  */
 export function Menu(props: MenuProps) {
   const id = createUniqueId();
   let button: HTMLButtonElement | undefined;
   let panel: HTMLDivElement | undefined;
+  const [opened, setOpened] = createSignal(false);
   const place = () => {
     if (button === undefined || panel === undefined) return;
     const anchor = button.getBoundingClientRect();
@@ -45,6 +48,9 @@ export function Menu(props: MenuProps) {
         popover="auto"
         role="menu"
         class="menu"
+        on:beforetoggle={(event: Event) => {
+          if ((event as ToggleEvent).newState === 'open') setOpened(true);
+        }}
         on:toggle={(event: Event) => {
           if ((event as ToggleEvent).newState === 'open') {
             place();
@@ -63,7 +69,7 @@ export function Menu(props: MenuProps) {
           items[(at + step + items.length) % items.length]?.focus();
         }}
       >
-        {props.children}
+        <Show when={opened()}>{props.children}</Show>
       </div>
     </>
   );
