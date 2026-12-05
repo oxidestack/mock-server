@@ -3,7 +3,7 @@
 // modifier does nothing while the focus is in a field; `?` neither, as it is typed there.
 import { createSignal } from 'solid-js';
 import { navigate } from './router.ts';
-import { emit } from './store.ts';
+import { emit, requestLogSearch } from './store.ts';
 
 const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
 export { setShortcutsOpen, shortcutsOpen };
@@ -24,8 +24,7 @@ export function startShortcuts(): void {
     } else if (mod && !event.shiftKey && key === 'k') {
       event.preventDefault();
       navigate('dashboard');
-      // after the live view has mounted
-      requestAnimationFrame(() => emit('focus-log-search'));
+      requestLogSearch();
     } else if (mod && event.shiftKey && key === 'l') {
       event.preventDefault();
       emit('clear-logs');

@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { chipCount, expectationFacts, isForwarded, isUnmatched, logRow, logText, requestFacts } from './rows.ts';
+
+const style = (color: string) => ({ color, whiteSpace: 'nowrap' });
+const group = {
+  key: 'g_log_group',
+  correlationId: 'c-1',
+  group: { key: 'e1_log', value: { description: '12-05 06:22:52.847 NO_MATCH_RESPONSE ' } },
+  value: [
+    {
+      key: 'e1_log',
+      value: {
+        timestamp: '2026-12-05 06:22:52.847',
+        description: '12-05 06:22:52.847 NO_MATCH_RESPONSE         ',
+        style: style('rgb(196,98,16)'),
+        messageParts: [
+          { key: 'e1_0msg', value: 'no expectation for:' },
+          { key: 'e1_0arg', json: true, argument: true, value: { method: 'POST', path: '/nomatch' } },
+        ],
+      },
+    },
+    {
+      key: 'e2_log',
+      value: {
+        description: '12-05 06:22:52.846 EXPECTATION_NOT_MATCHED   ',
+        style: style('rgb(204,165,163)'),
+        messageParts: [{ key: 'e2_2arg', because: true, argument: true, value: ["method didn't match"] }],
+      },
+    },
+  ],
+};
+
+describe('log rows', () => {
+  it('read a group: its correlation id, its entries with time, type, parts and request', () => {
+    const row = logRow(group)!;
+    expect(row.correlationId).toBe('c-1');
+    expect(row.entries.map((e) => [e.time, e.type])).toEqual([
+      ['06:22:52.847', 'NO_MATCH_RESPONSE'],
+      ['06:22:52.846', 'EXPECTATION_NOT_MATCHED'],
+    ]);
+    expect(row.entries[0]!.request).toEqual({ method: 'POST', path: '/nomatch' });
+    expect(isUnmatched(row)).toBe(true);
+    expect(isForwarded(row)).toBe(false);
+    expect(logText(row)).toContain('no expectation for:');
+  });
+
+  it('read a lone entry, and tell forwarded entries by their colour', () => {
+    const row = logRow({ key: 'x_log', value: { description: '12-05 06:22:50.765 FORWARDED_REQUEST', style: style('rgb(152, 208, 255)'), messageParts: [] } })!;
+    expect(row.entries).toHaveLength(1);
+    expect(isForwarded(row)).toBe(true);
+    expect(logRow({ key: 'bad', value: 3 })).toBeUndefined();
+  });
+});
+
+describe('request rows', () => {
+  it('give method, path, host, status and time', () => {
+    const facts = requestFacts({
+      key: 'r_request',
+      description: 'POST  /nomatch',
+      timestamp: '2026-12-05 06:22:52.842',
+      correlationId: 'c-1',
+      value: { httpRequest: { method: 'POST', path: '/nomatch', headers: { Host: ['h:1'] } }, httpResponse: { statusCode: 404 } },
+    })!;
+    expect([facts.method, facts.path, facts.host, facts.status, facts.time]).toEqual(['POST', '/nomatch', 'h:1', 404, '06:22:52.842']);
+    expect(requestFacts({ key: 'x', value: {} })).toBeUndefined();
+  });
+
+  it('read headers in the array form too', () => {
+    const facts = requestFacts({ key: 'r', value: { httpRequest: { headers: [{ name: 'host', values: ['a'] }] } } })!;
+    expect(facts.host).toBe('a');
+  });
+});
+
+describe('expectation rows', () => {
+  it('give id, method, path, action and priority, and whether the frame shortened it', () => {
+    const facts = expectationFacts({
+      key: 'id-1',
+      description: 'id-1: GET /hello',
+      value: { id: 'id-1', priority: 5, httpRequest: { method: 'GET', path: '/hello' }, httpForward: { host: 'x' } },
+      truncatedExpectation: { id: 'id-1' },
+    })!;
+    expect([facts.id, facts.method, facts.path, facts.action, facts.priority, facts.truncated]).toEqual(['id-1', 'GET', '/hello', 'httpForward', 5, true]);
+  });
+});
+
+describe('a chip count', () => {
+  it('stops at 999+', () => {
+    expect([chipCount(0), chipCount(999), chipCount(1000)]).toEqual(['0', '999', '999+']);
+  });
+});

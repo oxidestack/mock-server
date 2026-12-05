@@ -145,18 +145,24 @@ export const EMPTY_FEED: FeedState = {
   frames: 0,
 };
 
-/** The next state after `frame`. */
+const NO_ROWS: readonly Row[] = [];
+
+/**
+ * The next state after `frame`. A frame is the whole state: the server leaves an empty list, a zero total and a false
+ * flag out, so whatever a frame does not carry is empty, zero or false.
+ */
 export function applyFrame(state: FeedState, frame: Frame): FeedState {
-  const next: FeedState = { ...state, frames: state.frames + 1 };
-  if (frame.logMessages !== undefined) next.logMessages = frame.logMessages;
-  if (frame.activeExpectations !== undefined) next.activeExpectations = frame.activeExpectations;
-  if (frame.recordedRequests !== undefined) next.recordedRequests = frame.recordedRequests;
-  if (frame.proxiedRequests !== undefined) next.proxiedRequests = frame.proxiedRequests;
-  if (frame.activeExpectationsTotal !== undefined) next.activeExpectationsTotal = frame.activeExpectationsTotal;
-  if (frame.activeExpectationsIncludeLlm !== undefined) next.activeExpectationsIncludeLlm = frame.activeExpectationsIncludeLlm;
-  if (frame.frameLimitReached !== undefined) next.frameLimitReached = frame.frameLimitReached;
-  if (frame.logMessagesLimitReached !== undefined) next.logMessagesLimitReached = frame.logMessagesLimitReached;
-  next.error = frame.error;
-  return next;
+  return {
+    logMessages: frame.logMessages ?? NO_ROWS,
+    activeExpectations: frame.activeExpectations ?? NO_ROWS,
+    recordedRequests: frame.recordedRequests ?? NO_ROWS,
+    proxiedRequests: frame.proxiedRequests ?? NO_ROWS,
+    activeExpectationsTotal: frame.activeExpectationsTotal ?? 0,
+    activeExpectationsIncludeLlm: frame.activeExpectationsIncludeLlm ?? false,
+    frameLimitReached: frame.frameLimitReached ?? false,
+    logMessagesLimitReached: frame.logMessagesLimitReached ?? false,
+    error: frame.error,
+    frames: state.frames + 1,
+  };
 }
 

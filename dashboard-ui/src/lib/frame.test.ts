@@ -80,13 +80,16 @@ describe('structural equality', () => {
 });
 
 describe('applying frames to a feed', () => {
-  it('replaces the arrays a frame carries and keeps the others, and counts frames', async () => {
+  it('takes each frame as the whole state: what it leaves out is empty, and counts frames', async () => {
     const { applyFrame, EMPTY_FEED } = await import('./frame.ts');
     const one = applyFrame(EMPTY_FEED, { logMessages: [row('a')], activeExpectationsTotal: 3, error: 'x' });
+    expect(one.logMessages).toEqual([row('a')]);
+    expect(one.activeExpectationsTotal).toBe(3);
+    expect(one.error).toBe('x');
     const two = applyFrame(one, { recordedRequests: [row('r')] });
-    expect(two.logMessages).toEqual([row('a')]);
+    expect(two.logMessages).toEqual([]);
     expect(two.recordedRequests).toEqual([row('r')]);
-    expect(two.activeExpectationsTotal).toBe(3);
+    expect(two.activeExpectationsTotal).toBe(0);
     expect(two.error).toBeUndefined();
     expect(two.frames).toBe(2);
   });
