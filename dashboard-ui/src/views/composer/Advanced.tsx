@@ -2,9 +2,11 @@
 // query, cookies and path parameters one per line, the body by type, TLS, priority, times and time to live) and one of
 // five actions: a response, a forward, an error, or a template that renders the response or the forwarded request.
 // Lines without a separator are reported, not sent.
-import { For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS } from '../../lib/mockForm.ts';
+import { withMatcherLine } from '../../lib/matcherTools.ts';
+import { DateTimeDialog } from './MatcherTools.tsx';
 import { TemplateEditor } from './Template.tsx';
 
 /** The API's scheme words, shown as they are. */
@@ -14,6 +16,7 @@ type LineField = 'headers' | 'query' | 'cookies' | 'pathParameters' | 'responseH
 
 export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<AdvancedForm>) => void; base: string; stepsReplace: boolean }) {
   const ignored = () => ignoredLines(props.form);
+  const [dateTime, setDateTime] = createSignal(false);
   const text = (key: keyof AdvancedForm, label: string, extra: JSX.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label class="field">
       <span>{label}</span>
@@ -46,6 +49,20 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
         {lines('query', t('mocks.adv.query'), t('mocks.adv.queryHint'))}
         {lines('cookies', t('mocks.adv.cookies'), t('mocks.adv.queryHint'))}
         {lines('pathParameters', t('mocks.adv.pathParameters'), t('mocks.adv.pathParametersHint'))}
+        <div>
+          <button type="button" class="button" onClick={() => setDateTime(true)}>
+            {t('mocks.dateTime.open')}
+          </button>
+        </div>
+        <Show when={dateTime()}>
+          <DateTimeDialog
+            onClose={() => setDateTime(false)}
+            onInsert={(target, name, matcher) => {
+              props.set({ [target]: withMatcherLine(props.form[target], name, target === 'query' || target === 'cookies' ? '=' : ': ', matcher) } as Partial<AdvancedForm>);
+              setDateTime(false);
+            }}
+          />
+        </Show>
         <div class="filter-row">
           <label class="field">
             <span>{t('mocks.adv.bodyType')}</span>

@@ -31,6 +31,7 @@ import { KEYS } from '../../lib/storage.ts';
 import { session } from '../../shell/store.ts';
 import { Advanced } from './Advanced.tsx';
 import { Extras } from './Extras.tsx';
+import { Playground, TryIt } from './MatcherTools.tsx';
 import { Picker } from './Picker.tsx';
 import { Quick } from './Quick.tsx';
 import { Review } from './Review.tsx';
@@ -67,6 +68,7 @@ export default function Mocks() {
   const [error, setError] = createSignal<ReadableError | undefined>();
   const [busy, setBusy] = createSignal(false);
   const [lint, setLint] = createSignal(false);
+  const [tool, setTool] = createSignal<'try' | 'play' | undefined>();
   let picking = 0;
 
   const editingId = () => {
@@ -274,8 +276,20 @@ export default function Mocks() {
             <button type="button" class="button button-primary" disabled={busy() || problem() !== undefined} title={problem() === undefined ? undefined : t(problem()!)} onClick={() => void save()}>
               {editingId() === undefined ? t('mocks.register') : t('mocks.update')}
             </button>
+            <button type="button" class="button" onClick={() => setTool('try')}>
+              {t('mocks.try.open')}
+            </button>
+            <button type="button" class="button" onClick={() => setTool('play')}>
+              {t('mocks.play.open')}
+            </button>
             <Show when={problem()}>{(key) => <span class="field-error">{t(key())}</span>}</Show>
           </div>
+          <Show when={tool() === 'try'}>
+            <TryIt draft={draft()} base={feed.base} onClose={() => setTool(undefined)} />
+          </Show>
+          <Show when={tool() === 'play'}>
+            <Playground draft={draft()} onClose={() => setTool(undefined)} />
+          </Show>
           </div>
         </div>
       </div>
