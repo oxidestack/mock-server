@@ -2,11 +2,11 @@
 // `prefixProxy`, a reverse proxy in front of it that serves everything under a path prefix, as a proxy that mounts the
 // server at `/team/mocks/` would.
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 
@@ -74,6 +74,13 @@ export const test = base.extend<{ prefixProxy: PrefixProxy }, { server: MockServ
       const origin = `http://127.0.0.1:${port}`;
       // A working directory of its own: the server writes its CA certificate there.
       const cwd = mkdtempSync(join(tmpdir(), 'mock-server-dashboard-'));
+      // MOCK_SERVER_DASHBOARD_DIST=<dir>: a binary built without an embedded dashboard serves <dir> from its working
+      // directory, so trying a change to the UI takes `npm run build`, not a cargo build.
+      const dist = process.env.MOCK_SERVER_DASHBOARD_DIST;
+      if (dist) {
+        mkdirSync(join(cwd, 'org', 'mockserver'), { recursive: true });
+        symlinkSync(resolve(dist), join(cwd, 'org', 'mockserver', 'dashboard'));
+      }
       const child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
         cwd,
         stdio: ['ignore', 'ignore', 'inherit'],

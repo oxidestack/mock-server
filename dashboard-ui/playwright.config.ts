@@ -10,5 +10,7 @@ export default defineConfig({
   use: {
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Chromium's own headless mode rather than the headless shell: the shell draws no frames on some hosts (macOS
+  // under load), so requestAnimationFrame never fires and every click waits for a stable element forever.
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } }],
 });

@@ -1,23 +1,24 @@
-import { t } from './i18n/index.ts';
-import { LanguagePicker } from './shell/LanguagePicker.tsx';
+import { onMount } from 'solid-js';
+import { AppBar } from './shell/AppBar.tsx';
+import { ShortcutsDialog } from './shell/ShortcutsDialog.tsx';
+import { startShortcuts } from './shell/shortcuts.ts';
+import { Toasts } from './shell/Toasts.tsx';
+import { ViewHost } from './shell/ViewHost.tsx';
 
-/** The product's name: never translated. */
-const PRODUCT = 'MockServer';
-
-/** The app shell. For now: the bar with the product name and the language picker, and a preview notice. */
+/** The app shell: the bar, the view area, the toasts and the dialogs mounted once. */
 export function App() {
+  onMount(() => {
+    startShortcuts();
+    performance.mark('shell-ready');
+  });
   return (
     <>
-      <header class="bar">
-        <span class="product">{PRODUCT}</span>
-        <span class="bar-end">
-          <LanguagePicker />
-        </span>
-      </header>
-      <main class="page">
-        <h1>{t('shell.preview.title')}</h1>
-        <p>{t('shell.preview.body')}</p>
+      <AppBar />
+      <main class="view-area">
+        <ViewHost />
       </main>
+      <Toasts />
+      <ShortcutsDialog />
     </>
   );
 }

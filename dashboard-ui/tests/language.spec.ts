@@ -3,10 +3,10 @@
 import { expect, test } from './server.ts';
 
 const titles = {
-  en: 'This dashboard is a preview',
-  ru: 'Это предварительная версия панели',
-  zh: '此控制台为预览版',
-  es: 'Este panel es una versión preliminar',
+  en: 'Get Started',
+  ru: 'Начало работы',
+  zh: '入门',
+  es: 'Primeros pasos',
 };
 
 test.describe('the language', () => {
@@ -20,13 +20,13 @@ test.describe('the language', () => {
 
   test('switches with the picker and survives a reload', async ({ page, server }) => {
     await page.goto(`${server.origin}/mockserver/dashboard/`);
-    const picker = page.getByRole('combobox', { name: 'Language' });
+    const picker = page.getByRole('banner').getByRole('combobox', { name: 'Language' });
     await picker.selectOption({ label: 'Русский' });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles.ru);
-    await expect(page.getByRole('combobox', { name: 'Язык' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Язык' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles.ru);
-    await page.getByRole('combobox', { name: 'Язык' }).selectOption({ label: '中文' });
+    await page.getByRole('banner').getByRole('combobox', { name: 'Язык' }).selectOption({ label: '中文' });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles.zh);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   });
