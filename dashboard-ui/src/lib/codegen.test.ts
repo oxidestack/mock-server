@@ -29,6 +29,11 @@ describe('expectations as code', () => {
     expect(curl).toContain("curl -X PUT 'http://127.0.0.1:1080/mockserver/expectation'");
     expect(curl).toContain(`-d '{"httpRequest":{"path":"/it'\\''s"}}'`);
   });
+
+  it('sends to another control-plane path when given one', () => {
+    expect(asCurl({}, 'http://h', 'loadScenario')).toContain("'http://h/mockserver/loadScenario'");
+    expect(asProgram('python', {}, 'http://h', 'loadScenario')).toContain('http://h/mockserver/loadScenario');
+  });
 });
 
 describe('expectations as programs over the REST API', () => {

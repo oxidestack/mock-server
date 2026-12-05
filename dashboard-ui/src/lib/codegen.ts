@@ -14,8 +14,8 @@ function shellQuote(text: string): string {
 }
 
 /** `curl` creating the expectation on the server at `origin` (`http://host:port`, plus any base path). */
-export function asCurl(expectation: unknown, origin: string): string {
-  return `curl -X PUT ${shellQuote(`${origin.replace(/\/$/, '')}/mockserver/expectation`)} \\\n  -H 'Content-Type: application/json' \\\n  -d ${shellQuote(JSON.stringify(expectation))}`;
+export function asCurl(expectation: unknown, origin: string, path = 'expectation'): string {
+  return `curl -X PUT ${shellQuote(`${origin.replace(/\/$/, '')}/mockserver/${path}`)} \\\n  -H 'Content-Type: application/json' \\\n  -d ${shellQuote(JSON.stringify(expectation))}`;
 }
 
 const JAVA_ESCAPES: Readonly<Record<string, string>> = { '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' };
@@ -281,8 +281,8 @@ function rust(body: string, url: string, name = 'expectation'): string {
 const REST_WRITERS: Readonly<Record<RestLanguage, (body: string, url: string, name?: string, readsJson?: boolean) => string>> = { node, python, go, csharp, ruby, rust };
 
 /** A program in `language` that creates the expectation on the server at `origin` (`http://host:port`, plus any base path). */
-export function asProgram(language: RestLanguage, expectation: unknown, origin: string): string {
-  return REST_WRITERS[language](asJson(expectation), `${origin.replace(/\/$/, '')}/mockserver/expectation`);
+export function asProgram(language: RestLanguage, expectation: unknown, origin: string, path = 'expectation'): string {
+  return REST_WRITERS[language](asJson(expectation), `${origin.replace(/\/$/, '')}/mockserver/${path}`);
 }
 
 /**
