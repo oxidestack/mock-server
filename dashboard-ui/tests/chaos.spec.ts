@@ -86,6 +86,64 @@ test('saves the auto-halt breaker and fills the host from a hand-off', async ({ 
   await expect(halt.getByText('Armed')).toBeVisible();
 });
 
+test('registers TCP chaos from a preset and gRPC chaos with trailers, then removes them', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  const tcp = page.getByRole('group', { name: 'TCP chaos' });
+  await tcp.locator('summary').click();
+  await tcp.getByRole('button', { name: 'Satellite' }).click();
+  await expect(tcp.getByLabel('Latency, ms')).toHaveValue('700');
+  await tcp.getByLabel('Host', { exact: true }).fill('link.test');
+  await tcp.getByLabel('Reset after the answer').check();
+  await tcp.getByRole('button', { name: 'Start TCP chaos' }).click();
+  await expect.poll(async () => (await get(ownServer.origin, 'tcpChaos')).hosts['link.test']).toEqual({
+    latencyMs: 700,
+    bandwidthBytesPerSec: 250000,
+    resetMidResponse: true,
+  });
+  const tcpRow = tcp.getByRole('row', { name: /link\.test/ });
+  await expect(tcpRow).toContainText('latencyMs 700');
+  await tcpRow.getByRole('button', { name: 'Remove' }).click();
+  await expect(tcp.getByText('No host has TCP chaos now.')).toBeVisible();
+
+  const grpc = page.getByRole('group', { name: 'gRPC chaos' });
+  await grpc.locator('summary').click();
+  await grpc.getByLabel('Service', { exact: true }).fill('inventory.v1.Stock');
+  await grpc.getByRole('combobox', { name: 'Status' }).selectOption('UNAVAILABLE');
+  await grpc.getByLabel('Probability').fill('0.3');
+  await grpc.getByLabel('Extra trailers').fill('x-ratelimit-remaining: 0');
+  await grpc.getByRole('button', { name: 'Start gRPC chaos' }).click();
+  await expect.poll(async () => (await get(ownServer.origin, 'grpcChaos')).services['inventory.v1.stock']).toEqual({
+    errorStatusCode: 'UNAVAILABLE',
+    errorProbability: 0.3,
+    customTrailers: { 'x-ratelimit-remaining': '0' },
+  });
+  await grpc.getByRole('button', { name: 'Remove all' }).click();
+  await expect(grpc.getByText('No gRPC service has chaos now.')).toBeVisible();
+});
+
+test('overrides gRPC health and drains the server as a preempted node', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  const health = page.getByRole('group', { name: 'gRPC health' });
+  await health.locator('summary').click();
+  await health.getByLabel('Service', { exact: true }).fill('inventory.v1.Stock');
+  await health.getByRole('button', { name: 'Set' }).click();
+  const row = health.getByRole('row', { name: /inventory\.v1\.Stock/ });
+  await expect(row).toContainText('NOT_SERVING');
+  await row.getByRole('button', { name: 'Reset' }).click();
+  await expect(row).toHaveCount(0);
+
+  const preemption = page.getByRole('group', { name: 'Preemption' });
+  await preemption.locator('summary').click();
+  await expect(preemption.locator('.chaos-preemption')).toContainText('inactive');
+  await preemption.getByLabel('Mode').selectOption('reject503');
+  await preemption.getByRole('button', { name: 'Start draining' }).click();
+  await expect(preemption.locator('.chaos-preemption')).toContainText('draining');
+  await expect(preemption.locator('.chaos-preemption')).toContainText('503 only');
+  expect((await fetch(`${ownServer.origin}/anything`)).status).toBe(503);
+  await preemption.getByRole('button', { name: 'Stop' }).click();
+  await expect(preemption.locator('.chaos-preemption')).toContainText('inactive');
+});
+
 test('Chaos speaks Chinese', async ({ page, server }) => {
   await open(page, server.origin, '#/chaos', 'zh');
   await expect(page.getByRole('heading', { name: '快速混沌' })).toBeVisible();

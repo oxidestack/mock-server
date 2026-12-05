@@ -1,9 +1,9 @@
 // Chaos: faults for the services the server forwards to, read every 4 seconds while shown. HTTP host profiles with a
-// quick strip and the auto-halt breaker come first. `#/chaos?host=<host>` fills the host, for a hand-off from a
+// quick strip and the auto-halt breaker come first, then gRPC chaos and health, TCP chaos and preemption (Tools.tsx). `#/chaos?host=<host>` fills the host, for a hand-off from a
 // traffic row.
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
-import { type HostProfile, readServiceChaos } from '../../lib/chaos.ts';
+import { GRPC_FIELDS, GRPC_GROUPS, type HostProfile, readServiceChaos, TCP_FIELDS, TCP_GROUPS, TCP_PRESETS } from '../../lib/chaos.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
 import { call, json, poll } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
@@ -11,6 +11,7 @@ import { query } from '../../shell/router.ts';
 import './chaos.css';
 import { serverError } from './errors.ts';
 import { type AutoHalt, AutoHaltRow, HttpChaos, QuickStrip } from './Http.tsx';
+import { HealthTool, PreemptionTool, ProfileTool } from './Tools.tsx';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
 
@@ -82,6 +83,29 @@ export default function Chaos() {
             <QuickStrip base={feed.base} profiles={list()} host={host} onChange={changed} onError={setActionError} />
             <AutoHaltRow base={feed.base} value={halt()} onChange={changed} onError={setActionError} />
             <HttpChaos base={feed.base} profiles={list()} fetchedAt={fetchedAt()} host={host} onChange={changed} onError={setActionError} />
+            <ProfileTool
+              base={feed.base}
+              id="grpc"
+              endpoint="grpcChaos"
+              listKey="services"
+              keyName="service"
+              fields={GRPC_FIELDS}
+              groups={GRPC_GROUPS}
+              onError={setActionError}
+            />
+            <HealthTool base={feed.base} onError={setActionError} />
+            <ProfileTool
+              base={feed.base}
+              id="tcp"
+              endpoint="tcpChaos"
+              listKey="hosts"
+              keyName="host"
+              fields={TCP_FIELDS}
+              groups={TCP_GROUPS}
+              presets={TCP_PRESETS}
+              onError={setActionError}
+            />
+            <PreemptionTool base={feed.base} onError={setActionError} />
           </>
         )}
       </Show>

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   chaosProblems,
   countdown,
+  summarize,
+  GRPC_FIELDS,
+  TCP_FIELDS,
+  TCP_PRESETS,
   emptyChaosForm,
   faultsOf,
   formOf,
@@ -91,5 +95,26 @@ describe('countdown', () => {
     expect(countdown(61_500)).toBe('1:02');
     expect(countdown(3_600_000 + 5_000)).toBe('1:00:05');
     expect(countdown(-1)).toBe('0:00');
+  });
+});
+
+describe('TCP and gRPC profiles', () => {
+  it('builds trailers and gRPC statuses, and allows the every-service key', () => {
+    const form = emptyChaosForm('', GRPC_FIELDS);
+    Object.assign(form.values, { errorStatusCode: 'UNAVAILABLE', customTrailers: 'x-a: 1\nx-b:2' });
+    expect(chaosProblems(form, GRPC_FIELDS, true)).toEqual([]);
+    expect(chaosProblems(form, GRPC_FIELDS)).toEqual(['host']);
+    expect(registerBody(form, GRPC_FIELDS, 'service')).toEqual({ service: '', chaos: { errorStatusCode: 'UNAVAILABLE', customTrailers: { 'x-a': '1', 'x-b': '2' } } });
+    expect(chaosProblems({ ...form, values: { ...form.values, errorStatusCode: 'NOPE' } }, GRPC_FIELDS, true)).toEqual(['errorStatusCode']);
+    expect(formOf('', { customTrailers: { 'x-a': '1' } }, undefined, GRPC_FIELDS).values.customTrailers).toBe('x-a: 1');
+  });
+
+  it('reads TCP profiles under hosts and describes them', () => {
+    const list = readServiceChaos({ hosts: { 't.test': { latencyMs: 250, resetPeer: true } }, ttlRemainingMillis: { 't.test': 5 } }, 'hosts');
+    expect(list).toEqual([{ host: 't.test', profile: { latencyMs: 250, resetPeer: true }, ttlRemainingMillis: 5 }]);
+    expect(summarize(list![0]!.profile)).toEqual(['latencyMs 250', 'resetPeer']);
+    expect(Object.keys(TCP_PRESETS)).toHaveLength(7);
+    const preset = { ...emptyChaosForm('h', TCP_FIELDS), values: { ...emptyChaosForm('h', TCP_FIELDS).values, ...TCP_PRESETS.satellite } };
+    expect(registerBody(preset, TCP_FIELDS)).toEqual({ host: 'h', chaos: { latencyMs: 700, bandwidthBytesPerSec: 250000 } });
   });
 });
