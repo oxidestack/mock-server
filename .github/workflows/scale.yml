@@ -1,0 +1,119 @@
+# The scale sweeps (tools/scale/README.md) on GitHub-hosted arm64 runners: our image built natively from the chosen
+# ref, then `tools/scale/scale.py` against it and the oracle image oracle.env pins, each case group on its own runner
+# in parallel. A manual run only (Actions → Scale → Run workflow, or
+# `gh workflow run scale.yml -f cases='expectations- log- body-,template-'`); it gates nothing.
+#
+# Each group's printed table is its job's summary; the table and results.json are its artifact `scale-<n>`.
+#
+# Every action is pinned by its full commit, its release in a comment; every checkout keeps no credential.
+
+name: Scale
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: >-
+          Case groups separated by spaces, each run on its own runner; a group is a comma-separated list of scale.py
+          case names or prefixes ending in `-` (`expectations- log-` runs two groups), `all` every case
+        type: string
+        default: all
+      args:
+        description: More scale.py options (SCALE_ARGS)
+        type: string
+        default: --memory 4g --cpus 2 --java-options image --json results.json
+      ref:
+        description: The commit, branch or tag to build and measure (default the run's own)
+        type: string
+        default: ''
+
+# Nothing at the top: each job is granted what it uses, `contents: read` for actions/checkout.
+permissions: {}
+
+jobs:
+  plan:
+    # The groups as a JSON list for the matrix.
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.split.outputs.groups }}
+    steps:
+      - id: split
+        env:
+          CASES: ${{ inputs.cases }}
+        run: python3 -c 'import json, os; print("groups=" + json.dumps(os.environ["CASES"].split() or ["all"]))' >> "$GITHUB_OUTPUT"
+
+  image:
+    # Built once, natively on arm64 (the Dockerfile, as tools/ci/image-job.sh builds it), and handed to the groups.
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      # The image's build stages outgrow the runner's free disk: drop the toolchains preinstalled for other
+      # languages, none of which the job uses.
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - run: git submodule update --init --depth 1 upstream/mockserver
+      - run: |
+          docker build --build-arg "MOCK_SERVER_GIT_HASH=$(git rev-parse --short=8 HEAD)" -t mock-server-scale:sweep .
+          docker save mock-server-scale:sweep | gzip -1 > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  scale:
+    name: scale (${{ matrix.group }})
+    needs: [plan, image]
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: image
+      # h2load drives the data-plane cases' load runs.
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nghttp2-client > /dev/null
+          gunzip -c image.tar.gz | docker load
+          rm image.tar.gz
+          . ./oracle.env
+          docker pull -q "$ORACLE_IMAGE"
+      - name: scale.py
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+          SCALE_ARGS: ${{ inputs.args }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086 # the options and the group's cases are separate words
+          python3 tools/scale/scale.py --image mock-server-scale:sweep $SCALE_ARGS ${GROUP//,/ } | tee table.txt
+      - if: ${{ always() }}
+        run: |
+          { echo '```'; cat table.txt 2> /dev/null || echo 'no table'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: scale-${{ strategy.job-index }}
+          path: |
+            table.txt
+            results.json
+          if-no-files-found: ignore

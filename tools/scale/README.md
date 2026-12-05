@@ -38,6 +38,11 @@ Reported per measured step:
 | agree | both statuses equal, and the bodies equal after masking: keys `id`, `epochTime`, `timestamp` and the like dropped, UUIDs and ISO timestamps masked, arrays compared as multisets. When they differ the cell says how many array elements match (`812/1288 same`), or the two sizes. |
 | responsive | whether `PUT /mockserver/status` answers 200 within 2 s after the last step; `dead (OOM)` when the container was killed |
 
+On GitHub Actions, `.github/workflows/scale.yml` runs the cases on arm64 runners (a manual run: `gh workflow run
+scale.yml -f cases='expectations- log-' -f ref=main`): it builds the image from the ref once, then runs each
+space-separated group of cases on its own runner, the table as the job's summary, the table and `results.json` as
+its artifact.
+
 The Docker host must be a local unix socket (a local Docker VM, Docker Desktop, OrbStack). The data-plane and
 dashboard cases need `h2load` on PATH.
 
