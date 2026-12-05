@@ -29,6 +29,10 @@ import time
 import urllib.parse
 import urllib.request
 import hashlib
+import shutil
+import base64
+import struct
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -392,7 +396,10 @@ def jbytes(obj):
 
 
 class Step:
-    def __init__(self, name, method, path, body=None, content_type="application/json", measured=True, run=None,
+    """One request, or with `run` a callable: unmeasured `run(port)` (setup), measured `run(port, timeout)` returning
+    an Answer (a load run, a WebSocket session, several requests timed as one)."""
+
+    def __init__(self, name, method="", path="", body=None, content_type="application/json", measured=True, run=None,
                  compare="json"):
         self.name, self.method, self.path, self.content_type = name, method, path, content_type
         self.body_fn, self.measured, self.run, self.compare = body, measured, run, compare
@@ -472,15 +479,351 @@ def seed_requests(n):
     return run
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# The data plane and the dashboard: load runs (h2load), WebSocket sessions, setup helpers.
+# A load step's answer body is the count of answers per status class, so the two servers' answers are compared; its
+# `info` carries the rate and, for dashboard sessions, the frames received.
+
+def setup(name, fn):
+    return Step(name, measured=False, run=fn)
+
+
+def put(port, path, body, content_type="application/json", timeout=300):
+    a = call(port, "PUT", path, body if isinstance(body, (bytes, type(None))) else jbytes(body), content_type, timeout)
+    if a.status not in (200, 201, 202):
+        raise RuntimeError(f"setup PUT {path}: {a.status} {a.body[:300]!r} {a.error or ''}")
+    return a
+
+
+def seed_expectations(gen, n, batch=500):
+    """PUT n expectations, gen(i) each, in batches (setup, not measured)."""
+    def run(port):
+        for lo in range(0, n, batch):
+            put(port, "/mockserver/expectation", [gen(i) for i in range(lo, min(n, lo + batch))])
+    return run
+
+
+def mocked(i):
+    return {"httpRequest": {"method": "GET", "path": f"/api/resource{i}", "headers": {"Accept": ["application/json"]}},
+            "httpResponse": {"statusCode": 200, "headers": {"Content-Type": ["application/json"]},
+                             "body": json.dumps({"id": i, "name": WORDS[i % 12], "tags": WORDS[:i % 5]})}}
+
+
+H2LOAD_LINE = re.compile(r"requests: (\d+) total, (\d+) started, (\d+) done, (\d+) succeeded, (\d+) failed, (\d+) errored, "
+                         r"(\d+) timeout")
+H2LOAD_CODES = re.compile(r"status codes: (\d+) 2xx, (\d+) 3xx, (\d+) 4xx, (\d+) 5xx")
+H2LOAD_RATE = re.compile(r"finished in ([\d.]+)(m?s), ([\d.]+) req/s")
+
+
+def h2load(port, path="/", n=20000, c=32, method=None, body=None, headers=(), proto="h1", uris=None, timeout=300,
+           exact=True):
+    """One h2load run against 127.0.0.1:port: `proto` h1 (cleartext HTTP/1.1), h1tls or h2tls (ALPN). Returns an
+    Answer: status 200 when every request was answered, the status-class counts as the body (`exact` False: only
+    whether each class occurred, for answers drawn at random), the rate as info."""
+    scheme = "https" if proto.endswith("tls") else "http"
+    args = ["h2load", "-n", str(n), "-c", str(c), "-T", "60", "-N", "60"]
+    if proto in ("h1", "h1tls"):
+        args += ["--h1"]
+    args += ["-H", ":authority: localhost:1080", "-H", "accept: application/json"]
+    for h in headers:
+        args += ["-H", h]
+    if method:
+        args += ["-H", f":method: {method}"]
+    tmp = []
+    if body is not None:
+        f = tempfile.NamedTemporaryFile(delete=False)
+        f.write(body if isinstance(body, bytes) else body.encode())
+        f.close()
+        tmp.append(f.name)
+        args += ["-d", f.name]
+    if uris:
+        f = tempfile.NamedTemporaryFile("w", delete=False)
+        f.write("".join(f"{scheme}://127.0.0.1:{port}{u}\n" for u in uris))
+        f.close()
+        tmp.append(f.name)
+        args += ["-i", f.name]
+    else:
+        args += [f"{scheme}://127.0.0.1:{port}{path}"]
+    t0 = time.monotonic()
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=max(5, timeout))
+    except subprocess.TimeoutExpired:
+        return Answer("TIMEOUT", time.monotonic() - t0, error="h2load timeout")
+    finally:
+        for t in tmp:
+            os.unlink(t)
+    secs = time.monotonic() - t0
+    m, codes, rate = H2LOAD_LINE.search(r.stdout), H2LOAD_CODES.search(r.stdout), H2LOAD_RATE.search(r.stdout)
+    if not m or not codes:
+        return Answer("ERROR", secs, error=f"h2load: {(r.stdout + r.stderr)[-300:]}")
+    done, failed, errored, tout = int(m.group(3)), int(m.group(5)), int(m.group(6)), int(m.group(7))
+    classes = dict(zip(("2xx", "3xx", "4xx", "5xx"), map(int, codes.groups())))
+    if not exact:
+        classes = {k: v > 0 for k, v in classes.items()}
+    a = Answer(200 if done == n and not errored and not tout else "INCOMPLETE", secs,
+               jbytes({**classes, "errored": errored, "timeout": tout}))
+    if rate:
+        wall = float(rate.group(1)) / (1000 if rate.group(2) == "ms" else 1)
+        a.seconds = wall
+        a.info = {"req/s": round(float(rate.group(3))), "done": done, "failed": failed}
+    return a
+
+
+def load_step(name, path="/", **kw):
+    return Step(name, run=lambda port, timeout: h2load(port, path, timeout=timeout, **kw))
+
+
+class Ws:
+    """A minimal RFC 6455 client for the dashboard's push channel: the handshake, masked text frames out, frames in
+    (fragmented messages reassembled, pings answered) on a reader thread that counts messages and their sizes."""
+
+    def __init__(self, port, path="/_mockserver_ui_websocket", timeout=60):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {path} HTTP/1.1\r\nHost: localhost:1080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise OSError("closed during the handshake")
+            head += chunk
+        head, self.buf = head.split(b"\r\n\r\n", 1)
+        if not head.startswith(b"HTTP/1.1 101"):
+            raise OSError(f"handshake refused: {head.splitlines()[0]!r}")
+        self.messages, self.sizes, self.times, self.first = 0, [], [], None
+        self.lock, self.closed, self.last = threading.Lock(), False, None
+        self.t0 = time.monotonic()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _need(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(1 << 20)
+            if not chunk:
+                raise OSError("closed")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def _frame(self, opcode, payload):
+        mask = os.urandom(4)
+        n = len(payload)
+        head = bytes([0x80 | opcode])
+        head += bytes([0x80 | n]) if n < 126 else (bytes([0x80 | 126]) + struct.pack("!H", n) if n < 65536 else
+                                                   bytes([0x80 | 127]) + struct.pack("!Q", n))
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def send(self, text):
+        self._frame(1, text.encode())
+
+    def _read(self):
+        msg = bytearray()
+        try:
+            self.sock.settimeout(None)
+            while True:
+                b0, b1 = self._need(2)
+                n = b1 & 0x7F
+                if n == 126:
+                    n = struct.unpack("!H", self._need(2))[0]
+                elif n == 127:
+                    n = struct.unpack("!Q", self._need(8))[0]
+                payload = self._need(n)
+                op = b0 & 0x0F
+                if op == 9:
+                    self._frame(10, payload)
+                    continue
+                if op == 8:
+                    break
+                if op in (0, 1, 2):
+                    msg += payload
+                    if b0 & 0x80:
+                        now = time.monotonic()
+                        with self.lock:
+                            self.messages += 1
+                            self.sizes.append(len(msg))
+                            self.times.append(now)
+                            if self.first is None:
+                                self.first = now - self.t0
+                            self.last = bytes(msg)
+                        msg = bytearray()
+        except (OSError, ValueError):
+            pass
+        self.closed = True
+
+    def wait_messages(self, count, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not self.closed:
+            with self.lock:
+                if self.messages >= count:
+                    return True
+            time.sleep(0.01)
+        return self.messages >= count
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def frame_shape(raw):
+    """A dashboard frame as the two servers can be compared on it: each top-level list's length, or the error."""
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        return {"unreadable": len(raw)}
+    if not isinstance(v, dict):
+        return {"type": type(v).__name__}
+    return {k: len(x) for k, x in v.items() if isinstance(x, list)} | ({"error": True} if "error" in v else {})
+
+
+def dash_first_frame(port, timeout):
+    """Open one dashboard, send the UI's `{}` filter, time the first frame."""
+    t0 = time.monotonic()
+    try:
+        ws = Ws(port, timeout=timeout)
+        ws.send("{}")
+        ok = ws.wait_messages(1, timeout)
+    except OSError as e:
+        return Answer("ERROR", time.monotonic() - t0, error=str(e))
+    secs = time.monotonic() - t0
+    try:
+        if not ok:
+            return Answer("TIMEOUT", secs, error="no frame")
+        a = Answer(200, ws.first, jbytes(frame_shape(ws.last)))
+        a.info = {"frame bytes": ws.sizes[0]}
+        return a
+    finally:
+        ws.close()
+
+
+def dash_session(dashboards, seconds=10.0, load=None):
+    """Open `dashboards` dashboards and hold them `seconds` (idle), or for a load run `load(port, timeout)` against the
+    data plane; the step's CPU is the server's over that window. Info: frames pushed per dashboard and their sizes."""
+    def run(port, timeout):
+        socks = []
+        t0 = time.monotonic()
+        try:
+            for _ in range(dashboards):
+                ws = Ws(port, timeout=timeout)
+                ws.send("{}")
+                socks.append(ws)
+            for ws in socks:
+                ws.wait_messages(1, timeout)
+            base = [ws.messages for ws in socks]
+            t1 = time.monotonic()
+            if load:
+                a = load(port, timeout - (t1 - t0))
+            else:
+                time.sleep(seconds)
+                a = Answer(200, seconds, b"{}")
+            window = time.monotonic() - t1
+            pushed = [ws.messages - b for ws, b in zip(socks, base)]
+            sizes = [s for ws in socks for s in ws.sizes]
+            a.info = {**(getattr(a, "info", None) or {}), "dashboards": dashboards,
+                      "frames/s/dash": round(sum(pushed) / max(1, len(socks)) / window, 2) if socks else 0,
+                      "max frame": max(sizes) if sizes else 0, "closed": sum(ws.closed for ws in socks)}
+            return a
+        except OSError as e:
+            return Answer("ERROR", time.monotonic() - t0, error=str(e))
+        finally:
+            for ws in socks:
+                ws.close()
+    return run
+
+
+def timed_calls(calls):
+    """Several requests timed as one step: calls(port) yields (method, path, body, content type); the answer is the
+    last, the status the first non-2xx."""
+    def run(port, timeout):
+        t0 = time.monotonic()
+        last = None
+        for method, path, body, ct in calls(port):
+            last = call(port, method, path, body, ct, max(1, timeout - (time.monotonic() - t0)))
+            if not isinstance(last.status, int) or last.status >= 300:
+                last.seconds = time.monotonic() - t0
+                return last
+        last.seconds = time.monotonic() - t0
+        return last
+    return run
+
+
+def mcp_calls(*requests):
+    """An MCP session over streamable HTTP: initialize, then each JSON-RPC request in turn, timed together."""
+    def run(port, timeout):
+        t0 = time.monotonic()
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=max(1, timeout))
+        hdr = {"Host": "localhost:1080", "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        try:
+            conn.request("POST", "/mockserver/mcp", jbytes({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scale", "version": "1"}}}), hdr)
+            r = conn.getresponse()
+            r.read()
+            sid = r.getheader("Mcp-Session-Id")
+            if sid:
+                hdr["Mcp-Session-Id"] = sid
+            conn.request("POST", "/mockserver/mcp", jbytes({"jsonrpc": "2.0", "method": "notifications/initialized"}), hdr)
+            conn.getresponse().read()
+            sizes, data, status = [], b"", None
+            for i, req in enumerate(requests):
+                conn.request("POST", "/mockserver/mcp", jbytes({"jsonrpc": "2.0", "id": i + 2, **req}), hdr)
+                r = conn.getresponse()
+                data = r.read()
+                status = r.status
+                sizes.append(len(data))
+            a = Answer(status, time.monotonic() - t0, b"")
+            a.info = {"answer bytes": sizes}
+            return a
+        except (OSError, http.client.HTTPException) as e:
+            return Answer("ERROR", time.monotonic() - t0, error=f"{type(e).__name__}: {e}")
+        finally:
+            conn.close()
+    return run
+
+
+def until_load_finished(name, limit=90):
+    """Poll a load scenario until it leaves RUNNING, then answer its report."""
+    def run(port, timeout):
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < min(limit, timeout):
+            a = call(port, "GET", f"/mockserver/loadScenario/{name}", None, "application/json", 5)
+            try:
+                st = json.loads(a.body).get("state")
+            except (ValueError, AttributeError):
+                st = None
+            if st not in ("RUNNING", "STARTING", "LOADED", None):
+                break
+            time.sleep(0.25)
+        rep = call(port, "GET", f"/mockserver/loadScenario/{name}/report", None, "application/json", 10)
+        a = Answer(rep.status, time.monotonic() - t0, b"")
+        try:
+            r = json.loads(rep.body)
+            a.info = {"state": r.get("state"), "counts": r.get("counts"), "latency": r.get("latencyMillis")}
+        except ValueError:
+            a.info = {"report": rep.body[:200].decode("utf-8", "replace")}
+        return a
+    return run
+
+
 CASES = collections.OrderedDict()
 
 
 CASE_ENV = {}
 
 
-def case(name, steps, note="", env=None):
+CASE_MOUNTS = {}
+CASE_STARTUP = set()
+
+
+def case(name, steps, note="", env=None, mounts=None, startup=False):
+    """`mounts`: {container dir: {file name: callable returning bytes}}, a fresh writable host directory per server;
+    `startup`: report the time from `docker run` to the first answered status as the first step."""
     CASES[name] = (steps, note)
     CASE_ENV[name] = env or {}
+    CASE_MOUNTS[name] = mounts or {}
+    if startup:
+        CASE_STARTUP.add(name)
 
 
 # Both servers refuse a request body over maxRequestBodySize (default 10 MiB) with 413; cases whose body is larger
@@ -542,6 +885,163 @@ case("loadscenario-recording-2000", [Step("seed", "GET", "", measured=False, run
                                           lambda: jbytes({"name": "rec"})),
                                      Step("list", "GET", "/mockserver/loadScenario")],
      "load scenario from 2000 recorded requests", env=NO_STEP_CAP)
+
+
+# The data plane at load (h2load), the features a request runs through, and the control-plane paths whose cost grows
+# with the server's state. Bulk expectations, a long log and large bodies as such are the cases above and their own.
+
+STATIC = {"httpRequest": {"method": "GET", "path": "/static"},
+          "httpResponse": {"statusCode": 200, "headers": {"Content-Type": ["application/json"]},
+                           "body": json.dumps({"ok": True, "items": list(range(20))})}}
+SELF = {"host": "127.0.0.1", "port": 1080, "scheme": "HTTP"}
+
+
+def expectations(*exps):
+    return setup("expectations", lambda port: put(port, "/mockserver/expectation", list(exps)))
+
+
+for proto in ("h1", "h1tls", "h2tls"):
+    case(f"dp-static-{proto}", [expectations(STATIC), load_step("load", "/static", proto=proto)],
+         f"data plane: one expectation, 20000 GETs over {proto}, 32 connections")
+case("dp-forward", [expectations(STATIC, {"httpRequest": {"path": "/fwd"}, "httpOverrideForwardedRequest": {
+    "requestOverride": {"path": "/static", "headers": {"Host": ["127.0.0.1:1080"]}, "socketAddress": SELF}}}),
+    load_step("load", "/fwd", n=10000)], "forwarding: 10000 requests forwarded to a mocked path on the server itself")
+case("dp-forward-record-5000", [expectations(STATIC, {"httpRequest": {"path": "/fwd"}, "httpOverrideForwardedRequest": {
+    "requestOverride": {"path": "/static", "headers": {"Host": ["127.0.0.1:1080"]}, "socketAddress": SELF}}}),
+    Step("forward", run=lambda port, timeout: h2load(port, n=5000, c=8, uris=[f"/fwd?i={i}" for i in range(5000)],
+                                                       timeout=timeout)),
+    Step("recorded", "PUT", "/mockserver/retrieve?type=recorded_expectations&format=json"),
+    Step("promote", "PUT", "/mockserver/recordings/promote")],
+    "recording: 5000 distinct forwarded requests, then the recorded expectations and their promotion")
+VELOCITY = ('{"statusCode": 200, "headers": {"Content-Type": ["application/json"]}, "body": "{\\"path\\": \\"$!request.path\\", '
+            '\\"method\\": \\"$!request.method\\", \\"n\\": [#foreach($i in [1..20])$i#if($foreach.hasNext),#end#end]}"}')
+MUSTACHE = ('{"statusCode": 200, "headers": {"Content-Type": ["application/json"]}, "body": "{\\"path\\": \\"{{ request.path }}\\", '
+            '\\"method\\": \\"{{ request.method }}\\", \\"id\\": \\"{{ uuid }}\\"}"}')
+JAVASCRIPT = ('return {statusCode: 200, headers: {"Content-Type": ["application/json"]}, '
+              'body: JSON.stringify({path: request.path, method: request.method, n: [1,2,3,4,5,6,7,8,9,10]})};')
+for kind, tpl in (("VELOCITY", VELOCITY), ("MUSTACHE", MUSTACHE), ("JAVASCRIPT", JAVASCRIPT)):
+    case(f"dp-template-{kind.lower()}", [expectations({"httpRequest": {"path": "/tpl"},
+                                                      "httpResponseTemplate": {"templateType": kind, "template": tpl}}),
+                                        load_step("load", "/tpl", n=10000)],
+         f"response template, {kind}, 10000 requests")
+case("dp-chaos", [expectations({**STATIC, "chaos": {"errorStatus": 503, "errorProbability": 0.3}}),
+                  load_step("load", "/static", exact=False)], "chaos: 30% 503s, 20000 requests")
+case("dp-ratelimit", [expectations({**STATIC, "rateLimit": {"algorithm": "token_bucket", "burst": 2000,
+                                                            "refillPerSecond": 1000}}),
+                      load_step("load", "/static", exact=False)], "rate limit: token bucket, 20000 requests")
+case("dp-ratelimit-named-5000", [setup("expectations", seed_expectations(
+    lambda i: {**mocked(i), "rateLimit": {"name": f"tenant-{i}", "algorithm": "fixed_window", "limit": 1000,
+                                          "windowMillis": 60000}}, 5000)),
+    Step("load", run=lambda port, timeout: h2load(port, n=20000, uris=[f"/api/resource{i}" for i in range(5000)],
+                                                  timeout=timeout))],
+    "rate limit: 5000 named fixed windows, 20000 requests across them")
+case("dp-crud-5000", [setup("crud", lambda port: put(port, "/mockserver/crud", {"basePath": "/orders"})),
+                      load_step("create", "/orders", n=5000, c=8, body=b'{"item": "42", "qty": 1, "note": "scale"}',
+                                headers=("content-type: application/json",)),
+                      Step("list", "GET", "/orders"),
+                      Step("get", "GET", "/orders/2500")],
+     "CRUD data store: 5000 POSTs, then the whole collection and one item")
+case("dp-oidc-token", [setup("oidc", lambda port: put(port, "/mockserver/oidc", {
+    "clientId": "shop-web", "audience": "orders-api", "subject": "ada", "scopes": ["openid", "orders:read"]})),
+    load_step("token", "/token", n=2000, c=8, body=b"grant_type=client_credentials&scope=orders:read",
+              headers=("content-type: application/x-www-form-urlencoded",)),
+    load_step("discovery", "/.well-known/openid-configuration", n=5000, c=8)],
+    "identity provider: 2000 client-credentials tokens, 5000 discovery reads")
+case("dp-load-injection", [expectations(STATIC),
+                           setup("scenario", lambda port: put(port, "/mockserver/loadScenario", {
+                               "name": "scale", "profile": {"stages": [{"type": "VU", "vus": 50, "durationMillis": 10000}]},
+                               "steps": [{"request": {"method": "GET", "path": "/static",
+                                                      "headers": {"Host": ["localhost:1080"]}}}]})),
+                           Step("start", "PUT", "/mockserver/loadScenario/start", lambda: jbytes({"name": "scale"}),
+                                compare="status"),
+                           Step("run", run=until_load_finished("scale"), compare="status")],
+     "load injection: 50 virtual users for 10 s against the server's own mocked path", env=NO_STEP_CAP)
+
+
+def persist_puts(port):
+    for lo in range(0, 2000, 10):
+        yield "PUT", "/mockserver/expectation", jbytes([mocked(i) for i in range(lo, lo + 10)]), "application/json"
+
+
+case("persist-2000", [Step("puts", run=timed_calls(persist_puts), compare="status"), retrieve_step()],
+     "persistence on: 200 PUTs of 10 expectations each, the file rewritten as they come",
+     env={"MOCKSERVER_PERSIST_EXPECTATIONS": "true", "MOCKSERVER_PERSISTED_EXPECTATIONS_PATH": "/mocks/persisted.json"},
+     mounts={"/mocks": {}})
+case("init-5000", [retrieve_step()], "initialization file with 5000 expectations: start-up time, then retrieve",
+     env={"MOCKSERVER_INITIALIZATION_JSON_PATH": "/mocks/init.json"},
+     mounts={"/mocks": {"init.json": lambda: jbytes([mocked(i) for i in range(5000)])}}, startup=True)
+case("mcp-5000", [setup("expectations", seed_expectations(mocked, 5000)),
+                  Step("tools", run=mcp_calls({"method": "tools/list"}), compare="status"),
+                  Step("expectations", run=mcp_calls({"method": "resources/read", "params": {"uri": "mockserver://expectations"}}),
+                       compare="status"),
+                  Step("list", run=mcp_calls({"method": "tools/call", "params": {"name": "list_expectations", "arguments": {}}}),
+                       compare="status")],
+     "MCP over 5000 expectations: tools/list, the expectations resource, list_expectations")
+case("metrics-2000", [setup("expectations", seed_expectations(mocked, 2000)),
+                      Step("load", run=lambda port, timeout: h2load(port, n=20000, uris=[f"/api/resource{i}" for i in range(2000)],
+                                                                    timeout=timeout)),
+                      Step("scrape", "GET", "/mockserver/metrics", compare="status")],
+     "metrics on: 2000 expectations, 20000 requests across them, then a scrape", env={"MOCKSERVER_METRICS_ENABLED": "true"})
+case("pact-export-2000", [setup("import", lambda port: put(port, "/mockserver/import?format=pact", jbytes(synth_pact(2000)))),
+                          Step("export", "PUT", "/mockserver/pact?consumer=web&provider=api")],
+     "Pact export of 2000 expectations")
+case("lint-5000", [setup("expectations", seed_expectations(mocked, 5000)), Step("lint", "PUT", "/mockserver/lint")],
+     "lint over 5000 active expectations")
+case("debug-mismatch-5000", [setup("expectations", seed_expectations(mocked, 5000)),
+                             Step("debug", "PUT", "/mockserver/debugMismatch",
+                                  lambda: jbytes({"method": "GET", "path": "/api/resourceX"}))],
+     "debugMismatch of one request against 5000 expectations")
+case("explain-unmatched-2000", [setup("expectations", seed_expectations(mocked, 2000)),
+                                setup("unmatched", seed_requests(1000)),
+                                Step("explain", "PUT", "/mockserver/explainUnmatched", lambda: jbytes({"limit": 100}))],
+     "explainUnmatched: 1000 unmatched requests, 2000 expectations")
+
+
+def seed_spec_traffic(n):
+    def run(port):
+        put(port, "/mockserver/expectation", [{"httpRequest": {"path": "/resource.*"}, "httpResponse": {
+            "statusCode": 200, "headers": {"Content-Type": ["application/json"]},
+            "body": json.dumps({"id": "0b7c9ea4-cf1b-4ac7-a7a1-6b1a4b8d9a10", "name": "alpha"})}}])
+        h2load(port, n=n, c=8, uris=[f"/resource{i % 87}/{i}" for i in range(n)])
+    return run
+
+
+case("traffic-validate-2000", [setup("traffic", seed_spec_traffic(2000)),
+                               Step("validate", "PUT", "/mockserver/trafficValidate",
+                                    lambda: jbytes({"spec": synth_text(350)()}))],
+     "traffic validation: 2000 recorded exchanges against a 350-operation spec")
+
+case("contract-test-350", [setup("openapi", lambda port: put(port, "/mockserver/openapi",
+                                                            jbytes({"specUrlOrPayload": synth_text(350)()}))),
+                           Step("contract", "PUT", "/mockserver/contractTest",
+                                lambda: jbytes({"spec": synth_text(350)(), "baseUrl": "http://127.0.0.1:1080"}))],
+     "contract test of a 350-operation spec against the server itself, mocking that spec")
+
+# The dashboard's push channel under a large state: the first frame, the server's CPU with dashboards open and idle,
+# and a load run with none, one and five open.
+
+
+def mocked_load(n=20000, spread=5000):
+    return lambda port, timeout: h2load(port, n=n, uris=[f"/api/resource{i % spread}" for i in range(n)], timeout=timeout)
+
+
+def dash_steps(spread):
+    return [Step("first", run=dash_first_frame),
+            Step("idle-1", run=dash_session(1)), Step("idle-5", run=dash_session(5)),
+            Step("load-0", run=dash_session(0, load=mocked_load(spread=spread))),
+            Step("load-1", run=dash_session(1, load=mocked_load(spread=spread))),
+            Step("load-5", run=dash_session(5, load=mocked_load(spread=spread)))]
+
+
+case("dash-empty", [expectations(mocked(0))] + dash_steps(1), "dashboard: one expectation, empty log")
+case("dash-5000", [setup("expectations", seed_expectations(mocked, 5000)),
+                   setup("log", lambda port: mocked_load()(port, 300))] + dash_steps(5000),
+     "dashboard: 5000 expectations, 20000 requests logged")
+case("dash-openapi-350", [setup("openapi", lambda port: put(port, "/mockserver/openapi",
+                                                            jbytes({"specUrlOrPayload": synth_text(350)()}))),
+                          Step("first", run=dash_first_frame), Step("idle-5", run=dash_session(5))],
+     "dashboard after a 350-operation OpenAPI import (about 350 KB)")
+
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -634,6 +1134,17 @@ def start_container(side, case_name):
             f"--cpus={ARGS.cpus}", "--platform=linux/arm64", "-p", "127.0.0.1::1080"]
     for k, v in CASE_ENV.get(case_name, {}).items():
         args += ["-e", f"{k}={v}"]
+    for target, files in CASE_MOUNTS.get(case_name, {}).items():
+        host = os.path.join(ARGS.dir, "mounts", f"{side}-{case_name}", target.strip("/").replace("/", "_"))
+        shutil.rmtree(host, ignore_errors=True)
+        os.makedirs(host)
+        os.chmod(host, 0o777)
+        for fname, gen in files.items():
+            fp = os.path.join(host, fname)
+            with open(fp, "wb") as f:
+                f.write(gen())
+            os.chmod(fp, 0o666)
+        args += ["-v", f"{host}:{target}"]
     if side == "java":
         env = read_oracle_env()
         if ARGS.java_options != "image":
@@ -716,9 +1227,15 @@ def wait_ready(port, name, limit=180):
 
 def run_side(side, case_name, steps, sock):
     out = {"side": side, "steps": [], "responsive": None, "oom": False, "peak": None}
+    t_start = time.monotonic()
     name, port = start_container(side, case_name)
     try:
-        wait_ready(port, name)
+        wait_ready(port, name, limit=max(180, ARGS.timeout))
+        ready = time.monotonic() - t_start
+        if case_name in CASE_STARTUP:
+            st = engine_stats(sock, name)
+            out["steps"].append({"name": "startup", "status": 200, "seconds": ready, "cpu": st[0] / 1e9 if st else None,
+                                 "bytes": 0, "error": None, "_body": b""})
         time.sleep(0.5)
         idle = engine_stats(sock, name)
         out["idle_mem"] = idle[1] if idle else None
@@ -736,12 +1253,15 @@ def run_side(side, case_name, steps, sock):
             body = step.body()
             before = engine_stats(sock, name)
             remaining = deadline - time.monotonic()
-            a = call(port, step.method, step.path, body, step.content_type, remaining)
+            if step.run is not None:
+                a = step.run(port, remaining)
+            else:
+                a = call(port, step.method, step.path, body, step.content_type, remaining)
             after = engine_stats(sock, name)
             cpu = (after[0] - before[0]) / 1e9 if before and after else None
             out["steps"].append({"name": step.name, "status": a.status, "seconds": a.seconds, "cpu": cpu,
                                  "bytes": len(a.body), "error": a.error, "_body": a.body,
-                                 "request_bytes": len(body) if body else 0})
+                                 "request_bytes": len(body) if body else 0, "info": getattr(a, "info", None)})
             if a.status in ("TIMEOUT", "ERROR"):
                 timed_out = True
         out["peak"] = sampler.finish()
@@ -761,6 +1281,7 @@ def run_side(side, case_name, steps, sock):
                         f.write(s["_body"])
     finally:
         remove(name)
+        shutil.rmtree(os.path.join(ARGS.dir, "mounts", f"{side}-{case_name}"), ignore_errors=True)
     return out
 
 
@@ -831,6 +1352,11 @@ def fmt_side(step, peak):
     return f"{st} {t} cpu {cpu} pk {fmt_bytes(peak)}"
 
 
+def fmt_info(step):
+    info = (step or {}).get("info") or {}
+    return " ".join(f"{k}={v}" for k, v in info.items()) or "-"
+
+
 def ratio(a, b):
     if a is None or b is None or not b:
         return "-"
@@ -839,7 +1365,7 @@ def ratio(a, b):
 
 def print_table(results):
     rows = [("case/step", "java (status time cpu peak)", "rs (status time cpu peak)", "time rs/j", "peak rs/j",
-             "agree", "responsive j/rs")]
+             "agree", "responsive j/rs", "info j || rs")]
     for r in results:
         j, s = r["java"], r["rs"]
         names = [st["name"] for st in (j or s)["steps"]]
@@ -849,8 +1375,9 @@ def print_table(results):
             tr = ratio(rs and rs.get("seconds"), js and js.get("seconds")) if js and rs else "-"
             pr = ratio(s and s["peak"], j and j["peak"]) if i == 0 and j and s else ""
             resp = f"{j['responsive'] if j else '-'}/{s['responsive'] if s else '-'}" if i == len(names) - 1 else ""
+            info = " || ".join(fmt_info(x) for x in (js, rs)) if (js and js.get("info")) or (rs and rs.get("info")) else ""
             rows.append((f"{r['case']}/{n}", fmt_side(js, j["peak"] if j and i == 0 else None),
-                         fmt_side(rs, s["peak"] if s and i == 0 else None), tr, pr, r["agree"][i], resp))
+                         fmt_side(rs, s["peak"] if s and i == 0 else None), tr, pr, r["agree"][i], resp, info))
     widths = [max(len(str(row[c])) for row in rows) for c in range(len(rows[0]))]
     for k, row in enumerate(rows):
         print(" | ".join(str(v).ljust(w) for v, w in zip(row, widths)).rstrip())
@@ -869,12 +1396,14 @@ def run_case(case_name, sock):
         except RuntimeError as e:
             log(f"  {side} failed: {e}")
             res[side] = {"side": side, "peak": None, "responsive": "start failed", "oom": False, "error": str(e),
-                         "steps": [{"name": s.name, "status": "FAIL"} for s in steps if s.measured]}
+                         "steps": [{"name": s.name, "status": "FAIL"} for s in
+                                   ([Step("startup")] if case_name in CASE_STARTUP else []) + [s for s in steps if s.measured]]}
         for st in res[side]["steps"]:
+            info = f" {json.dumps(st['info'])}" if st.get("info") else ""
             log(f"  {side} {st['name']}: {st['status']} {st.get('seconds') or 0:.2f}s "
-                f"cpu {st.get('cpu') or 0:.2f}s {st.get('bytes', 0)} B{' ' + st['error'] if st.get('error') else ''}")
+                f"cpu {st.get('cpu') or 0:.2f}s {st.get('bytes', 0)} B{' ' + st['error'] if st.get('error') else ''}{info}")
         log(f"  {side} peak {fmt_bytes(res[side]['peak'])} responsive {res[side]['responsive']}")
-    measured = [s for s in steps if s.measured]
+    measured = ([Step("startup", compare="status")] if case_name in CASE_STARTUP else []) + [s for s in steps if s.measured]
     res["agree"] = []
     for i, s in enumerate(measured):
         if res["java"] and res["rs"]:

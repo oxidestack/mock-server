@@ -38,7 +38,8 @@ Reported per measured step:
 | agree | both statuses equal, and the bodies equal after masking: keys `id`, `epochTime`, `timestamp` and the like dropped, UUIDs and ISO timestamps masked, arrays compared as multisets. When they differ the cell says how many array elements match (`812/1288 same`), or the two sizes. |
 | responsive | whether `PUT /mockserver/status` answers 200 within 2 s after the last step; `dead (OOM)` when the container was killed |
 
-The Docker host must be a local unix socket (a local Docker VM, Docker Desktop, OrbStack).
+The Docker host must be a local unix socket (a local Docker VM, Docker Desktop, OrbStack). The data-plane and
+dashboard cases need `h2load` on PATH.
 
 ## Inputs
 
@@ -71,5 +72,18 @@ a matching and a missing request), `PUT /mockserver/loadScenario/generateFromOpe
 cases end with `PUT /mockserver/retrieve?type=active_expectations`, so the expectations the import made are both
 compared and timed.
 
+Beyond the imports, cases drive the data plane and the control-plane paths whose cost grows with the server's state:
+load runs with [h2load](https://nghttp2.org/documentation/h2load-howto.html) (`nghttp2-client`; the `dp-*` cases,
+cleartext HTTP/1.1, and HTTP/1.1 or HTTP/2 over TLS) through forwarding, recording, response templates, chaos, rate
+limits, the CRUD store, the OIDC provider and load injection; persistence and an initialization file (`startup` is the
+time from `docker run` to the first answered status); MCP, metrics, Pact export, lint, `debugMismatch`,
+`explainUnmatched`, `trafficValidate` and `contractTest` over thousands of expectations or exchanges; and the
+dashboard's push channel (`dash-*`): the first frame after the UI's `{}` filter, the server's CPU with one or five
+dashboards open and idle for 10 s, and a 20000-request load run with none, one or five open. A load step's answer is
+the count of answers per status class, so the two servers are compared on it; its `info` column carries the rate and,
+for dashboard sessions, the frames pushed per dashboard per second and the largest frame.
+
 Adding a case: a list of `Step`s registered with `case(...)` in `scale.py`; a step's body is a callable, built once
-per case and shared by the two servers.
+per case and shared by the two servers. A step with `run` is a callable instead of one request: `setup(...)` runs it
+unmeasured, a measured one returns the answer (`h2load`, `dash_session`, `timed_calls`, `mcp_calls`). `case(...)`
+takes `env`, `mounts` (files in a fresh writable directory per server) and `startup`.
