@@ -1,7 +1,7 @@
-// A panel's search: free words, `/regex/` and the operators `status:`, `method:`, `path:`, `host:`, `operation:`. Each
-// panel says which operators it can use; one it cannot is reported and ignored.
+// A panel's search: free words, `/regex/` and the operators `status:`, `method:`, `path:`, `host:`, `operation:`,
+// `kind:`, `model:`. Each panel says which operators it can use; one it cannot is reported and ignored.
 
-export const OPERATORS = ['status', 'method', 'path', 'host', 'operation'] as const;
+export const OPERATORS = ['status', 'method', 'path', 'host', 'operation', 'kind', 'model'] as const;
 export type Operator = (typeof OPERATORS)[number];
 
 export interface Search {
@@ -45,6 +45,8 @@ export interface Facts {
   path?: string;
   host?: string;
   operation?: string;
+  kind?: string;
+  model?: string;
 }
 
 /** `status:4xx` and `status:404` both work; `path:` and `host:` match a part, `method:` the whole. */
@@ -53,7 +55,7 @@ export function matches(search: Search, facts: Facts): boolean {
   if (search.regex !== undefined) return search.regex.test(facts.text);
   const haystack = facts.text.toLowerCase();
   if (!search.words.every((word) => haystack.includes(word))) return false;
-  const { status, method, path, host, operation } = search.operators;
+  const { status, method, path, host, operation, kind, model } = search.operators;
   if (status !== undefined) {
     const code = facts.status === undefined ? '' : String(facts.status);
     const wanted = status.toLowerCase();
@@ -64,5 +66,7 @@ export function matches(search: Search, facts: Facts): boolean {
   if (path !== undefined && !(facts.path ?? '').toLowerCase().includes(path.toLowerCase())) return false;
   if (host !== undefined && !(facts.host ?? '').toLowerCase().includes(host.toLowerCase())) return false;
   if (operation !== undefined && !(facts.operation ?? '').toLowerCase().includes(operation.toLowerCase())) return false;
+  if (kind !== undefined && (facts.kind ?? '').toLowerCase() !== kind.toLowerCase()) return false;
+  if (model !== undefined && !(facts.model ?? '').toLowerCase().includes(model.toLowerCase())) return false;
   return true;
 }
