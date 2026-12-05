@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asCurl, asJava } from './codegen.ts';
+import { asCurl, asJava, asProgram, REST_LANGUAGES } from './codegen.ts';
 
 const expectation = {
   httpRequest: { method: 'GET', path: '/a "b"', headers: { 'X-Id': ['1', '2'] }, body: { type: 'JSON', json: { q: 1 } } },
@@ -28,5 +28,38 @@ describe('expectations as code', () => {
     const curl = asCurl({ httpRequest: { path: "/it's" } }, 'http://127.0.0.1:1080/');
     expect(curl).toContain("curl -X PUT 'http://127.0.0.1:1080/mockserver/expectation'");
     expect(curl).toContain(`-d '{"httpRequest":{"path":"/it'\\''s"}}'`);
+  });
+});
+
+describe('expectations as programs over the REST API', () => {
+  const tricky = { httpRequest: { path: "/q'''`\"#" }, httpResponse: { body: 'a "## b\nJSON' } };
+  const origin = 'http://127.0.0.1:1080/';
+
+  it('targets the expectation endpoint in every language', () => {
+    for (const language of REST_LANGUAGES) expect(asProgram(language, expectation, origin)).toContain('"http://127.0.0.1:1080/mockserver/expectation"');
+  });
+
+  it('embeds JSON that parses back to the expectation', () => {
+    const node = asProgram('node', tricky, origin);
+    const literal = node.slice(node.indexOf('= ') + 2, node.indexOf(';\n'));
+    expect(JSON.parse(literal)).toEqual(tricky);
+  });
+
+  it('falls back to a quoted string where a raw one would close early', () => {
+    expect(asProgram('python', tricky, origin)).toContain('json.loads("{');
+    expect(asProgram('go', tricky, origin)).toContain('const expectation = "{');
+    expect(asProgram('python', expectation, origin)).toContain("json.loads(r'''{");
+    expect(asProgram('go', expectation, origin)).toContain('const expectation = `{');
+  });
+
+  it('opens raw literals wider than anything inside them', () => {
+    const rust = asProgram('rust', tricky, origin);
+    expect(rust).toContain('r###"{');
+    expect(rust).toContain('}"###;');
+    const csharp = asProgram('csharp', { '': '' }, origin);
+    expect(csharp).toContain('var expectation = """\n    {\n      "": ""\n    }\n    """;');
+    const ruby = asProgram('ruby', { a: 1, JSON: 2 }, origin);
+    expect(ruby).toContain("JSON.parse(<<~'JSON')");
+    expect(asProgram('ruby', { a: '\nJSON\n' }, origin)).toContain("<<~'JSON'");
   });
 });

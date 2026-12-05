@@ -1,6 +1,6 @@
 // The advanced form against a real server: the whole matcher and a forward are registered as written, switching forms
-// keeps every value and the choice survives a reload, the review shows the changes and the code, lines without a
-// separator are reported, and a refusal lists the server's validation errors.
+// keeps every value and the choice survives a reload, the review shows the changes and the code in every language,
+// lines without a separator are reported, and a refusal lists the server's validation errors.
 import type { Page } from '@playwright/test';
 import { expect, test } from './server.ts';
 
@@ -18,7 +18,7 @@ test('the advanced form registers the whole matcher and a forward', async ({ pag
   await page.getByRole('combobox', { name: /^Request body/ }).selectOption('JSON');
   await page.getByLabel('Body to match').fill('{"kind":"book"}');
   await page.getByLabel('Times it answers').fill('2');
-  await page.getByRole('radio', { name: 'Forward' }).check();
+  await page.getByRole('radio', { name: 'Forward', exact: true }).check();
   await page.getByLabel('Host', { exact: true }).fill('backend.local');
   await page.getByLabel('Port', { exact: true }).fill('8443');
   await page.getByLabel('Scheme').selectOption('HTTPS');
@@ -55,6 +55,11 @@ test('the review shows what changes and the code', async ({ page, ownServer }) =
   await expect(review.getByRole('tabpanel')).toContainText('.withPath("/")');
   await review.getByRole('tab', { name: 'curl' }).click();
   await expect(review.getByRole('tabpanel')).toContainText(`curl -X PUT '${ownServer.origin}/mockserver/expectation'`);
+  for (const [name, line] of <const>[['Node.js', 'await fetch('], ['Python', 'urllib.request.Request('], ['Go', 'http.NewRequest(http.MethodPut'], ['C#', 'client.PutAsync('], ['Ruby', 'Net::HTTP::Put.new'], ['Rust', 'reqwest::blocking::Client::new()']]) {
+    await review.getByRole('tab', { name, exact: true }).click();
+    await expect(review.getByRole('tabpanel')).toContainText(line);
+    await expect(review.getByRole('tabpanel')).toContainText(`${ownServer.origin}/mockserver/expectation`);
+  }
   await page.getByRole('complementary', { name: 'Existing mocks' }).getByRole('button', { name: /\/r/ }).click();
   await review.getByRole('tab', { name: 'Changes' }).click();
   await expect(review.getByRole('tabpanel')).toContainText('No changes yet.');

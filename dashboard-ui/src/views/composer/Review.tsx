@@ -1,23 +1,29 @@
 // Review before saving: what changes against the mock as the server has it (a line diff of the JSON), and the mock as
-// code to paste: JSON, a curl call that creates it, or Java over the client API.
+// code to paste: JSON, a curl call that creates it, Java over the client API, or a program in Node.js, Python, Go, C#,
+// Ruby or Rust that sends it to the server.
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
-import { asCurl, asJava, asJson } from '../../lib/codegen.ts';
+import { asCurl, asJava, asJson, asProgram, REST_LANGUAGES, type RestLanguage } from '../../lib/codegen.ts';
 import { lineDiff } from '../../lib/mockForm.ts';
 import { activeTarget } from '../../shell/target.ts';
 
-type Tab = 'diff' | 'json' | 'curl' | 'java';
+type Tab = 'diff' | 'json' | 'curl' | 'java' | RestLanguage;
+
+const CODE_TABS: Tab[] = ['json', 'curl', 'java', ...REST_LANGUAGES];
 
 export function Review(props: { draft: Record<string, unknown>; original: Record<string, unknown> | undefined; editing: boolean; base: string }) {
   const [tab, setTab] = createSignal<Tab>(props.editing ? 'diff' : 'json');
-  const tabs = (): Tab[] => (props.editing ? ['diff', 'json', 'curl', 'java'] : ['json', 'curl', 'java']);
+  const tabs = (): Tab[] => (props.editing ? ['diff', ...CODE_TABS] : CODE_TABS);
   const shown = () => (tabs().includes(tab()) ? tab() : tabs()[0]!);
   const diff = createMemo(() => (props.original === undefined ? [] : lineDiff(asJson(props.original), asJson(props.draft))));
   const code = () => {
     const target = activeTarget();
-    if (shown() === 'curl') return asCurl(props.draft, new URL(props.base, location.href).href.replace(/\/$/, ''));
-    if (shown() === 'java') return asJava(props.draft, target.host, target.port);
+    const origin = new URL(props.base, location.href).href.replace(/\/$/, '');
+    const tab = shown();
+    if (tab === 'curl') return asCurl(props.draft, origin);
+    if (tab === 'java') return asJava(props.draft, target.host, target.port);
+    if ((REST_LANGUAGES as readonly string[]).includes(tab)) return asProgram(tab as RestLanguage, props.draft, origin);
     return asJson(props.draft);
   };
   const copy = () =>
