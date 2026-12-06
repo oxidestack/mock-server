@@ -28,8 +28,37 @@ pub fn build_with_problems(
     openapi_expectation: &Map<String, Value>,
     realistic_default: bool,
 ) -> Result<Generated, String> {
-    let spec_value = openapi_expectation.get("specUrlOrPayload").cloned().unwrap_or(Value::Null);
-    let spec = crate::openapi::spec_text(&spec_value).unwrap_or_default();
+    let shared = build_shared(openapi_expectation, realistic_default)?;
+    let mut built = shared.expectations;
+    if let Some(spec) = &shared.spec {
+        for expectation in &mut built {
+            let mut value = Value::Object(std::mem::take(expectation));
+            spec.splice_input(&mut value);
+            let Value::Object(spliced) = value else { unreachable!("an object stays one") };
+            *expectation = spliced;
+        }
+    }
+    Ok((built, shared.problems))
+}
+
+/// What [`build_shared`] makes: the expectations, which name the spec as [`crate::shared_spec::MARKER`] when it is
+/// shared, the shared spec, and the spec's advisory load problems.
+pub struct Shared {
+    pub expectations: Vec<Map<String, Value>>,
+    pub spec: Option<std::sync::Arc<crate::shared_spec::SharedSpec>>,
+    pub problems: Vec<crate::openapi_load_problems::Problem>,
+}
+
+/// [`build_with_problems`] without a copy of the spec in each expectation: a spec given as a string is held once
+/// ([`crate::shared_spec`]), as every expectation of upstream's import names the one `String`.
+pub fn build_shared(openapi_expectation: &Map<String, Value>, realistic_default: bool) -> Result<Shared, String> {
+    let given = openapi_expectation.get("specUrlOrPayload").cloned().unwrap_or(Value::Null);
+    let spec = crate::openapi::spec_text(&given).unwrap_or_default();
+    let shared = match &given {
+        Value::String(text) if !text.trim().is_empty() => Some(crate::shared_spec::SharedSpec::of(text.clone())),
+        _ => None,
+    };
+    let spec_value = if shared.is_some() { Value::String(crate::shared_spec::MARKER.into()) } else { given };
     let operations_and_responses = openapi_expectation.get("operationsAndResponses").and_then(Value::as_object);
     let prefix = openapi_expectation.get("contextPathPrefix").and_then(Value::as_str).filter(|p| !p.trim().is_empty());
     let loaded = crate::openapi::load_spec(&spec)?;
@@ -77,7 +106,7 @@ pub fn build_with_problems(
         }
         out.push(expectation);
     }
-    Ok((out, loaded.problems))
+    Ok(Shared { expectations: out, spec: shared, problems: loaded.problems })
 }
 
 /// `buildAfterActions`: each callback operation becomes an after-action request. A URL with runtime expressions

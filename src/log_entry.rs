@@ -59,6 +59,8 @@ enum Source {
     Logged(std::sync::Arc<HttpRequest>),
     /// Requests in their model form ([`crate::recorded::model_form`]): one alone, several (or none) as an array.
     ModelForms(std::sync::Arc<Vec<std::sync::Arc<HttpRequest>>>),
+    /// An expectation in canonical form naming its shared spec as [`crate::shared_spec::MARKER`], with the spec.
+    Spliced(Value, std::sync::Arc<crate::shared_spec::SharedSpec>),
 }
 
 impl Source {
@@ -69,6 +71,11 @@ impl Source {
                 [one] => crate::recorded::model_form(one),
                 many => Value::Array(many.iter().map(|r| crate::recorded::model_form(r)).collect()),
             },
+            Source::Spliced(marked, spec) => {
+                let mut value = marked.clone();
+                spec.splice_canonical(&mut value);
+                value
+            }
         }
     }
 }
@@ -102,6 +109,15 @@ impl Json {
         Json(std::sync::Arc::new(JsonCell { value: std::sync::OnceLock::new(), source: Some(source), credential_free: false, kept_text: None }))
     }
 
+    /// An expectation in canonical form, `marked` with [`crate::shared_spec::MARKER`] for `spec`: rendered with the spec
+    /// when first read, and written with it ([`Json::write_text`]) without being rendered, so that the log entry of each
+    /// expectation an import makes holds no copy of the spec they all name. `marked` is what `CredentialRedaction
+    /// .forLog` leaves (the caller's to apply).
+    pub fn spliced(marked: Value, spec: std::sync::Arc<crate::shared_spec::SharedSpec>) -> Json {
+        let source = Source::Spliced(marked, spec);
+        Json(std::sync::Arc::new(JsonCell { value: std::sync::OnceLock::new(), source: Some(source), credential_free: true, kept_text: None }))
+    }
+
     /// [`crate::recorded::log_value`] of the value, appended to `out`: a request's logged form nothing has rendered is
     /// written straight from the request, and stays unrendered.
     pub fn write_text(&self, out: &mut String) {
@@ -109,6 +125,13 @@ impl Json {
             return out.push_str(kept.text.get_or_init(|| crate::recorded::log_value(self)));
         }
         match (self.0.value.get(), &self.0.source) {
+            (None, Some(Source::Spliced(marked, spec))) => {
+                let text = crate::json::pretty(marked);
+                match crate::shared_spec::Written::new(&text, std::slice::from_ref(spec)) {
+                    Some(written) => out.push_str(&written.into_string()),
+                    None => crate::recorded::log_value_into(out, &Source::Spliced(marked.clone(), spec.clone()).render()),
+                }
+            }
             (None, Some(Source::Logged(request))) => crate::recorded::logged_text_into(out, request),
             _ => crate::recorded::log_value_into(out, self),
         }

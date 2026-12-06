@@ -595,7 +595,7 @@ fn a_binary_expectation_has_no_request_description() {
     // `DescriptionProcessor.description` describes only an `HttpRequest` or an `OpenAPIDefinition`
     let frame = build_frame(vec![], vec![ActiveExpectation {
         id: "bin-1".into(),
-        http_request: json!({"binaryData": "AQI="}),
+        http_request: json!({"binaryData": "AQI="}), spec: None,
         value: json!({"httpRequest": {"binaryData": "AQI="}}),
     }]);
     assert_eq!(frame["activeExpectations"][0]["description"], json!("bin-1"));
@@ -629,7 +629,7 @@ fn forwarded_request_without_a_request_still_shows_the_response() {
 fn expectation(id: &str, path: &str, body: &str) -> ActiveExpectation {
     ActiveExpectation {
         id: id.into(),
-        http_request: json!({"path": path}),
+        http_request: json!({"path": path}), spec: None,
         value: json!({"httpRequest": {"path": path}, "httpResponse": {"statusCode": 200, "reasonPhrase": "OK", "body": body}, "id": id, "priority": 0, "timeToLive": {"unlimited": true}, "times": {"unlimited": true}}),
     }
 }
@@ -659,7 +659,7 @@ fn expectation_total_and_llm_flag_cover_every_expectation_not_the_capped_page() 
 
 #[test]
 fn an_expectation_that_is_not_a_request_is_described_by_its_id() {
-    let dns = ActiveExpectation { id: "d1".into(), http_request: json!({"dnsName": "example.com"}), value: json!({"id": "d1"}) };
+    let dns = ActiveExpectation { id: "d1".into(), http_request: json!({"dnsName": "example.com"}), spec: None, value: json!({"id": "d1"}) };
     assert_eq!(build_frame(vec![], vec![dns])["activeExpectations"][0]["description"], json!("d1"));
 }
 
@@ -1183,18 +1183,18 @@ fn should_cut_request_matcher_json_bodies_and_other_long_strings_and_leave_small
     let items: Vec<Value> = (0..CAP / 4).map(|_| json!("abcdefgh")).chain([json!("end")]).collect();
     let json_body = ActiveExpectation {
         id: "json-body".into(),
-        http_request: json!({"path": "/json"}),
+        http_request: json!({"path": "/json"}), spec: None,
         value: json!({"httpRequest": {"path": "/json", "body": {"type": "JSON", "json": {"items": items}}}, "httpResponse": {"body": "small"}, "id": "json-body"}),
     };
     let template = ActiveExpectation {
         id: "long-template".into(),
-        http_request: json!({"path": "/template"}),
+        http_request: json!({"path": "/template"}), spec: None,
         value: json!({"httpRequest": {"path": "/template"}, "httpResponseTemplate": {"templateType": "VELOCITY", "template": "t".repeat(CAP + 10)}, "id": "long-template"}),
     };
     // a binary message's bytes are not text in upstream's tree, and never cut
     let binary = ActiveExpectation {
         id: "binary".into(),
-        http_request: json!({"binaryData": encode(&binary_bytes(60_000))}),
+        http_request: json!({"binaryData": encode(&binary_bytes(60_000))}), spec: None,
         value: json!({"httpRequest": {"binaryData": encode(&binary_bytes(60_000))}, "binaryResponse": {"binaryData": "AQID"}, "id": "binary"}),
     };
     let frame = build_frame(vec![], vec![json_body, template, expectation("small", "/small", "small body"), binary]);

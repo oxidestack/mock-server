@@ -1980,7 +1980,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
         log_exception(state, request, error);
         return text(400, error);
     }
-    let mut created: Vec<Value> = Vec::with_capacity(expectations.len());
+    let mut created: Vec<(Value, Option<std::sync::Arc<crate::shared_spec::SharedSpec>>)> = Vec::with_capacity(expectations.len());
     // `ExpectationLinter.adviseOnUpsert` of each upserted expectation (input, canonical form), as it is stored; an MCP
     // tool calls `httpState.add` directly, which the lint advice is not part of
     let mut advice = (!request.trusted).then(crate::lint::UpsertAdvice::default);
@@ -2025,7 +2025,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
         // `httpRequestMatcher.update` returns false for an equal expectation: the stored one stays, unlogged, and is
         // what the answer shows (an update changing only `rateLimit`)
         if let Some(old) = existing.as_ref().filter(|old| old.upstream_equals(&e)) {
-            created.push(old.canonical().into_owned());
+            created.push((old.marked_canonical().into_owned(), old.shared_spec().cloned()));
             if let Some(advice) = &mut advice {
                 advice.add(&old.input(), &old.current());
             }
@@ -2034,7 +2034,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
         }
         let verb = if existing.is_some() { "updated" } else { "creating" };
         log_upsert(state, verb, &e);
-        created.push(e.canonical().into_owned());
+        created.push((e.marked_canonical().into_owned(), e.shared_spec().cloned()));
         if let Some(advice) = &mut advice {
             advice.add(&e.input(), &e.canonical());
         }
@@ -2056,7 +2056,11 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
     if let Some((count, lines)) = &advice {
         crate::log::warn_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Warn, crate::lint::upsert_warning_format(*count)).args([lines.as_str()]));
     }
-    let mut reply = Reply::api_body(201, "application/json", json::pretty_expectations_owned(Value::Array(created)));
+    // each shared spec is written in once the answer is written out, not held in a tree per expectation
+    let Some(body) = listed_with_specs(created, |items| json::pretty_expectations_owned(Value::Array(items)), MAX_OPENAPI_ANSWER_BYTES) else {
+        return unexpected_failure(state, request, &heap_exhausted());
+    };
+    let mut reply = Reply::api_body(201, "application/json", body);
     if let Some((count, _)) = advice {
         reply.headers.insert(0, (crate::lint::LINT_WARNINGS_HEADER.into(), count.to_string()));
     }
@@ -2065,7 +2069,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
 
 /// An expectation [`canonical::unwritable_json_body`] reports: `ExpectationSerializer` cannot write it.
 fn unwritable(e: &Expectation) -> bool {
-    e.input().as_object().is_some_and(canonical::unwritable_json_body)
+    e.marked_input().as_object().is_some_and(canonical::unwritable_json_body)
 }
 
 /// `ExpectationSerializer.failure`: the RuntimeException a JSON rendering of an [`unwritable`] expectation throws,
@@ -2263,23 +2267,31 @@ fn saml(state: &State, request: &HttpRequest) -> Reply {
 pub(crate) fn log_upsert(state: &State, verb: &str, e: &Expectation) {
     use crate::recorded::{Arg, Kind, LogEntry};
     let kind = if verb == "creating" { Kind::CreatedExpectation } else { Kind::UpdatedExpectation };
-    let subject = e.request_definition();
+    // An expectation naming a shared spec is logged without a copy of it: the entry holds the spec once, for all.
+    let subject = e.marked_request_definition();
+    let openapi = subject.get("specUrlOrPayload").is_some();
     // (A binary one is written as it prints since upstream #102: `LogEntry.updateBody` passes it through.)
-    let attached = if subject.get("specUrlOrPayload").is_some() || canonical::is_conditional_request(&subject) {
-        Value::Null
-    } else {
-        logged_request_definition(&subject)
-    };
-    log_openapi_matcher_created(state, e, &subject);
+    let attached = if openapi || canonical::is_conditional_request(&subject) { Value::Null } else { logged_request_definition(&subject) };
+    if openapi && crate::dataplane::trace_enabled(state) {
+        log_openapi_matcher_created(state, e, &e.request_definition());
+    }
     // `LOG.logEvent` is gated on INFO: below it the line is neither printed nor recorded.
     if !state.info_enabled() {
         return;
     }
-    let shown = canonical::logged_expectation_ending(&e.canonical(), e.end_date_millis());
+    let shown = canonical::logged_expectation_ending(&e.marked_canonical(), e.end_date_millis());
+    let (shown, subject) = match e.shared_spec() {
+        Some(spec) => {
+            // what `CredentialRedaction.forLog` leaves of it, which the spec (an opaque text to it) does not change
+            let shown = crate::credential_redaction::json_for_log(&shown).map_or(shown, |(masked, _)| masked);
+            (Arg::from(crate::log_entry::Json::spliced(shown, spec.clone())), Subject::SharedDefinition(subject, spec.clone()))
+        }
+        None => (Arg::from(shown), Subject::Definition(subject)),
+    };
     let format = format!("{verb} expectation:{{}}with id:{{}}");
-    let entry = LogEntry::new(kind, format).request_json(attached).args([Arg::from(shown), (&e.id).into()]);
+    let entry = LogEntry::new(kind, format).request_json(attached).args([shown, (&e.id).into()]);
     crate::log::entry(state, &entry);
-    state.log.message_about(entry, Subject::Definition(subject));
+    state.log.message_about(entry, subject);
 }
 
 /// `HttpRequestsPropertiesMatcher.apply`'s TRACE `created request matcher{}for open api definition{}`, logged as an
@@ -2378,9 +2390,9 @@ fn openapi_expectations(state: &State, request: &HttpRequest) -> Reply {
             state.openapi_parses.clear(spec);
         }
         let built = crate::openapi::logging_load_problems(state, || {
-            crate::openapi_expectations::build_with_problems(definition, state.config.bool_property("generateRealisticExampleValues", false))
+            crate::openapi_expectations::build_shared(definition, state.config.bool_property("generateRealisticExampleValues", false))
         });
-        let (built, problems) = match built {
+        let crate::openapi_expectations::Shared { expectations: built, spec, problems } = match built {
             Ok(built) => built,
             Err(message) => return load_error(message),
         };
@@ -2396,7 +2408,7 @@ fn openapi_expectations(state: &State, request: &HttpRequest) -> Reply {
         if !namespaces.is_empty() {
             state.store.remove_where(|e| !ids.contains(&e.id) && namespaces.iter().any(|n| e.id.starts_with(n.as_str())));
         }
-        let expectations: Vec<Expectation> = built.iter().map(|o| compile_expectation(state, o)).collect();
+        let expectations: Vec<Expectation> = built.into_iter().map(|o| compile_expectation_with_spec(state, o, spec.clone())).collect();
         // `RequestMatchers.add`: `updated expectation` only for one whose definition changed, as in [`add_generated`].
         for e in &expectations {
             match state.store.get(&e.id) {
@@ -2405,21 +2417,30 @@ fn openapi_expectations(state: &State, request: &HttpRequest) -> Reply {
                 Some(_) => {}
             }
         }
-        upserted.extend(expectations.iter().map(|e| e.canonical().into_owned()));
+        // each spec is written into the answer once it is written out, not held in a tree per expectation
+        upserted.extend(expectations.iter().map(|e| (e.marked_canonical().into_owned(), e.shared_spec().cloned())));
         state.store.upsert(expectations);
     }
     crate::persistence::changed(state, None);
-    // `ExpectationSerializer.serialize` writes an empty list as `[]`, not the pretty printer's `[ ]`.
-    let expectations = if upserted.is_empty() { "[]".to_string() } else { json::pretty_expectations(&Value::Array(upserted.clone())) };
     // The default body stays the bare list of expectations every client parses; `?includeLoadProblems=true` wraps it
     // with the problems, through Jackson's default pretty printer.
-    let body = if query_param(request, "includeLoadProblems").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
-        let mut body = serde_json::Map::new();
-        body.insert("expectations".into(), Value::Array(upserted));
-        body.insert("loadProblems".into(), Value::Array(load_problems.clone()));
-        json::pretty_expectations(&Value::Object(body))
-    } else {
-        expectations
+    let wrapped = query_param(request, "includeLoadProblems").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    let write = |listed: Vec<Value>| {
+        if wrapped {
+            let mut body = serde_json::Map::new();
+            body.insert("expectations".into(), Value::Array(listed));
+            body.insert("loadProblems".into(), Value::Array(load_problems.clone()));
+            json::pretty_expectations_owned(Value::Object(body))
+        } else if listed.is_empty() {
+            // `ExpectationSerializer.serialize` writes an empty list as `[]`, not the pretty printer's `[ ]`.
+            "[]".to_string()
+        } else {
+            json::pretty_expectations_owned(Value::Array(listed))
+        }
+    };
+    let body = match listed_with_specs(upserted, write, MAX_OPENAPI_ANSWER_BYTES) {
+        Some(body) => body,
+        None => return unexpected_failure(state, request, &heap_exhausted()),
     };
     let mut reply = Reply::api_body(201, "application/json", body);
     if !load_problems.is_empty() {
@@ -2428,12 +2449,62 @@ fn openapi_expectations(state: &State, request: &HttpRequest) -> Reply {
     reply
 }
 
+/// The most a `PUT /mockserver/openapi` answer weighs as a Java `String` ([`crate::shared_spec::Written::java_bytes`]):
+/// MockServer writes it with `writeValueAsString`, and a heap of the size it runs with gives out on a larger one, which
+/// the handler answers 500 (`OutOfMemoryError: Java heap space`) after the expectations are added. Every expectation
+/// names the whole spec, so the answer outgrows the spec by its operations: 170 MB for a 350-operation spec of 220 KB
+/// is answered, Kubernetes' core/v1 (245 operations of 1.9 MB, 477 M characters, some of them past Latin-1) is not.
+const MAX_OPENAPI_ANSWER_BYTES: usize = 512 << 20;
+
+/// The most a JSON listing of expectations (`retrieve`) weighs as a Java `String`, as [`MAX_OPENAPI_ANSWER_BYTES`]
+/// for the import: the listing holds less beside it, so Kubernetes' core/v1 (954 MB) is listed, 2000 operations of a
+/// 1.2 MB spec (5.7 GB) are not.
+const MAX_LISTED_EXPECTATIONS_BYTES: usize = 1 << 30;
+
+/// What a Java heap that cannot hold an answer throws: answered 500 with the generic message, as any unexpected
+/// failure.
+fn heap_exhausted() -> crate::recorded::Failure {
+    crate::recorded::Failure::of("java.lang.OutOfMemoryError", "Java heap space", Vec::new(), &[])
+}
+
+/// Expectations in canonical form, each naming its shared spec (if any) as [`crate::shared_spec::MARKER`], written by
+/// `write` with each spec written in once the rest is written ([`crate::shared_spec::Written`]); `None` when the whole
+/// would weigh more than `max` bytes as a Java `String`. A text holding a marker the specs do not account for (a
+/// definition naming the marker itself) is written again from the forms with their specs put back.
+fn listed_with_specs(expectations: Vec<(Value, Option<std::sync::Arc<crate::shared_spec::SharedSpec>>)>, write: impl Fn(Vec<Value>) -> String, max: usize) -> Option<String> {
+    let specs: Vec<_> = expectations.iter().filter_map(|(_, spec)| spec.clone()).collect();
+    let (marked, held): (Vec<Value>, Vec<_>) = expectations.into_iter().unzip();
+    let text = write(marked.clone());
+    if let Some(written) = crate::shared_spec::Written::new(&text, &specs) {
+        return (written.java_bytes() <= max).then(|| written.into_string());
+    }
+    let spliced = marked
+        .into_iter()
+        .zip(held)
+        .map(|(mut v, spec)| {
+            if let Some(spec) = spec {
+                spec.splice_canonical(&mut v);
+            }
+            v
+        })
+        .collect();
+    let text = write(spliced);
+    (crate::shared_spec::java_bytes_of(&text) <= max).then_some(text)
+}
+
 pub fn compile_expectation(state: &State, input: &serde_json::Map<String, Value>) -> Expectation {
     compile_expectation_owned(state, input.clone())
 }
 
-/// [`compile_expectation`] of an input no longer needed, which the expectation keeps rather than a copy of it.
-pub fn compile_expectation_owned(state: &State, input: serde_json::Map<String, Value>) -> Expectation {
+/// [`compile_expectation`] of an input no longer needed, which the expectation keeps rather than a copy of it. The spec
+/// an OpenAPI `httpRequest` names is held once for every expectation naming it ([`crate::shared_spec`]).
+pub fn compile_expectation_owned(state: &State, mut input: serde_json::Map<String, Value>) -> Expectation {
+    let spec = crate::shared_spec::take_from_input(&mut input);
+    compile_expectation_with_spec(state, input, spec)
+}
+
+/// [`compile_expectation_owned`] of an input whose `httpRequest` holds [`crate::shared_spec::MARKER`] for `spec`.
+pub fn compile_expectation_with_spec(state: &State, input: serde_json::Map<String, Value>, spec: Option<std::sync::Arc<crate::shared_spec::SharedSpec>>) -> Expectation {
     let id = input.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let canonical = canonical::expectation(&input, &id);
     // SECURITY: every compile from untrusted input carries the server's remote-`$ref` policy.
@@ -2443,7 +2514,9 @@ pub fn compile_expectation_owned(state: &State, input: serde_json::Map<String, V
             let xpath_millis = state.config.startup_property("xpathMatchingTimeoutMillis").and_then(|v| v.trim().parse().ok()).unwrap_or(5000);
             matcher::with_xpath_timeout(xpath_millis, || {
                 crate::openapi::with_context_path_prefix(&state.config.property("openAPIContextPathPrefix").unwrap_or_default(), || {
-                    crate::openapi::logging_load_problems(state, || input.get("httpRequest").map(RequestMatcher::compile).unwrap_or_else(RequestMatcher::any))
+                    crate::openapi::logging_load_problems(state, || {
+                        crate::shared_spec::while_compiling(spec.as_ref(), || input.get("httpRequest").map(RequestMatcher::compile).unwrap_or_else(RequestMatcher::any))
+                    })
                 })
             })
         })
@@ -2457,7 +2530,7 @@ pub fn compile_expectation_owned(state: &State, input: serde_json::Map<String, V
             Action::compile(&crate::side_actions::primary_input(&input))
         }),
     };
-    Expectation::new(id, priority, canonical, Value::Object(input), matcher, action)
+    Expectation::new(id, priority, canonical, Value::Object(input), spec, matcher, action)
 }
 
 /// A verification's answer; a rejected one is `HttpState.handle`'s `IllegalArgumentException`, logged with the request.
@@ -3170,11 +3243,19 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                 .filter(|e| !expectation_filter.has_selection() || expectation_filter.matches(e))
                 .collect();
             let active = expectation_filter.page(active);
-            let current: Vec<Value> = active.iter().map(|e| e.current()).collect();
             let reply = match (format.as_str(), language) {
                 ("JSON", _) if active.iter().any(|e| unwritable(e)) => return unwritable_failure(state, request),
-                ("JSON", _) => json_array(&current),
+                ("JSON", _) => {
+                    // each spec is written in once the listing is written out, not held in a tree per expectation
+                    let listed = active.iter().map(|e| (e.current_marked(), e.shared_spec().cloned())).collect();
+                    let write = |items: Vec<Value>| if items.is_empty() { "[]".to_string() } else { json::pretty_expectations_owned(Value::Array(items)) };
+                    match listed_with_specs(listed, write, MAX_LISTED_EXPECTATIONS_BYTES) {
+                        Some(body) => Reply::api_body(200, "application/json", body),
+                        None => return unexpected_failure(state, request, &heap_exhausted()),
+                    }
+                }
                 ("JAVA", _) => {
+                    let current: Vec<Value> = active.iter().map(|e| e.current()).collect();
                     let inputs: Vec<_> = active.iter().map(|e| e.input()).collect();
                     let sources: Vec<_> = active
                         .iter()

@@ -191,7 +191,7 @@ impl DescriptionProcessor {
         match object {
             Described::Definition(definition) if definition.get("specUrlOrPayload").is_some() => {
                 let operation_id = definition.get("operationId").and_then(Value::as_str).filter(|o| !o.trim().is_empty()).unwrap_or_default();
-                let spec = crate::openapi::spec_text(&definition["specUrlOrPayload"]).unwrap_or_default();
+                let spec = crate::shared_spec::resolved_text(&definition["specUrlOrPayload"]).unwrap_or_default();
                 let spec = spec.trim();
                 if crate::openapi::is_spec_url(spec) {
                     let name = spec.rsplit_once('/').map(|(_, n)| n).unwrap_or("");
@@ -921,7 +921,9 @@ pub fn group_value(entries: &[DashEntry], processor: &Rc<DescriptionProcessor>) 
 /// An active expectation as the frame needs it: its id, its `httpRequest` and its JSON.
 pub struct ActiveExpectation {
     pub id: String,
+    /// With [`crate::shared_spec::MARKER`] for the spec it names, which `spec` holds.
     pub http_request: Value,
+    pub spec: Option<std::sync::Arc<crate::shared_spec::SharedSpec>>,
     pub value: Value,
 }
 
@@ -1040,7 +1042,7 @@ pub fn build_frame_within(entries: Vec<DashEntry>, expectations: Vec<ActiveExpec
             // `activeExpectationValue`: long bodies cut; the dashboard loads the whole expectation by id before editing it
             let longest = cap_expectation_tree(&mut e.value);
             Item {
-                description: active_processor.description_with_id(Described::Definition(&e.http_request), Some(&e.id)),
+                description: crate::shared_spec::while_compiling(e.spec.as_ref(), || active_processor.description_with_id(Described::Definition(&e.http_request), Some(&e.id))),
                 marker: (longest > 0).then(|| ("truncatedExpectation", expectation_truncation_marker(&e.id, longest))),
                 value: e.value,
                 key: e.id,
@@ -1370,8 +1372,13 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
         .filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective))
         .map(|e| {
             let mut value = e.current();
-            let http_request = e.canonical()["httpRequest"].clone();
-            if http_request.get("specUrlOrPayload").is_some() && let Some(definition) = http_request.as_object() && let Ok(matchers) = crate::openapi::request_matchers(definition) {
+            // the spec as held, which the import parsed, not a copy of its tree printed again
+            let canonical = e.marked_canonical();
+            let http_request = &canonical["httpRequest"];
+            if http_request.get("specUrlOrPayload").is_some()
+                && let Some(definition) = http_request.as_object()
+                && let Ok(matchers) = crate::shared_spec::while_compiling(e.shared_spec(), || crate::openapi::request_matchers(definition))
+            {
                 // `HttpRequest`'s own property order, whatever order the operation's parameters came in.
                 const ORDER: &[&str] = &[
                     "not", "method", "path", "pathParameters", "queryStringParameters", "headers", "cookies", "keepAlive", "secure",
@@ -1392,7 +1399,7 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
                     request.insert("requestMatchers".into(), Value::Array(matchers));
                 }
             }
-            ActiveExpectation { id: e.id.clone(), http_request, value }
+            ActiveExpectation { id: e.id.clone(), http_request: http_request.clone(), spec: e.shared_spec().cloned(), value }
         })
         .collect();
     build_frame_with(entries, expectations, state.config.redact_secrets_in_log())
@@ -1671,9 +1678,9 @@ mod spec_cache_tests {
         };
         let reply = crate::control::route(&state, &import).expect("the control plane answers an import");
         assert_eq!(reply.status, 201);
-        // the spec as given, and as each expectation keeps it (printed again): twice, whatever the operation count
+        // the spec as given, which each expectation shares: once, whatever the operation count
         let parsed = state.openapi_parses.parses();
-        assert_eq!(parsed, 2, "the import parses its spec once per text, not once per operation");
+        assert_eq!(parsed, 1, "the import parses its spec once, not once per operation");
         let first = frame_for(&state, None);
         frame_for(&state, None);
         assert_eq!(state.openapi_parses.parses(), parsed, "a frame parses no spec the import parsed");

@@ -78,6 +78,7 @@ mod namespace;
 mod networknt;
 mod oidc;
 mod openapi;
+mod shared_spec;
 mod openapi_load_problems;
 mod openapi_examples;
 mod openapi_validation;

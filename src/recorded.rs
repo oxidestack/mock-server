@@ -412,6 +412,16 @@ pub enum Subject {
     Definition(Value),
     /// Several request matchers (a verification sequence): the line passes when any does, or when there are none.
     Definitions(Vec<Value>),
+    /// An OpenAPI request matcher naming its shared spec as [`crate::shared_spec::MARKER`], with the spec: each
+    /// expectation an import makes is the subject of its log entry without a copy of the spec they all name.
+    SharedDefinition(Value, Arc<crate::shared_spec::SharedSpec>),
+}
+
+/// A [`Subject::SharedDefinition`]'s definition with its spec put back.
+fn spliced_definition(marked: &Value, spec: &crate::shared_spec::SharedSpec) -> Value {
+    let mut definition = marked.clone();
+    spec.splice_definition(Some(&mut definition));
+    definition
 }
 
 /// Upstream's event log keeps separate entries for a request's arrival (`RECEIVED_REQUEST`, read by
@@ -1540,6 +1550,7 @@ impl RequestLog {
                 Subject::None => entry,
                 Subject::Request(r) => entry.request(r),
                 Subject::Definition(d) => entry.request_json(d.clone()),
+                Subject::SharedDefinition(d, spec) => entry.request_json(spliced_definition(d, spec)),
                 Subject::Definitions(ds) => entry.requests(ds.clone()),
             };
         }
@@ -1727,6 +1738,7 @@ impl RequestLog {
                         Subject::None => true,
                         Subject::Request(r) => request(r),
                         Subject::Definition(d) => definition(d),
+                        Subject::SharedDefinition(d, spec) => definition(&spliced_definition(d, spec)),
                         Subject::Definitions(ds) => ds.is_empty() || ds.iter().any(&definition),
                     };
                     keep.then(|| e.text(fields))
@@ -1855,6 +1867,7 @@ impl RequestLog {
                         Subject::None => true,
                         Subject::Request(r) => request(r),
                         Subject::Definition(d) => definition(d),
+                        Subject::SharedDefinition(d, spec) => definition(&spliced_definition(d, spec)),
                         Subject::Definitions(ds) => ds.is_empty() || ds.iter().any(&definition),
                     };
                     keep.then(|| redact_entry_json(render(m.entry(), &m.timestamp), fields.as_deref()))
@@ -1917,6 +1930,7 @@ impl RequestLog {
                 Subject::None => true,
                 Subject::Request(r) => !request(r),
                 Subject::Definition(d) => !definition(d),
+                Subject::SharedDefinition(d, spec) => !definition(&spliced_definition(d, spec)),
                 Subject::Definitions(ds) => !ds.iter().any(definition),
             },
         });

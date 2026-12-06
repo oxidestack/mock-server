@@ -55,25 +55,30 @@ pub fn request_matchers(definition: &Map<String, Value>) -> Result<Vec<Value>, S
 /// .addRequestMatcher`): ` open api`, the spec's last 40 characters when it is a URL, the operation and the body's
 /// content type.
 pub fn described_request_matchers(definition: &Map<String, Value>) -> Result<Vec<(Value, String)>, String> {
-    let Some(spec) = definition.get("specUrlOrPayload").and_then(spec_text).filter(|s| !s.trim().is_empty()) else {
+    let Some(spec) = definition.get("specUrlOrPayload").and_then(crate::shared_spec::resolved_text).filter(|s| !s.trim().is_empty()) else {
         return Ok(Vec::new());
     };
     let operation_id = definition.get("operationId").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
     let configured = CONFIGURED_CONTEXT_PATH_PREFIX.with(|c| c.borrow().clone());
     let prefix = definition.get("contextPathPrefix").and_then(Value::as_str).filter(|p| !p.trim().is_empty()).unwrap_or(&configured);
-    let mut openapi = load_cached(&spec, false).map(|cached| cached.request_view.get_or_init(|| request_view(&cached.openapi)).clone()).map_err(|message| {
+    let cached = load_cached(&spec, false).map_err(|message| {
         if message.trim().is_empty() || !message.contains(OPEN_API_LOAD_ERROR) {
             format!("{OPEN_API_LOAD_ERROR}{}{message}", if message.trim().is_empty() { "" } else { ", " })
         } else {
             message
         }
     })?;
-    add_missing_operation_ids(&mut openapi);
+    // read in place: each expectation of an import names one operation of the same view
+    let openapi = cached.request_view.get_or_init(|| {
+        let mut view = request_view(&cached.openapi);
+        add_missing_operation_ids(&mut view);
+        view
+    });
     let mut matchers = Vec::new();
-    for (path, operations) in retrieve_operations(&openapi, operation_id, prefix) {
+    for (path, operations) in retrieve_operations(openapi, operation_id, prefix) {
         for (method, operation) in operations {
             let mut added = Vec::new();
-            let result = add_operation(&openapi, &path, &method, &operation, &mut added);
+            let result = add_operation(openapi, &path, &method, &operation, &mut added);
             let id = operation.get("operationId").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
             matchers.extend(added.into_iter().map(|(request, content_type)| (request, describe(&spec, id, &content_type))));
             // An exception here ends the whole spec upstream (logged, not reported).
@@ -393,7 +398,8 @@ struct CachedSpec {
     problems: Vec<crate::openapi_load_problems::Problem>,
     /// [`load`]'s JSON form, made on first use.
     json: std::sync::OnceLock<Result<Value, String>>,
-    /// [`request_view`] of the model, made on first use: every expectation over the spec reads the same one.
+    /// [`request_view`] of the model with its missing operation ids added, made on first use: every expectation over
+    /// the spec reads the same one.
     request_view: std::sync::OnceLock<Value>,
 }
 
@@ -473,11 +479,25 @@ pub struct ParseCache {
     parses: std::sync::atomic::AtomicUsize,
 }
 
+/// The entries from least to most recently used. At most [`PARSE_CACHE_SIZE`], so a lookup compares lengths along the
+/// list and a spec's text only where they agree, without hashing or copying it: each expectation of an import looks up
+/// the spec they all name, which may be megabytes.
 #[derive(Default)]
 struct ParseCacheEntries {
-    /// Key → expiry and the loaded spec, and the keys from least to most recently used.
-    expiries: std::collections::HashMap<(String, bool), (std::time::Instant, std::sync::Arc<CachedSpec>)>,
-    queue: std::collections::VecDeque<(String, bool)>,
+    list: Vec<ParseCacheEntry>,
+}
+
+struct ParseCacheEntry {
+    spec: Box<str>,
+    inline_json_schema: bool,
+    expiry: std::time::Instant,
+    cached: std::sync::Arc<CachedSpec>,
+}
+
+impl ParseCacheEntries {
+    fn position(&self, spec: &str, inline_json_schema: bool) -> Option<usize> {
+        self.list.iter().position(|e| e.inline_json_schema == inline_json_schema && e.spec.len() == spec.len() && *e.spec == *spec)
+    }
 }
 
 const PARSE_CACHE_SIZE: usize = 250;
@@ -488,16 +508,15 @@ impl ParseCache {
     /// expired entry is dropped.
     fn get(&self, spec: &str, inline_json_schema: bool) -> Option<std::sync::Arc<CachedSpec>> {
         let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = (spec.to_string(), inline_json_schema);
-        let (expiry, cached) = entries.expiries.get(&key).cloned()?;
-        entries.queue.retain(|k| k != &key);
+        let at = entries.position(spec, inline_json_schema)?;
+        let mut entry = entries.list.remove(at);
         let now = std::time::Instant::now();
-        if expiry <= now {
-            entries.expiries.remove(&key);
+        if entry.expiry <= now {
             return None;
         }
-        entries.queue.push_back(key.clone());
-        entries.expiries.insert(key, (now + PARSE_CACHE_TTL, cached.clone()));
+        entry.expiry = now + PARSE_CACHE_TTL;
+        let cached = entry.cached.clone();
+        entries.list.push(entry);
         Some(cached)
     }
 
@@ -505,17 +524,15 @@ impl ParseCache {
     /// making room.
     fn insert(&self, spec: &str, inline_json_schema: bool, cached: std::sync::Arc<CachedSpec>) {
         let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = (spec.to_string(), inline_json_schema);
-        if entries.expiries.remove(&key).is_some() {
-            entries.queue.retain(|k| k != &key);
+        if let Some(at) = entries.position(spec, inline_json_schema) {
+            entries.list.remove(at);
         }
-        while entries.queue.len() >= PARSE_CACHE_SIZE {
-            if let Some(oldest) = entries.queue.pop_front() {
-                entries.expiries.remove(&oldest);
-            }
+        if entries.list.len() >= PARSE_CACHE_SIZE {
+            let excess = entries.list.len() + 1 - PARSE_CACHE_SIZE;
+            entries.list.drain(..excess);
         }
-        entries.queue.push_back(key.clone());
-        entries.expiries.insert(key, (std::time::Instant::now() + PARSE_CACHE_TTL, cached));
+        let expiry = std::time::Instant::now() + PARSE_CACHE_TTL;
+        entries.list.push(ParseCacheEntry { spec: spec.into(), inline_json_schema, expiry, cached });
     }
 
     /// How many specs were parsed under this cache.
@@ -526,12 +543,7 @@ impl ParseCache {
     /// `OpenAPIParser.clearCache`: a spec URL re-imported through `PUT /mockserver/openapi` is parsed again.
     pub fn clear(&self, spec: &str) {
         let mut entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        for inline in [false, true] {
-            let key = (spec.to_string(), inline);
-            if entries.expiries.remove(&key).is_some() {
-                entries.queue.retain(|k| k != &key);
-            }
-        }
+        entries.list.retain(|e| e.spec.len() != spec.len() || *e.spec != *spec);
     }
 }
 
@@ -781,9 +793,12 @@ fn retrieve_operations(openapi: &Value, operation_id: Option<&str>, prefix: &str
     };
     let prefix = normalize_context_path_prefix(prefix);
     let selected = |item: &Value| {
-        let mut operations: Vec<(String, Value)> = map_operations(item)
-            .into_iter()
+        // only the operations kept are copied: an expectation naming one operation reads the spec's every path
+        let mut operations: Vec<(String, Value)> = METHODS
+            .iter()
+            .filter_map(|m| item.get(*m).filter(|o| o.is_object()).map(|o| (m, o)))
             .filter(|(_, o)| operation_id.is_none_or(|id| o.get("operationId").and_then(Value::as_str) == Some(id)))
+            .map(|(m, o)| (m.to_ascii_uppercase(), o.clone()))
             .collect();
         operations.sort_by(|a, b| a.0.cmp(&b.0));
         operations

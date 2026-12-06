@@ -414,6 +414,14 @@ impl Reply {
         format!("HTTP/1.1 {} {reason}\r\n\r\n", self.status).into_bytes()
     }
 
+    /// The body [`Reply::encode_http1`] would append to its head as it is, when it is large enough that a writer
+    /// does better to write the head and then this body than to copy the body behind the head: an answer of many
+    /// megabytes (an OpenAPI import's, a listing's) is not held twice.
+    pub fn large_plain_body(&self, head_only: bool) -> Option<&Bytes> {
+        const LARGE: usize = 64 * 1024;
+        (!head_only && !self.omit_body && self.chunk_size.is_none() && !self.chunked_for_trailers && self.body.len() >= LARGE).then_some(&self.body)
+    }
+
     pub fn encode_http1(&self, head_only: bool) -> Vec<u8> {
         use std::io::Write;
         let reason = match self.reason.as_deref().filter(|r| !r.is_empty()) {

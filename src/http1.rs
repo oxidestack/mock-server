@@ -665,7 +665,11 @@ where
                 } else {
                     reply
                 };
-                if stream.write_all(&reply.encode_http1(head_only)).await.is_err() {
+                let written = match reply.large_plain_body(head_only) {
+                    Some(body) => stream.write_all(&reply.encode_http1(true)).await.is_ok() && stream.write_all(body).await.is_ok(),
+                    None => stream.write_all(&reply.encode_http1(head_only)).await.is_ok(),
+                };
+                if !written {
                     // `ReadAfterFailedWrite` (after 8.0.0): the output has ended, not the connection, which is read on
                     // to the end of its input (`crate::write_stall::WriteStallIo`)
                     continue;

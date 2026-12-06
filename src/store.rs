@@ -25,6 +25,9 @@ pub struct Expectation {
     /// canonical form the control plane echoes ([`Expectation::canonical`]) and the form with default values written
     /// out, which the other code formats embed ([`Expectation::current_default_values`]).
     input: Box<str>,
+    /// The spec an OpenAPI `httpRequest` names, shared with every other holder of it: [`Expectation::input`] keeps
+    /// [`crate::shared_spec::MARKER`] in its place, and each read of a form puts it back.
+    spec: Option<Arc<crate::shared_spec::SharedSpec>>,
     /// Both forms parsed, kept once a request served by a rarely used feature needs them ([`Expectation::hot`]):
     /// a store of plain expectations keeps its JSON as text, a few times smaller than a tree of it.
     hot: std::sync::OnceLock<Box<Trees>>,
@@ -157,11 +160,21 @@ impl Expectation {
     /// The `httpRequest` as a request matcher: its canonical form, except that a binary definition keeps its
     /// `binaryData` even when empty (the echo leaves an empty one out), so it stays a binary definition.
     pub fn request_definition(&self) -> Value {
+        let mut definition = self.marked_request_definition();
+        if let Some(spec) = &self.spec {
+            spec.splice_definition(Some(&mut definition));
+        }
+        definition
+    }
+
+    /// [`Expectation::request_definition`] with [`crate::shared_spec::MARKER`] where it names its
+    /// [`Expectation::shared_spec`].
+    pub fn marked_request_definition(&self) -> Value {
         // a binary definition names `binaryData`, which a canonical form may leave out; any other is the canonical one's
         if let Some(canonical) = self.fresh.as_deref().filter(|_| !self.input.contains("\"binaryData\"")) {
             return canonical.get("httpRequest").cloned().unwrap_or_else(|| Value::Object(Default::default()));
         }
-        match self.input().get("httpRequest") {
+        match parse_text(&self.input).get("httpRequest") {
             Some(binary) if crate::canonical::is_binary_request(binary) => crate::canonical::request_definition(binary),
             // the canonical form's `httpRequest`, derived alone
             Some(request) => crate::canonical::shown_definition(crate::canonical::request_definition(request)),
@@ -169,7 +182,21 @@ impl Expectation {
         }
     }
 
-    pub fn new(id: String, priority: i64, canonical: Value, input: Value, matcher: RequestMatcher, action: Action) -> Expectation {
+    /// The spec its OpenAPI `httpRequest` names, held once for all who name it.
+    pub fn shared_spec(&self) -> Option<&Arc<crate::shared_spec::SharedSpec>> {
+        self.spec.as_ref()
+    }
+
+    /// `spec`: what [`crate::shared_spec::MARKER`] in `input` and `canonical` stands for.
+    pub fn new(
+        id: String,
+        priority: i64,
+        canonical: Value,
+        input: Value,
+        spec: Option<Arc<crate::shared_spec::SharedSpec>>,
+        matcher: RequestMatcher,
+        action: Action,
+    ) -> Expectation {
         let remaining = match canonical["times"].get("remainingTimes").and_then(Value::as_i64) {
             Some(n) => n.max(0),
             None => -1,
@@ -183,7 +210,11 @@ impl Expectation {
         let chaos = input.get("chaos").filter(|c| !c.is_null()).and_then(|c| <crate::chaos::HttpChaosProfile as crate::chaos::HostProfile>::from_json(c).ok()).map(Box::new);
         let namespace = canonical.get("namespace").and_then(Value::as_str).map(str::to_string);
         let dns = crate::dns::DnsMatcher::compile(&canonical["httpRequest"]).map(Box::new);
-        let weight = heap_size::estimate(&input, &canonical, dns.is_some());
+        let mut weight = heap_size::estimate(&input, &canonical, dns.is_some());
+        if let Some(spec) = &spec {
+            // the estimate counted the marker where the spec's length belongs
+            weight = weight.saturating_sub(crate::shared_spec::MARKER.encode_utf16().count() as u64) + spec.weight();
+        }
         let early = input.pointer("/httpRequest/respondBeforeBody").and_then(Value::as_bool) == Some(true);
         let rare = rare_fields(&input, &canonical);
         let metrics_action = crate::metrics::action_index(&canonical);
@@ -197,6 +228,7 @@ impl Expectation {
             priority,
             created: 0,
             input: json_text(&input),
+            spec,
             hot: std::sync::OnceLock::new(),
             fresh: Some(Box::new(canonical)),
             matcher,
@@ -223,19 +255,52 @@ impl Expectation {
     pub fn input(&self) -> std::borrow::Cow<'_, Value> {
         match self.hot.get() {
             Some(trees) => std::borrow::Cow::Borrowed(&trees.input),
-            None => std::borrow::Cow::Owned(parse_text(&self.input)),
+            None => std::borrow::Cow::Owned(self.spliced_input()),
         }
+    }
+
+    /// [`Expectation::input`] with [`crate::shared_spec::MARKER`] where it names its [`Expectation::shared_spec`].
+    pub fn marked_input(&self) -> std::borrow::Cow<'_, Value> {
+        match (self.hot.get(), &self.spec) {
+            (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.input),
+            _ => std::borrow::Cow::Owned(parse_text(&self.input)),
+        }
+    }
+
+    /// The JSON as given, parsed from its text, its shared spec put back.
+    fn spliced_input(&self) -> Value {
+        let mut input = parse_text(&self.input);
+        if let Some(spec) = &self.spec {
+            spec.splice_input(&mut input);
+        }
+        input
     }
 
     /// The canonical form (as built, before the current remaining count: see [`Expectation::current`]): borrowed
     /// when [`Expectation::hot`] keeps it, else derived from the JSON as given for this read.
     pub fn canonical(&self) -> std::borrow::Cow<'_, Value> {
+        if let Some(trees) = self.hot.get() {
+            return std::borrow::Cow::Borrowed(&trees.canonical);
+        }
+        match &self.spec {
+            None => self.marked_canonical(),
+            Some(spec) => {
+                let mut canonical = self.marked_canonical().into_owned();
+                spec.splice_canonical(&mut canonical);
+                std::borrow::Cow::Owned(canonical)
+            }
+        }
+    }
+
+    /// [`Expectation::canonical`] with [`crate::shared_spec::MARKER`] where it names its [`Expectation::shared_spec`]:
+    /// what a writer of many expectations reads, writing the spec in once it is written out.
+    pub fn marked_canonical(&self) -> std::borrow::Cow<'_, Value> {
         if let Some(canonical) = &self.fresh {
             return std::borrow::Cow::Borrowed(canonical);
         }
-        match self.hot.get() {
-            Some(trees) => std::borrow::Cow::Borrowed(&trees.canonical),
-            None => std::borrow::Cow::Owned(canonical_of(&parse_text(&self.input), &self.id)),
+        match (self.hot.get(), &self.spec) {
+            (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.canonical),
+            _ => std::borrow::Cow::Owned(canonical_of(&parse_text(&self.input), &self.id)),
         }
     }
 
@@ -249,7 +314,7 @@ impl Expectation {
     /// (scenarios, side actions, forwards, templates, …) parses its expectation once rather than per request.
     pub fn hot(&self) -> &Trees {
         self.hot.get_or_init(|| {
-            let input = parse_text(&self.input);
+            let input = self.spliced_input();
             let canonical = canonical_of(&input, &self.id);
             Box::new(Trees { input, canonical })
         })
@@ -257,7 +322,19 @@ impl Expectation {
 
     /// Whether `other`'s canonical form equals this one's (`Value` equality: objects compare whatever their order).
     pub fn same_canonical(&self, other: &Expectation) -> bool {
-        (self.id == other.id && self.input == other.input) || *self.canonical() == *other.canonical()
+        let same_spec = match (&self.spec, &other.spec) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.text() == b.text(),
+            _ => false,
+        };
+        if self.id == other.id && self.input == other.input && same_spec {
+            return true;
+        }
+        match (&self.spec, &other.spec) {
+            // the spec in neither, compared once
+            (Some(_), Some(_)) if same_spec => *self.marked_canonical() == *other.marked_canonical(),
+            _ => *self.canonical() == *other.canonical(),
+        }
     }
 
     /// Why `getAction()` throws for it, if it does.
@@ -278,7 +355,7 @@ impl Expectation {
     /// The canonical `httpResponse` as the entries of the requests it serves hold it: one copy for all of them.
     pub fn served_response(&self) -> Option<&Arc<Value>> {
         self.served_response
-            .get_or_init(|| match self.canonical() {
+            .get_or_init(|| match self.marked_canonical() {
                 std::borrow::Cow::Borrowed(c) => c.get("httpResponse").map(|r| Arc::new(r.clone())),
                 std::borrow::Cow::Owned(mut c) => c.as_object_mut().and_then(|o| o.swap_remove("httpResponse")).map(Arc::new),
             })
@@ -290,7 +367,7 @@ impl Expectation {
     pub fn served_line(&self) -> Option<&crate::log_entry::Json> {
         self.served_line
             .get_or_init(|| {
-                let input = self.input();
+                let input = self.marked_input();
                 let given = input.get("httpResponse")?.get("body")?;
                 crate::recorded::served_line_response(self.served_response()?, given).map(crate::log_entry::Json::with_kept_text)
             })
@@ -300,7 +377,7 @@ impl Expectation {
     /// The body a `returning response` entry prints for its `httpResponse` (as given) whose echo leaves an empty body
     /// out ([`crate::canonical::empty_response_body`]); it depends on the expectation alone, so it is worked out once.
     pub fn empty_response_body(&self) -> Option<&Value> {
-        self.empty_response_body.get_or_init(|| self.input().get("httpResponse").and_then(crate::canonical::empty_response_body)).as_ref()
+        self.empty_response_body.get_or_init(|| self.marked_input().get("httpResponse").and_then(crate::canonical::empty_response_body)).as_ref()
     }
 
     /// `matchesByPercentage`: `percentage` of matches are served (all when absent or 100, none at 0).
@@ -445,8 +522,19 @@ impl Expectation {
             }
             v
         };
-        let canonical = self.canonical().into_owned();
-        Self::with_remaining_at(canonical.clone(), self.remaining_now()) == canonical && strip(canonical) == strip(new.canonical().into_owned())
+        // one spec shared by both is compared once, not in each form
+        let shared = matches!((&self.spec, &new.spec), (Some(a), Some(b)) if Arc::ptr_eq(a, b));
+        let (canonical, other) = if shared {
+            (self.marked_canonical().into_owned(), new.marked_canonical().into_owned())
+        } else {
+            (self.canonical().into_owned(), new.canonical().into_owned())
+        };
+        Self::with_remaining_at(canonical.clone(), self.remaining_now()) == canonical && strip(canonical) == strip(other)
+    }
+
+    /// [`Expectation::current`] with [`crate::shared_spec::MARKER`] where it names its [`Expectation::shared_spec`].
+    pub fn current_marked(&self) -> Value {
+        Self::with_remaining_at(self.marked_canonical().into_owned(), self.remaining_now())
     }
 
     /// The canonical form with the current remaining count, as `retrieve` reports it.
@@ -893,7 +981,7 @@ pub struct Store {
     /// Every expectation's `httpRequest` by id, kept after the expectation is used up or cleared, until reset
     /// (upstream's `expectationRequestDefinitions`): ids stay resolvable for verify/clear/retrieve. Kept as compact
     /// JSON text, parsed when one is asked for.
-    definitions: RwLock<HashMap<String, Box<str>>>,
+    definitions: RwLock<HashMap<String, StoredDefinition>>,
     /// The clustered state backend this store is a view over (`stateBackend=infinispan`, `clusterEnabled=true`).
     cluster: std::sync::OnceLock<Arc<ClusterLink>>,
     /// This server's `ScenarioManager` and `CrossProtocolEventBus`.
@@ -1239,7 +1327,7 @@ impl Store {
         {
             let mut definitions = self.definitions.write();
             for e in &new {
-                definitions.insert(e.id.clone(), json_text(&e.request_definition()));
+                definitions.insert(e.id.clone(), StoredDefinition::of(e));
             }
         }
         let cluster = self.cluster.get().cloned().filter(|_| backed);
@@ -1372,7 +1460,7 @@ impl Store {
             for (e, version) in incoming {
                 self.next_created.fetch_max(e.created + 1, Ordering::Relaxed);
                 let id = e.id.clone();
-                self.definitions.write().insert(id.clone(), json_text(&e.request_definition()));
+                self.definitions.write().insert(id.clone(), StoredDefinition::of(&e));
                 match inner.list.iter().position(|existing| existing.id == e.id) {
                     Some(i) => {
                         e.adopt_runtime(&inner.list[i]);
@@ -1648,7 +1736,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         let mut evaluated = Vec::new();
         let (mut found, mut prune) = (None, false);
         for e in admissible(snapshot.iter(), None).filter(|e| e.alive(now)) {
-            let input = e.input();
+            let input = e.marked_input();
             let Some(data) = input.get("httpRequest").and_then(|r| r.get("binaryData")).and_then(Value::as_str) else {
                 evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched: false, dns: false, differences: 0, active: true });
                 continue;
@@ -1799,7 +1887,27 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
 
     /// The request matcher of expectation `id`, even if it is no longer active.
     pub fn definition(&self, id: &str) -> Option<Value> {
-        self.definitions.read().get(id).map(|text| parse_text(text))
+        self.definitions.read().get(id).map(StoredDefinition::value)
+    }
+}
+
+/// An expectation's request definition as [`Store::definition`] keeps it: its text, its shared spec held once.
+struct StoredDefinition {
+    text: Box<str>,
+    spec: Option<Arc<crate::shared_spec::SharedSpec>>,
+}
+
+impl StoredDefinition {
+    fn of(e: &Expectation) -> StoredDefinition {
+        StoredDefinition { text: json_text(&e.marked_request_definition()), spec: e.spec.clone() }
+    }
+
+    fn value(&self) -> Value {
+        let mut definition = parse_text(&self.text);
+        if let Some(spec) = &self.spec {
+            spec.splice_definition(Some(&mut definition));
+        }
+        definition
     }
 }
 
