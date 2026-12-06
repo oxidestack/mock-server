@@ -1,0 +1,251 @@
+{
+ "source": "MockServerEventLog over CircularConcurrentLinkedDeque: under a small maxLogEntries, matched GETs and unmatched POSTs with JSON bodies, alternating, evict the oldest entries by count (a request and the entries it logs); retrieve, verify and verifySequence see the same window. The scale sweep's log cases at a size that replays in a second.",
+ "properties": {
+  "maxLogEntries": "20",
+  "logLevel": "INFO"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "catch-all-get",
+    "httpRequest": {
+     "method": "GET",
+     "path": "/api/.*"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/api/r0/item0?page=0"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r1/item1",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":1,\"items\":[0],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r2/item2?page=2"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r3/item3",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":3,\"items\":[0,1,2],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r0/item4?page=1"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r1/item5",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":5,\"items\":[],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r2/item6?page=0"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r3/item7",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":7,\"items\":[0,1],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r0/item8?page=2"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r1/item9",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":9,\"items\":[0,1,2,3],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r2/item10?page=1"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r3/item11",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":11,\"items\":[0],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r0/item12?page=0"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r1/item13",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":13,\"items\":[0,1,2],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "GET",
+   "path": "/api/r2/item14?page=2"
+  },
+  {
+   "method": "POST",
+   "path": "/api/r3/item15",
+   "headers": {
+    "Content-Type": [
+     "application/json"
+    ]
+   },
+   "body": "{\"id\":15,\"items\":[],\"note\":\"pppppppppppppppppppppppppppppppppppppppp\"}"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS&format=JSON",
+   "note": "the requests the count bound kept: each request's entries count, the oldest go first"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS&format=JSON",
+   "body": {
+    "path": "/api/r1/.*"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/api/r2/item14"
+    },
+    "times": {
+     "atLeast": 1
+    }
+   },
+   "note": "a recent request is found: a lower bound survives eviction"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/api/r0/item0"
+    },
+    "times": {
+     "atLeast": 1
+    }
+   },
+   "note": "the first request was evicted"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "method": "GET",
+     "path": "/api/r2/.*"
+    },
+    "times": {
+     "atLeast": 1,
+     "atMost": 4
+    }
+   },
+   "note": "an upper bound after eviction fails with the evicted count"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verifySequence",
+   "body": {
+    "httpRequests": [
+     {
+      "method": "GET",
+      "path": "/api/r0/item0"
+     },
+     {
+      "method": "POST",
+      "path": "/api/r1/item1"
+     },
+     {
+      "method": "GET",
+      "path": "/api/r2/item2"
+     }
+    ]
+   },
+   "note": "the oldest requests are gone"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verifySequence",
+   "body": {
+    "httpRequests": [
+     {
+      "method": "POST",
+      "path": "/api/r1/item13"
+     },
+     {
+      "method": "GET",
+      "path": "/api/r2/item14"
+     },
+     {
+      "method": "POST",
+      "path": "/api/r3/item15"
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verifySequence",
+   "body": {
+    "httpRequests": [
+     {
+      "method": "POST",
+      "path": "/api/r3/item15"
+     },
+     {
+      "method": "GET",
+      "path": "/api/r2/item14"
+     }
+    ]
+   },
+   "note": "out of order: the summary counts the kept requests"
+  }
+ ]
+}
