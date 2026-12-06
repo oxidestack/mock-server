@@ -347,6 +347,11 @@ impl Expectation {
         self.metrics_action.map(usize::from)
     }
 
+    /// Its matcher's [`RequestMatcher::index_key`].
+    pub fn index_key(&self) -> Option<&str> {
+        self.index_key.as_deref()
+    }
+
     /// Whether it has the field `rare` stands for; `false` rules out what the field would do.
     pub fn has(&self, rare: Rare) -> bool {
         self.rare & rare as u16 != 0
@@ -599,14 +604,28 @@ const CANDIDATE_INDEX_THRESHOLD: usize = 64;
 /// (MockServer does the same from `candidateIndexThreshold` on).
 /// The list is copy-on-write: a [`Candidates`] snapshot shares it, and a change while one is held
 /// copies it.
+///
+/// Every change keeps `list` sorted, `by_id`, `early` and `weight` in step with it, and drops `index`: an add or an
+/// update by id finds its place by binary search and costs no rebuild, so creating n expectations one at a time is
+/// not quadratic. The index is built again by the first scan after the changes, once for any number of them.
 #[derive(Default)]
 struct Inner {
     list: Arc<Vec<Arc<Expectation>>>,
-    /// Rebuilt whole by every [`Inner::reindex`], so a scan shares it as it shares `list`.
-    index: Arc<PathIndex>,
-    /// How many of `list` carry `respondBeforeBody: true`, recounted by every [`Inner::reindex`], which
-    /// every change to the list ends with.
+    /// Built whole from `list` when first asked for after a change ([`Inner::index`]), so a scan shares it as it
+    /// shares `list`.
+    index: std::sync::OnceLock<Arc<PathIndex>>,
+    /// How many of `list` carry `respondBeforeBody: true`.
     early: usize,
+    /// Each of `list` by id.
+    by_id: rustc_hash::FxHashMap<Box<str>, Arc<Expectation>>,
+    /// The summed weights of `list`.
+    weight: u64,
+}
+
+/// Match order: priority descending, then creation ascending, then id; a total order over a store's list, whose
+/// ids are distinct.
+fn match_order(a: &Expectation, b: &Expectation) -> std::cmp::Ordering {
+    b.priority.cmp(&a.priority).then(a.created.cmp(&b.created)).then_with(|| a.id.cmp(&b.id))
 }
 
 /// Some of the stored expectations in match order, over a snapshot of the store's list taken at once (one reference
@@ -821,7 +840,53 @@ impl View {
 impl Inner {
     /// What a scan goes through, held without this store's lock.
     fn shared(&self) -> View {
-        View { list: self.list.clone(), index: self.index.clone() }
+        View { list: self.list.clone(), index: self.index().clone() }
+    }
+
+    /// The path index of `list`, built on the first call after a change.
+    fn index(&self) -> &Arc<PathIndex> {
+        self.index.get_or_init(|| Arc::new(PathIndex::of(&self.list)))
+    }
+
+    /// Where `e`, held in `list`, is.
+    fn position_of(&self, e: &Expectation) -> Option<usize> {
+        self.list.binary_search_by(|x| match_order(x, e)).ok()
+    }
+
+    /// Adds `e`, or replaces the expectation with its id (whose creation time `e` carries), at its place in match
+    /// order.
+    fn put(&mut self, e: Arc<Expectation>) {
+        self.index = std::sync::OnceLock::new();
+        self.weight += e.weight;
+        self.early += usize::from(e.early);
+        match self.by_id.get_mut(e.id.as_str()) {
+            Some(slot) => {
+                let old = std::mem::replace(slot, e.clone());
+                self.weight -= old.weight;
+                self.early -= usize::from(old.early);
+                let at = self.position_of(&old).expect("a stored expectation is in the list");
+                if match_order(&old, &e).is_eq() {
+                    self.list_mut()[at] = e;
+                    return;
+                }
+                self.list_mut().remove(at);
+            }
+            None => {
+                self.by_id.insert(e.id.as_str().into(), e.clone());
+            }
+        }
+        let at = self.list.partition_point(|x| match_order(x, &e).is_lt());
+        self.list_mut().insert(at, e);
+    }
+
+    /// Removes the expectation at `at`.
+    fn remove_at(&mut self, at: usize) -> Arc<Expectation> {
+        self.index = std::sync::OnceLock::new();
+        let e = self.list_mut().remove(at);
+        self.by_id.remove(e.id.as_str());
+        self.weight -= e.weight;
+        self.early -= usize::from(e.early);
+        e
     }
 
     fn list_mut(&mut self) -> &mut Vec<Arc<Expectation>> {
@@ -831,10 +896,11 @@ impl Inner {
     /// The expectations alive at `now` a request of `namespace` may see (`None`: every one alive): [`Expectation::alive`]
     /// and the namespace gate, read from the index for the global unlimited ones.
     fn live_candidates(&self, namespace: Option<Option<&str>>, now: i64) -> Candidates {
-        let deadlines = Some(self.index.deadlines.as_slice()).filter(|d| d.len() == self.list.len()).unwrap_or(&[]);
+        let index = self.index();
+        let deadlines = Some(index.deadlines.as_slice()).filter(|d| d.len() == self.list.len()).unwrap_or(&[]);
         // every one alive, told by the index alone
-        if !deadlines.is_empty() && !self.index.any_mortal && self.index.earliest_deadline > now {
-            return Candidates { list: self.list.clone(), index: self.index.clone(), positions: None };
+        if !deadlines.is_empty() && !index.any_mortal && index.earliest_deadline > now {
+            return Candidates { list: self.list.clone(), index: index.clone(), positions: None };
         }
         let keep = |i: usize| match deadlines.get(i) {
             Some(&deadline) if deadline != MORTAL => deadline > now,
@@ -849,19 +915,30 @@ impl Inner {
             positions.extend((first as u32 + 1..self.list.len() as u32).filter(|&i| keep(i as usize)));
             positions
         });
-        Candidates { list: self.list.clone(), index: self.index.clone(), positions }
+        Candidates { list: self.list.clone(), index: index.clone(), positions }
     }
 
+    /// After a change to `list` made other than by [`Inner::put`] and [`Inner::remove_at`]: sorts it into match
+    /// order and brings what is kept with it in step.
     fn reindex(&mut self) {
-        self.list_mut().sort_by(|a, b| b.priority.cmp(&a.priority).then(a.created.cmp(&b.created)).then_with(|| a.id.cmp(&b.id)));
+        self.list_mut().sort_by(|a, b| match_order(a, b));
         self.early = self.list.iter().filter(|e| e.early).count();
+        self.weight = self.list.iter().map(|e| e.weight).sum();
+        self.by_id = self.list.iter().map(|e| (Box::from(e.id.as_str()), e.clone())).collect();
+        self.index = std::sync::OnceLock::new();
+    }
+}
+
+impl PathIndex {
+    /// The index of `list`, in match order.
+    fn of(list: &[Arc<Expectation>]) -> PathIndex {
         let mut index = PathIndex {
-            classes: Vec::with_capacity(self.list.len()),
-            deadlines: Vec::with_capacity(self.list.len()),
+            classes: Vec::with_capacity(list.len()),
+            deadlines: Vec::with_capacity(list.len()),
             earliest_deadline: i64::MAX,
             ..PathIndex::default()
         };
-        for (i, e) in self.list.iter().enumerate() {
+        for (i, e) in list.iter().enumerate() {
             // an unlimited count is never lowered (`lower_remaining`, `consume`)
             let unlimited = e.remaining.load(Ordering::Acquire) < 0 && e.namespace.is_none();
             let deadline = if unlimited { e.end_date.unwrap_or(i64::MAX) } else { MORTAL };
@@ -886,7 +963,7 @@ impl Inner {
                 index.unclassed.push(i as u32);
             }
         }
-        self.index = Arc::new(index);
+        index
     }
 }
 
@@ -1148,7 +1225,11 @@ impl Store {
     /// evicted ids; the ones evicted for bytes are counted.
     fn evict_excess(&self, inner: &mut Inner, max: usize, max_bytes: u64, unbacked: &std::collections::HashSet<String>) -> Vec<String> {
         let weight = |e: &Expectation| if unbacked.contains(&e.id) { 0 } else { e.weight };
-        let mut total: u64 = if max_bytes > 0 { inner.list.iter().map(|e| weight(e)).sum() } else { 0 };
+        let mut total: u64 = if max_bytes > 0 {
+            inner.weight - unbacked.iter().filter_map(|id| inner.by_id.get(id.as_str())).map(|e| e.weight).sum::<u64>()
+        } else {
+            0
+        };
         let mut evicted = Vec::new();
         loop {
             let over_count = max > 0 && inner.list.len() > max;
@@ -1157,7 +1238,7 @@ impl Store {
                 return evicted;
             }
             let oldest = inner.list.iter().enumerate().min_by_key(|(_, x)| x.created).map(|(i, _)| i).expect("a non-empty list");
-            let e = inner.list_mut().remove(oldest);
+            let e = inner.remove_at(oldest);
             total = total.saturating_sub(weight(&e));
             if over_bytes {
                 self.byte_evicted.fetch_add(1, Ordering::Relaxed);
@@ -1355,24 +1436,22 @@ impl Store {
             let unbacked = if max_bytes > 0 { self.unbacked.lock().unwrap().clone() } else { Default::default() };
             let mut inner = self.inner.write();
             for mut e in new {
-                match inner.list.iter().position(|existing| existing.id == e.id) {
-                    Some(i) => {
-                        e.created = inner.list[i].created;
-                        e.in_progress = inner.list[i].in_progress.clone();
-                        inner.list_mut()[i] = e.into_stored();
+                match inner.by_id.get(e.id.as_str()) {
+                    Some(existing) => {
+                        e.created = existing.created;
+                        e.in_progress = existing.in_progress.clone();
                     }
                     None => {
                         e.created = match backend_created.get(&e.id) {
                             Some(created) => *created,
                             None => self.next_created.fetch_add(1, Ordering::Relaxed),
                         };
-                        inner.list_mut().push(e.into_stored());
                     }
                 }
+                inner.put(e.into_stored());
                 // Over a bound: the oldest by insertion goes (an update keeps its place, `replaceValue`).
                 evicted.extend(self.evict_excess(&mut inner, max, max_bytes, &unbacked));
             }
-            inner.reindex();
         }
         self.modified_n(added);
         if !evicted.is_empty() {
@@ -1380,7 +1459,7 @@ impl Store {
                 let mut definitions = self.definitions.write();
                 let mut sources = self.sources.write();
                 for id in &evicted {
-                    if !self.inner.read().list.iter().any(|e| e.id == *id) {
+                    if !self.inner.read().by_id.contains_key(id.as_str()) {
                         definitions.remove(id);
                         sources.remove(id);
                     }
@@ -1634,13 +1713,13 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
     pub fn post_process(&self, expectation: &Arc<Expectation>) -> bool {
         let removed = !expectation.is_active() && {
             let mut inner = self.inner.write();
-            let before = inner.list.len();
-            inner.list_mut().retain(|e| !Arc::ptr_eq(e, expectation));
-            let removed = inner.list.len() < before;
-            if removed {
-                inner.reindex();
+            match inner.position_of(expectation).filter(|&at| Arc::ptr_eq(&inner.list[at], expectation)) {
+                Some(at) => {
+                    inner.remove_at(at);
+                    true
+                }
+                None => false,
             }
-            removed
         };
         self.paused(Pause::Checked);
         expectation.in_progress.store(false, Ordering::Release);
@@ -1817,7 +1896,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Expectation>> {
-        self.view().list.iter().find(|e| e.id == id).cloned()
+        self.view().by_id.get(id).cloned()
     }
 
     /// Removes expectations for which `remove` is true, used-up and expired ones included; returns them.
@@ -2212,5 +2291,70 @@ mod tests {
         assert!(store.has_early_expectations());
         store.clear();
         assert!(!store.has_early_expectations(), "cleared, as a reset does");
+    }
+
+    fn prioritised(state: &State, id: &str, path: &str, priority: i64) -> Expectation {
+        let input = json!({"id": id, "priority": priority, "httpRequest": {"path": path}, "httpResponse": {"body": id}});
+        crate::control::compile_expectation(state, input.as_object().unwrap())
+    }
+
+    fn ids(store: &crate::store::Store) -> Vec<String> {
+        store.all().iter().map(|e| e.id.clone()).collect()
+    }
+
+    fn served(store: &crate::store::Store, path: &str) -> Option<String> {
+        let request = crate::request::HttpRequest { method: "GET".into(), path: path.into(), ..Default::default() };
+        store.first_match(&request, None).map(|e| e.id.clone())
+    }
+
+    /// Expectations added and updated one at a time keep match order (priority descending, then first creation),
+    /// an update keeping its creation and taking its new priority, and matching over the path index (from 64
+    /// expectations on) sees every change.
+    #[test]
+    fn one_at_a_time_upserts_keep_match_order() {
+        let state = State::new_with_backend(Config::for_tests(), Vec::new(), Arc::new(InMemoryStateBackend::new(1000)));
+        let store = &state.store;
+        for (id, priority) in [("a", 0), ("b", 5), ("c", 0), ("d", 5), ("e", -1)] {
+            store.upsert(vec![prioritised(&state, id, &format!("/{id}"), priority)]);
+        }
+        assert_eq!(ids(store), ["b", "d", "a", "c", "e"]);
+        store.upsert(vec![prioritised(&state, "c", "/c", 9)]);
+        store.upsert(vec![prioritised(&state, "a", "/a2", 0)]);
+        store.upsert(vec![prioritised(&state, "d", "/d", -1)]);
+        assert_eq!(ids(store), ["c", "b", "a", "d", "e"]);
+        assert_eq!(store.get("a").map(|e| e.priority), Some(0));
+        assert!(store.get("z").is_none());
+
+        for i in 0..70 {
+            store.upsert(vec![prioritised(&state, &format!("x{i}"), &format!("/x{i}"), i % 3)]);
+        }
+        assert_eq!(store.all().len(), 75);
+        assert_eq!(&ids(store)[..4], ["c", "b", "x2", "x5"]);
+        assert_eq!(served(store, "/a2").as_deref(), Some("a"));
+        assert_eq!(served(store, "/a"), None, "the update's old path is gone from the index");
+        store.upsert(vec![prioritised(&state, "x10", "/moved", 1)]);
+        assert_eq!(served(store, "/moved").as_deref(), Some("x10"));
+        assert_eq!(served(store, "/x10"), None);
+        store.upsert(vec![prioritised(&state, "late", "/moved", 1)]);
+        assert_eq!(served(store, "/moved").as_deref(), Some("x10"), "the first created of equal priority wins");
+    }
+
+    /// Over `maxExpectations`, each add evicts the oldest by first creation, whatever its priority; an update keeps
+    /// its place.
+    #[test]
+    fn one_at_a_time_upserts_evict_the_oldest() {
+        let config = Config::for_tests().with_property("maxExpectations", "3");
+        let state = State::new_with_backend(config, Vec::new(), Arc::new(InMemoryStateBackend::new(3)));
+        let store = &state.store;
+        for (id, priority) in [("a", 0), ("b", 0), ("c", 10), ("d", 0)] {
+            store.upsert(vec![prioritised(&state, id, &format!("/{id}"), priority)]);
+        }
+        assert_eq!(ids(store), ["c", "b", "d"]);
+        store.upsert(vec![prioritised(&state, "b", "/b", 0)]);
+        assert_eq!(ids(store), ["c", "b", "d"]);
+        store.upsert(vec![prioritised(&state, "e", "/e", 20)]);
+        assert_eq!(ids(store), ["e", "c", "d"]);
+        assert!(store.get("b").is_none());
+        assert!(store.definition("b").is_none(), "an evicted id is forgotten");
     }
 }

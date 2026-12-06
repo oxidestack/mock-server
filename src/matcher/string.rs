@@ -375,9 +375,9 @@ impl StringMatcher {
         matches!(self.kind, Kind::Literal | Kind::Blank) && !self.reverse
     }
 
-    /// The lower-cased value when this matcher can only ever match that exact string (case-insensitively).
-    pub fn literal_key(&self) -> Option<String> {
-        (matches!(self.kind, Kind::Literal) && !self.not && !self.optional).then(|| self.value.to_ascii_lowercase())
+    /// Whether this matcher can only ever match its exact value (case-insensitively).
+    pub fn is_literal(&self) -> bool {
+        matches!(self.kind, Kind::Literal) && !self.not && !self.optional
     }
 
     /// `NottableString.toString()`: the value with its `!` / `?` marker.

@@ -2864,6 +2864,14 @@ fn filter_or_message(state: &State, request: &HttpRequest) -> Result<Filter, Str
 /// Does an expectation's own `httpRequest` satisfy a control-plane filter? The expectation's matcher is treated
 /// as a request, and both sides' `not` flags apply (`HttpRequestPropertiesMatcher.applyNotOperators`).
 pub(crate) fn expectation_matches_filter(expectation: &Expectation, filter: &RequestMatcher) -> bool {
+    // Two literal paths match only when equal ignoring case (neither reads as a regex the other way round), so a
+    // filter by path passes over the other paths' expectations without building their definitions.
+    if let (Some(given), Some(own)) = (filter.literal_path(), expectation.index_key())
+        && filter.conditional().is_none()
+        && !given.eq_ignore_ascii_case(own)
+    {
+        return false;
+    }
     definition_matches(&expectation.request_definition(), filter, false)
 }
 

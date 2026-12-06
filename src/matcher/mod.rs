@@ -655,17 +655,23 @@ impl RequestMatcher {
     /// Whether a request whose lower-cased path is not [`RequestMatcher::index_key`] fails this matcher at its path,
     /// with nothing evaluated before it able to time out: a plain method (or none) and no condition.
     pub fn fails_by_literal_path(&self) -> bool {
-        self.conditional.is_none() && self.method.as_ref().is_none_or(StringMatcher::is_plain) && self.index_key().is_some()
+        self.conditional.is_none() && self.method.as_ref().is_none_or(StringMatcher::is_plain) && self.literal_path().is_some()
     }
 
     /// The lower-cased path when this matcher only matches requests with exactly that path; used to index
     /// expectations. `None` for regex, template, negated or absent paths, or a negated matcher.
     pub fn index_key(&self) -> Option<String> {
+        self.literal_path().map(str::to_ascii_lowercase)
+    }
+
+    /// The path, as given, of a matcher with an [`RequestMatcher::index_key`]: it matches a path, or is matched by
+    /// one in the control plane, only when the two are equal ignoring ASCII case.
+    pub fn literal_path(&self) -> Option<&str> {
         if self.not || self.unsupported || self.openapi.is_some() {
             return None;
         }
         match &self.path {
-            Some(p) if p.template.as_ref().is_none_or(|t| !t.value.contains('{')) => p.matcher.literal_key(),
+            Some(p) if p.template.as_ref().is_none_or(|t| !t.value.contains('{')) && p.matcher.is_literal() => Some(&p.matcher.value),
             _ => None,
         }
     }
