@@ -363,7 +363,8 @@ A [reset](clearing-and-resetting.md) removes every service, its data and its exp
 
 `idStrategy` decides the ids of created resources: `UUID`, the default, gives a random UUID string; `AUTO_INCREMENT`
 gives numbers, `1`, `2`, `3`, continuing after the highest numeric id among the initial resources. An initial
-resource keeps the `id` it is given; one without an `id` is left out.
+resource keeps the `id` it is given; one without an `id` is left out. The name is read without regard to case
+(`auto_increment` works), and a value that names neither is not refused: the service uses `UUID`.
 
 ### What a resource carries
 
@@ -389,7 +390,7 @@ The body of `PUT /mockserver/scim`; every field is optional. The [API reference]
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `basePath` | `/scim/v2` | where the service's endpoints are; starts with `/`, a trailing `/` is dropped, and it may not be or lie under `/mockserver` (`400`) |
-| `idStrategy` | `UUID` | the ids of created resources: `UUID` or `AUTO_INCREMENT` |
+| `idStrategy` | `UUID` | the ids of created resources: `UUID` or `AUTO_INCREMENT`, in any case; any other value reads as `UUID` |
 | `initialUsers` | none | users the service starts with, each with its `id` |
 | `initialGroups` | none | groups the service starts with, each with its `id` |
 | `enforceFilter` | `true` | apply `filter`; `false` answers a filtered list `501` |

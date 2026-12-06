@@ -237,7 +237,7 @@ fn log_does_not_deadlock_under_concurrent_add_read_and_clear() {
                     log.requests();
                     log.matching_requests(Some(&everything()));
                     if clears {
-                        log.clear(Some((&|r: &HttpRequest| r.path == "/w1/1", &|_: &serde_json::Value| false)));
+                        log.clear(Some((&|r: &HttpRequest| r.path == "/w1/1", &|_: &serde_json::Value| false)), true);
                     }
                     if stop {
                         break;
@@ -645,4 +645,36 @@ fn a_quoted_request_block_is_the_block_of_its_text() {
         crate::recorded::logged_block_into(&mut block, &request);
         assert_eq!(block, expected, "{request:?}");
     }
+}
+
+/// `MockServerEventLog.clear` with INFO enabled only marks the entries deleted: readers no longer see them, but they
+/// keep their place in the log until evicted, so a later entry evicts an older live one sooner than after a removal.
+#[test]
+fn a_filtered_clear_at_info_keeps_tombstones_in_the_log() {
+    let log = RequestLog::new(3);
+    for p in ["/a", "/b"] {
+        log.received(request(p));
+    }
+    log.clear(Some((&|r: &HttpRequest| r.path == "/b", &|_: &serde_json::Value| false)), true);
+    assert_eq!(paths(log.requests()), ["/a"]);
+    assert_eq!(log.size(), 2);
+    log.received(request("/c"));
+    log.received(request("/d"));
+    // `/b`'s tombstone kept its place: `/d` evicted `/a`
+    assert_eq!(paths(log.requests()), ["/c", "/d"]);
+    assert_eq!(log.evicted(), 1);
+}
+
+/// Below INFO the cleared entries are removed at once, and free their places.
+#[test]
+fn a_filtered_clear_below_info_removes_the_entries() {
+    let log = RequestLog::new(3);
+    for p in ["/a", "/b"] {
+        log.received(request(p));
+    }
+    log.clear(Some((&|r: &HttpRequest| r.path == "/b", &|_: &serde_json::Value| false)), false);
+    log.received(request("/c"));
+    log.received(request("/d"));
+    assert_eq!(paths(log.requests()), ["/a", "/c", "/d"]);
+    assert_eq!(log.evicted(), 0);
 }

@@ -159,8 +159,11 @@ curl -s -i -X PUT http://localhost:1080/mockserver/verify -d '{
 }'
 ```
 
-The verification sees exactly the one request sent after the clear. Cleared entries are removed from memory at once,
-so clearing the log is also how a long-running server gives back the memory its recorded requests hold.
+The verification sees exactly the one request sent after the clear. Cleared entries disappear from every retrieval,
+verification and dashboard view at once. While `logLevel` is `INFO` or more detailed, they still keep their place in
+the log, counted against `maxLogEntries` and `maxEventLogSizeInBytes`, until newer entries push them out as the oldest;
+at `WARN` and above they are removed at once. A [reset](#reset-between-tests) removes everything at once, so resetting
+is how a long-running server gives back the memory its recorded requests hold.
 
 ## Remove some expectations
 

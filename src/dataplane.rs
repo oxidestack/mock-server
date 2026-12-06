@@ -2561,6 +2561,8 @@ fn log_evaluations_logged(
         (true, true) => crate::matcher::Reasons::Full,
         (true, false) => crate::matcher::Reasons::Hints,
     };
+    // `matchersFailFast=false`: the because lists every field
+    let fail_fast = state.config.hot_bool(crate::config::Hot::MatchersFailFast, true);
     let millis = regex_timeout_millis(state);
     // Without a context (`detailed` false) nothing records a difference, so none logs at TRACE.
     let trace = detailed && trace_enabled(state);
@@ -2692,7 +2694,7 @@ fn log_evaluations_logged(
         // from the cache, at no cost.
         // `maxLoggedMatchFailures`: past the budget the did-not-match entry, and its because text, are left out.
         let logs_entry = e.matched || budget.admit();
-        let because = || e.expectation.matcher.because_with(request, reasons);
+        let because = || e.expectation.matcher.because_fail_fast(request, reasons, fail_fast);
         let ((notes, because), timeouts) = crate::matcher::regex_timeouts(millis, || {
             let notes = if e.active && crate::log::debug_enabled(state) { e.expectation.matcher.match_notes(request, true, trace) } else { Vec::new() };
             // Past the budget no because text is built, but the fail-fast match the scan ran still met its timeouts.

@@ -1203,9 +1203,10 @@ and in the configuration JSON.
 
 ### Request matchers fail fast
 
-A request matcher stops at the first field that does not match. The property is read and reported, but `false`
-changes nothing yet: to see every field that differs, ask `debugMismatch` or `explainUnmatched`
-([Troubleshooting matching](troubleshooting-matching.md)).
+A request matcher stops at the first field that does not match. Set it to `false` while you debug a mismatch: each
+`didn't match` log event then lists every field, matched or not
+([Troubleshooting matching](troubleshooting-matching.md)). The closest-match hint still names only the first field
+that differs; `debugMismatch` and `explainUnmatched` list them all.
 
 - **Type** boolean, **default** `true`
 - **System property and properties-file key:** `mockserver.matchersFailFast`

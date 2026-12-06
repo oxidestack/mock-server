@@ -3737,14 +3737,16 @@ fn clear(state: &State, request: &HttpRequest) -> Reply {
     // (which a `not(...)`, conditional, DNS or binary definition would fail).
     let unfiltered = filter.unfiltered();
     if clear_log {
+        // `markAsDeletedOnly`: with INFO enabled the entries become tombstones
+        let tombstone = state.info_enabled();
         match &matcher {
-            Some(_) if unfiltered => state.log.clear(None),
+            Some(_) if unfiltered => state.log.clear(None, tombstone),
             Some(m) => {
                 // (No body is upstream's `clear(null)`: everything goes, and no matcher is built.)
                 let _scan = OpenApiScan::begin(state, false, filter.matcher_json().cloned().unwrap_or_else(|| json!({})));
-                state.log.clear(Some((&|r: &HttpRequest| m.matches(r, Mode::ControlPlane), &|d: &Value| definition_matches_filter(d, m))));
+                state.log.clear(Some((&|r: &HttpRequest| m.matches(r, Mode::ControlPlane), &|d: &Value| definition_matches_filter(d, m))), tombstone);
             }
-            None => state.log.clear(None),
+            None => state.log.clear(None, tombstone),
         }
         crate::dataplane::flush_regex_timeouts(state);
         if state.info_enabled() {

@@ -667,6 +667,9 @@ mod weight {
 struct Slot {
     entry: Entry,
     weight: u64,
+    /// `LogEntry.deleted`: cleared while INFO was enabled. No reader sees it, but it keeps its place (and weight) in
+    /// the ring until evicted.
+    deleted: bool,
 }
 
 /// An entry on its way into the ring, with the weight taken before the lock (see [`RequestLog::push`]).
@@ -709,9 +712,9 @@ impl std::ops::DerefMut for Ring<'_> {
 }
 
 impl Ring<'_> {
-    /// The entries, oldest first.
+    /// The entries, oldest first, without the deleted ones.
     fn entries(&self) -> impl Iterator<Item = &Entry> {
-        self.iter().map(|slot| &slot.entry)
+        self.iter().filter(|slot| !slot.deleted).map(|slot| &slot.entry)
     }
 }
 
@@ -918,7 +921,8 @@ impl RequestLog {
         use std::sync::atomic::Ordering::Relaxed;
         let entries = self.locked();
         let max_bytes = self.max_bytes.load(Relaxed);
-        let bytes = if max_bytes > 0 { self.bytes.load(Relaxed) } else { entries.entries().map(Entry::weight).sum() };
+        // deleted entries too: they hold their place until evicted
+        let bytes = if max_bytes > 0 { self.bytes.load(Relaxed) } else { entries.iter().map(|slot| slot.entry.weight()).sum() };
         (entries.len(), bytes, max_bytes, self.capacity.load(Relaxed))
     }
 
@@ -1296,7 +1300,7 @@ impl RequestLog {
                 }
                 self.bytes.fetch_add(weight, Relaxed);
             }
-            entries.push_back(Slot { entry, weight });
+            entries.push_back(Slot { entry, weight, deleted: false });
         }
     }
 
@@ -1912,8 +1916,10 @@ impl RequestLog {
 
     /// `MockServerEventLog.clear`: removes the entries about a request passing `request` or a request matcher
     /// passing `definition`. `None` removes every entry about a request or matcher (and forgets past evictions);
-    /// entries about neither (`cleared expectations that have id`, startup lines) survive both.
-    pub fn clear(&self, filter: Option<ClearFilter>) {
+    /// entries about neither (`cleared expectations that have id`, startup lines) survive both. With `tombstone`
+    /// (INFO enabled, `markAsDeletedOnly`) the entries are only marked deleted: hidden from every reader, they keep
+    /// their place in the ring, counted by its size and byte budget, until evicted.
+    pub fn clear(&self, filter: Option<ClearFilter>, tombstone: bool) {
         let (request, definition): ClearFilter = match filter {
             Some(f) => f,
             None => {
@@ -1922,19 +1928,27 @@ impl RequestLog {
                 (&|_| true, &|_| true)
             }
         };
-        let mut entries = self.locked();
-        entries.retain(|slot| match &slot.entry {
-            Entry::Received(r, ..) => !request(r),
-            Entry::Exchange(x) => !request(&x.request),
+        let cleared = |entry: &Entry| match entry {
+            Entry::Received(r, ..) => request(r),
+            Entry::Exchange(x) => request(&x.request),
             Entry::Message(m) => match &m.subject {
-                Subject::None => true,
-                Subject::Request(r) => !request(r),
-                Subject::Definition(d) => !definition(d),
-                Subject::SharedDefinition(d, spec) => !definition(&spliced_definition(d, spec)),
-                Subject::Definitions(ds) => !ds.iter().any(definition),
+                Subject::None => false,
+                Subject::Request(r) => request(r),
+                Subject::Definition(d) => definition(d),
+                Subject::SharedDefinition(d, spec) => definition(&spliced_definition(d, spec)),
+                Subject::Definitions(ds) => ds.iter().any(definition),
             },
-        });
-        if self.max_bytes.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+        };
+        let mut entries = self.locked();
+        if tombstone {
+            // an entry already deleted is not matched again (upstream #2359)
+            for slot in entries.iter_mut().filter(|slot| !slot.deleted) {
+                slot.deleted = cleared(&slot.entry);
+            }
+        } else {
+            entries.retain(|slot| !cleared(&slot.entry));
+        }
+        if !tombstone && self.max_bytes.load(std::sync::atomic::Ordering::Relaxed) > 0 {
             self.bytes.store(entries.iter().map(|slot| slot.weight).sum(), std::sync::atomic::Ordering::Relaxed);
         }
         drop(entries);

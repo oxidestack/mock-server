@@ -336,6 +336,14 @@ The `502` carries the reason as its body:
 before-action failed: Unable to connect to socket localhost/127.0.0.1:1
 ```
 
+A webhook that gets no answer within its `timeout` gives up then, but its reason names the server's
+`maxSocketTimeout`, not the `timeout` that ran out. With the default, a fraud check that takes longer than the two
+seconds above answers:
+
+```text
+before-action failed: Response was not received from MockServer after 20000 milliseconds, to wait longer please use "mockserver.maxSocketTimeout" system property or ConfigurationProperties.maxSocketTimeout(long milliseconds)
+```
+
 The default policy, `BEST_EFFORT`, logs the failure and answers as usual. A before-action with `"blocking": false`
 starts before the response and is not waited for, which makes it a notification sent ahead of the response.
 

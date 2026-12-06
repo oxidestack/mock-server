@@ -375,8 +375,8 @@ The "didn't match" entry ends like this:
   HINT: trailing slash mismatch - expected path has no trailing '/' but received path ends with '/'
 ```
 
-- The fields are listed in the order they are compared, up to the first that differs. `debugMismatch` and
-  `explainUnmatched` list all of them; `matchersFailFast=false` does not lengthen this entry.
+- The fields are listed in the order they are compared, up to the first that differs; with `matchersFailFast=false`
+  every field is listed. `debugMismatch` and `explainUnmatched` list all of them too.
 - A **HINT** follows a difference the server recognises as a common mistake ([Common causes](#common-causes)).
 - The closest-expectation entry names the expectation and how many of its fields matched, `matched 8/10 fields for
   request: …`.

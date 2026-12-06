@@ -1,0 +1,47 @@
+{
+ "properties": {
+  "maxLogEntries": "6"
+ },
+ "steps": [
+  {
+   "note": "start from an empty log",
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "GET",
+   "path": "/a"
+  },
+  {
+   "method": "GET",
+   "path": "/b"
+  },
+  {
+   "note": "clear /b's entries: at INFO they stay in the log as deleted",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG",
+   "body": {
+    "path": "/b"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/c"
+  },
+  {
+   "note": "/b's deleted entries kept their place, so /c pushed /a's out",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS&format=JSON"
+  },
+  {
+   "note": "the entries left",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    "content-length: \\d+",
+    "\"epochTime\" : \\d+"
+   ]
+  }
+ ]
+}

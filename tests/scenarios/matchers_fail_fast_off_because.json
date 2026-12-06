@@ -1,0 +1,86 @@
+{
+ "isolated": true,
+ "steps": [
+  {
+   "note": "an expectation that differs from the request in method, path and a header",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "orders",
+    "httpRequest": {
+     "method": "POST",
+     "path": "/orders",
+     "headers": {
+      "x-tenant": [
+       "acme"
+      ]
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "note": "fail fast (the default): the because stops at the method",
+   "method": "GET",
+   "path": "/items"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "one field in the because"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "note": "matchersFailFast off",
+   "body": {
+    "matchersFailFast": false
+   },
+   "mask": [
+    {
+     "regex": "(?s)\\A.*\\z",
+     "replace": "<configuration>",
+     "reason": "only the property's effect is under test"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "note": "every field compared",
+   "method": "GET",
+   "path": "/items",
+   "mask": [
+    {
+     "regex": "x-mockserver-closest-match-hint: [^\\n]*",
+     "replace": "x-mockserver-closest-match-hint: <hint>",
+     "reason": "the hint under matchersFailFast=false is a row of docs/divergences.md"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "every field in the because"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "note": "back to fail fast",
+   "body": {
+    "matchersFailFast": true
+   },
+   "mask": [
+    {
+     "regex": "(?s)\\A.*\\z",
+     "replace": "<configuration>",
+     "reason": "only the property's effect is under test"
+    }
+   ]
+  }
+ ]
+}

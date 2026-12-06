@@ -859,12 +859,20 @@ impl RequestMatcher {
     }
 
     pub fn because_with(&self, request: &HttpRequest, reasons: Reasons) -> String {
-        self.because_after(request, reasons, &Context::new())
+        self.because_after(request, reasons, &Context::new(), true)
+    }
+
+    /// [`RequestMatcher::because_with`] under `matchersFailFast`: with `false` every field is evaluated and listed, as
+    /// a negated matcher's are.
+    pub fn because_fail_fast(&self, request: &HttpRequest, reasons: Reasons, fail_fast: bool) -> String {
+        self.because_after(request, reasons, &Context::new(), fail_fast)
     }
 
     /// [`RequestMatcher::because_with`] with `prior` already in the `MatchDifference` context (earlier branches
     /// of a conditional): a field prints what it holds there before its own differences.
-    fn because_after(&self, request: &HttpRequest, reasons: Reasons, prior: &Context) -> String {
+    fn because_after(&self, request: &HttpRequest, reasons: Reasons, prior: &Context, fail_fast: bool) -> String {
+        // `failFast`: stops at the first differing field unless the matcher is negated or `matchersFailFast` is off
+        let stop = fail_fast && !self.not;
         let (detailed, hints) = (reasons == Reasons::Full, reasons != Reasons::Brief);
         if self.unsupported || self.openapi.is_some() || self.conditional.is_some() {
             return String::new();
@@ -887,7 +895,7 @@ impl RequestMatcher {
         // one line per field, written straight into the text
         let mut out = String::with_capacity(256);
         // Most often the method matched and the path did not: its lines are written without evaluating every field.
-        if prior.is_empty() && !self.not && self.fails_at_method_or_path(request) && !self.method.as_ref().is_some_and(|m| !request.method.is_empty() && !m.matches(&request.method, !self.exact_case)) {
+        if prior.is_empty() && stop && self.fails_at_method_or_path(request) && !self.method.as_ref().is_some_and(|m| !request.method.is_empty() && !m.matches(&request.method, !self.exact_case)) {
             out.push_str("method matched\npath didn't match");
             if detailed {
                 let texts: Vec<String> = self.path_differences(request).iter().map(Difference::log_text).filter(|t| !t.is_empty()).collect();
@@ -901,7 +909,7 @@ impl RequestMatcher {
             }
             return out;
         }
-        for (field, difference) in self.field_results_until(request, !self.not) {
+        for (field, difference) in self.field_results_until(request, stop) {
             if !out.is_empty() {
                 out.push('\n');
             }
@@ -927,7 +935,7 @@ impl RequestMatcher {
             if self.not {
                 out.push_str(",\nexpectation's request 'not' operator is enabled");
             }
-            if !self.not {
+            if stop {
                 break;
             }
         }
@@ -1400,7 +1408,7 @@ impl RequestMatcher {
         }
         let matched = self.matches(request, Mode::DataPlane);
         if let Some((logs, reasons, debug, trace)) = logs {
-            let because = if matched { String::new() } else { self.because_after(request, reasons, context) };
+            let because = if matched { String::new() } else { self.because_after(request, reasons, context, true) };
             match log_as {
                 LogAs::Nothing => {}
                 LogAs::Branch(b) => {
