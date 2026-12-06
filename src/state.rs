@@ -53,6 +53,8 @@ pub struct State {
     pub velocity_sandbox_warning: crate::foreign::SandboxWarning,
     /// `OpenAPIParser`'s parse cache, as far as it decides when a spec's load problems are logged.
     pub openapi_parses: Arc<crate::openapi::ParseCache>,
+    /// The open dashboards' frames, shared by the connections with equal filters.
+    pub dashboard_frames: crate::dashboard::Frames,
     /// The template engines' seeded `faker`s (`templateFakerSeed`).
     pub template_fakers: crate::templates::Fakers,
     /// The template engines' seeded `lists` helpers (`templateFakerSeed`).
@@ -261,6 +263,7 @@ impl State {
             foreign: None,
             velocity_sandbox_warning: Default::default(),
             openapi_parses: Default::default(),
+            dashboard_frames: Default::default(),
             callback_plugins,
             wasm: Default::default(),
             files: Default::default(),

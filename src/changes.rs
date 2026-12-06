@@ -35,6 +35,11 @@ impl ChangeSignal {
         self.0.send_modify(|version| *version = version.wrapping_add(n));
     }
 
+    /// How many changes were announced: counted only while there is a subscriber.
+    pub fn version(&self) -> u64 {
+        *self.0.borrow()
+    }
+
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.0.subscribe()
     }

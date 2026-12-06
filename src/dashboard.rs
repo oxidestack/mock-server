@@ -1027,9 +1027,27 @@ pub fn build_frame_with(entries: Vec<DashEntry>, expectations: Vec<ActiveExpecta
 /// [`build_frame_with`] whose log messages and rows `budget` bounds (`populateLogSections`); the frame says when it
 /// left some out (`frameLimitReached`, `logMessagesLimitReached`).
 pub fn build_frame_within(entries: Vec<DashEntry>, expectations: Vec<ActiveExpectation>, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Value {
+    let active = Active { total: expectations.len(), include_llm: expectations.iter().any(|e| mocks_llm(&e.value)), shown: expectations };
+    build_frame_from(entries, active, redact_secrets_in_log, budget)
+}
+
+/// The expectations a frame's panel draws on: every one the filter retrieved is counted in `total` and asked for
+/// `include_llm`, but only the first [`ITEM_LIMIT`] of `shown` are shown.
+struct Active {
+    shown: Vec<ActiveExpectation>,
+    total: usize,
+    include_llm: bool,
+}
+
+/// Whether an expectation (as `retrieve` reports it) mocks an LLM.
+fn mocks_llm(expectation: &Value) -> bool {
+    expectation.get("httpLlmResponse").is_some_and(|v| !v.is_null())
+}
+
+/// [`build_frame_within`] of `entries` (newest first) and `active`.
+fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Value {
     // Over every expectation the filter retrieved, not the capped page.
-    let active_total = expectations.len();
-    let active_include_llm = expectations.iter().any(|e| e.value.get("httpLlmResponse").is_some_and(|v| !v.is_null()));
+    let Active { shown: expectations, total: active_total, include_llm: active_include_llm } = active;
     let active_processor = DescriptionProcessor::new();
     let log_processor = DescriptionProcessor::new();
     let recorded_processor = DescriptionProcessor::new();
@@ -1292,8 +1310,9 @@ impl LevelOverrides {
 }
 
 /// The entries `sendUpdate` shows of `raw` (the event log as `retrieve?format=LOG_ENTRIES` writes it, oldest first)
-/// under the `logLevelOverrides`, each with its id ([`stable_id`]), which is what a row's key carries.
-fn identified<'a>(state: &State, raw: &'a [Value]) -> Vec<(String, &'a Value)> {
+/// under the `logLevelOverrides`, each with how many shown before it have its signature: with the entry, that makes
+/// its id ([`stable_id`]), which is what a row's key carries. The id itself is left to the rows a frame takes.
+fn occurrences<'a>(state: &State, raw: &'a [Value]) -> Vec<(usize, &'a Value)> {
     let overrides = LevelOverrides::of(state);
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     raw.iter()
@@ -1301,9 +1320,9 @@ fn identified<'a>(state: &State, raw: &'a [Value]) -> Vec<(String, &'a Value)> {
         .map(|entry| {
             let signature = format!("{}{}{}{}", entry["epochTime"], entry["type"], entry["correlationId"], entry["message"]);
             let count = seen.entry(signature).or_insert(0);
-            let id = stable_id(entry, *count);
+            let occurrence = *count;
             *count += 1;
-            (id, entry)
+            (occurrence, entry)
         })
         .collect()
 }
@@ -1327,7 +1346,7 @@ pub fn log_entry_body(state: &State, request: &HttpRequest) -> crate::reply::Rep
         &state.config,
         true,
     );
-    let entry = identified(state, &raw).into_iter().find(|(entry_id, _)| entry_id == id).map(|(_, entry)| entry);
+    let entry = occurrences(state, &raw).into_iter().find(|&(occurrence, entry)| stable_id(entry, occurrence) == id).map(|(_, entry)| entry);
     let message = entry.and_then(|entry| match part {
         "request" => entry.get("httpRequest").or_else(|| entry.get("httpRequests").and_then(|r| r.get(0))),
         _ => entry.get("httpResponse"),
@@ -1365,44 +1384,29 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
         &state.config,
         true,
     );
-    let mut entries: Vec<DashEntry> = identified(state, &raw).into_iter().map(|(id, entry)| DashEntry::from_log_json(entry, id)).collect();
-    entries.reverse();
-    let expectations = crate::control::retrievable_logged(state)
-        .into_iter()
-        .filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective))
-        .map(|e| {
-            let mut value = e.current();
-            // the spec as held, which the import parsed, not a copy of its tree printed again
-            let canonical = e.marked_canonical();
-            let http_request = &canonical["httpRequest"];
-            if http_request.get("specUrlOrPayload").is_some()
-                && let Some(definition) = http_request.as_object()
-                && let Ok(matchers) = crate::shared_spec::while_compiling(e.shared_spec(), || crate::openapi::request_matchers(definition))
-            {
-                // `HttpRequest`'s own property order, whatever order the operation's parameters came in.
-                const ORDER: &[&str] = &[
-                    "not", "method", "path", "pathParameters", "queryStringParameters", "headers", "cookies", "keepAlive", "secure",
-                    "body",
-                ];
-                let matchers = matchers
-                    .into_iter()
-                    .map(|matcher| match matcher {
-                        Value::Object(map) => {
-                            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
-                            entries.sort_by_key(|(k, _)| ORDER.iter().position(|o| o == k).unwrap_or(ORDER.len()));
-                            Value::Object(entries.into_iter().collect())
-                        }
-                        other => other,
-                    })
-                    .collect();
-                if let Some(Value::Object(request)) = value.get_mut("httpRequest") {
-                    request.insert("requestMatchers".into(), Value::Array(matchers));
-                }
-            }
-            ActiveExpectation { id: e.id.clone(), http_request: http_request.clone(), spec: e.shared_spec().cloned(), value }
-        })
-        .collect();
-    build_frame_with(entries, expectations, state.config.redact_secrets_in_log())
+    // newest first, each made a row only when the frame's walk reaches it
+    let entries = occurrences(state, &raw).into_iter().rev().map(|(occurrence, entry)| DashEntry::from_log_json(entry, stable_id(entry, occurrence)));
+    // A frame shows the first expectations only; the others are counted, and asked whether they mock an LLM.
+    let mut active = Active { shown: Vec::with_capacity(ITEM_LIMIT), total: 0, include_llm: false };
+    for e in crate::control::retrievable_logged(state).into_iter().filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective)) {
+        active.total += 1;
+        if active.shown.len() == ITEM_LIMIT {
+            active.include_llm = active.include_llm || (e.has(crate::store::Rare::Llm) && mocks_llm(&e.current()));
+            continue;
+        }
+        let mut value = e.current();
+        // the spec as held, which the import parsed, not a copy of its tree printed again
+        let http_request = e.marked_canonical()["httpRequest"].clone();
+        if http_request.get("specUrlOrPayload").is_some()
+            && let Some(matchers) = state.dashboard_frames.openapi_matchers(&e, &http_request)
+            && let Some(Value::Object(request)) = value.get_mut("httpRequest")
+        {
+            request.insert("requestMatchers".into(), Value::Array(matchers.to_vec()));
+        }
+        active.include_llm = active.include_llm || mocks_llm(&value);
+        active.shown.push(ActiveExpectation { id: e.id.clone(), http_request, spec: e.shared_spec().cloned(), value });
+    }
+    build_frame_from(entries, active, state.config.redact_secrets_in_log(), &mut FrameBudget::new(MAX_UPDATE_CHARACTERS))
 }
 
 /// Is this the request `DashboardWebSocketHandler` takes over: exactly the push channel's URI (a query string makes it
@@ -1506,6 +1510,128 @@ pub(crate) fn parse_filter(state: &State, text: &str) -> Result<Option<Value>, S
 const THROTTLE: Duration = Duration::from_secs(1);
 const FALLBACK: Duration = Duration::from_secs(1);
 
+/// What a frame is built from, as counters: the event log's and the expectations' change signals, the runtime
+/// configuration's generation, and how many expectations ran out of time or uses unannounced. A frame built after
+/// reading a generation shows every change counted into it, so a later reader whose generation it is not
+/// [`newer_than`](Generation::newer_than) may send it as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Generation {
+    log: u64,
+    store: u64,
+    config: u64,
+    unretained: usize,
+}
+
+impl Generation {
+    /// The state's generation now. The change signals count only while someone listens: a dashboard connection
+    /// holds both receivers for as long as it reads a generation.
+    pub fn now(state: &State) -> Generation {
+        Generation {
+            log: state.log.changes.version(),
+            store: state.store.changes.version(),
+            config: state.config.runtime_generation(),
+            unretained: state.store.unretained(),
+        }
+    }
+
+    /// Whether a frame built at `built` may be out of date at `self`.
+    pub fn newer_than(&self, built: &Generation) -> bool {
+        self.log > built.log || self.store > built.store || self.config > built.config || self.unretained != built.unretained
+    }
+}
+
+/// A frame as connections share it.
+pub struct SharedFrame {
+    pub generation: Generation,
+    pub text: tokio_tungstenite::tungstenite::Utf8Bytes,
+    digest: u64,
+}
+
+/// The frames the open dashboards were last sent, one per filter: `DashboardWebSocketHandler` builds per connection,
+/// on a change only; connections with equal filters here share one build.
+#[derive(Default)]
+pub struct Frames {
+    slots: parking_lot::Mutex<Vec<std::sync::Weak<Slot>>>,
+    builds: std::sync::atomic::AtomicU64,
+    /// Each OpenAPI expectation's request matchers as a frame shows them, derived from its spec once while it is
+    /// stored (keyed by the expectation's address, valid while the weak reference still reaches it).
+    openapi: parking_lot::Mutex<rustc_hash::FxHashMap<usize, DerivedMatchers>>,
+}
+
+/// An expectation, held weakly, and the request matchers a frame shows for its spec.
+type DerivedMatchers = (std::sync::Weak<crate::store::Expectation>, Arc<[Value]>);
+
+/// One filter's last frame; its connections hold it, and it goes with the last of them.
+pub struct Slot {
+    filter: Option<Value>,
+    last: tokio::sync::Mutex<Option<Arc<SharedFrame>>>,
+}
+
+impl Frames {
+    /// The slot of `filter` (`None`: every request), shared with the open connections that have an equal one.
+    pub fn slot(&self, filter: Option<Value>) -> Arc<Slot> {
+        let mut slots = self.slots.lock();
+        slots.retain(|slot| slot.strong_count() > 0);
+        if let Some(slot) = slots.iter().filter_map(std::sync::Weak::upgrade).find(|slot| slot.filter == filter) {
+            return slot;
+        }
+        let slot = Arc::new(Slot { filter, last: tokio::sync::Mutex::new(None) });
+        slots.push(Arc::downgrade(&slot));
+        slot
+    }
+
+    /// How many frames were built.
+    pub fn builds(&self) -> u64 {
+        self.builds.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// `DescriptionProcessor.buildOpenAPI`'s request matchers of `expectation`, whose canonical `httpRequest` is
+    /// `http_request` (`None`: its spec does not load). An expectation never changes, so they are derived once.
+    fn openapi_matchers(&self, expectation: &Arc<crate::store::Expectation>, http_request: &Value) -> Option<Arc<[Value]>> {
+        let key = Arc::as_ptr(expectation) as usize;
+        if let Some((owner, matchers)) = self.openapi.lock().get(&key)
+            && owner.upgrade().is_some_and(|owner| Arc::ptr_eq(&owner, expectation))
+        {
+            return Some(matchers.clone());
+        }
+        let definition = http_request.as_object()?;
+        let matchers: Arc<[Value]> = crate::shared_spec::while_compiling(expectation.shared_spec(), || crate::openapi::request_matchers(definition)).ok()?.into_iter().map(http_request_order).collect();
+        // a dead entry at this address is replaced; the others go after the build ([`shared_frame`])
+        self.openapi.lock().insert(key, (Arc::downgrade(expectation), matchers.clone()));
+        Some(matchers)
+    }
+}
+
+/// A request matcher in `HttpRequest`'s own property order, whatever order the operation's parameters came in.
+fn http_request_order(matcher: Value) -> Value {
+    const ORDER: &[&str] = &["not", "method", "path", "pathParameters", "queryStringParameters", "headers", "cookies", "keepAlive", "secure", "body"];
+    match matcher {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by_key(|(k, _)| ORDER.iter().position(|o| o == k).unwrap_or(ORDER.len()));
+            Value::Object(entries.into_iter().collect())
+        }
+        other => other,
+    }
+}
+
+/// The frame of `slot`'s filter that shows the state at least as of `wanted`: the last one built, unless the state
+/// has moved on since. A connection that finds another one building waits for its frame instead of building its own.
+pub async fn shared_frame(state: &State, slot: &Slot, wanted: Generation) -> Arc<SharedFrame> {
+    let mut last = slot.last.lock().await;
+    if let Some(frame) = last.as_ref().filter(|frame| !wanted.newer_than(&frame.generation)) {
+        return frame.clone();
+    }
+    // read before the build: what changes during it is counted after, and built again
+    let generation = Generation::now(state);
+    let text = frame_text(&frame_for(state, slot.filter.as_ref()), false);
+    state.dashboard_frames.builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    state.dashboard_frames.openapi.lock().retain(|_, (owner, _)| owner.strong_count() > 0);
+    let frame = Arc::new(SharedFrame { generation, digest: digest(&text), text: text.into() });
+    *last = Some(frame.clone());
+    frame
+}
+
 /// Takes over `stream` for a dashboard upgrade request (`DashboardWebSocketHandler.channelRead`). Returns when the
 /// connection ends.
 pub async fn serve<S>(state: Arc<State>, request: &HttpRequest, mut stream: S)
@@ -1552,7 +1678,9 @@ where
     }
     let ws = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
     let (mut sink, mut source) = ws.split();
-    let mut filter: Option<Value> = None;
+    let mut slot = state.dashboard_frames.slot(None);
+    // the generation of the frame this connection last looked at, and the digest of the one it last sent
+    let mut seen: Option<Generation> = None;
     let mut last_sent: Option<u64> = None;
     let mut last_push = tokio::time::Instant::now() - THROTTLE;
     // When the next frame is due, if a change is waiting to be pushed. The first one follows the upgrade by 100 ms
@@ -1584,19 +1712,22 @@ where
             _ = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
                 due = None;
                 loop_free().await;
-                let text = frame_text(&frame_for(&state, filter.as_ref()), false);
-                let digest = digest(&text);
-                if last_sent != Some(digest) {
-                    if sink.send(Message::text(text)).await.is_err() {
+                let frame = shared_frame(&state, &slot, Generation::now(&state)).await;
+                seen = Some(frame.generation);
+                if last_sent != Some(frame.digest) {
+                    if sink.send(Message::Text(frame.text.clone())).await.is_err() {
                         break;
                     }
-                    last_sent = Some(digest);
+                    last_sent = Some(frame.digest);
                     last_push = tokio::time::Instant::now();
                 }
             }
             _ = log_changes.changed() => schedule!(),
             _ = store_changes.changed() => schedule!(),
-            _ = fallback.tick() => schedule!(),
+            // only what nobody announces: an expectation running out of time, a configuration change
+            _ = fallback.tick() => if seen.is_none_or(|seen| Generation::now(&state).newer_than(&seen)) {
+                schedule!()
+            },
             changed = closing.changed() => {
                 if changed.is_err() || *closing.borrow() {
                     break;
@@ -1607,11 +1738,13 @@ where
                 match incoming {
                     Some(Ok(Message::Text(text))) => match parse_filter(&state, &text) {
                         Ok(Some(request)) => {
-                            filter = if request.as_object().is_some_and(|o| o.is_empty()) { None } else { Some(request) };
-                            let text = frame_text(&frame_for(&state, filter.as_ref()), false);
-                            last_sent = Some(digest(&text));
+                            let filter = if request.as_object().is_some_and(|o| o.is_empty()) { None } else { Some(request) };
+                            slot = state.dashboard_frames.slot(filter);
+                            let frame = shared_frame(&state, &slot, Generation::now(&state)).await;
+                            seen = Some(frame.generation);
+                            last_sent = Some(frame.digest);
                             last_push = tokio::time::Instant::now();
-                            if sink.send(Message::text(text)).await.is_err() {
+                            if sink.send(Message::Text(frame.text.clone())).await.is_err() {
                                 break;
                             }
                         }
@@ -1682,8 +1815,84 @@ mod spec_cache_tests {
         let parsed = state.openapi_parses.parses();
         assert_eq!(parsed, 1, "the import parses its spec once, not once per operation");
         let first = frame_for(&state, None);
-        frame_for(&state, None);
+        let derived: Vec<usize> = state.dashboard_frames.openapi.lock().values().map(|(_, m)| Arc::as_ptr(m) as *const () as usize).collect();
+        assert!(!derived.is_empty());
+        let second = frame_for(&state, None);
         assert_eq!(state.openapi_parses.parses(), parsed, "a frame parses no spec the import parsed");
         assert!(first.to_string().contains("listPets"));
+        assert_eq!(first, second);
+        // each expectation's request matchers are derived from its spec once, not again for each frame
+        let again: Vec<usize> = state.dashboard_frames.openapi.lock().values().map(|(_, m)| Arc::as_ptr(m) as *const () as usize).collect();
+        assert_eq!(derived, again);
+    }
+}
+
+#[cfg(test)]
+mod shared_frame_tests {
+    use super::*;
+
+    fn put_expectation(state: &Arc<State>, body: Value) {
+        let request = crate::request::HttpRequest {
+            method: "PUT".into(),
+            path: "/mockserver/expectation".into(),
+            body: bytes::Bytes::from(body.to_string()),
+            ..Default::default()
+        };
+        assert_eq!(crate::control::route(state, &request).expect("the control plane answers").status, 201);
+    }
+
+    /// Open dashboards on an unchanged state cost nothing: a frame is built when the state moved on since the last
+    /// one for that filter, and connections with equal filters share it. Each connection built its own on every
+    /// change and on a one-second tick while idle, so N dashboards on a large state cost N full builds a second.
+    #[tokio::test]
+    async fn a_frame_is_built_once_per_state_and_filter() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        // what a connection holds while it is open
+        let (_log, _store) = (state.log.changes.subscribe(), state.store.changes.subscribe());
+        let (a, b) = (state.dashboard_frames.slot(None), state.dashboard_frames.slot(None));
+        let first = shared_frame(&state, &a, Generation::now(&state)).await;
+        let same = shared_frame(&state, &b, Generation::now(&state)).await;
+        assert!(Arc::ptr_eq(&first, &same), "equal filters share one frame");
+        assert_eq!(state.dashboard_frames.builds(), 1);
+        assert!(!Generation::now(&state).newer_than(&first.generation), "an unchanged state needs no frame");
+
+        put_expectation(&state, json!({"httpRequest": {"path": "/later"}, "httpResponse": {"body": "x"}}));
+        assert!(Generation::now(&state).newer_than(&first.generation));
+        let second = shared_frame(&state, &b, Generation::now(&state)).await;
+        assert!(second.text.contains("/later"));
+        shared_frame(&state, &a, Generation::now(&state)).await;
+        assert_eq!(state.dashboard_frames.builds(), 2, "a change is built once for both");
+
+        let other = state.dashboard_frames.slot(Some(json!({"path": "/other"})));
+        shared_frame(&state, &other, Generation::now(&state)).await;
+        assert_eq!(state.dashboard_frames.builds(), 3, "another filter has its own frame");
+    }
+
+    /// An expectation reaching its time to live is announced by nobody; the generation still moves, so an idle
+    /// dashboard drops it as it did when it rebuilt every second.
+    #[tokio::test]
+    async fn an_expectation_running_out_of_time_moves_the_generation() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let (_log, _store) = (state.log.changes.subscribe(), state.store.changes.subscribe());
+        state.clock.freeze(None);
+        put_expectation(&state, json!({"httpRequest": {"path": "/brief"}, "httpResponse": {}, "timeToLive": {"timeUnit": "SECONDS", "timeToLive": 5}}));
+        let slot = state.dashboard_frames.slot(None);
+        let frame = shared_frame(&state, &slot, Generation::now(&state)).await;
+        assert!(frame.text.contains("/brief"));
+        state.clock.advance(6_000).unwrap();
+        assert!(Generation::now(&state).newer_than(&frame.generation));
+        let expired = shared_frame(&state, &slot, Generation::now(&state)).await;
+        assert!(!expired.text.contains("activeExpectations\""), "{}", expired.text);
+    }
+
+    /// A slot lives as long as a connection holds it.
+    #[test]
+    fn slots_of_closed_connections_are_forgotten() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let slot = state.dashboard_frames.slot(Some(json!({"path": "/a"})));
+        assert!(Arc::ptr_eq(&slot, &state.dashboard_frames.slot(Some(json!({"path": "/a"})))));
+        drop(slot);
+        let _kept = state.dashboard_frames.slot(None);
+        assert_eq!(state.dashboard_frames.slots.lock().len(), 1);
     }
 }

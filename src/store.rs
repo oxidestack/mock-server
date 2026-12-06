@@ -1860,6 +1860,14 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         kept
     }
 
+    /// How many stored expectations [`Store::retrievable`] would leave out now: those that ran out of time or uses
+    /// since the last listing pruned them. Nothing announces an expectation reaching its time to live, so a reader
+    /// that watches [`Store::changes`] looks here to learn of it, without listing (and pruning) anything.
+    pub fn unretained(&self) -> usize {
+        let now = self.clock.now_millis();
+        self.view().list.iter().filter(|e| !e.retained(now)).count()
+    }
+
     /// `scheduleLazyRemoval`: drops what is neither live nor serving a request, queued to be logged.
     fn drop_lazily(&self, now: i64) {
         let exhausted = std::mem::take(&mut *self.exhausted_in_cluster.lock().unwrap());
