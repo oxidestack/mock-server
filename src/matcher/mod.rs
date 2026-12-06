@@ -1142,7 +1142,12 @@ impl RequestMatcher {
         if self.conditional.is_some() && !self.unsupported {
             return APPLICABLE - self.traced_context(request).len().min(APPLICABLE);
         }
-        if self.openapi.is_some() || self.unsupported || self.conditional.is_some() {
+        // Upstream does not re-evaluate an OpenAPI matcher here (it takes the fail-fast count), so what this pass meets
+        // (a schema that throws, a regex timeout) is not logged a second time.
+        if self.openapi.is_some() {
+            return APPLICABLE - string::unreported_regex_timeouts(|| self.differences(request)).len().min(APPLICABLE);
+        }
+        if self.unsupported || self.conditional.is_some() {
             return APPLICABLE - self.differences(request).len().min(APPLICABLE);
         }
         // Every field with a recorded difference counts, one that matched after failed comparisons included: the fields

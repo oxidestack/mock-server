@@ -466,11 +466,14 @@ pub fn validate(payload: Option<&str>, schema: Option<&Value>) -> Option<String>
     let Some(payload) = payload.filter(|p| !p.trim().is_empty()) else {
         return Some("payload is null or blank".into());
     };
-    let validator = match crate::matcher::string::validator(schema) {
-        Ok(v) => v,
-        Err(e) => return Some(format!("schema validation error: {e}")),
-    };
+    // `new JsonSchemaValidator(logger, schemaString)` accepts only text ending in `}`: an object's JSON.
+    if !schema.is_object() {
+        return Some("schema validation error: Schema must either be a path reference to a *.json file or a json string".into());
+    }
+    // networknt decides, unresolvable references included (`isValid` returns their exception's text); the
+    // `jsonschema` crate's build, which fails on such a reference, only serves fetched remote documents.
+    let validator = crate::matcher::string::validator(schema).ok();
     let instance = serde_json::from_str::<Value>(payload).unwrap_or_else(|_| Value::String(payload.to_string()));
-    let report = crate::schema::value_report(Some(&validator), schema, &instance);
+    let report = crate::schema::value_report(validator.as_ref(), schema, &instance);
     (!report.is_empty()).then_some(report)
 }

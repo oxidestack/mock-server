@@ -760,6 +760,11 @@ impl<'a, 'i> Run<'a, 'i> {
                     _ => Halt::Remote(reference.to_string()),
                 });
             }
+            // networknt reads a relative document of a schema without a base from the classpath, which has none.
+            None if base.is_empty() => {
+                let file = reference.split_once('#').map_or(reference, |(file, _)| file);
+                return Err(Halt::Failed(format!("SchemaException - java.io.FileNotFoundException: {file}")));
+            }
             None => return Err(Halt::Unresolved(reference.to_string())),
         };
         let _ = spec;
@@ -796,7 +801,8 @@ impl<'a, 'i> Run<'a, 'i> {
             }
             Some(anchor) => match self.index.get(&format!("{doc}#{anchor}")) {
                 Some(Target { node, base, spec }) => Ok(Sch { node, base: base.clone(), spec: *spec }),
-                None => Err(Halt::Unresolved(reference.to_string())),
+                // `InvalidSchemaRefException` names an anchor without its `#`, as it names a pointer.
+                None => Err(Halt::Unresolved(anchor.to_string())),
             },
         }
     }
