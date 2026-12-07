@@ -2676,7 +2676,7 @@ impl serde::Serialize for LoggedView<'_> {
         }
         if let Some(text) = logged_json_body_text(request, 1 + self.1) {
             // the text as it is: a number's text is what `serde_json` writes without a change
-            o.serialize_entry("body", &serde_json::Number::from_string_unchecked(text))?;
+            o.serialize_entry("body", &crate::model::exact_number(text))?;
         } else if let Some(body) = request_body_json(request, BodyForm::Logged) {
             o.serialize_entry("body", &bare(body))?;
         }

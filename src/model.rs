@@ -425,10 +425,18 @@ pub fn jackson_tree(v: &Value) -> Value {
     }
 }
 
-/// A JSON number printed with exactly this text. `serde_json`'s parser would rewrite `1.0E7` as `1.0e+7`, so this
-/// uses its doc-hidden `from_string_unchecked` (arbitrary-precision builds only); `text` must be a valid number.
+/// A JSON number printed with exactly this text. `serde_json`'s parser would rewrite `1.0E7` as `1.0e+7`, and since
+/// 1.0.157 it keeps its `from_string_unchecked` to its own tests; `text` must be a valid number.
 pub fn number(text: &str) -> Value {
-    Value::Number(serde_json::Number::from_string_unchecked(text.to_string()))
+    Value::Number(exact_number(text.to_string()))
+}
+
+/// [`number`]'s `serde_json::Number`.
+pub fn exact_number(text: String) -> serde_json::Number {
+    // SAFETY: built with `arbitrary_precision` (Cargo.toml), `serde_json::Number` is `struct Number { n: String }`,
+    // a single field, which is what its own `from_string_unchecked` fills. `transmute` refuses to compile if the sizes
+    // ever differ, and `exact_numbers_keep_their_text` checks the text survives.
+    unsafe { std::mem::transmute::<String, serde_json::Number>(text) }
 }
 
 /// A JSON value as MockServer echoes a body or schema it parsed: read into a `Map` (floats become `Double`),
@@ -720,5 +728,19 @@ mod tests {
         let tree = super::big_decimal_tree(&parsed);
         assert_eq!(crate::json::compact(&in_place), crate::json::compact(&tree));
         assert_eq!(in_place, tree);
+    }
+}
+
+#[cfg(test)]
+mod exact_number_tests {
+    /// A number made from its text prints and reads back as exactly that text, as Java writes a double.
+    #[test]
+    fn exact_numbers_keep_their_text() {
+        for text in ["1.0E7", "-2.5E-4", "0.1", "12345678901234567890123", "1.0"] {
+            let value = super::number(text);
+            assert_eq!(value.to_string(), text);
+            assert_eq!(value.as_number().map(serde_json::Number::as_str), Some(text));
+        }
+        assert_eq!(super::number("1.0E7").as_f64(), Some(1.0e7));
     }
 }

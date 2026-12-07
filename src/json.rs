@@ -66,7 +66,17 @@ impl JacksonFormatter {
     }
 }
 
+/// A number's text as Jackson writes the tree it read: the integer `-0` as `0` (an `IntNode`). Since 1.0.157
+/// `serde_json` keeps `-0` as that text rather than reading it as the integer 0.
+fn jackson_number_text(value: &str) -> &str {
+    if value == "-0" { "0" } else { value }
+}
+
 impl Formatter for JacksonFormatter {
+    fn write_number_str<W: ?Sized + io::Write>(&mut self, w: &mut W, value: &str) -> io::Result<()> {
+        w.write_all(jackson_number_text(value).as_bytes())
+    }
+
     fn begin_object<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
         self.depth += 1;
         self.push();
@@ -134,6 +144,10 @@ impl Formatter for JacksonFormatter {
 struct JacksonCompactFormatter;
 
 impl Formatter for JacksonCompactFormatter {
+    fn write_number_str<W: ?Sized + io::Write>(&mut self, w: &mut W, value: &str) -> io::Result<()> {
+        w.write_all(jackson_number_text(value).as_bytes())
+    }
+
     fn write_char_escape<W: ?Sized + io::Write>(&mut self, w: &mut W, escape: serde_json::ser::CharEscape) -> io::Result<()> {
         JacksonFormatter::default().write_char_escape(w, escape)
     }
