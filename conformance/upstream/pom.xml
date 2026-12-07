@@ -404,11 +404,13 @@
                         <logDir>${project.build.directory}/server-logs/${target}</logDir>
                         <!-- Upstream's opt-in test port band (PortFactory, docs/operations/build-system.md).
                              Ports a test picks with PortFactory.findFreePort() and then binds (PUT /mockserver/bind,
-                             new ClientAndServer(port)) come from explicit binds in this band, which macOS never hands
-                             out to bind(0), instead of from the ephemeral range every other process on the machine
-                             draws from. The same for every target; the stand-ins' own ports are retried instead. -->
+                             new ClientAndServer(port)) come from explicit binds in this band, instead of from the
+                             ephemeral range every other process on the machine draws from. The band ends below both
+                             Linux's ephemeral range (32768 up) and macOS's (49152 up): an outgoing connection takes
+                             its local port from there, and one inside the band could take a port between the pick
+                             and the bind. The same for every target; the stand-ins' own ports are retried instead. -->
                         <mockserver.testPortRangeStart>20000</mockserver.testPortRangeStart>
-                        <mockserver.testPortRangeEnd>40000</mockserver.testPortRangeEnd>
+                        <mockserver.testPortRangeEnd>32767</mockserver.testPortRangeEnd>
                     </systemPropertyVariables>
                     <!-- mockserver-netty's mockserver.nettyLeakDetectorArgLine: master's classes assert, through
                          NettyBufferLeaks, that the test JVM runs the build's paranoid leak detector. Here it tracks the
