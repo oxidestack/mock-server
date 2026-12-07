@@ -2467,6 +2467,28 @@ fn heap_exhausted() -> crate::recorded::Failure {
     crate::recorded::Failure::of("java.lang.OutOfMemoryError", "Java heap space", Vec::new(), &[])
 }
 
+/// `HttpState.retrieve`'s `OutOfMemoryError` catch: logged at ERROR as `retrieve response too large to build in
+/// memory`, answered 500 with its own text rather than the generic message.
+fn retrieve_heap_exhausted(state: &State, request: &HttpRequest) -> Reply {
+    let failure = heap_exhausted();
+    if crate::log::error_enabled(state) {
+        let trace = crate::log::throwable_text(&failure.classes, &failure.bean);
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Error, "retrieve response too large to build in memory for request:{}error:{}")
+            .correlation(correlation_of(request))
+            .args([crate::recorded::Arg::from(crate::recorded::logged(request)), "Java heap space".into()])
+            .throwable(&trace)
+            .throwable_bean(failure.bean.clone());
+        crate::log::error_with_throwable(state, &entry, Some(request), &trace);
+        state.log.message(entry);
+    }
+    retrieved_text(500, RETRIEVE_HEAP_EXHAUSTED_MESSAGE)
+}
+
+/// The text `HttpState.retrieve` answers an `OutOfMemoryError` with, for a heap that gave out (`Java heap space`).
+const RETRIEVE_HEAP_EXHAUSTED_MESSAGE: &str = "the retrieve response is too large to build in memory (java.lang.OutOfMemoryError: Java heap space); \
+to retrieve less send a request matcher that matches fewer requests, clear the log, or keep less in it (maxLogEntries, \
+maxEventLogSizeInBytes, maxLoggedBodyBytes); or give MockServer more memory";
+
 /// Expectations in canonical form, each naming its shared spec (if any) as [`crate::shared_spec::MARKER`], written by
 /// `write` with each spec written in once the rest is written ([`crate::shared_spec::Written`]); `None` when the whole
 /// would weigh more than `max` bytes as a Java `String`. A text holding a marker the specs do not account for (a
@@ -3251,7 +3273,7 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                     let write = |items: Vec<Value>| if items.is_empty() { "[]".to_string() } else { json::pretty_expectations_owned(Value::Array(items)) };
                     match listed_with_specs(listed, write, MAX_LISTED_EXPECTATIONS_BYTES) {
                         Some(body) => Reply::api_body(200, "application/json", body),
-                        None => return unexpected_failure(state, request, &heap_exhausted()),
+                        None => return retrieve_heap_exhausted(state, request),
                     }
                 }
                 ("JAVA", _) => {
@@ -3980,5 +4002,26 @@ mod dashboard_tests {
         let reply = serve("unmapped-fixture.webp", b"RIFFxxxxWEBP");
         assert_ne!(reply.status, 404);
         assert_eq!(header(&reply, "content-type"), Some("application/octet-stream"));
+    }
+}
+
+#[cfg(test)]
+mod retrieve_heap_tests {
+    use super::*;
+
+    /// A listing past the heap MockServer runs with is answered as `HttpState.retrieve` answers its
+    /// `OutOfMemoryError`: 500, its own text, not the generic message.
+    #[test]
+    fn a_retrieve_past_the_heap_is_answered_as_java_answers_it() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let request = HttpRequest { method: "PUT".into(), path: "/mockserver/retrieve".into(), ..Default::default() };
+        let reply = retrieve_heap_exhausted(&state, &request);
+        assert_eq!(reply.status, 500);
+        assert_eq!(reply.body.len(), 295, "the oracle's answer to the Stripe import's retrieve");
+        assert_eq!(
+            std::str::from_utf8(&reply.body).unwrap(),
+            "the retrieve response is too large to build in memory (java.lang.OutOfMemoryError: Java heap space); to retrieve less send a request matcher that matches fewer requests, clear the log, or keep less in it (maxLogEntries, maxEventLogSizeInBytes, maxLoggedBodyBytes); or give MockServer more memory"
+        );
+        assert_eq!(reply.default_content_type.as_deref(), Some("text/plain; charset=utf-8"));
     }
 }
