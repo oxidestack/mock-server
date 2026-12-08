@@ -393,11 +393,12 @@ export function filterExpectations(rows: readonly ExpectationFacts[], action: st
  * had stay where they are with their fresh content, the ones the server dropped stay marked `gone`, new ones go to the
  * end. `changes` counts the rows that came or went, for the "refresh" the panel offers.
  */
-export function holdExpectations(previous: readonly ExpectationFacts[], next: readonly ExpectationFacts[], hold: boolean): { rows: ExpectationFacts[]; changes: number } {
+export function holdExpectations(previous: readonly ExpectationFacts[], next: readonly ExpectationFacts[], hold: boolean, deleted: ReadonlySet<string> = new Set()): { rows: ExpectationFacts[]; changes: number } {
   if (!hold) return { rows: [...next], changes: 0 };
   const fresh = new Map(next.map((e) => [e.key, e]));
   const kept = new Set(previous.map((e) => e.key));
-  const rows = previous.map((e) => fresh.get(e.key) ?? { ...e, gone: true });
+  // rows the user deleted from here are not kept as "removed": they were meant to go
+  const rows = previous.flatMap((e) => (fresh.has(e.key) ? [fresh.get(e.key)!] : deleted.has(e.id) ? [] : [{ ...e, gone: true }]));
   const added = next.filter((e) => !kept.has(e.key));
   return { rows: [...rows, ...added], changes: rows.filter((e) => e.gone).length + added.length };
 }

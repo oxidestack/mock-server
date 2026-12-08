@@ -72,7 +72,8 @@ function held<T>(source: () => readonly Row[], hold: () => boolean, read: (row: 
   });
 }
 
-function PillChips(props: { pills: Pills }) {
+/** The GraphQL and trace pills; a copy button for the trace only where it is not inside a row's own button. */
+function PillChips(props: { pills: Pills; copyable?: boolean }) {
   return (
     <>
       <Show when={props.pills.operation !== undefined}>
@@ -83,9 +84,18 @@ function PillChips(props: { pills: Pills }) {
       </Show>
       <Show when={props.pills.traceId}>
         {(id) => (
-          <button type="button" class="chip chip-button" title={t('live.pill.trace', { value: props.pills.traceParent ?? '' })} onClick={() => copy(props.pills.traceParent ?? id())}>
-            {t('live.pill.traceShort', { id: id().slice(0, 8) })}
-          </button>
+          <Show
+            when={props.copyable}
+            fallback={
+              <span class="chip" title={t('live.pill.trace', { value: props.pills.traceParent ?? '' })}>
+                {t('live.pill.traceShort', { id: id().slice(0, 8) })}
+              </span>
+            }
+          >
+            <button type="button" class="chip chip-button" title={t('live.pill.trace', { value: props.pills.traceParent ?? '' })} onClick={() => copy(props.pills.traceParent ?? id())}>
+              {t('live.pill.traceShort', { id: id().slice(0, 8) })}
+            </button>
+          </Show>
         )}
       </Show>
     </>
@@ -114,7 +124,7 @@ function Entry(props: { entry: LogEntry; siblings: readonly LogEntry[]; base: st
         </span>{' '}
         <span class="colour-dot" style={{ background: props.entry.colour }} aria-hidden="true" />
         <span class="type">{props.entry.type}</span>
-        <PillChips pills={props.entry.pills} />
+        <PillChips pills={props.entry.pills} copyable />
         <Show when={props.entry.summary}>
           <span class="muted entry-summary">{props.entry.summary}</span>
         </Show>
@@ -233,12 +243,14 @@ export default function LiveView() {
   const [providerFilter, setProviderFilter] = createSignal('');
   const [playground, setPlayground] = createSignal<Record<string, unknown> | undefined>();
   let lastRelease = 0;
+  /** ids the user deleted from this panel: not kept as "removed" while rows are held */
+  const deletedHere = new Set<string>();
   const expectations = createMemo<ExpectationFacts[]>((previous) => {
     const fresh = data().activeExpectations.map(expectationFacts).filter((e): e is ExpectationFacts => e !== undefined);
     const release = released();
     const hold = holdingExpectations() && release === lastRelease;
     lastRelease = release;
-    const held = holdExpectations(previous ?? [], fresh, hold);
+    const held = holdExpectations(previous ?? [], fresh, hold, deletedHere);
     setHeldChanges(held.changes);
     return held.rows;
   }, []);
@@ -257,7 +269,11 @@ export default function LiveView() {
 
   const deleteExpectation = async (id: string) => {
     const answer = await call(feed.base, 'clear?type=expectations', { method: 'PUT', body: JSON.stringify({ id }) });
-    if (answer.status >= 200 && answer.status < 300) toast(t('live.expectation.deleted'), 'success');
+    if (answer.status >= 200 && answer.status < 300) {
+      toast(t('live.expectation.deleted'), 'success');
+      deletedHere.add(id);
+      setReleased((n) => n + 1);
+    }
     else toast(t('live.expectation.deleteFailed', { status: answer.status }), 'error');
   };
   /** The expectation as the server keeps it: fetched whole when the feed shortened it. */
@@ -297,8 +313,10 @@ export default function LiveView() {
     const failed = answers.filter((a) => a.status < 200 || a.status >= 300).length;
     if (failed === 0) toast(t('live.select.deleted', { count: ids.length }), 'success');
     else toast(t('live.select.partial', { failed, count: ids.length }), 'error');
+    for (const id of ids) deletedHere.add(id);
     setChosen(new Set<string>());
     setSelecting(false);
+    setReleased((n) => n + 1);
   };
 
   const requestRow = (facts: RequestFacts): JSX.Element => (

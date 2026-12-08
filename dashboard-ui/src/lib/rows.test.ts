@@ -183,5 +183,6 @@ describe('expectation filters and held rows', () => {
     expect(held.rows.map((e) => [e.key, e.gone === true])).toEqual([['a', false], ['b', true], ['c', false], ['d', false]]);
     expect(held.changes).toBe(2);
     expect(holdExpectations(rows, fresh, false)).toEqual({ rows: fresh, changes: 0 });
+    expect(holdExpectations(rows, fresh, true, new Set(['b'])).rows.map((e) => e.key)).toEqual(['a', 'c', 'd']);
   });
 });

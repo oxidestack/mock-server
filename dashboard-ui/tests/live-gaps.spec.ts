@@ -34,6 +34,21 @@ test('a GraphQL call carries its operation and trace pills, its full time and a 
   await expect(details.getByRole('button', { name: 'Copy JSON' }).first()).toBeVisible();
 });
 
+test('a body the feed cut short is loaded whole on request', async ({ page, ownServer }) => {
+  await put(ownServer.origin, 'expectation', { httpRequest: { path: '/big' }, httpResponse: { statusCode: 200 } });
+  await fetch(`${ownServer.origin}/big`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ blob: 'x'.repeat(100_000) }) });
+  await page.goto(`${ownServer.origin}/mockserver/dashboard/?lang=en#/dashboard`);
+  const logs = panel(page, 'Log messages');
+  await logs.getByRole('listitem').filter({ hasText: '/big' }).first().getByRole('button').click();
+  const details = logs.getByRole('region', { name: 'Details' });
+  const load = details.getByRole('button', { name: 'Load the whole body' }).first();
+  await expect(load).toBeVisible();
+  await expect(details).toContainText('characters');
+  const before = await details.getByRole('button', { name: 'Load the whole body' }).count();
+  await load.click();
+  await expect(details.getByRole('button', { name: 'Load the whole body' })).toHaveCount(before - 1);
+});
+
 test('a group links its related entries', async ({ page, ownServer }) => {
   await seedGraphql(ownServer.origin);
   await page.goto(`${ownServer.origin}/mockserver/dashboard/?lang=en#/dashboard`);
