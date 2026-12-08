@@ -10,6 +10,17 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 
+// The variables through which the server finds an LLM backend by itself (OLLAMA_HOST, a provider's API key). The
+// developer's own must not reach a test server: it would call the real provider, slowly and at their cost, and a
+// test would pass or fail with the network. A test that wants a backend passes it in `env`.
+const LLM_ENV = ['OLLAMA_HOST', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY'];
+
+function serverEnv(env: Record<string, string>): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of LLM_ENV) delete out[name];
+  return { ...out, ...env };
+}
+
 const DEFAULT_BIN = fileURLToPath(new URL('../../target/release/mock-server', import.meta.url));
 
 export interface MockServer {
@@ -120,7 +131,7 @@ export async function startServer(env: Record<string, string> = {}): Promise<Own
     async start() {
       child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
         cwd,
-        env: { ...process.env, ...env },
+        env: serverEnv(env),
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       await untilReady(origin, child);
