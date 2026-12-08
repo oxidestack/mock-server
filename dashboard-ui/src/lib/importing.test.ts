@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupProblems, importCall, MAX_PROBLEMS, readFormat, readImportAnswer } from './importing.ts';
+import { groupProblems, importCall, namedExamples, operationChoices, withoutOperationId, MAX_PROBLEMS, readFormat, readImportAnswer } from './importing.ts';
 
 const none = () => null;
 
@@ -63,5 +63,41 @@ describe('formats named by a link', () => {
     expect(readFormat('')).toBeUndefined();
     expect(readFormat(null)).toBeUndefined();
     expect(readFormat('toString')).toBeUndefined();
+  });
+});
+
+describe('OpenAPI named examples', () => {
+  const spec = JSON.stringify({
+    openapi: '3.0.3',
+    paths: {
+      '/pets': {
+        get: {
+          operationId: 'listPets',
+          responses: {
+            '200': { content: { 'application/json': { examples: { many: { value: [1, 2] }, none: { value: [] } } } } },
+            '404': { content: { 'application/json': { example: 'x' } } },
+          },
+        },
+        post: { operationId: 'addPet', responses: { '201': { description: 'ok' } } },
+        put: { responses: { '200': { description: 'ok' } } },
+      },
+      '/owners': { get: { operationId: 'listOwners', responses: { '200': { $ref: '#/components/responses/Owners' } } } },
+    },
+    components: { responses: { Owners: { content: { 'application/json': { examples: { one: { value: {} } } } } } } },
+  });
+  it('lists the named examples of each operation, through local references', () => {
+    expect(namedExamples(spec)).toEqual([
+      { operationId: 'listPets', method: 'GET', path: '/pets', examples: [{ name: 'many', status: '200' }, { name: 'none', status: '200' }] },
+      { operationId: 'listOwners', method: 'GET', path: '/owners', examples: [{ name: 'one', status: '200' }] },
+    ]);
+    expect(namedExamples('openapi: 3.0.3')).toEqual([]);
+    expect(withoutOperationId(spec)).toBe(1);
+  });
+  it('sends the picked example and the default response of every other operation', () => {
+    expect(operationChoices(spec, { listPets: 'none', listOwners: '' })).toEqual({ listPets: { statusCode: '200', exampleName: 'none' }, addPet: { statusCode: '201' }, listOwners: { statusCode: '200' } });
+    expect(operationChoices(spec, {})).toEqual({});
+    const call = importCall('openapi', spec, { operations: { listPets: { statusCode: '200', exampleName: 'many' } } });
+    expect(JSON.parse(call.body as string)[0].operationsAndResponses).toEqual({ listPets: { statusCode: '200', exampleName: 'many' } });
+    expect(JSON.parse(importCall('openapi', spec).body as string)[0].operationsAndResponses).toBeUndefined();
   });
 });

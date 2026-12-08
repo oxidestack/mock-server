@@ -36,6 +36,123 @@ export interface ImportOptions {
   redact?: boolean;
   /** recording: read the archive the server keeps on its disk instead of a body */
   fromDisk?: boolean;
+  /** OpenAPI: the response each operation answers with (`operationsAndResponses`); every other operation is left out */
+  operations?: Record<string, { statusCode?: string; exampleName?: string }>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// OpenAPI: named examples
+
+export interface ExampleOperation {
+  operationId: string;
+  method: string;
+  path: string;
+  /** a name's response status, in the order of the spec */
+  examples: { name: string; status: string }[];
+}
+
+type Json = Record<string, unknown>;
+const isJson = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** `node`, or what its local `$ref` (`#/components/…`) names. */
+function resolve(root: Json, node: unknown): unknown {
+  let at = node;
+  for (let hops = 0; isJson(at) && typeof at.$ref === 'string' && hops < 8; hops++) {
+    if (!at.$ref.startsWith('#/')) return undefined;
+    let next: unknown = root;
+    for (const token of at.$ref.slice(2).split('/')) next = isJson(next) ? next[token.replaceAll('~1', '/').replaceAll('~0', '~')] : undefined;
+    at = next;
+  }
+  return at;
+}
+
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+
+/**
+ * The operations of an inline JSON OpenAPI 3 spec, with the named examples (`examples` of a response's media type) each
+ * offers; only operations with an `operationId` and at least one named example. None for a spec that is not JSON.
+ */
+export function namedExamples(spec: string): ExampleOperation[] {
+  let root: unknown;
+  try {
+    root = JSON.parse(spec);
+  } catch {
+    return [];
+  }
+  if (!isJson(root) || !isJson(root.paths)) return [];
+  const out: ExampleOperation[] = [];
+  for (const [path, item] of Object.entries(root.paths)) {
+    const pathItem = resolve(root, item);
+    if (!isJson(pathItem)) continue;
+    for (const method of METHODS) {
+      const operation = pathItem[method];
+      if (!isJson(operation) || typeof operation.operationId !== 'string' || !isJson(operation.responses)) continue;
+      const examples: ExampleOperation['examples'] = [];
+      for (const [status, response] of Object.entries(operation.responses)) {
+        const resolved = resolve(root, response);
+        if (!isJson(resolved) || !isJson(resolved.content)) continue;
+        for (const media of Object.values(resolved.content)) {
+          const named = isJson(media) ? resolve(root, media.examples) : undefined;
+          if (isJson(named)) for (const name of Object.keys(named)) if (!examples.some((e) => e.name === name && e.status === status)) examples.push({ name, status });
+        }
+      }
+      if (examples.length > 0) out.push({ operationId: operation.operationId, method: method.toUpperCase(), path, examples });
+    }
+  }
+  return out;
+}
+
+/**
+ * `operationsAndResponses` for the examples picked (operation id to example name): the picked operations answer with
+ * their example and every other operation of the spec with its first success response, so none is left out. Empty when
+ * nothing is picked.
+ */
+export function operationChoices(spec: string, picked: Readonly<Record<string, string>>): Record<string, { statusCode?: string; exampleName?: string }> {
+  const names = Object.entries(picked).filter(([, name]) => name !== '');
+  if (names.length === 0) return {};
+  const out: Record<string, { statusCode?: string; exampleName?: string }> = {};
+  let root: unknown;
+  try {
+    root = JSON.parse(spec);
+  } catch {
+    return {};
+  }
+  if (isJson(root) && isJson(root.paths)) {
+    for (const item of Object.values(root.paths)) {
+      const pathItem = resolve(root as Json, item);
+      if (!isJson(pathItem)) continue;
+      for (const method of METHODS) {
+        const operation = pathItem[method];
+        if (!isJson(operation) || typeof operation.operationId !== 'string') continue;
+        // the server takes a response key for each operation it is told about: the first success, else the first listed
+        const keys = isJson(operation.responses) ? Object.keys(operation.responses) : [];
+        out[operation.operationId] = { statusCode: keys.find((k) => k.startsWith('2')) ?? keys[0] ?? '200' };
+      }
+    }
+  }
+  const offered = namedExamples(spec);
+  for (const [id, name] of names) {
+    const hit = offered.find((o) => o.operationId === id)?.examples.find((e) => e.name === name);
+    if (hit !== undefined) out[id] = { statusCode: hit.status, exampleName: hit.name };
+  }
+  return out;
+}
+
+/** How many operations of an inline JSON spec have no `operationId`: a spec with examples picked cannot name them, so they get no mock. */
+export function withoutOperationId(spec: string): number {
+  let root: unknown;
+  try {
+    root = JSON.parse(spec);
+  } catch {
+    return 0;
+  }
+  if (!isJson(root) || !isJson(root.paths)) return 0;
+  let count = 0;
+  for (const item of Object.values(root.paths)) {
+    const pathItem = resolve(root, item);
+    if (isJson(pathItem)) for (const method of METHODS) if (isJson(pathItem[method]) && typeof (pathItem[method] as Json).operationId !== 'string') count++;
+  }
+  return count;
 }
 
 export interface ImportCall {
@@ -65,7 +182,8 @@ export function importCall(format: Format, content: string | ArrayBuffer, option
       return { path: 'expectation', body: text, contentType: 'application/json' };
     case 'openapi': {
       const spec = options.url === true ? text.trim() : text;
-      return { path: 'openapi?includeLoadProblems=true', body: JSON.stringify([{ specUrlOrPayload: spec }]), contentType: 'application/json' };
+      const chosen = options.operations !== undefined && Object.keys(options.operations).length > 0 ? { operationsAndResponses: options.operations } : {};
+      return { path: 'openapi?includeLoadProblems=true', body: JSON.stringify([{ specUrlOrPayload: spec, ...chosen }]), contentType: 'application/json' };
     }
     case 'asyncapi':
       return { path: 'asyncapi', body: text, contentType: 'text/plain' };

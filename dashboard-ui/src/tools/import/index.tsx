@@ -2,12 +2,12 @@
 // what the server made of it: how many expectations, skipped recorded lines, lint warnings, the importers' warnings and
 // OpenAPI's load problems, or the server's error. Mocks shows it as a tab; Get Started and the live view open it as a
 // dialog.
-import { createSignal, For, lazy, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, For, lazy, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
 import { Dialog } from '../../kit/Dialog.tsx';
 import { toast } from '../../kit/toast.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
-import { type Format, FORMATS, groupProblems, importCall, type ImportResult, isBinary, MAX_PROBLEMS, readImportAnswer, takesImporterOptions, takesUrl } from '../../lib/importing.ts';
+import { type Format, FORMATS, groupProblems, importCall, type ImportResult, isBinary, MAX_PROBLEMS, namedExamples, operationChoices, readImportAnswer, takesImporterOptions, takesUrl, withoutOperationId } from '../../lib/importing.ts';
 import { call } from '../../shell/api.ts';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
@@ -28,6 +28,15 @@ export function ImportForm(props: { base: string; format?: Format; onEdit?: (id:
   const [busy, setBusy] = createSignal(false);
   const [result, setResult] = createSignal<ImportResult | undefined>();
   const [lint, setLint] = createSignal(false);
+  const [picked, setPicked] = createSignal<Record<string, string>>({});
+  // OpenAPI: the examples a spec names, from the pasted text or the chosen file, when it is JSON
+  const [fileText] = createResource(
+    () => (format() === 'openapi' && source() === 'file' ? file() : undefined),
+    (f) => f.text(),
+  );
+  const specText = () => (format() !== 'openapi' ? '' : source() === 'paste' ? text() : source() === 'file' ? (fileText() ?? '') : '');
+  const offered = createMemo(() => (specText().length > 2_000_000 ? [] : namedExamples(specText())));
+  const choices = () => operationChoices(specText(), picked());
 
   const chooseFormat = (next: Format) => {
     setFormat(next);
@@ -55,6 +64,7 @@ export function ImportForm(props: { base: string; format?: Format; onEdit?: (id:
         parameterize: parameterize(),
         redact: redact(),
         fromDisk,
+        operations: format() === 'openapi' && source() !== 'url' ? choices() : {},
       });
       const headers: Record<string, string> = {};
       if (request.contentType !== undefined) headers['content-type'] = request.contentType;
@@ -125,6 +135,31 @@ export function ImportForm(props: { base: string; format?: Format; onEdit?: (id:
           <span>{t('import.file')}</span>
           <input type="file" onChange={(e) => setFile(e.currentTarget.files?.[0])} />
         </label>
+      </Show>
+      <Show when={offered().length > 0}>
+        <fieldset class="mock-section">
+          <legend>{t('import.examples')}</legend>
+          <p class="muted">{t('import.examples.hint')}</p>
+          <For each={offered()}>
+            {(o) => (
+              <label class="field">
+                <span>
+                  <code>
+                    {o.method} {o.path}
+                  </code>{' '}
+                  <span class="muted">{o.operationId}</span>
+                </span>
+                <select value={picked()[o.operationId] ?? ''} onChange={(e) => setPicked((p) => ({ ...p, [o.operationId]: e.currentTarget.value }))}>
+                  <option value="">{t('import.examples.default')}</option>
+                  <For each={o.examples}>{(x) => <option value={x.name}>{t('import.examples.option', { name: x.name, status: x.status })}</option>}</For>
+                </select>
+              </label>
+            )}
+          </For>
+          <Show when={Object.keys(choices()).length > 0 && withoutOperationId(specText()) > 0}>
+            <p class="muted">{t('import.examples.noId', { count: withoutOperationId(specText()) })}</p>
+          </Show>
+        </fieldset>
       </Show>
       <Show when={format() === 'graphql'}>
         <label class="field">
