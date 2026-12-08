@@ -107,6 +107,90 @@ test('edits a registered scenario as JSON and shows it as code', async ({ page, 
   expect(stored.definition.maxRequests).toBe(7);
 });
 
+test('charts a total across running scenarios and the in-flight requests', async ({ page, ownServer }) => {
+  await seed(ownServer.origin);
+  await put(ownServer.origin, 'configuration', { metricsEnabled: true });
+  await put(ownServer.origin, 'loadScenario', scenario(ownServer.origin, 'tot-a', 60_000));
+  await put(ownServer.origin, 'loadScenario', scenario(ownServer.origin, 'tot-b', 60_000));
+  await open(page, ownServer.origin);
+  await page.getByRole('checkbox', { name: 'Select tot-a' }).check();
+  await page.getByRole('checkbox', { name: 'Select tot-b' }).check();
+  await page.getByRole('button', { name: 'Start 2 selected' }).click();
+  const total = page.getByRole('article', { name: 'All running scenarios' });
+  await expect(total).toBeVisible();
+  await expect(total.getByRole('img', { name: /Requests per second of all scenarios/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'In-flight requests' }).click();
+  await expect(total.getByRole('img', { name: /In-flight requests of all scenarios/ })).toBeVisible();
+  await expect(total.getByText(/in flight: \d/)).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Run of tot-a' }).getByRole('img', { name: /In-flight requests of tot-a/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'Virtual users' }).click();
+  await expect(total.getByText(/VUs: 2/)).toBeVisible({ timeout: 10_000 });
+  await put(ownServer.origin, 'loadScenario/stop', { all: true });
+});
+
+test('builds stages, pacing, a feeder, labels, captures and checks in the form, and shows Java', async ({ page, ownServer }) => {
+  await seed(ownServer.origin);
+  await open(page, ownServer.origin);
+  await page.getByRole('tab', { name: 'Create' }).click();
+  const form = page.getByRole('form', { name: 'Load scenario' });
+  await form.getByLabel('Name', { exact: true }).fill('full');
+  await form.locator('select:has(option[value="stages"])').selectOption('stages');
+  const stage1 = form.getByRole('group', { name: 'Stage 1' });
+  await stage1.getByLabel('Hold VUs').fill('2');
+  await stage1.getByLabel('Duration, ms').fill('1000');
+  await form.getByRole('button', { name: 'Add a stage' }).click();
+  const stage2 = form.getByRole('group', { name: 'Stage 2' });
+  await stage2.getByLabel('Kind').selectOption('RATE');
+  await stage2.getByLabel('Ramp').check();
+  await stage2.getByLabel('From, per second').fill('5');
+  await stage2.getByLabel('To, per second').fill('20');
+  await stage2.getByLabel('Curve').selectOption('EXPONENTIAL');
+  await stage2.getByLabel('Most users').fill('10');
+  await stage2.getByLabel('Duration, ms').fill('1000');
+  await form.getByLabel('How often an iteration may start').selectOption('CONSTANT_PACING');
+  await form.getByLabel('Milliseconds between starts').fill('500');
+  await form.getByLabel(/Give each iteration a row of test data/).check();
+  await form.getByLabel('Which row').selectOption('SEQUENTIAL');
+  await form.getByLabel('Rows').fill('sku\n42\n7');
+  await form.getByRole('button', { name: 'Add a label' }).click();
+  await form.getByRole('group', { name: 'Scenario labels' }).getByRole('textbox', { name: 'Label' }).fill('team');
+  await form.getByRole('group', { name: 'Scenario labels' }).getByRole('textbox', { name: 'Value' }).fill('qa');
+  const step = form.getByRole('group', { name: 'Step 1' });
+  await step.getByLabel('Path').fill('/ping');
+  await step.getByText('Name, labels, captures and checks').click();
+  await step.getByLabel('Step name').fill('ping');
+  await step.getByRole('button', { name: 'Add a capture' }).click();
+  await step.getByLabel('Variable').fill('token');
+  await step.getByRole('textbox', { name: 'JSONPath' }).fill('$.token');
+  await step.getByRole('button', { name: 'Add a check' }).click();
+  await step.getByLabel('Compared how').selectOption('EQUALS');
+  await step.getByRole('textbox', { name: 'With' }).fill('200');
+  await expect(page.locator('.perf-preview')).toContainText('"mode": "CONSTANT_PACING"');
+  await page.getByRole('tab', { name: 'Java' }).click();
+  await expect(page.locator('.perf-preview')).toContainText('HttpClient.newHttpClient()');
+  await expect(page.locator('.perf-preview')).toContainText(`${ownServer.origin}/mockserver/loadScenario`);
+  await expect(page.locator('.perf-preview')).toContainText('"strategy": "SEQUENTIAL"');
+  await form.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Run and watch' })).toHaveAttribute('aria-selected', 'true');
+  const stored = (await (await fetch(`${ownServer.origin}/mockserver/loadScenario/full`)).json()) as { definition: Record<string, unknown> };
+  expect(stored.definition).toMatchObject({
+    labels: { team: 'qa' },
+    pacing: { mode: 'CONSTANT_PACING', value: 500 },
+    feeder: { strategy: 'SEQUENTIAL', format: 'CSV', data: 'sku\n42\n7' },
+    profile: {
+      stages: [
+        { type: 'VU', vus: 2, durationMillis: 1000 },
+        { type: 'RATE', startRate: 5, endRate: 20, curve: 'EXPONENTIAL', maxVus: 10, durationMillis: 1000 },
+      ],
+    },
+  });
+  expect((stored.definition.steps as Record<string, unknown>[])[0]).toMatchObject({
+    name: 'ping',
+    captures: [{ name: 'token', source: 'BODY_JSONPATH', expression: '$.token' }],
+    checks: [{ source: 'STATUS', comparator: 'EQUALS', value: '200' }],
+  });
+});
+
 test('generates scenarios from an OpenAPI document and from the recording', async ({ page, ownServer }) => {
   await seed(ownServer.origin);
   await fetch(`${ownServer.origin}/ping`);

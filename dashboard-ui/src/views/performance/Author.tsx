@@ -1,25 +1,70 @@
-// Create or edit a load scenario: a form for the usual case (steps sent to one target, a load profile, thresholds), or
-// the whole definition as JSON for everything else (captures, checks, feeders, pacing, explicit stages). The code tab
-// shows the definition as the program or command that registers it. Load registers it; Load and run starts it too.
+// Create or edit a load scenario: a form for the fields of a definition (steps with their names, labels, captures and
+// checks, a load profile or explicit stages, pacing, a feeder, labels, thresholds), or the whole definition as JSON. The
+// code tab shows the definition as the program or command that registers it (nine forms, Java among them). Load
+// registers it; Load and run starts it too.
 import { createMemo, createSignal, For, Index, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
-import { asCurl, asJson, asProgram, REST_LANGUAGES, type RestLanguage } from '../../lib/codegen.ts';
+import { asCurl, asJavaCall, asJson, asProgram, REST_LANGUAGES, type RestLanguage } from '../../lib/codegen.ts';
 import {
+  blankCapture,
+  blankCheck,
   blankForm,
+  blankLabel,
+  blankStage,
   blankStep,
+  CAPTURE_SOURCES,
+  CHECK_COMPARATORS,
+  CHECK_SOURCES,
   COMPARATORS,
+  CURVES,
   definitionOf,
   ENGINES,
+  FEEDER_FORMATS,
+  FEEDER_STRATEGIES,
   formProblem,
+  type LabelForm,
   METHODS,
+  PACING_MODES,
   PROFILES,
   type ScenarioForm,
+  STAGE_TYPES,
   THRESHOLD_METRICS,
 } from '../../lib/load.ts';
 
 type Mode = 'form' | 'json';
-type Code = 'json' | 'curl' | RestLanguage;
-const CODES: readonly Code[] = ['json', 'curl', ...REST_LANGUAGES];
+type Code = 'json' | 'curl' | 'java' | RestLanguage;
+const CODES: readonly Code[] = ['json', 'curl', 'java', ...REST_LANGUAGES];
+
+const patchAt = <T,>(list: readonly T[], i: number, patch: Partial<T>): T[] => list.map((x, j) => (j === i ? { ...x, ...patch } : x));
+const without = <T,>(list: readonly T[], i: number): T[] => list.filter((_, j) => j !== i);
+
+/** Name and value rows: the labels of a scenario or of a step. */
+function Labels(props: { rows: readonly LabelForm[]; legend: string; onChange: (rows: LabelForm[]) => void }) {
+  return (
+    <div class="perf-labels" role="group" aria-label={props.legend}>
+      <Index each={props.rows}>
+        {(row, i) => (
+          <div class="filter-row">
+            <label class="field">
+              <span>{t('perf.label.name')}</span>
+              <input spellcheck={false} value={row().name} onInput={(e) => props.onChange(patchAt(props.rows, i, { name: e.currentTarget.value }))} />
+            </label>
+            <label class="field">
+              <span>{t('perf.label.value')}</span>
+              <input spellcheck={false} value={row().value} onInput={(e) => props.onChange(patchAt(props.rows, i, { value: e.currentTarget.value }))} />
+            </label>
+            <button type="button" class="link-button" aria-label={t('perf.label.remove', { n: i + 1 })} onClick={() => props.onChange(without(props.rows, i))}>
+              {t('perf.remove')}
+            </button>
+          </div>
+        )}
+      </Index>
+      <button type="button" class="button" onClick={() => props.onChange([...props.rows, blankLabel()])}>
+        {t('perf.label.add')}
+      </button>
+    </div>
+  );
+}
 
 export interface AuthorProps {
   base: string;
@@ -37,7 +82,7 @@ export function Author(props: AuthorProps) {
   const [code, setCode] = createSignal<Code>('json');
 
   const update = (patch: Partial<ScenarioForm>) => setForm((f) => ({ ...f, ...patch }));
-  const updateStep = (i: number, patch: Partial<ScenarioForm['steps'][number]>) => update({ steps: form().steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const updateStep = (i: number, patch: Partial<ScenarioForm['steps'][number]>) => update({ steps: patchAt(form().steps, i, patch) });
   const updateThreshold = (i: number, patch: Partial<ScenarioForm['thresholds'][number]>) =>
     update({ thresholds: form().thresholds.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
 
@@ -63,6 +108,7 @@ export function Author(props: AuthorProps) {
     const c = code();
     if (c === 'json') return asJson(value);
     if (c === 'curl') return asCurl(value, origin, 'loadScenario');
+    if (c === 'java') return asJavaCall(value, origin, 'loadScenario');
     return asProgram(c, value, origin, 'loadScenario');
   };
   const toJson = () => {
@@ -131,7 +177,8 @@ export function Author(props: AuthorProps) {
             </label>
             <Index each={form().steps}>
               {(step, i) => (
-                <div class="filter-row perf-step" role="group" aria-label={t('perf.step', { n: i + 1 })}>
+                <div class="perf-step-block" role="group" aria-label={t('perf.step', { n: i + 1 })}>
+                <div class="filter-row perf-step">
                   <label class="field">
                     <span>{t('perf.field.method')}</span>
                     <select value={step().method} onChange={(e) => updateStep(i, { method: e.currentTarget.value })}>
@@ -166,6 +213,84 @@ export function Author(props: AuthorProps) {
                     {t('perf.remove')}
                   </button>
                 </div>
+                <details class="perf-more">
+                  <summary>{t('perf.step.more')}</summary>
+                  <label class="field">
+                    <span>{t('perf.field.stepName')}</span>
+                    <input spellcheck={false} value={step().name} onInput={(e) => updateStep(i, { name: e.currentTarget.value })} />
+                  </label>
+                  <h4 class="section-title">{t('perf.labels')}</h4>
+                  <Labels rows={step().labels} legend={t('perf.step.labels', { n: i + 1 })} onChange={(rows) => updateStep(i, { labels: rows })} />
+                  <h4 class="section-title">{t('perf.captures')}</h4>
+                  <p class="muted">{t('perf.captures.hint')}</p>
+                  <Index each={step().captures}>
+                    {(c, k) => (
+                      <div class="filter-row" role="group" aria-label={t('perf.capture', { n: k + 1 })}>
+                        <label class="field">
+                          <span>{t('perf.capture.name')}</span>
+                          <input spellcheck={false} value={c().name} onInput={(e) => updateStep(i, { captures: patchAt(step().captures, k, { name: e.currentTarget.value }) })} />
+                        </label>
+                        <label class="field">
+                          <span>{t('perf.capture.source')}</span>
+                          <select value={c().source} onChange={(e) => updateStep(i, { captures: patchAt(step().captures, k, { source: e.currentTarget.value }) })}>
+                            <For each={CAPTURE_SOURCES}>{(src) => <option value={src}>{t(`perf.capture.source.${src}`)}</option>}</For>
+                          </select>
+                        </label>
+                        <label class="field field-grow">
+                          <span>{t(`perf.capture.expression.${c().source}`)}</span>
+                          <input spellcheck={false} value={c().expression} onInput={(e) => updateStep(i, { captures: patchAt(step().captures, k, { expression: e.currentTarget.value }) })} />
+                        </label>
+                        <label class="field">
+                          <span>{t('perf.capture.default')}</span>
+                          <input spellcheck={false} value={c().defaultValue} onInput={(e) => updateStep(i, { captures: patchAt(step().captures, k, { defaultValue: e.currentTarget.value }) })} />
+                        </label>
+                        <button type="button" class="link-button" aria-label={t('perf.capture.remove', { n: k + 1 })} onClick={() => updateStep(i, { captures: without(step().captures, k) })}>
+                          {t('perf.remove')}
+                        </button>
+                      </div>
+                    )}
+                  </Index>
+                  <button type="button" class="button" onClick={() => updateStep(i, { captures: [...step().captures, blankCapture()] })}>
+                    {t('perf.capture.add')}
+                  </button>
+                  <h4 class="section-title">{t('perf.checks')}</h4>
+                  <p class="muted">{t('perf.checks.hint')}</p>
+                  <Index each={step().checks}>
+                    {(c, k) => (
+                      <div class="filter-row" role="group" aria-label={t('perf.check', { n: k + 1 })}>
+                        <label class="field">
+                          <span>{t('perf.check.source')}</span>
+                          <select value={c().source} onChange={(e) => updateStep(i, { checks: patchAt(step().checks, k, { source: e.currentTarget.value }) })}>
+                            <For each={CHECK_SOURCES}>{(src) => <option value={src}>{t(`perf.check.source.${src}`)}</option>}</For>
+                          </select>
+                        </label>
+                        <Show when={c().source !== 'STATUS'}>
+                          <label class="field">
+                            <span>{t(`perf.check.detail.${c().source}`)}</span>
+                            <input spellcheck={false} value={c().detail} onInput={(e) => updateStep(i, { checks: patchAt(step().checks, k, { detail: e.currentTarget.value }) })} />
+                          </label>
+                        </Show>
+                        <label class="field">
+                          <span>{t('perf.check.comparator')}</span>
+                          <select value={c().comparator} onChange={(e) => updateStep(i, { checks: patchAt(step().checks, k, { comparator: e.currentTarget.value }) })}>
+                            <For each={CHECK_COMPARATORS}>{(cmp) => <option value={cmp}>{t(`perf.check.comparator.${cmp}`)}</option>}</For>
+                          </select>
+                        </label>
+                        <label class="field">
+                          <span>{t('perf.check.value')}</span>
+                          <input spellcheck={false} value={c().value} onInput={(e) => updateStep(i, { checks: patchAt(step().checks, k, { value: e.currentTarget.value }) })} />
+                        </label>
+                        <button type="button" class="link-button" aria-label={t('perf.check.remove', { n: k + 1 })} onClick={() => updateStep(i, { checks: without(step().checks, k) })}>
+                          {t('perf.remove')}
+                        </button>
+                      </div>
+                    )}
+                  </Index>
+                  <button type="button" class="button" onClick={() => updateStep(i, { checks: [...step().checks, blankCheck()] })}>
+                    {t('perf.check.add')}
+                  </button>
+                </details>
+                </div>
               )}
             </Index>
             <button type="button" class="button" onClick={() => update({ steps: [...form().steps, blankStep()] })}>
@@ -181,6 +306,7 @@ export function Author(props: AuthorProps) {
                   <For each={PROFILES}>{(p) => <option value={p}>{t(`perf.profile.${p}`)}</option>}</For>
                 </select>
               </label>
+              <Show when={form().profile !== 'stages'}>
               <Show when={form().profile === 'ramp' || form().profile === 'spike' || form().profile === 'stairs'}>
                 <label class="field">
                   <span>{t(`perf.level.from.${form().profile}`)}</span>
@@ -195,6 +321,7 @@ export function Author(props: AuthorProps) {
                 <span>{t('perf.field.duration')}</span>
                 <input inputMode="numeric" value={form().durationMs} onInput={(e) => update({ durationMs: e.currentTarget.value })} />
               </label>
+              </Show>
               <label class="field">
                 <span>{t('perf.field.maxRequests')}</span>
                 <input inputMode="numeric" value={form().maxRequests} placeholder={t('perf.field.unlimited')} onInput={(e) => update({ maxRequests: e.currentTarget.value })} />
@@ -205,6 +332,111 @@ export function Author(props: AuthorProps) {
               </label>
             </div>
             <p class="muted">{t(`perf.profile.${form().profile}.hint`)}</p>
+            <Show when={form().profile === 'stages'}>
+              <Index each={form().stages}>
+                {(st, i) => (
+                  <div class="filter-row" role="group" aria-label={t('perf.stage.group', { n: i + 1 })}>
+                    <label class="field">
+                      <span>{t('perf.stage.type')}</span>
+                      <select value={st().type} onChange={(e) => update({ stages: patchAt(form().stages, i, { type: e.currentTarget.value }) })}>
+                        <For each={STAGE_TYPES}>{(type) => <option value={type}>{t(`perf.stage.type.${type}`)}</option>}</For>
+                      </select>
+                    </label>
+                    <Show when={st().type !== 'PAUSE'}>
+                      <label class="field-inline">
+                        <input type="checkbox" checked={st().ramp} onChange={(e) => update({ stages: patchAt(form().stages, i, { ramp: e.currentTarget.checked }) })} />
+                        {t('perf.stage.ramp')}
+                      </label>
+                      <Show when={st().ramp}>
+                        <label class="field">
+                          <span>{t(`perf.stage.from.${st().type}`)}</span>
+                          <input inputMode="decimal" value={st().from} onInput={(e) => update({ stages: patchAt(form().stages, i, { from: e.currentTarget.value }) })} />
+                        </label>
+                      </Show>
+                      <label class="field">
+                        <span>{t(`perf.stage.${st().ramp ? 'to' : 'level'}.${st().type}`)}</span>
+                        <input inputMode="decimal" value={st().value} onInput={(e) => update({ stages: patchAt(form().stages, i, { value: e.currentTarget.value }) })} />
+                      </label>
+                      <Show when={st().ramp}>
+                        <label class="field">
+                          <span>{t('perf.stage.curve')}</span>
+                          <select value={st().curve} onChange={(e) => update({ stages: patchAt(form().stages, i, { curve: e.currentTarget.value }) })}>
+                            <For each={CURVES}>{(c) => <option value={c}>{t(`perf.curve.${c}`)}</option>}</For>
+                          </select>
+                        </label>
+                      </Show>
+                      <Show when={st().type === 'RATE'}>
+                        <label class="field">
+                          <span>{t('perf.stage.maxVus')}</span>
+                          <input inputMode="numeric" value={st().maxVus} placeholder={t('perf.field.serverLimit')} onInput={(e) => update({ stages: patchAt(form().stages, i, { maxVus: e.currentTarget.value }) })} />
+                        </label>
+                      </Show>
+                    </Show>
+                    <label class="field">
+                      <span>{t('perf.field.duration')}</span>
+                      <input inputMode="numeric" value={st().durationMs} onInput={(e) => update({ stages: patchAt(form().stages, i, { durationMs: e.currentTarget.value }) })} />
+                    </label>
+                    <button type="button" class="link-button" aria-label={t('perf.stage.remove', { n: i + 1 })} onClick={() => update({ stages: without(form().stages, i) })}>
+                      {t('perf.remove')}
+                    </button>
+                  </div>
+                )}
+              </Index>
+              <button type="button" class="button" onClick={() => update({ stages: [...form().stages, blankStage()] })}>
+                {t('perf.stage.add')}
+              </button>
+            </Show>
+          </section>
+          <section class="mock-section" aria-label={t('perf.pacing')}>
+            <h3 class="section-title">{t('perf.pacing')}</h3>
+            <div class="filter-row">
+              <label class="field">
+                <span>{t('perf.pacing.mode')}</span>
+                <select value={form().pacingMode} onChange={(e) => update({ pacingMode: e.currentTarget.value })}>
+                  <For each={PACING_MODES}>{(m) => <option value={m}>{t(`perf.pacing.mode.${m}`)}</option>}</For>
+                </select>
+              </label>
+              <Show when={form().pacingMode !== 'NONE'}>
+                <label class="field">
+                  <span>{t(`perf.pacing.value.${form().pacingMode}`)}</span>
+                  <input inputMode="decimal" value={form().pacingValue} onInput={(e) => update({ pacingValue: e.currentTarget.value })} />
+                </label>
+              </Show>
+            </div>
+            <p class="muted">{t('perf.pacing.hint')}</p>
+          </section>
+          <section class="mock-section" aria-label={t('perf.feeder')}>
+            <h3 class="section-title">{t('perf.feeder')}</h3>
+            <label class="field-inline">
+              <input type="checkbox" checked={form().feeder} onChange={(e) => update({ feeder: e.currentTarget.checked })} />
+              {t('perf.feeder.use')}
+            </label>
+            <Show when={form().feeder}>
+              <div class="filter-row">
+                <label class="field">
+                  <span>{t('perf.feeder.strategy')}</span>
+                  <select value={form().feederStrategy} onChange={(e) => update({ feederStrategy: e.currentTarget.value })}>
+                    <For each={FEEDER_STRATEGIES}>{(x) => <option value={x}>{t(`perf.feeder.strategy.${x}`)}</option>}</For>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>{t('perf.feeder.format')}</span>
+                  <select value={form().feederFormat} onChange={(e) => update({ feederFormat: e.currentTarget.value })}>
+                    <For each={FEEDER_FORMATS}>{(x) => <option value={x}>{x}</option>}</For>
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                <span>{t('perf.feeder.data')}</span>
+                <textarea class="perf-json" rows={5} spellcheck={false} value={form().feederData} onInput={(e) => update({ feederData: e.currentTarget.value })} />
+                <span class="muted">{t(`perf.feeder.hint.${form().feederFormat}`)}</span>
+              </label>
+            </Show>
+          </section>
+          <section class="mock-section" aria-label={t('perf.labels')}>
+            <h3 class="section-title">{t('perf.labels')}</h3>
+            <p class="muted">{t('perf.labels.hint')}</p>
+            <Labels rows={form().labels} legend={t('perf.labels.scenario')} onChange={(rows) => update({ labels: rows })} />
           </section>
           <section class="mock-section" aria-label={t('perf.thresholds')}>
             <h3 class="section-title">{t('perf.thresholds')}</h3>

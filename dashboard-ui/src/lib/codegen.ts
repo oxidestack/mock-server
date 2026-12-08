@@ -292,3 +292,44 @@ export function asProgram(language: RestLanguage, expectation: unknown, origin: 
 export function asCall(language: RestLanguage, body: unknown, origin: string, path: string, name: string, readsJson: boolean): string {
   return REST_WRITERS[language](asJson(body), `${origin.replace(/\/$/, '')}/mockserver/${path}`, name, readsJson);
 }
+
+/** A Java text block's content: backslashes doubled and any run of three quotes broken, so it reads back as `text`. */
+export function javaTextBlock(text: string): string {
+  return text.replaceAll('\\', '\\\\').replaceAll('"""', '""\\"');
+}
+
+/**
+ * A Java program (JDK 15 or later, standard library only) that sends `body` with `PUT <origin>/mockserver/<path>`,
+ * the JSON held in a text block called `name`.
+ */
+export function asJavaCall(body: unknown, origin: string, path: string, name = 'definition'): string {
+  const url = `${origin.replace(/\/$/, '')}/mockserver/${path}`;
+  const indented = javaTextBlock(asJson(body))
+    .split('\n')
+    .map((line) => (line === '' ? line : `        ${line}`))
+    .join('\n');
+  return [
+    '// Java 15 or later, standard library only.',
+    'import java.net.URI;',
+    'import java.net.http.HttpClient;',
+    'import java.net.http.HttpRequest;',
+    'import java.net.http.HttpResponse;',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) throws Exception {',
+    `        String ${name} = """`,
+    indented,
+    '            """;',
+    '',
+    '        HttpRequest request = HttpRequest.newBuilder()',
+    `            .uri(URI.create(${javaString(url)}))`,
+    '            .header("Content-Type", "application/json")',
+    `            .PUT(HttpRequest.BodyPublishers.ofString(${name}))`,
+    '            .build();',
+    '        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());',
+    '        System.out.println(response.statusCode() + " " + response.body());',
+    '    }',
+    '}',
+    '',
+  ].join('\n');
+}

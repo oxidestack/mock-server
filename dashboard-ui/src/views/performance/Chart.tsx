@@ -4,12 +4,13 @@ import { createMemo, For } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import type { Sample } from '../../lib/load.ts';
 
-export type Metric = 'rps' | 'vus' | 'latency' | 'errorPct';
-export const METRICS: readonly Metric[] = ['rps', 'vus', 'latency', 'errorPct'];
+export type Metric = 'rps' | 'vus' | 'inflight' | 'latency' | 'errorPct';
+export const METRICS: readonly Metric[] = ['rps', 'vus', 'inflight', 'latency', 'errorPct'];
 
 const SERIES: Readonly<Record<Metric, readonly (keyof Sample)[]>> = {
   rps: ['rps'],
   vus: ['vus'],
+  inflight: ['inflight'],
   latency: ['p50', 'p95', 'p99'],
   errorPct: ['errorPct'],
 };

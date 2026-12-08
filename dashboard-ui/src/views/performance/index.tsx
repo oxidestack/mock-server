@@ -13,6 +13,7 @@ import {
   editableDefinition,
   errorRate,
   hasRun,
+  inflightByScenario,
   isActive,
   type LoadStatus,
   namesBody,
@@ -22,7 +23,9 @@ import {
   type Sample,
   sampleOf,
   scenarioPath,
+  totalSample,
 } from '../../lib/load.ts';
+import { parsePrometheus } from '../../lib/prometheus.ts';
 import { readableError } from '../../lib/serverError.ts';
 import { type Answer, call, json, poll } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
@@ -48,6 +51,9 @@ export default function Performance() {
   const [enabled, setEnabled] = createSignal<boolean | undefined>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [samples, setSamples] = createSignal<ReadonlyMap<string, Sample[]>>(new Map());
+  const [totals, setTotals] = createSignal<Sample[]>([]);
+  /** whether the server's metrics answered, which the in-flight series needs */
+  const [inflightOn, setInflightOn] = createSignal(true);
   const [metric, setMetric] = createSignal<Metric>('rps');
   const [tab, setTab] = createSignal<Tab>('run');
   const [editing, setEditing] = createSignal<{ text: string } | undefined>();
@@ -70,8 +76,15 @@ export default function Performance() {
       return;
     }
     setFailed(false);
+    let inflight = new Map<string, number>();
+    if (list.some(isActive)) {
+      const metrics = await call(feed.base, 'metrics');
+      setInflightOn(metrics.status === 200);
+      if (metrics.status === 200) inflight = inflightByScenario(parsePrometheus(metrics.text));
+    }
     const at = Date.now();
     const wasActive = new Set(active().map((s) => s.name));
+    const parts: { sample: Sample; status: LoadStatus }[] = [];
     setSamples((before) => {
       const next = new Map<string, Sample[]>();
       for (const s of list) {
@@ -80,12 +93,15 @@ export default function Performance() {
         const sameRun = prev?.runId === s.runId;
         const series = sameRun ? (before.get(s.name) ?? []) : [];
         if (isActive(s)) {
-          next.set(s.name, appendSample(series, sampleOf(sameRun ? prev : undefined, s, at)));
+          const sample = sampleOf(sameRun ? prev : undefined, s, at, inflight.get(s.name) ?? 0);
+          parts.push({ sample, status: s });
+          next.set(s.name, appendSample(series, sample));
           last.set(s.name, { at, sent: s.requestsSent ?? 0, runId: s.runId });
         } else if (series.length > 0) next.set(s.name, series);
       }
       return next;
     });
+    setTotals((before) => (parts.length === 0 ? [] : appendSample(before, totalSample(parts, at))));
     setFinished((before) => {
       const next = new Set([...before].filter((name) => list.some((s) => s.name === name && !isActive(s))));
       for (const s of list) if (wasActive.has(s.name) && !isActive(s)) next.add(s.name);
@@ -408,6 +424,17 @@ export default function Performance() {
               </For>
             </div>
           </Show>
+          <Show when={active().length > 1 && totals().length > 0}>
+            <article class="perf-card" aria-label={t('perf.totalCard')}>
+              <header class="perf-card-head">
+                <h3 class="section-title">{t('perf.total', { count: active().length })}</h3>
+              </header>
+              <Chart samples={totals()} metric={metric()} label={t('perf.chart.label', { name: t('perf.totalName'), metric: t(`perf.chart.${metric()}`) })} />
+              <Show when={metric() === 'inflight' && !inflightOn()}>
+                <p class="muted">{t('perf.chart.inflightOff')}</p>
+              </Show>
+            </article>
+          </Show>
           <For each={active()}>
             {(s) => {
               const live = () => scenarios().find((x) => x.name === s.name) ?? s;
@@ -432,6 +459,9 @@ export default function Performance() {
                   <Figures s={live()} />
                   <Thresholds s={live()} />
                   <Chart samples={samples().get(s.name) ?? []} metric={metric()} label={t('perf.chart.label', { name: s.name, metric: t(`perf.chart.${metric()}`) })} />
+                  <Show when={metric() === 'inflight' && !inflightOn() && active().length === 1}>
+                    <p class="muted">{t('perf.chart.inflightOff')}</p>
+                  </Show>
                 </article>
               );
             }}

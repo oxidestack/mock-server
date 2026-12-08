@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asCurl, asJava, asProgram, REST_LANGUAGES } from './codegen.ts';
+import { asCurl, asJava, asJavaCall, asProgram, REST_LANGUAGES } from './codegen.ts';
 
 const expectation = {
   httpRequest: { method: 'GET', path: '/a "b"', headers: { 'X-Id': ['1', '2'] }, body: { type: 'JSON', json: { q: 1 } } },
@@ -66,5 +66,21 @@ describe('expectations as programs over the REST API', () => {
     const ruby = asProgram('ruby', { a: 1, JSON: 2 }, origin);
     expect(ruby).toContain("JSON.parse(<<~'JSON')");
     expect(asProgram('ruby', { a: '\nJSON\n' }, origin)).toContain("<<~'JSON'");
+  });
+});
+
+describe('a body as a Java program over the REST API', () => {
+  it('puts the body in a text block that reads back as the JSON', () => {
+    const body = { name: 'x', note: 'a "q" \\ b\n"""' };
+    const code = asJavaCall(body, 'http://h:1080/', 'loadScenario');
+    expect(code).toContain('URI.create("http://h:1080/mockserver/loadScenario")');
+    const block = code.slice(code.indexOf('"""\n') + 4, code.indexOf('            """;'));
+    const text = block
+      .split('\n')
+      .map((line) => line.replace(/^ {8}/, ''))
+      .join('\n')
+      .replaceAll('""\\"', '"""')
+      .replaceAll('\\\\', '\\');
+    expect(JSON.parse(text)).toEqual(body);
   });
 });
