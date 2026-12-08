@@ -3236,7 +3236,9 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
     let port = Some(state.first_port());
     let log_entries =|scope: crate::recorded::EntryScope| {
         let filter = matcher.as_ref().unwrap_or(&any);
-        let entries = expectation_filter.page(state.log.log_entries(scope, |r| filter.matches(r, Mode::ControlPlane), |d| admits_definition(d, filter), port, &state.config));
+        // an unfiltered read admits every definition without reading it
+        let definitions = (!unfiltered).then_some(|d: &Value| definition_matches_filter(d, filter));
+        let entries = expectation_filter.page(state.log.log_entries_as(scope, |r| filter.matches(r, Mode::ControlPlane), definitions, port, &state.config));
         if let Some(failure) = unwritable_log_entries(state, request, &entries) {
             return failure;
         }

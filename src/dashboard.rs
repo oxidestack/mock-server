@@ -184,27 +184,37 @@ impl DescriptionProcessor {
         self.description_with_id(object, None)
     }
 
+    /// `description(object, id)` of an OpenAPI definition naming `spec`: its file name when `spec` is a URL, else the
+    /// spec's model as `model` gives it (`None`: the spec does not load).
+    fn spec_description(self: &Rc<Self>, definition: &Value, id: Option<&str>, spec: &str, model: impl FnOnce(&str) -> Option<Value>) -> Option<Description> {
+        let id_message = id.filter(|i| !i.trim().is_empty()).map(|i| format!("{i}: ")).unwrap_or_default();
+        let operation_id = definition.get("operationId").and_then(Value::as_str).filter(|o| !o.trim().is_empty()).unwrap_or_default();
+        let spec = spec.trim();
+        if crate::openapi::is_spec_url(spec) {
+            let name = spec.rsplit_once('/').map(|(_, n)| n).unwrap_or("");
+            let description = Description::request(format!("{id_message}{name}"), operation_id.to_string(), self, true);
+            self.max_open_api.set(self.max_open_api.get().max(description.length()));
+            Some(description)
+        } else {
+            let object = model(spec)?;
+            let description = Description::Object { first: format!("{id_message}spec "), object, second: operation_id.to_string(), processor: self.clone() };
+            self.max_open_api_object.set(self.max_open_api_object.get().max(description.length()));
+            Some(description)
+        }
+    }
+
     /// `description(object, id)`: `None` for anything that is neither a request, an OpenAPI definition nor a log
     /// entry.
     pub fn description_with_id(self: &Rc<Self>, object: Described<'_>, id: Option<&str>) -> Option<Description> {
         let id_message = id.filter(|i| !i.trim().is_empty()).map(|i| format!("{i}: ")).unwrap_or_default();
         match object {
             Described::Definition(definition) if definition.get("specUrlOrPayload").is_some() => {
-                let operation_id = definition.get("operationId").and_then(Value::as_str).filter(|o| !o.trim().is_empty()).unwrap_or_default();
                 let spec = crate::shared_spec::resolved_text(&definition["specUrlOrPayload"]).unwrap_or_default();
-                let spec = spec.trim();
-                if crate::openapi::is_spec_url(spec) {
-                    let name = spec.rsplit_once('/').map(|(_, n)| n).unwrap_or("");
-                    let description = Description::request(format!("{id_message}{name}"), operation_id.to_string(), self, true);
-                    self.max_open_api.set(self.max_open_api.get().max(description.length()));
-                    Some(description)
-                } else {
-                    let object = sort_model(crate::openapi::load(spec).ok()?, None);
-                    let description =
-                        Description::Object { first: format!("{id_message}spec "), object, second: operation_id.to_string(), processor: self.clone() };
-                    self.max_open_api_object.set(self.max_open_api_object.get().max(description.length()));
-                    Some(description)
-                }
+                self.spec_description(definition, id, &spec, |spec| {
+                    #[cfg(test)]
+                    crate::shared_spec::TREES.with(|t| t.set(t.get() + 1));
+                    Some(sort_model(crate::openapi::load(spec).ok()?, None))
+                })
             }
             Described::Definition(definition) if is_plain_request(definition) => {
                 let method = nottable_value(definition.get("method"));
@@ -1027,14 +1037,19 @@ pub fn build_frame_with(entries: Vec<DashEntry>, expectations: Vec<ActiveExpecta
 /// [`build_frame_with`] whose log messages and rows `budget` bounds (`populateLogSections`); the frame says when it
 /// left some out (`frameLimitReached`, `logMessagesLimitReached`).
 pub fn build_frame_within(entries: Vec<DashEntry>, expectations: Vec<ActiveExpectation>, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Value {
-    let active = Active { total: expectations.len(), include_llm: expectations.iter().any(|e| mocks_llm(&e.value)), shown: expectations };
-    build_frame_from(entries, active, redact_secrets_in_log, budget)
+    let active = Active { total: expectations.len(), include_llm: expectations.iter().any(|e| mocks_llm(&e.value)), shown: expectations, renders: Vec::new() };
+    let frame = build_frame_from(entries, active, redact_secrets_in_log, budget);
+    debug_assert!(frame.inserts.is_empty());
+    frame.value
 }
 
 /// The expectations a frame's panel draws on: every one the filter retrieved is counted in `total` and asked for
 /// `include_llm`, but only the first [`ITEM_LIMIT`] of `shown` are shown.
 struct Active {
     shown: Vec<ActiveExpectation>,
+    /// What the frame writes for the spec each of `shown` names, when it holds that spec once ([`frame_for`]); rows
+    /// past its end have none.
+    renders: Vec<Option<Arc<SpecRender>>>,
     total: usize,
     include_llm: bool,
 }
@@ -1045,9 +1060,10 @@ fn mocks_llm(expectation: &Value) -> bool {
 }
 
 /// [`build_frame_within`] of `entries` (newest first) and `active`.
-fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Value {
+fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Frame {
     // Over every expectation the filter retrieved, not the capped page.
-    let Active { shown: expectations, total: active_total, include_llm: active_include_llm } = active;
+    let Active { shown: expectations, renders, total: active_total, include_llm: active_include_llm } = active;
+    let mut inserts: Vec<Insert> = Vec::new();
     let active_processor = DescriptionProcessor::new();
     let log_processor = DescriptionProcessor::new();
     let recorded_processor = DescriptionProcessor::new();
@@ -1055,12 +1071,30 @@ fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active
 
     let active: Vec<Item> = expectations
         .into_iter()
+        .zip(renders.into_iter().map(Some).chain(std::iter::repeat(None)))
         .take(ITEM_LIMIT)
-        .map(|mut e| {
+        .map(|(mut e, render)| {
             // `activeExpectationValue`: long bodies cut; the dashboard loads the whole expectation by id before editing it
-            let longest = cap_expectation_tree(&mut e.value);
+            let mut longest = cap_expectation_tree(&mut e.value);
+            let description = match (render.flatten(), e.spec.as_ref()) {
+                // the spec and its model as held for the frame, written into its text once it is written
+                (Some(render), Some(spec)) => {
+                    if let Some(slot) = e.value.get_mut("httpRequest").and_then(|r| r.get_mut("specUrlOrPayload")).filter(|v| v.as_str() == Some(crate::shared_spec::MARKER)) {
+                        *slot = Insert::placeholder(inserts.len());
+                        inserts.push(Insert { render: render.clone(), part: Part::Value });
+                        longest = longest.max(render.longest);
+                    }
+                    active_processor.spec_description(&e.http_request, Some(&e.id), spec.text(), |_| {
+                        render.model.as_ref()?;
+                        let placeholder = Insert::placeholder(inserts.len());
+                        inserts.push(Insert { render: render.clone(), part: Part::Model });
+                        Some(placeholder)
+                    })
+                }
+                _ => crate::shared_spec::while_compiling(e.spec.as_ref(), || active_processor.description_with_id(Described::Definition(&e.http_request), Some(&e.id))),
+            };
             Item {
-                description: crate::shared_spec::while_compiling(e.spec.as_ref(), || active_processor.description_with_id(Described::Definition(&e.http_request), Some(&e.id))),
+                description,
                 marker: (longest > 0).then(|| ("truncatedExpectation", expectation_truncation_marker(&e.id, longest))),
                 value: e.value,
                 key: e.id,
@@ -1216,7 +1250,7 @@ fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active
     if budget.log_messages_limit_reached() {
         frame.insert("logMessagesLimitReached".into(), true.into());
     }
-    Value::Object(frame)
+    Frame { value: Value::Object(frame), inserts, refs: Default::default() }
 }
 
 /// The frame as the text of a WebSocket message: compact, or pretty-printed as Jackson does.
@@ -1228,6 +1262,14 @@ pub fn frame_text(frame: &Value, pretty: bool) -> String {
 // The live half
 // ---------------------------------------------------------------------------------------------------------------
 
+/// What tells an entry's message apart: the digest the dashboard's form carries (`$messageDigest`), else the message.
+fn message_identity(entry: &Value) -> String {
+    match entry.get("$messageDigest").and_then(Value::as_str) {
+        Some(digest) => digest.to_string(),
+        None => entry.get("message").map(Value::to_string).unwrap_or_default(),
+    }
+}
+
 /// An id for a log entry that stays the same from one frame to the next (the event log's own ids are not kept): a
 /// UUID derived from what identifies the entry, and how many identical ones precede it.
 fn stable_id(entry: &Value, occurrence: usize) -> String {
@@ -1237,7 +1279,7 @@ fn stable_id(entry: &Value, occurrence: usize) -> String {
         entry.get("type").and_then(Value::as_str).unwrap_or_default(),
         entry.get("correlationId").and_then(Value::as_str).unwrap_or_default(),
         entry.get("messageFormat").and_then(Value::as_str).unwrap_or_default(),
-        entry.get("message").map(Value::to_string).unwrap_or_default(),
+        message_identity(entry),
     );
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, basis.as_bytes()).to_string()
 }
@@ -1318,7 +1360,7 @@ fn occurrences<'a>(state: &State, raw: &'a [Value]) -> Vec<(usize, &'a Value)> {
     raw.iter()
         .filter(|entry| overrides.shows(entry))
         .map(|entry| {
-            let signature = format!("{}{}{}{}", entry["epochTime"], entry["type"], entry["correlationId"], entry["message"]);
+            let signature = format!("{}{}{}{}", entry["epochTime"], entry["type"], entry["correlationId"], message_identity(entry));
             let count = seen.entry(signature).or_insert(0);
             let occurrence = *count;
             *count += 1;
@@ -1338,14 +1380,7 @@ pub fn log_entry_body(state: &State, request: &HttpRequest) -> crate::reply::Rep
     let (Some(id), Some(part @ ("request" | "response"))) = (id, part) else {
         return Reply::api_body(400, "application/json", r#"{"error":"id and part (request or response) are required"}"#);
     };
-    let raw = state.log.log_entries_as(
-        crate::recorded::EntryScope::Messages,
-        |_| true,
-        crate::control::unfiltered_admits_definition,
-        Some(state.first_port()),
-        &state.config,
-        true,
-    );
+    let (raw, _) = state.log.dashboard_log_entries(|_| true, None::<fn(&Value) -> bool>, Some(state.first_port()), &state.config);
     let entry = occurrences(state, &raw).into_iter().find(|&(occurrence, entry)| stable_id(entry, occurrence) == id).map(|(_, entry)| entry);
     let message = entry.and_then(|entry| match part {
         "request" => entry.get("httpRequest").or_else(|| entry.get("httpRequests").and_then(|r| r.get(0))),
@@ -1364,37 +1399,47 @@ pub fn log_entry_body(state: &State, request: &HttpRequest) -> crate::reply::Rep
 }
 
 /// `sendUpdate` for `filter` (a request matcher, `None` for every request): the current frame.
-pub fn frame_for(state: &State, filter: Option<&Value>) -> Value {
-    // `DescriptionProcessor.buildOpenAPI(…, configuration)`: the specs it describes are read through the server's
-    // parse cache, and a spec it has to parse is parsed under the forward target checks.
-    crate::openapi::logging_load_problems(state, || frame_for_unchecked(state, filter))
+pub fn frame_for(state: &State, filter: Option<&Value>) -> Frame {
+    frame_for_sharing(state, filter, true)
 }
 
-fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
+/// [`frame_for`], with each spec held once for the frame (`share`), or put in each row that names it as a tree.
+fn frame_for_sharing(state: &State, filter: Option<&Value>, share: bool) -> Frame {
+    // `DescriptionProcessor.buildOpenAPI(…, configuration)`: the specs it describes are read through the server's
+    // parse cache, and a spec it has to parse is parsed under the forward target checks.
+    crate::openapi::logging_load_problems(state, || frame_for_unchecked(state, filter, share))
+}
+
+fn frame_for_unchecked(state: &State, filter: Option<&Value>, share: bool) -> Frame {
     let matcher = crate::matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || filter.map(crate::matcher::RequestMatcher::compile));
     let any = crate::matcher::RequestMatcher::any();
     let effective = matcher.as_ref().unwrap_or(&any);
     // `RequestMatchers.isUnfiltered`: the dashboard's `{}` is "show all", not a reverse match.
     let unfiltered = filter.is_none_or(crate::control::is_empty_filter);
-    let raw = state.log.log_entries_as(
-        crate::recorded::EntryScope::Messages,
+    let (raw, log_specs) = state.log.dashboard_log_entries(
         |r| effective.matches(r, crate::matcher::Mode::ControlPlane),
-        |d| if unfiltered { crate::control::unfiltered_admits_definition(d) } else { crate::control::definition_matches_filter(d, effective) },
+        (!unfiltered).then_some(|d: &Value| crate::control::definition_matches_filter(d, effective)),
         Some(state.first_port()),
         &state.config,
-        true,
     );
+    // the specs the log's expectations name, each written into the frame's text once it is written
+    let mut refs: rustc_hash::FxHashMap<usize, Arc<SpecRender>> = rustc_hash::FxHashMap::default();
+    for spec in &log_specs {
+        refs.entry(Arc::as_ptr(spec) as usize).or_insert_with(|| state.dashboard_frames.spec_render(spec));
+    }
     // newest first, each made a row only when the frame's walk reaches it
     let entries = occurrences(state, &raw).into_iter().rev().map(|(occurrence, entry)| DashEntry::from_log_json(entry, stable_id(entry, occurrence)));
     // A frame shows the first expectations only; the others are counted, and asked whether they mock an LLM.
-    let mut active = Active { shown: Vec::with_capacity(ITEM_LIMIT), total: 0, include_llm: false };
+    let mut active = Active { shown: Vec::with_capacity(ITEM_LIMIT), renders: Vec::with_capacity(ITEM_LIMIT), total: 0, include_llm: false };
     for e in crate::control::retrievable_logged(state).into_iter().filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective)) {
         active.total += 1;
         if active.shown.len() == ITEM_LIMIT {
             active.include_llm = active.include_llm || (e.has(crate::store::Rare::Llm) && mocks_llm(&e.current()));
             continue;
         }
-        let mut value = e.current();
+        // a spec named by many rows is held once for the frame, not put into each row as a tree
+        let render = e.shared_spec().filter(|_| share).map(|spec| state.dashboard_frames.spec_render(spec));
+        let mut value = if render.is_some() { e.current_marked() } else { e.current() };
         // the spec as held, which the import parsed, not a copy of its tree printed again
         let http_request = e.marked_canonical()["httpRequest"].clone();
         if http_request.get("specUrlOrPayload").is_some()
@@ -1405,8 +1450,162 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>) -> Value {
         }
         active.include_llm = active.include_llm || mocks_llm(&value);
         active.shown.push(ActiveExpectation { id: e.id.clone(), http_request, spec: e.shared_spec().cloned(), value });
+        active.renders.push(render);
     }
-    build_frame_from(entries, active, state.config.redact_secrets_in_log(), &mut FrameBudget::new(MAX_UPDATE_CHARACTERS))
+    let mut frame = build_frame_from(entries, active, state.config.redact_secrets_in_log(), &mut FrameBudget::new(MAX_UPDATE_CHARACTERS));
+    frame.refs = refs;
+    frame
+}
+
+/// A frame as [`frame_for`] builds it: its JSON, with a placeholder ([`Insert::placeholder`]) where each of `inserts`
+/// goes. The specs its rows name are each held once, as text, however many rows name them.
+pub struct Frame {
+    value: Value,
+    inserts: Vec<Insert>,
+    /// The specs the log's entries name by [`crate::shared_spec::reference`], by address: written in whole.
+    refs: rustc_hash::FxHashMap<usize, Arc<SpecRender>>,
+}
+
+/// A spec, or its model, that a frame writes into its text where its placeholder stands.
+struct Insert {
+    render: Arc<SpecRender>,
+    part: Part,
+}
+
+#[derive(Clone, Copy)]
+enum Part {
+    /// The spec in a row's value.
+    Value,
+    /// The spec's model in a row's description.
+    Model,
+}
+
+impl SpecRender {
+    /// The spec whole, compact.
+    fn whole(&self) -> &str {
+        self.whole.as_deref().unwrap_or(&self.value)
+    }
+}
+
+impl Insert {
+    /// What stands in a frame for its `n`-th insert. The process's random tag keeps a client's text from being taken
+    /// for one.
+    fn placeholder(n: usize) -> Value {
+        Value::String(format!("{}{n}\u{0}", placeholder_prefix()))
+    }
+
+    fn text(&self) -> &str {
+        match self.part {
+            Part::Value => &self.render.value,
+            Part::Model => self.render.model.as_deref().unwrap_or("null"),
+        }
+    }
+}
+
+/// The start of every [`Insert::placeholder`].
+fn placeholder_prefix() -> &'static str {
+    static PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("\u{0}frame-insert\u{0}{}\u{0}", uuid::Uuid::new_v4().simple()));
+    &PREFIX
+}
+
+impl Frame {
+    /// The frame as the text of a WebSocket message (compact), each insert written where its placeholder stands.
+    pub fn text(&self) -> String {
+        let text = self.inserted_text();
+        if self.refs.is_empty() {
+            return text;
+        }
+        // a reference as the compact writer writes it: `"\u0000spec-ref\u0000<tag>\u0000<address>\u0000"`
+        let written = Value::String(crate::shared_spec::reference_prefix().to_string()).to_string();
+        let prefix = &written[..written.len() - 1];
+        const END: &str = "\\u0000\"";
+        let mut out = String::with_capacity(text.len());
+        let mut from = 0;
+        while let Some(at) = text[from..].find(prefix) {
+            let start = from + at;
+            let digits = &text[start + prefix.len()..];
+            let length = digits.bytes().take_while(u8::is_ascii_digit).count();
+            let Some(render) = digits[..length].parse::<usize>().ok().filter(|_| digits[length..].starts_with(END)).and_then(|address| self.refs.get(&address)) else {
+                return self.spliced_text();
+            };
+            out.push_str(&text[from..start]);
+            out.push_str(render.whole());
+            from = start + prefix.len() + length + END.len();
+        }
+        out.push_str(&text[from..]);
+        out
+    }
+
+    /// The frame's text with each of its inserts written in.
+    fn inserted_text(&self) -> String {
+        let text = frame_text(&self.value, false);
+        if self.inserts.is_empty() {
+            return text;
+        }
+        // the placeholder as the compact writer writes it: `"\u0000frame-insert\u0000<tag>\u0000<n>\u0000"`
+        let written = Value::String(placeholder_prefix().to_string()).to_string();
+        let prefix = &written[..written.len() - 1];
+        const END: &str = "\\u0000\"";
+        let mut out = String::with_capacity(text.len() + self.inserts.iter().map(|i| i.text().len()).sum::<usize>());
+        let mut seen = vec![false; self.inserts.len()];
+        let mut from = 0;
+        while let Some(at) = text[from..].find(prefix) {
+            let start = from + at;
+            let digits = &text[start + prefix.len()..];
+            let length = digits.bytes().take_while(u8::is_ascii_digit).count();
+            let Some(n) = digits[..length].parse::<usize>().ok().filter(|n| *n < seen.len() && !seen[*n] && digits[length..].starts_with(END)) else {
+                return self.spliced_text();
+            };
+            seen[n] = true;
+            out.push_str(&text[from..start]);
+            out.push_str(self.inserts[n].text());
+            from = start + prefix.len() + length + END.len();
+        }
+        if seen.contains(&false) {
+            return self.spliced_text();
+        }
+        out.push_str(&text[from..]);
+        out
+    }
+
+    /// [`Frame::text`] written from a tree with every insert put in its place: for a frame whose text does not hold
+    /// each placeholder once.
+    fn spliced_text(&self) -> String {
+        fn splice(value: &mut Value, frame: &Frame) {
+            match value {
+                Value::String(text) => {
+                    let insert = text
+                        .strip_prefix(placeholder_prefix())
+                        .and_then(|rest| rest.strip_suffix('\u{0}'))
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .and_then(|n| frame.inserts.get(n))
+                        .map(Insert::text)
+                        .or_else(|| crate::shared_spec::reference_address(text).and_then(|address| frame.refs.get(&address)).map(|r| r.whole()));
+                    if let Some(insert) = insert {
+                        *value = serde_json::from_str(insert).unwrap_or(Value::Null);
+                    }
+                }
+                Value::Array(items) => items.iter_mut().for_each(|v| splice(v, frame)),
+                Value::Object(map) => map.values_mut().for_each(|v| splice(v, frame)),
+                _ => {}
+            }
+        }
+        let mut value = self.value.clone();
+        splice(&mut value, self);
+        frame_text(&value, false)
+    }
+}
+
+/// What a frame writes for one spec its rows name, derived once while the spec is held ([`Frames::spec_render`]).
+pub struct SpecRender {
+    /// The spec as a row's value holds it, cut as [`cap_expectation_tree`] cuts it, compact.
+    value: Box<str>,
+    /// The longest text the cut found in it (0: none was cut).
+    longest: u64,
+    /// The spec whole, compact, when the cut changed it (else `value`): as a log entry's expectation holds it.
+    whole: Option<Box<str>>,
+    /// The spec's model as a row's description writes it, compact; `None` when the spec does not load or is a URL.
+    model: Option<Box<str>>,
 }
 
 /// Is this the request `DashboardWebSocketHandler` takes over: exactly the push channel's URI (a query string makes it
@@ -1556,7 +1755,13 @@ pub struct Frames {
     /// Each OpenAPI expectation's request matchers as a frame shows them, derived from its spec once while it is
     /// stored (keyed by the expectation's address, valid while the weak reference still reaches it).
     openapi: parking_lot::Mutex<rustc_hash::FxHashMap<usize, DerivedMatchers>>,
+    /// What frames write for each spec their rows name, derived once while it is held (keyed by its address, valid
+    /// while the weak reference still reaches it).
+    specs: parking_lot::Mutex<rustc_hash::FxHashMap<usize, HeldRender>>,
 }
+
+/// A spec's [`SpecRender`] beside a weak reference to the spec: valid while it still reaches it.
+type HeldRender = (std::sync::Weak<crate::shared_spec::SharedSpec>, Arc<SpecRender>);
 
 /// An expectation, held weakly, and the request matchers a frame shows for its spec.
 type DerivedMatchers = (std::sync::Weak<crate::store::Expectation>, Arc<[Value]>);
@@ -1583,6 +1788,36 @@ impl Frames {
     /// How many frames were built.
     pub fn builds(&self) -> u64 {
         self.builds.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// What a frame writes for `spec`: derived on first use and kept while the spec is held. A spec whose model does not
+    /// load is derived again by the next frame, as the parse cache keeps no refusal.
+    fn spec_render(&self, spec: &Arc<crate::shared_spec::SharedSpec>) -> Arc<SpecRender> {
+        let key = Arc::as_ptr(spec) as usize;
+        if let Some((owner, render)) = self.specs.lock().get(&key)
+            && owner.upgrade().is_some_and(|owner| Arc::ptr_eq(&owner, spec))
+        {
+            return render.clone();
+        }
+        let mut value = spec.canonical_value();
+        let whole = value.to_string();
+        let longest = cap_child(&mut value);
+        let (value, whole) = if longest > 0 { (value.to_string(), Some(whole.into_boxed_str())) } else { (whole, None) };
+        let text = spec.text().trim();
+        let url = crate::openapi::is_spec_url(text);
+        let model = if url {
+            None
+        } else {
+            #[cfg(test)]
+            crate::shared_spec::TREES.with(|t| t.set(t.get() + 1));
+            crate::openapi::load(text).ok().map(|model| sort_model(model, None).to_string().into_boxed_str())
+        };
+        let keep = url || model.is_some();
+        let render = Arc::new(SpecRender { value: value.into_boxed_str(), longest, whole, model });
+        if keep {
+            self.specs.lock().insert(key, (Arc::downgrade(spec), render.clone()));
+        }
+        render
     }
 
     /// `DescriptionProcessor.buildOpenAPI`'s request matchers of `expectation`, whose canonical `httpRequest` is
@@ -1624,9 +1859,10 @@ pub async fn shared_frame(state: &State, slot: &Slot, wanted: Generation) -> Arc
     }
     // read before the build: what changes during it is counted after, and built again
     let generation = Generation::now(state);
-    let text = frame_text(&frame_for(state, slot.filter.as_ref()), false);
+    let text = frame_for(state, slot.filter.as_ref()).text();
     state.dashboard_frames.builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     state.dashboard_frames.openapi.lock().retain(|_, (owner, _)| owner.strong_count() > 0);
+    state.dashboard_frames.specs.lock().retain(|_, (owner, _)| owner.strong_count() > 0);
     let frame = Arc::new(SharedFrame { generation, digest: digest(&text), text: text.into() });
     *last = Some(frame.clone());
     frame
@@ -1819,11 +2055,71 @@ mod spec_cache_tests {
         assert!(!derived.is_empty());
         let second = frame_for(&state, None);
         assert_eq!(state.openapi_parses.parses(), parsed, "a frame parses no spec the import parsed");
-        assert!(first.to_string().contains("listPets"));
-        assert_eq!(first, second);
+        assert!(first.text().contains("listPets"));
+        assert_eq!(first.text(), second.text());
         // each expectation's request matchers are derived from its spec once, not again for each frame
         let again: Vec<usize> = state.dashboard_frames.openapi.lock().values().map(|(_, m)| Arc::as_ptr(m) as *const () as usize).collect();
         assert_eq!(derived, again);
+    }
+
+    fn import(state: &Arc<State>, spec: &str) {
+        let body = serde_json::json!({ "specUrlOrPayload": spec }).to_string();
+        let import = crate::request::HttpRequest { method: "PUT".into(), path: "/mockserver/openapi".into(), body: bytes::Bytes::from(body), ..Default::default() };
+        assert_eq!(crate::control::route(state, &import).expect("the control plane answers an import").status, 201);
+    }
+
+    /// A frame holds each spec its expectations name once, whatever the number of expectations naming it: the spec in
+    /// each row's value and the spec model in each row's description are written into the frame's text from one tree
+    /// each. A frame built one tree of the spec and one of its model per row, three copies of each, and a frame over an
+    /// import of 350 operations ran a 4 GiB server out of memory.
+    #[test]
+    fn a_frame_builds_each_spec_tree_once() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let mut spec: Value = serde_json::from_str(
+            &std::fs::read_to_string("upstream/mockserver/examples/java/src/main/resources/org/mockserver/openapi/openapi_petstore_example.json").unwrap(),
+        )
+        .unwrap();
+        // a text the frame cuts, in the spec as in the model
+        spec["info"]["description"] = Value::String("x".repeat(MAX_BODY_CHARACTERS + 10));
+        import(&state, &spec.to_string());
+        let built = || crate::shared_spec::TREES.with(Cell::get);
+        let before = built();
+        let frame = frame_for(&state, None);
+        let first = frame.text();
+        assert_eq!(built() - before, 2, "one tree of the spec and one of its model, for four rows and four log entries");
+        // written in as text, as a tree put in each place writes it
+        assert_eq!(first, frame.spliced_text());
+        assert!(!first.contains("spec-ref") && !first.contains("frame-insert"));
+        let second = frame_for(&state, None).text();
+        assert_eq!(built() - before, 2, "a later frame builds no spec tree again");
+        assert_eq!(first, second);
+        let kept = state.log.retained_spliced();
+        assert_eq!(kept, 0, "no log entry keeps a tree of the spec it names");
+        // the frame as one tree per row writes it
+        let per_row = frame_for_sharing(&state, None, false).text();
+        assert_eq!(first, per_row);
+        assert!(first.contains("truncatedExpectation") && first.contains("listPets"));
+    }
+
+    /// Peak memory of a frame after importing the spec at `FRAME_MEMORY_SPEC` (a measurement, not a check; run alone).
+    #[test]
+    #[ignore = "a measurement: FRAME_MEMORY_SPEC=<spec> cargo test --lib frame_memory -- --ignored --nocapture"]
+    fn frame_memory() {
+        fn peak_mib() -> f64 {
+            let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+            // SAFETY: `usage` is a valid, writable rusage for getrusage to fill.
+            unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
+            // SAFETY: zero-initialised and filled by getrusage above.
+            let max = unsafe { usage.assume_init() }.ru_maxrss as f64;
+            if cfg!(target_os = "macos") { max / 1048576.0 } else { max / 1024.0 }
+        }
+        let spec = std::fs::read_to_string(std::env::var("FRAME_MEMORY_SPEC").expect("FRAME_MEMORY_SPEC")).unwrap();
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        import(&state, &spec);
+        eprintln!("after import: peak {:.0} MiB", peak_mib());
+        let share = std::env::var_os("FRAME_MEMORY_PER_ROW").is_none();
+        let text = frame_for_sharing(&state, None, share).text();
+        eprintln!("after frame (share {share}): peak {:.0} MiB, frame {} bytes", peak_mib(), text.len());
     }
 }
 

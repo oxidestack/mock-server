@@ -227,6 +227,61 @@ impl Json {
         (*json).clone()
     }
 
+    /// The value for one read. A spliced expectation nothing has rendered ([`Json::spliced`]) is rendered for this read
+    /// only and not kept: an entry that kept it would hold a tree of the spec its expectation shares, and a read of the
+    /// log after an import of many operations left one tree in each of their entries.
+    pub fn read(&self) -> std::borrow::Cow<'_, Value> {
+        match (self.0.value.get(), &self.0.source) {
+            (None, Some(source @ Source::Spliced(..))) => std::borrow::Cow::Owned(source.render()),
+            _ => std::borrow::Cow::Borrowed(&**self),
+        }
+    }
+
+    /// The value as the dashboard reads it: a spliced expectation nothing has rendered names its spec by its
+    /// [`crate::shared_spec::reference`], the spec added to `specs`; anything else as [`Json::read`] gives it.
+    pub fn dashboard_value(&self, specs: &mut Vec<std::sync::Arc<crate::shared_spec::SharedSpec>>) -> Value {
+        if let (None, Some(Source::Spliced(marked, spec))) = (self.0.value.get(), &self.0.source) {
+            let mut value = marked.clone();
+            if let Some(slot) = value.get_mut("httpRequest").and_then(|r| r.get_mut("specUrlOrPayload")).filter(|v| v.as_str() == Some(crate::shared_spec::MARKER)) {
+                *slot = crate::shared_spec::reference(spec);
+                specs.push(spec.clone());
+                return value;
+            }
+        }
+        self.read().into_owned()
+    }
+
+    /// Whether `argument` is the entry's own `own` (its request or response): the same value, not null. A spliced
+    /// expectation nothing has rendered is compared without rendering it: an expectation's canonical form always has an
+    /// `httpRequest`, which no request or response has, so it is only ever another spliced expectation.
+    pub fn is_same_argument(own: &Json, argument: &Json) -> bool {
+        if Json::ptr_eq(own, argument) {
+            return !own.is_null();
+        }
+        match (own.unrendered_spliced(), argument.unrendered_spliced()) {
+            (None, None) => !own.is_null() && **own == **argument,
+            (Some((a, a_spec)), Some((b, b_spec))) => a == b && (std::sync::Arc::ptr_eq(a_spec, b_spec) || a_spec.text() == b_spec.text()),
+            (Some(_), None) | (None, Some(_)) => {
+                let (spliced, other) = if own.unrendered_spliced().is_some() { (own, argument) } else { (argument, own) };
+                other.get("httpRequest").is_some() && **other == *spliced.read()
+            }
+        }
+    }
+
+    /// The marked value and spec of a spliced expectation nothing has rendered.
+    fn unrendered_spliced(&self) -> Option<(&Value, &std::sync::Arc<crate::shared_spec::SharedSpec>)> {
+        match (self.0.value.get(), &self.0.source) {
+            (None, Some(Source::Spliced(marked, spec))) => Some((marked, spec)),
+            _ => None,
+        }
+    }
+
+    /// Whether the value is a spliced expectation ([`Json::spliced`]).
+    #[cfg(test)]
+    pub fn is_spliced(&self) -> bool {
+        matches!(self.0.source, Some(Source::Spliced(..)))
+    }
+
     /// Whether the value exists already: a lazy one nobody has read does not, and comparing it would render it.
     pub fn is_rendered(&self) -> bool {
         self.0.value.get().is_some()
@@ -617,7 +672,18 @@ pub struct Pending {
 impl Pending {
     /// Each argument's text, [`ArgText::plain`] of its JSON.
     fn texts(&self) -> &[String] {
-        self.texts.get_or_init(|| self.arguments.iter().enumerate().map(|(i, a)| self.shapes.get(i).unwrap_or(&ArgText::Json).plain(a)).collect())
+        // each written from its JSON (`plain_into`): a spliced expectation's text without a tree of its spec
+        self.texts.get_or_init(|| {
+            self.arguments
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let mut text = String::new();
+                    self.shapes.get(i).unwrap_or(&ArgText::Json).plain_into(a, &mut text);
+                    text
+                })
+                .collect()
+        })
     }
 
     fn text(&self) -> &str {
@@ -1054,7 +1120,7 @@ impl LogEntry {
     pub fn own_message_parts(&self) -> Option<Vec<Option<&'static str>>> {
         let args = self.arguments.as_ref()?;
         let parts = java_split_placeholders(&self.format);
-        let same = |a: &Json, b: &Json| !a.is_null() && (Json::ptr_eq(a, b) || **a == **b);
+        let same = Json::is_same_argument;
         let own: Vec<Option<&'static str>> = args
             .iter()
             .enumerate()
@@ -1081,7 +1147,7 @@ impl LogEntry {
     pub fn own_compact(&self) -> Option<Vec<Option<String>>> {
         let args = self.arguments.as_ref()?;
         let parts = java_split_placeholders(&self.format);
-        let same = |a: &Json, b: &Json| !a.is_null() && (Json::ptr_eq(a, b) || **a == **b);
+        let same = Json::is_same_argument;
         let mut own: Vec<Option<String>> = Vec::with_capacity(args.len());
         for (i, argument) in args.iter().enumerate() {
             // an action (`for action:{}`) is never the response it produced, whatever its value
@@ -1278,9 +1344,11 @@ impl LogEntry {
     /// dashboard value of the [`Arg::object`] arguments), `$throwable` (the stack trace's lines) and `$ownParts`
     /// ([`LogEntry::own_message_parts`]). The arguments
     /// stay whole: `DashboardLogEntryDTO` reads `LogEntry.getArguments()`, not the serializer's compact forms of the
-    /// entry's own request and response.
-    pub fn to_dashboard_json(&self, timestamp: &DateTime<Local>, port: Option<u16>) -> Value {
-        let mut value = self.serialize(timestamp, port, false);
+    /// entry's own request and response. An expectation naming a held spec names it by its
+    /// [`crate::shared_spec::reference`], the spec added to `specs`; `message` is left out for `$messageDigest`, a digest
+    /// of its text (the dashboard tells entries apart by it and shows the format and arguments instead).
+    pub fn to_dashboard_json(&self, timestamp: &DateTime<Local>, port: Option<u16>, specs: &mut Vec<std::sync::Arc<crate::shared_spec::SharedSpec>>) -> Value {
+        let mut value = self.serialize(timestamp, port, false, Some(specs));
         if let Value::Object(o) = &mut value {
             if !self.object_arguments.is_empty() {
                 o.insert("$objectArguments".into(), self.object_arguments.iter().map(|(i, value)| (i.to_string(), Value::String(value.clone()))).collect());
@@ -1297,12 +1365,18 @@ impl LogEntry {
 
     /// `LogEntrySerializer.serialize`, stamped with the entry's time and the server's port.
     pub fn to_json(&self, timestamp: &DateTime<Local>, port: Option<u16>) -> Value {
-        self.serialize(timestamp, port, true)
+        self.serialize(timestamp, port, true, None)
     }
 
     /// `compact_own`: write the entry's own request, response or curl command arguments in their compact form
     /// (`getSerializedArguments`).
-    fn serialize(&self, timestamp: &DateTime<Local>, port: Option<u16>, compact_own: bool) -> Value {
+    /// `specs`: the dashboard's form ([`LogEntry::to_dashboard_json`]).
+    fn serialize(&self, timestamp: &DateTime<Local>, port: Option<u16>, compact_own: bool, mut specs: Option<&mut Vec<std::sync::Arc<crate::shared_spec::SharedSpec>>>) -> Value {
+        let dashboard = specs.is_some();
+        let mut read = |json: &Json| match specs.as_deref_mut() {
+            Some(specs) => json.dashboard_value(specs),
+            None => json.read().into_owned(),
+        };
         let mut o = Map::new();
         o.insert("logLevel".into(), self.level.name().into());
         o.insert("epochTime".into(), timestamp.timestamp_millis().into());
@@ -1336,7 +1410,7 @@ impl LogEntry {
         } else if let Some(v) = &self.expectation {
             // `getSerializedExpectation`: a forwarded exchange's synthetic expectation without the bodies its
             // `httpRequest`/`httpResponse` already write
-            o.insert("expectation".into(), if self.synthetic_expectation { without_bodies(v) } else { Value::clone(v) });
+            o.insert("expectation".into(), if self.synthetic_expectation { without_bodies(v) } else { read(v) });
         }
         if let Some(v) = &self.expectation_id {
             o.insert("expectationId".into(), v.clone().into());
@@ -1360,7 +1434,11 @@ impl LogEntry {
                             let shape = shapes.get(i).unwrap_or(&ArgText::Json);
                             match &self.redaction {
                                 Some(redaction) => shape.render(a, a, redaction),
-                                None => shape.plain(a),
+                                None => {
+                                    let mut text = String::new();
+                                    shape.plain_into(a, &mut text);
+                                    text
+                                }
                             }
                         }
                     })
@@ -1368,16 +1446,24 @@ impl LogEntry {
                 let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
                 std::borrow::Cow::Owned(crate::matcher::format_log_message(0, &self.format, &refs))
             }
+            // the dashboard digests the message: written for that, not kept in the entry
+            _ if dashboard => {
+                let (mut text, mut scratch) = (String::new(), String::new());
+                self.write_message(&mut text, &mut scratch);
+                std::borrow::Cow::Owned(text)
+            }
             _ => std::borrow::Cow::Borrowed(self.message_text()),
         };
-        // `getMessage().replaceAll(" {2}", "   ").split(NEW_LINE)`: `String.split` drops trailing empty parts.
-        let mut lines: Vec<Value> = text.replace("  ", "   ").split('\n').map(|l| Value::String(l.to_string())).collect();
-        while lines.len() > 1 && lines.last().is_some_and(|l| l.as_str() == Some("")) {
-            lines.pop();
+        if dashboard {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            text.hash(&mut hasher);
+            o.insert("$messageDigest".into(), format!("{:016x}", hasher.finish()).into());
+        } else {
+            Self::insert_message(&mut o, &text);
         }
-        o.insert("message".into(), Value::Array(lines));
         if let Some(args) = &self.arguments {
-            let mut args: Vec<Value> = args.iter().map(|a| Value::clone(a)).collect();
+            let mut args: Vec<Value> = args.iter().map(&mut read).collect();
             if let Some((v, Some(i))) = live && let Some(slot) = args.get_mut(i) {
                 *slot = match &self.redaction {
                     Some(redaction) => redaction.argument(&v),
@@ -1400,6 +1486,15 @@ impl LogEntry {
             o.insert("throwable".into(), throwable_bean(lines));
         }
         Value::Object(o)
+    }
+
+    /// `message`: `getMessage().replaceAll(" {2}", "   ").split(NEW_LINE)`; `String.split` drops trailing empty parts.
+    fn insert_message(o: &mut Map<String, Value>, text: &str) {
+        let mut lines: Vec<Value> = text.replace("  ", "   ").split('\n').map(|l| Value::String(l.to_string())).collect();
+        while lines.len() > 1 && lines.last().is_some_and(|l| l.as_str() == Some("")) {
+            lines.pop();
+        }
+        o.insert("message".into(), Value::Array(lines));
     }
 }
 

@@ -57,6 +57,8 @@ impl SharedSpec {
     /// The spec as a canonical form holds it (`OpenAPIDefinitionDTOSerializer`): a JSON payload as an object, anything
     /// else as a string.
     pub fn canonical_value(&self) -> Value {
+        #[cfg(test)]
+        TREES.with(|t| t.set(t.get() + 1));
         if self.text.trim().starts_with('{') {
             crate::json::parse_lenient(self.text.as_bytes()).unwrap_or_else(|_| Value::String(self.text.to_string()))
         } else {
@@ -110,6 +112,24 @@ impl SharedSpec {
     fn slot(definition: Option<&mut Value>) -> Option<&mut Value> {
         definition?.get_mut("specUrlOrPayload").filter(|v| v.as_str() == Some(MARKER))
     }
+}
+
+/// What stands for `spec` in a JSON value that leaves the place of the spec's holders (the dashboard's log entries): the
+/// process's random tag and the spec's address, which whoever writes the value resolves from the specs it was given
+/// with it ([`reference_address`]).
+pub fn reference(spec: &Arc<SharedSpec>) -> Value {
+    Value::String(format!("{}{}\u{0}", reference_prefix(), Arc::as_ptr(spec) as usize))
+}
+
+/// The start of every [`reference`].
+pub fn reference_prefix() -> &'static str {
+    static PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("\u{0}spec-ref\u{0}{}\u{0}", uuid::Uuid::new_v4().simple()));
+    &PREFIX
+}
+
+/// The address a [`reference`] names, `None` when `text` is not one.
+pub fn reference_address(text: &str) -> Option<usize> {
+    text.strip_prefix(reference_prefix())?.strip_suffix('\u{0}')?.parse().ok()
 }
 
 /// `"specUrlOrPayload" : "<MARKER>"` as the pretty printer writes a held definition's spec field.
@@ -221,6 +241,12 @@ impl SharedSpec {
         let text = self.text_at(depth);
         (utf16_units(&text), has_wide(&text))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many trees of a spec or of its model this thread built: tests pin how often reads build one.
+    pub(crate) static TREES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 thread_local! {

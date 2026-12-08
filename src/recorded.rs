@@ -1727,6 +1727,20 @@ impl RequestLog {
         self.exchanges().into_iter().filter(|x| filter.is_none_or(|f| f.matches(&x.request, Mode::ControlPlane))).collect()
     }
 
+    /// How many spliced expectations ([`crate::log_entry::Json::spliced`]) the log's entries hold rendered.
+    #[cfg(test)]
+    pub fn retained_spliced(&self) -> usize {
+        self.locked()
+            .entries()
+            .filter_map(|e| match e {
+                Entry::Message(m) => Some(m.entry()),
+                _ => None,
+            })
+            .flat_map(|entry| entry.arguments.iter().flatten().chain(entry.expectation.iter()))
+            .filter(|json| json.is_spliced() && json.is_rendered())
+            .count()
+    }
+
     /// Log lines, oldest first, keeping those whose request passes `request` and whose request matcher passes
     /// `definition`.
     pub fn messages(&self, request: impl Fn(&HttpRequest) -> bool, definition: impl Fn(&Value) -> bool) -> Vec<(DateTime<Local>, String)> {
@@ -1764,27 +1778,41 @@ impl RequestLog {
         port: Option<u16>,
         config: &Config,
     ) -> Vec<Value> {
-        self.log_entries_as(scope, request, definition, port, config, false)
+        self.log_entries_as(scope, request, Some(definition), port, config)
     }
 
-    /// [`RequestLog::log_entries`] for the dashboard (`dashboard`): each entry also carries what
-    /// [`LogEntry::to_dashboard_json`] adds.
+    /// [`RequestLog::log_entries`] whose `definition` `None` admits every definition without reading it, so an entry
+    /// naming a held spec is not given a copy of it to be asked.
     pub fn log_entries_as(
         &self,
         scope: EntryScope,
         request: impl Fn(&HttpRequest) -> bool,
-        definition: impl Fn(&Value) -> bool,
+        definition: Option<impl Fn(&Value) -> bool>,
         port: Option<u16>,
         config: &Config,
-        dashboard: bool,
     ) -> Vec<Value> {
-        self.log_entries_filtered(scope, request, definition, port, config, dashboard, None)
+        self.log_entries_filtered(scope, request, definition, port, config, None, None)
+    }
+
+    /// The log's messages for the dashboard ([`RequestLog::log_entries_as`] of [`EntryScope::Messages`]), each carrying
+    /// what [`LogEntry::to_dashboard_json`] adds; with the specs their expectations name, each standing in them as its
+    /// [`crate::shared_spec::reference`], held once however many entries name it.
+    pub fn dashboard_log_entries(
+        &self,
+        request: impl Fn(&HttpRequest) -> bool,
+        definition: Option<impl Fn(&Value) -> bool>,
+        port: Option<u16>,
+        config: &Config,
+    ) -> (Vec<Value>, Vec<Arc<crate::shared_spec::SharedSpec>>) {
+        let specs = std::cell::RefCell::new(Vec::new());
+        let entries = self.log_entries_filtered(EntryScope::Messages, request, definition, port, config, Some(&specs), None);
+        (entries, specs.into_inner())
     }
 
     /// `retrieveLogEntriesByCorrelationId` as `retrieve?type=LOGS&format=LOG_ENTRIES&correlationId=` serialises it:
     /// every entry, of any kind, whose correlation id equals `correlation_id`, oldest first. No request filter applies.
     pub fn log_entries_correlated(&self, correlation_id: &str, port: Option<u16>, config: &Config) -> Vec<Value> {
-        self.log_entries_filtered(EntryScope::Messages, |_| true, |_| true, port, config, false, Some(correlation_id))
+        self.log_entries_filtered(EntryScope::Messages, |_| true, None::<fn(&Value) -> bool>, port, config, None, Some(correlation_id))
     }
 
     /// The log lines of [`RequestLog::log_entries_correlated`].
@@ -1830,12 +1858,14 @@ impl RequestLog {
         &self,
         scope: EntryScope,
         request: impl Fn(&HttpRequest) -> bool,
-        definition: impl Fn(&Value) -> bool,
+        definition: Option<impl Fn(&Value) -> bool>,
         port: Option<u16>,
         config: &Config,
-        dashboard: bool,
+        dashboard: Option<&std::cell::RefCell<Vec<Arc<crate::shared_spec::SharedSpec>>>>,
         correlation: Option<&str>,
     ) -> Vec<Value> {
+        let admits_all = definition.is_none();
+        let definition = |d: &Value| definition.as_ref().is_none_or(|f| f(d));
         let fields = redact_fields(config);
         let render = |entry: &LogEntry, timestamp: &DateTime<Local>| {
             let entry = entry.settled();
@@ -1843,7 +1873,10 @@ impl RequestLog {
             // `redactSecretsInLog`: message, arguments, `because` and throwable too (upstream cc7d7d185, c76143e4a)
             let redacted = fields.as_deref().map(|f| entry.redacted(f));
             let entry = redacted.as_ref().unwrap_or(entry);
-            if dashboard { entry.to_dashboard_json(timestamp, port) } else { entry.to_json(timestamp, port) }
+            match dashboard {
+                Some(specs) => entry.to_dashboard_json(timestamp, port, &mut specs.borrow_mut()),
+                None => entry.to_json(timestamp, port),
+            }
         };
         let exchange = |x: &Exchange| -> Value {
             let fallback;
@@ -1861,7 +1894,7 @@ impl RequestLog {
             .filter(|e| correlation.is_none_or(|c| e.correlation_id() == Some(c)))
             .filter_map(|e| match (scope, e) {
                 (EntryScope::Messages, Entry::Received(r, ts, id, _, whole, _)) => {
-                    crate::matcher::as_received(|| request(r)).then(|| redact_entry_json(received_log_entry(r, ts, received_id(r, id), whole.as_deref(), fields.as_deref(), dashboard), fields.as_deref()))
+                    crate::matcher::as_received(|| request(r)).then(|| redact_entry_json(received_log_entry(r, ts, received_id(r, id), whole.as_deref(), fields.as_deref(), dashboard.is_some()), fields.as_deref()))
                 }
                 (EntryScope::Messages, Entry::Exchange(x)) => {
                     x.entry_kind().filter(|_| request(&x.request)).and_then(|_| x.entry()).map(|m| redact_entry_json(render(m, &x.timestamp), fields.as_deref()))
@@ -1871,7 +1904,7 @@ impl RequestLog {
                         Subject::None => true,
                         Subject::Request(r) => request(r),
                         Subject::Definition(d) => definition(d),
-                        Subject::SharedDefinition(d, spec) => definition(&spliced_definition(d, spec)),
+                        Subject::SharedDefinition(d, spec) => admits_all || definition(&spliced_definition(d, spec)),
                         Subject::Definitions(ds) => ds.is_empty() || ds.iter().any(&definition),
                     };
                     keep.then(|| redact_entry_json(render(m.entry(), &m.timestamp), fields.as_deref()))
