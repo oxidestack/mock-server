@@ -1,6 +1,6 @@
 // The Tools menu in the bar: tools that belong to no view, each a dialog in a chunk of its own
 // (`src/tools/<id>/index.tsx`, a default export taking the server's base and `onClose`), loaded when first opened.
-// The three importers share one dialog, told which format to start with.
+// The three importers share one dialog, told which format to start with, and the three identity providers another.
 import { type Component, createSignal, For, lazy, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { t } from '../i18n/index.ts';
@@ -9,11 +9,11 @@ import { Menu } from '../kit/Menu.tsx';
 export interface ToolProps {
   base: string;
   onClose: () => void;
-  /** for the importers: the format to start with */
+  /** for the importers: the format to start with; for the identity providers: the provider */
   format?: string | undefined;
 }
 
-const TOOLS = ['clock', 'import-openapi', 'import-wsdl', 'import-graphql', 'crud', 'files', 'diff', 'baseline'] as const;
+const TOOLS = ['clock', 'unmatched', 'playground', 'import-openapi', 'import-wsdl', 'import-graphql', 'crud', 'files', 'diff', 'baseline'] as const;
 type ToolId = (typeof TOOLS)[number];
 
 const modules = import.meta.glob<{ default: Component<ToolProps> }>('../tools/*/index.tsx');
@@ -27,6 +27,8 @@ const COMPONENTS: Readonly<Record<ToolId, () => Component<ToolProps>>> = {
   files: () => load('files'),
   diff: () => load('diff'),
   baseline: () => load('baseline'),
+  unmatched: () => load('unmatched'),
+  playground: () => load('playground'),
 };
 const loaded = new Map<ToolId, Component<ToolProps>>();
 const componentOf = (id: ToolId) => {
@@ -37,6 +39,9 @@ const componentOf = (id: ToolId) => {
   }
   return c;
 };
+
+/** What a tool's dialog starts on: the importer's format, the identity provider. */
+const startOf = (id: ToolId): string | undefined => (id.startsWith('import-') ? id.slice('import-'.length) : undefined);
 
 export function ToolsMenu(props: { base: string }) {
   const [open, setOpen] = createSignal<ToolId | undefined>();
@@ -53,7 +58,7 @@ export function ToolsMenu(props: { base: string }) {
         </For>
       </Menu>
       <Show when={open()} keyed>
-        {(id) => <Dynamic component={componentOf(id)} base={props.base} format={id.startsWith('import-') ? id.slice('import-'.length) : undefined} onClose={() => setOpen(undefined)} />}
+        {(id) => <Dynamic component={componentOf(id)} base={props.base} format={startOf(id)} onClose={() => setOpen(undefined)} />}
       </Show>
     </>
   );

@@ -296,3 +296,15 @@ export function sampleFromDerived(derived: DerivedRequest): Json {
   if (derived.body !== undefined) out.body = derived.body;
   return out;
 }
+
+/** The text of the bar's playground as an expectation: a JSON object without `httpRequest` is taken to be the request matcher itself. */
+export function draftOf(text: string): Json | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(value)) return undefined;
+  return isRecord(value.httpRequest) ? value : { httpRequest: value };
+}

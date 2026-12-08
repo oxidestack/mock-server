@@ -223,11 +223,16 @@ export function TryIt(props: { draft: Json; base: string; onClose: () => void })
   );
 }
 
-export function Playground(props: { draft: Json; onClose: () => void }) {
-  const [sample, setSample] = createSignal(JSON.stringify(sampleFromDerived(deriveRequest(props.draft)), null, 2));
+/** The sample request a draft would be tried with, as editable JSON. */
+export function sampleOf(draft: Json): string {
+  return JSON.stringify(sampleFromDerived(deriveRequest(draft)), null, 2);
+}
+
+/** The verdict of a matcher on a sample request, field by field: the sample is edited here, the matcher is the caller's. */
+export function PlaygroundBody(props: { draft: Json | undefined; sample: string; onSample: (text: string) => void }) {
   const parsed = createMemo(() => {
     try {
-      const value: unknown = JSON.parse(sample());
+      const value: unknown = JSON.parse(props.sample);
       return isRecord(value) ? value : undefined;
     } catch {
       return undefined;
@@ -235,49 +240,58 @@ export function Playground(props: { draft: Json; onClose: () => void }) {
   });
   const preview = createMemo(() => {
     const value = parsed();
-    return value === undefined ? undefined : previewMatch(props.draft, value);
+    return value === undefined || props.draft === undefined ? undefined : previewMatch(props.draft, value);
   });
+  return (
+    <>
+      <p class="muted">{t('mocks.play.note')}</p>
+      <label class="field">
+        <span>{t('mocks.play.sample')}</span>
+        <textarea rows="8" class="code" spellcheck={false} value={props.sample} onInput={(e) => props.onSample(e.currentTarget.value)} />
+      </label>
+      <Show when={preview()} fallback={<p class="field-error">{t('mocks.play.badSample')}</p>}>
+        {(p) => (
+          <>
+            <p role="status" class={p().verdict === 'match' ? 'severity-ok' : p().verdict === 'no' ? 'severity-error' : 'severity-warning'}>
+              {t(`mocks.play.verdict.${p().verdict}`)}
+            </p>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{t('mocks.play.field')}</th>
+                  <th>{t('mocks.play.result')}</th>
+                  <th>{t('mocks.play.expected')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={p().fields}>
+                  {(f) => (
+                    <tr>
+                      <td>
+                        <code>{f.field}</code>
+                      </td>
+                      <td>{t(`mocks.play.field.${f.verdict}`)}</td>
+                      <td>
+                        <code>{f.expected ?? ''}</code>
+                      </td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </>
+        )}
+      </Show>
+    </>
+  );
+}
+
+export function Playground(props: { draft: Json; onClose: () => void }) {
+  const [sample, setSample] = createSignal(sampleOf(props.draft));
   return (
     <Dialog open onClose={props.onClose} title={t('mocks.play.title')} size="wide">
       <div class="mock-form">
-        <p class="muted">{t('mocks.play.note')}</p>
-        <label class="field">
-          <span>{t('mocks.play.sample')}</span>
-          <textarea rows="8" class="code" spellcheck={false} value={sample()} onInput={(e) => setSample(e.currentTarget.value)} />
-        </label>
-        <Show when={preview()} fallback={<p class="field-error">{t('mocks.play.badSample')}</p>}>
-          {(p) => (
-            <>
-              <p role="status" class={p().verdict === 'match' ? 'severity-ok' : p().verdict === 'no' ? 'severity-error' : 'severity-warning'}>
-                {t(`mocks.play.verdict.${p().verdict}`)}
-              </p>
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>{t('mocks.play.field')}</th>
-                    <th>{t('mocks.play.result')}</th>
-                    <th>{t('mocks.play.expected')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={p().fields}>
-                    {(f) => (
-                      <tr>
-                        <td>
-                          <code>{f.field}</code>
-                        </td>
-                        <td>{t(`mocks.play.field.${f.verdict}`)}</td>
-                        <td>
-                          <code>{f.expected ?? ''}</code>
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </>
-          )}
-        </Show>
+        <PlaygroundBody draft={props.draft} sample={sample()} onSample={setSample} />
       </div>
     </Dialog>
   );

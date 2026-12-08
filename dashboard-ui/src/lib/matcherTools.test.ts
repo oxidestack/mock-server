@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundPorts, dateTimeMatcher, dateTimeValueValid, deriveRequest, EMPTY_DATE_TIME, forbiddenHeader, previewMatch, sampleFromDerived, withMatcherLine } from './matcherTools.ts';
+import { boundPorts, dateTimeMatcher, dateTimeValueValid, deriveRequest, draftOf, EMPTY_DATE_TIME, forbiddenHeader, previewMatch, sampleFromDerived, withMatcherLine } from './matcherTools.ts';
 
 describe('date-time matchers', () => {
   it('writes only what is set', () => {
@@ -85,5 +85,14 @@ describe('would it match', () => {
     const derived = deriveRequest({ httpRequest: { method: 'PUT', path: '/x y', queryStringParameters: { q: ['1', '2'] }, headers: { A: ['b'] }, body: 'hi' } });
     expect(sampleFromDerived(derived)).toEqual({ method: 'PUT', path: '/x y', queryStringParameters: { q: ['1', '2'] }, headers: { A: ['b'] }, body: 'hi' });
     expect(previewMatch({ httpRequest: { method: 'PUT', path: '/x y' } }, sampleFromDerived(derived)).verdict).toBe('match');
+  });
+});
+
+describe('the bar playground', () => {
+  it('takes a bare request matcher or a whole expectation', () => {
+    expect(draftOf('{"method":"GET","path":"/a"}')).toEqual({ httpRequest: { method: 'GET', path: '/a' } });
+    expect(draftOf('{"httpRequest":{"path":"/b"},"httpResponse":{}}')).toEqual({ httpRequest: { path: '/b' }, httpResponse: {} });
+    expect(draftOf('[1]')).toBeUndefined();
+    expect(draftOf('{nope')).toBeUndefined();
   });
 });
