@@ -20,6 +20,12 @@ describe('field diffs', () => {
     expect(path.expected).toEqual({ before: '/orders/', changed: '1', after: '' });
     expect(path.actual.changed).toBe('2');
   });
+  it('read the matchers\' own wording, with expected and found on lines of their own', () => {
+    const lines = ['  string or regex match failed expected:\n\n    /orders/new\n\n   found:\n\n    /orders/\n'];
+    expect(fieldDiff(lines)?.expected).toEqual({ before: '/orders/', changed: 'new', after: '' });
+    expect(fieldDiff(lines)?.actual).toEqual({ before: '/orders/', changed: '', after: '' });
+    expect(hint('path', lines)).toBe('use path /orders/new not /orders/');
+  });
   it('say nothing when the text names no pair', () => {
     expect(fieldDiff(['no match'])).toBeUndefined();
   });

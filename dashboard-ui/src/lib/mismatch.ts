@@ -4,7 +4,8 @@
 import { captureExpectation } from './capture.ts';
 import { isRecord } from './storage.ts';
 
-const EXPECTED_BUT_WAS = /expected\s*:?\s*['"]?([^'"]+?)['"]?\s+but\s+was\s*:?\s*['"]?([^'"]+?)['"]?\s*$/im;
+// "expected X but was Y", and the matchers' own "expected:\n\n    X\n\n   found:\n\n    Y"
+const EXPECTED_BUT_WAS = /expected\s*:?\s*['"]?([^'"]+?)['"]?\s+(?:but\s+was|found)\s*:?\s*['"]?([^'"]+?)['"]?\s*$/ims;
 const MISSING = /(?:request|multimap)\s+(?:did not contain|does not contain|has no entry for).*?"([^"]+)"/i;
 
 /** One line of advice for a field's differences, as the server words it; `''` when there is none. */
