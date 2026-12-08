@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, type JSX, lazy, onCleanup,
 import { loadMessages, t } from '../../i18n/index.ts';
 import { Confirm } from '../../kit/Dialog.tsx';
 import { toast } from '../../kit/toast.ts';
+import { createFollow } from '../../shell/follow.ts';
 import { reconcile, type Row } from '../../lib/frame.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
 import {
@@ -40,10 +41,9 @@ import { verificationQuery } from '../../lib/verification.ts';
 import { CreateFromMenu } from '../../shell/CreateFrom.tsx';
 import { CaptureDialog } from './Capture.tsx';
 import { ExplainDialog } from './Explain.tsx';
-import { FilterBar } from './FilterBar.tsx';
 import { MismatchDialog } from './Mismatch.tsx';
 import { Panel } from './Panel.tsx';
-import { PressureBanner } from './Pressure.tsx';
+import { createFilterPanel, LiveFilter, LiveNotices } from './Notices.tsx';
 import { StubDialog } from './Stub.tsx';
 import { copy, pretty } from './copy.ts';
 import { JsonTree } from './JsonTree.tsx';
@@ -193,11 +193,11 @@ function Splitter(props: { axis: 'col' | 'row'; value: () => number; set: (n: nu
 export default function LiveView() {
   const feed = useFeed();
   const data = feed.data;
-  const [followLogs, setFollowLogs] = createSignal(true);
-  const [followReceived, setFollowReceived] = createSignal(true);
-  const [followProxied, setFollowProxied] = createSignal(true);
+  const { following: followLogs, set: setFollowLogs } = createFollow();
+  const { following: followReceived, set: setFollowReceived } = createFollow();
+  const { following: followProxied, set: setFollowProxied } = createFollow();
   const [showForwarded, setShowForwarded] = createSignal(true);
-  const [filtersOpen, setFiltersOpen] = createSignal(false);
+  const filterPanel = createFilterPanel();
   const [mismatch, setMismatch] = createSignal<Record<string, unknown> | undefined>();
   const [explain, setExplain] = createSignal<string | undefined>();
   const [stub, setStub] = createSignal<Record<string, unknown> | undefined>();
@@ -222,13 +222,8 @@ export default function LiveView() {
     if (takeLogSearchRequest()) logSearch?.focus();
   };
   onMount(focusSearch);
-  const toggleFilters = () => setFiltersOpen((open) => !open);
   shellEvents.addEventListener('focus-log-search', focusSearch);
-  shellEvents.addEventListener('toggle-filters', toggleFilters);
-  onCleanup(() => {
-    shellEvents.removeEventListener('focus-log-search', focusSearch);
-    shellEvents.removeEventListener('toggle-filters', toggleFilters);
-  });
+  onCleanup(() => shellEvents.removeEventListener('focus-log-search', focusSearch));
 
   const logs = held(() => data().logMessages, () => !followLogs(), logRow);
   const visibleLogs = createMemo(() => (showForwarded() ? logs() : logs().filter((row) => !isForwarded(row))));
@@ -362,18 +357,7 @@ export default function LiveView() {
 
   return (
     <div class="live">
-      <div class="live-toolbar">
-        <button type="button" class="button" aria-expanded={filtersOpen()} onClick={toggleFilters}>
-          {t('live.filter.title')}
-        </button>
-        <Show when={data().frameLimitReached || data().logMessagesLimitReached}>
-          <p class="banner live-banner" role="status">
-            {data().logMessagesLimitReached ? t('live.limit.logs') : t('live.limit.rows')}
-          </p>
-        </Show>
-        <Show when={data().error}>{(error) => <p class="banner banner-bad live-banner" role="alert">{t('live.filterRefused', { error: error() })}</p>}</Show>
-        <PressureBanner base={feed.base} />
-      </div>
+      <LiveNotices panel={filterPanel} logs />
       <Show when={selecting()}>
         <div class="select-bar" role="toolbar" aria-label={t('live.select.toolbar')}>
           <span>{t('live.select.count', { count: chosen().size })}</span>
@@ -388,9 +372,7 @@ export default function LiveView() {
           </button>
         </div>
       </Show>
-      <Show when={filtersOpen()}>
-        <FilterBar showForwarded={showForwarded} setShowForwarded={setShowForwarded} />
-      </Show>
+      <LiveFilter panel={filterPanel} showForwarded={showForwarded} setShowForwarded={setShowForwarded} />
       <div class="live-grid" style={{ '--col': `${col()}%`, '--row': `${row()}%` }}>
         <Panel<LogRow>
           id="logs"

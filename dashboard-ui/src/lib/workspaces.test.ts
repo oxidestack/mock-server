@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adopt, cleanName, nextName, readWorkspaces, type Workspaces, writeWorkspaces } from './workspaces.ts';
+import { adopt, basesInUse, cleanName, nextName, readWorkspaces, type Workspaces, writeWorkspaces } from './workspaces.ts';
 
 const two: Workspaces = {
   list: [
@@ -62,5 +62,15 @@ describe('names', () => {
     expect(cleanName('  a  ', 'old')).toBe('a');
     expect(cleanName('   ', 'old')).toBe('old');
     expect(cleanName('y'.repeat(41), 'old')).toHaveLength(40);
+  });
+});
+
+describe('the servers in use', () => {
+  const page = { host: 'localhost', port: 1080, secure: false, basePath: '' };
+  it('names each workspace\'s own server and the page URL\'s for those without one', () => {
+    expect([...basesInUse(two.list, page)].sort()).toEqual(['http://h:2/', 'http://localhost:1080/']);
+  });
+  it('leaves out a server no workspace targets any more', () => {
+    expect(basesInUse(two.list.slice(1), page).has('http://localhost:1080/')).toBe(false);
   });
 });

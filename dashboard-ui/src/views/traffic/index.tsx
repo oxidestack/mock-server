@@ -27,12 +27,14 @@ import { verificationQuery } from '../../lib/verification.ts';
 import { CreateFromMenu } from '../../shell/CreateFrom.tsx';
 import { call, json } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
+import { createFollow } from '../../shell/follow.ts';
 import { navigate, query } from '../../shell/router.ts';
 import { local } from '../../shell/store.ts';
 import { activeTarget } from '../../shell/target.ts';
 import { active, setSearch } from '../../shell/workspaces.ts';
 import { CaptureDialog } from '../dashboard/Capture.tsx';
 import { MismatchDialog } from '../dashboard/Mismatch.tsx';
+import { createFilterPanel, LiveFilter, LiveNotices } from '../dashboard/Notices.tsx';
 import { StubDialog } from '../dashboard/Stub.tsx';
 import { Detail } from './Detail.tsx';
 import { CompareDialog, copyText, PromoteDialog, ReplayDialog, RepeatDialog, UnmatchedDialog } from './Dialogs.tsx';
@@ -72,7 +74,8 @@ function label(row: TrafficRow): string {
 export default function Traffic() {
   const feed = useFeed();
   const data = feed.data;
-  const [follow, setFollow] = createSignal(true);
+  const { following: follow, set: setFollow } = createFollow();
+  const filterPanel = createFilterPanel();
   const [selected, setSelected] = createSignal<string | undefined>();
   const [checked, setChecked] = createSignal<ReadonlySet<string>>(new Set());
   const [pool, setPool] = createSignal<TrafficRow[]>([]);
@@ -306,6 +309,8 @@ export default function Traffic() {
           {t('traffic.promote.open')}
         </button>
       </div>
+      <LiveNotices panel={filterPanel} />
+      <LiveFilter panel={filterPanel} />
       <Show when={parsed().unsupported.length > 0 || parsed().badRegex}>
         <p class="panel-note" role="status">
           {parsed().badRegex ? t('traffic.badRegex') : t('traffic.unsupported', { operators: parsed().unsupported.map((o) => `${o}:`).join(' ') })}

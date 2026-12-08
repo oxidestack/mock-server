@@ -1,7 +1,7 @@
 // The Breakpoints view's callback WebSocket, one per server and kept open across view switches: the server removes a
 // client's breakpoints when its socket closes, so leaving the view must not close it. Reconnects 3 s more after each
 // failure, up to 15 s; the client id the server gives on open is what matchers are registered under.
-import { type Accessor, createRoot, createSignal } from 'solid-js';
+import { type Accessor, createEffect, createRoot, createSignal, on } from 'solid-js';
 import {
   type Exchange,
   hold,
@@ -11,6 +11,9 @@ import {
   type StreamFrame,
 } from '../../lib/breakpoints.ts';
 import { liveUrls } from '../../lib/live.ts';
+import { basesInUse } from '../../lib/workspaces.ts';
+import { fromUrl } from '../../shell/target.ts';
+import { workspaces } from '../../shell/workspaces.ts';
 
 export type SocketState = 'connecting' | 'open' | 'closed';
 
@@ -37,13 +40,17 @@ const sessions = new Map<string, Session>();
 export function sessionFor(base: string): Session {
   let session = sessions.get(base);
   if (session === undefined) {
-    session = createRoot(() => open(base));
+    session = createRoot((dispose) => open(base, dispose));
     sessions.set(base, session);
   }
   return session;
 }
 
-function open(base: string): Session {
+/**
+ * The socket outlives the Breakpoints view, but not the last workspace that targets its server: the server drops a
+ * gone client's breakpoints with its socket, and nothing would be left to answer for them.
+ */
+function open(base: string, dispose: () => void): Session {
   const [state, setState] = createSignal<SocketState>('connecting');
   const [clientId, setClientId] = createSignal<string | undefined>();
   const [exchanges, setExchanges] = createSignal<Exchange[]>([]);
@@ -52,6 +59,8 @@ function open(base: string): Session {
   const decided = new Set<string>();
   let socket: WebSocket | undefined;
   let attempt = 0;
+  let released = false;
+  let timer: number | undefined;
   let noticeId = 0;
   const url = liveUrls(base).socket.replace(/_mockserver_ui_websocket$/, '_mockserver_callback_websocket?capabilities=breakpointReleased');
 
@@ -82,6 +91,7 @@ function open(base: string): Session {
     }
   };
   const connect = () => {
+    if (released) return;
     setState('connecting');
     try {
       socket = new WebSocket(url);
@@ -96,6 +106,7 @@ function open(base: string): Session {
     };
     socket.onclose = () => {
       socket = undefined;
+      if (released) return;
       setClientId(undefined);
       // what was held went on when the socket closed: the server lets a gone client's items go
       setExchanges([]);
@@ -106,9 +117,23 @@ function open(base: string): Session {
   const retry = () => {
     setState('closed');
     attempt++;
-    window.setTimeout(connect, reconnectDelay(attempt));
+    timer = window.setTimeout(connect, reconnectDelay(attempt));
   };
   connect();
+  createEffect(
+    on(
+      workspaces,
+      (current) => {
+        if (basesInUse(current.list, fromUrl.target).has(base)) return;
+        released = true;
+        window.clearTimeout(timer);
+        socket?.close();
+        sessions.delete(base);
+        dispose();
+      },
+      { defer: true },
+    ),
+  );
 
   return {
     state,

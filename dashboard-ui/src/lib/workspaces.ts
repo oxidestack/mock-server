@@ -1,7 +1,7 @@
 // Workspaces: independent investigation contexts, each with its own view, its own search terms per panel and,
 // optionally, its own target server. Kept under `mockserver-workspaces` and shared by the browser's tabs.
 import { isRecord, readJson, readSearch } from './storage.ts';
-import { readTarget, type Target } from './target.ts';
+import { baseUrl, readTarget, type Target } from './target.ts';
 import { readView, type ViewId } from './views.ts';
 
 export interface Workspace {
@@ -74,4 +74,9 @@ export function nextName(list: readonly Workspace[], base: (n: number) => string
 export function cleanName(next: string, old: string): string {
   const name = next.trim().slice(0, NAME_LIMIT);
   return name === '' ? old : name;
+}
+
+/** The base URLs of the servers the workspaces talk to: each one's own target, else the page URL's. */
+export function basesInUse(list: readonly Workspace[], fallback: Target): Set<string> {
+  return new Set(list.map((workspace) => baseUrl(workspace.target ?? fallback)));
 }

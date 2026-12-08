@@ -1,17 +1,26 @@
 // The request filter: narrows what the server sends on the live socket (the server applies it), plus "show forwarded"
 // on our side, and named presets.
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For, type Signal, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { badPathRegex, EMPTY_FILTER, type FilterForm, matcher, type Preset, readPresets, savePreset, type TriState } from '../../lib/filter.ts';
 import { KEYS } from '../../lib/storage.ts';
 import { useFeed } from '../../shell/feedContext.ts';
+import type { Feed } from '../../shell/feeds.ts';
 import { local } from '../../shell/store.ts';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-export function FilterBar(props: { showForwarded: () => boolean; setShowForwarded: (on: boolean) => void }) {
+/** The filter form per feed, so the filter set in one view is still what the next view shows (the feed holds it). */
+const forms = new WeakMap<Feed, Signal<FilterForm>>();
+
+export function FilterBar(props: { showForwarded?: (() => boolean) | undefined; setShowForwarded?: ((on: boolean) => void) | undefined }) {
   const feed = useFeed();
-  const [form, setForm] = createSignal<FilterForm>({ ...EMPTY_FILTER });
+  let signal = forms.get(feed);
+  if (signal === undefined) {
+    signal = createSignal<FilterForm>({ ...EMPTY_FILTER });
+    forms.set(feed, signal);
+  }
+  const [form, setForm] = signal;
   const [presets, setPresets] = createSignal<Preset[]>(readPresets(local.getItem(KEYS.filterPresets)));
   const [presetName, setPresetName] = createSignal('');
   createEffect(() => feed.setFilter(matcher(form())));
@@ -71,10 +80,12 @@ export function FilterBar(props: { showForwarded: () => boolean; setShowForwarde
         {area('cookies')}
       </div>
       <div class="filter-row">
-        <label class="field-inline">
-          <input type="checkbox" checked={props.showForwarded()} onChange={(event) => props.setShowForwarded(event.currentTarget.checked)} />
-          <span>{t('live.filter.showForwarded')}</span>
-        </label>
+        <Show when={props.showForwarded !== undefined && props.setShowForwarded !== undefined}>
+          <label class="field-inline">
+            <input type="checkbox" checked={props.showForwarded!()} onChange={(event) => props.setShowForwarded!(event.currentTarget.checked)} />
+            <span>{t('live.filter.showForwarded')}</span>
+          </label>
+        </Show>
         <button type="button" class="button" onClick={() => setForm({ ...EMPTY_FILTER })}>
           {t('live.filter.clear')}
         </button>

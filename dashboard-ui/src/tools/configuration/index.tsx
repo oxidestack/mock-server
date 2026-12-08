@@ -53,6 +53,7 @@ const GROUPS: Readonly<Record<string, readonly Setting[]>> = {
     { name: 'enableCORSForAllResponses', kind: 'bool' },
     { name: 'corsAllowOrigin', kind: 'text' },
   ],
+  generatedExamples: [{ name: 'generateRealisticExampleValues', kind: 'bool' }],
   analytics: [{ name: 'dashboardAnalyticsEnabled', kind: 'bool' }],
 };
 const EDITABLE = new Set([LOG_LEVEL, ...PRIMARY.map((s) => s.name), ...Object.values(GROUPS).flat().map((s) => s.name)]);

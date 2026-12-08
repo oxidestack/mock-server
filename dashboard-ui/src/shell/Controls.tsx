@@ -9,8 +9,14 @@ import { toast } from '../kit/toast.ts';
 import { analyticsTarget } from '../lib/analytics.ts';
 import { KEYS, readFlag } from '../lib/storage.ts';
 import { call, json, poll } from './api.ts';
+import { allFollowing, anyLivePanel, toggleAll } from './follow.ts';
 import { onViewChange, view } from './router.ts';
 import { local, shellEvents } from './store.ts';
+
+const DOCS = 'https://oxidestack.github.io/mock-server/';
+
+/** Our docs page on what the dashboard sends; it has no translations yet, so the English page serves every language. */
+const PRIVACY_URL = `${DOCS}guide/dashboard-privacy/`;
 
 const MODES = ['SIMULATE', 'SPY', 'CAPTURE'] as const;
 type Mode = (typeof MODES)[number];
@@ -68,6 +74,24 @@ export function Http3Chip(props: { base: string }) {
           {t('shell.http3.chip', { count: value().activeConnections })}
         </span>
       )}
+    </Show>
+  );
+}
+
+/** One control for every live panel on screen: pauses them all, or makes them all follow; hidden when there is none. */
+export function FollowControl() {
+  return (
+    <Show when={anyLivePanel()}>
+      <button
+        type="button"
+        class="icon-button follow-all"
+        aria-pressed={allFollowing()}
+        aria-label={allFollowing() ? t('shell.follow.following') : t('shell.follow.paused')}
+        title={allFollowing() ? t('shell.follow.on') : t('shell.follow.off')}
+        onClick={toggleAll}
+      >
+        <Icon name={allFollowing() ? 'play' : 'pause'} />
+      </button>
     </Show>
   );
 }
@@ -172,7 +196,12 @@ export function AnalyticsNotice(props: { base: string }) {
   return (
     <Show when={shown()}>
       <div class="banner" role="status">
-        <p>{t('shell.analytics.body')}</p>
+        <p>
+          {t('shell.analytics.body')}{' '}
+          <a href={PRIVACY_URL} target="_blank" rel="noopener">
+            {t('shell.analytics.learnMore')}
+          </a>
+        </p>
         <div class="banner-actions">
           <button type="button" class="button" onClick={dismiss}>
             {t('shell.analytics.ok')}

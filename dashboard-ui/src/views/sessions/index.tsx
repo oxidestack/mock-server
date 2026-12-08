@@ -24,6 +24,7 @@ import { combineTraffic, masked, type TrafficRow, trafficRow } from '../../lib/t
 import { conversation, type Turn } from '../../lib/trafficDetail.ts';
 import { call, json } from '../../shell/api.ts';
 import { useFeed } from '../../shell/feedContext.ts';
+import { createFilterPanel, LiveFilter, LiveNotices } from '../dashboard/Notices.tsx';
 import './sessions.css';
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
@@ -319,6 +320,7 @@ export default function Trace() {
   const feed = useFeed();
   const [tab, setTab] = createSignal<'traces' | 'compare'>('traces');
   const [filter, setFilter] = createSignal('');
+  const filterPanel = createFilterPanel();
   // one traffic row per feed row object: an unchanged row is not read again
   const cache = new WeakMap<Row, TrafficRow | undefined>();
   const read = (row: Row, source: 'received' | 'proxied') => {
@@ -342,6 +344,8 @@ export default function Trace() {
           {t('trace.tab.compare')}
         </button>
       </div>
+      <LiveNotices panel={filterPanel} />
+      <LiveFilter panel={filterPanel} />
       <Show when={tab() === 'traces'} fallback={<Compare base={feed.base} lanes={all()} />}>
         <div class="trace-head">
           <span class="chip">{t('trace.active', { count: all().length })}</span>
