@@ -77,6 +77,11 @@ describe('response action panels', () => {
     ['httpForwardWithFallback', { httpForward: { host: 'inv.svc', port: 8080, scheme: 'HTTP' }, fallbackResponse: { statusCode: 200, body: 'cached' }, fallbackOnStatusCodes: [502, 503], fallbackOnTimeout: false }],
     ['httpWebSocketResponse', { subprotocol: 'graphql-transport-ws', messages: [{ text: 'hi', delay: { timeUnit: 'MILLISECONDS', value: 10 } }], matchers: [{ frameType: 'TEXT', textMatcher: 'ping', responses: [{ text: 'pong' }] }], closeConnection: true }],
     ['httpSseResponse', { statusCode: 200, events: [{ event: 'stock', data: '{"a":1}', id: '1' }, { data: 'x', retry: 3000, delay: { timeUnit: 'MILLISECONDS', value: 500 } }], closeConnection: true }],
+    ['httpOverrideForwardedRequest', { requestOverride: { path: '/v2', headers: { A: ['1'] }, socketAddress: { host: 'h', port: 8080, scheme: 'HTTPS' } }, requestModifier: { path: { regex: '^/a/(.+)$', substitution: '/b/$1' }, headers: { add: { X: ['1'] }, replace: { Authorization: ['t'] }, remove: ['Cookie'] }, queryStringParameters: { add: { w: ['LON'] } } }, responseOverride: { statusCode: 203, body: 'x' }, responseModifier: { headers: { remove: ['Set-Cookie'] } }, responseTemplate: { templateType: 'VELOCITY', template: '{}' } }],
+    ['httpForwardValidateAction', { specUrlOrPayload: 'https://x/spec.json', host: 'h', port: 80, scheme: 'HTTP', validateResponse: false, validationMode: 'LOG_ONLY' }],
+    ['httpResponseObjectCallback', { clientId: 'c-1', delay: { timeUnit: 'MILLISECONDS', value: 5 } }],
+    ['httpForwardObjectCallback', { clientId: 'c-2', responseCallback: true }],
+    ['grpcBidiResponse', { statusName: 'OK', messages: [{ json: '{}' }], rules: [{ matchJson: '.*"sku": "42".*', responses: [{ json: '{"a":1}', templateType: 'VELOCITY', delay: { timeUnit: 'MILLISECONDS', value: 5 } }] }] }],
     ['binaryResponse', { binaryData: 'AAEC', upstream: 'FORWARD_AND_REPLACE' }],
     ['grpcStreamResponse', { statusName: 'UNAVAILABLE', statusMessage: 'offline', messages: [{ json: '{"sku":"42"}' }, { json: '{}', delay: { timeUnit: 'MILLISECONDS', value: 200 } }] }],
   ])('%s has a panel that writes what it read', (action, value) => {
@@ -109,7 +114,7 @@ describe('response action panels', () => {
     expect(panelProblem('httpResponseClassCallback', panelStart('httpResponseClassCallback'))).toBe('mocks.problem.field.required');
     expect(panelProblem('httpSseResponse', { ...start, statusCode: 'abc' })).toBe('mocks.problem.field.number');
     expect(panelProblem('httpSseResponse', { ...start, events: [{ retry: 'x' }] })).toBe('mocks.problem.field.number');
-    expect(Object.keys(ACTION_FIELDS)).toHaveLength(7);
+    expect(Object.keys(ACTION_FIELDS)).toHaveLength(12);
   });
 
   it('writes a binary mock without a method and path, answering the bytes it matches', () => {

@@ -253,3 +253,99 @@ test('a class callback, a WebSocket session, a gRPC stream and a binary reply ha
   await expect(page.getByLabel('Callback class')).toHaveValue('com.example.ReserveCallback');
   await expect(page.getByLabel('Delay (ms)')).toHaveValue('20');
 });
+
+test('a forward with changes has a panel for the request and response overrides and modifiers, and applies them', async ({ page, ownServer }) => {
+  // the service the request is forwarded to: it echoes what it got
+  const { createServer } = await import('node:http');
+  const upstream = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Set-Cookie': 'a=b' });
+    res.end(`${req.method} ${req.url} caller=${String(req.headers['x-caller'])}`);
+  });
+  await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
+  const port = (upstream.address() as { port: number }).port;
+  try {
+    await open(page, ownServer.origin);
+    await page.getByLabel('Path', { exact: true }).fill('/inventory/.*');
+    await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
+    await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('httpOverrideForwardedRequest');
+    const send = page.getByRole('group', { name: 'Request to send instead' });
+    await send.getByRole('group', { name: 'Send it to' }).getByLabel('Host').fill('127.0.0.1');
+    await send.getByRole('group', { name: 'Send it to' }).getByLabel('Port').fill(String(port));
+    const changes = page.getByRole('group', { name: 'Request changes', exact: true });
+    await changes.getByRole('group', { name: 'Path', exact: true }).getByLabel(/^Path pattern/).fill('^/inventory/(.+)$');
+    await changes.getByRole('group', { name: 'Path', exact: true }).getByLabel(/^Replacement/).fill('/v2/stock/$1');
+    await changes.getByRole('group', { name: 'Headers', exact: true }).getByLabel(/^Add/).fill('X-Caller: tests');
+    const answer = page.getByRole('group', { name: 'Response changes', exact: true });
+    await answer.getByRole('group', { name: 'Headers', exact: true }).getByLabel(/^Remove/).fill('Set-Cookie');
+    await page.getByRole('group', { name: 'Response fields to replace' }).getByLabel('Reason phrase').fill('Fine');
+    await register(page);
+    const [e] = await stored(ownServer.origin);
+    expect(e!.httpOverrideForwardedRequest).toMatchObject({
+      requestOverride: { socketAddress: { host: '127.0.0.1', port } },
+      requestModifier: { path: { regex: '^/inventory/(.+)$', substitution: '/v2/stock/$1' }, headers: { add: { 'X-Caller': ['tests'] } } },
+      responseModifier: { headers: { remove: ['Set-Cookie'] } },
+      responseOverride: { reasonPhrase: 'Fine' },
+    });
+    const got = await fetch(`${ownServer.origin}/inventory/42`);
+    expect(await got.text()).toBe('GET /v2/stock/42 caller=tests');
+    expect(got.headers.get('set-cookie')).toBeNull();
+    await page.reload();
+    await page.getByRole('complementary').getByRole('button', { name: /inventory/ }).click();
+    await expect(page.getByRole('group', { name: 'Response fields to replace' }).getByLabel('Reason phrase')).toHaveValue('Fine');
+  } finally {
+    upstream.close();
+  }
+});
+
+test('a validating forward, object callbacks and a bidirectional gRPC stream have panels and read back', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  const other = async (action: string) => {
+    await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
+    await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption(action);
+  };
+  await page.getByLabel('Path', { exact: true }).fill('/validated');
+  await other('httpForwardValidateAction');
+  await expect(page.getByRole('button', { name: 'Register' })).toBeDisabled();
+  await page.getByLabel(/^OpenAPI specification/).fill('{"openapi":"3.0.0","info":{"title":"t","version":"1"},"paths":{}}');
+  await page.getByLabel('Host', { exact: true }).fill('127.0.0.1');
+  await page.getByLabel('Port', { exact: true }).fill('9');
+  await page.getByLabel('Check the response against the specification').uncheck();
+  await page.getByLabel('A failure').selectOption('STRICT');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/object');
+  await other('httpResponseObjectCallback');
+  await page.getByLabel(/^Id of the client/).fill('client-1');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/object-forward');
+  await other('httpForwardObjectCallback');
+  await page.getByLabel(/^Id of the client/).fill('client-2');
+  await page.getByLabel('The client also returns the response').check();
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/pkg.Stock/Reconcile');
+  await other('grpcBidiResponse');
+  await page.getByLabel('gRPC status at the end').selectOption('OK');
+  const rule = page.getByRole('group', { name: /^Rules.* 1$/ });
+  await rule.getByLabel(/^Message matches/).fill('.*"sku": "42".*');
+  await rule.getByRole('group', { name: 'Responses 1' }).getByLabel('Message (JSON)').fill('{"inStock": 3}');
+  await register(page);
+
+  const all = await stored(ownServer.origin);
+  const by = (key: string) => all.find((x) => x[key] !== undefined)!;
+  expect(by('httpForwardValidateAction').httpForwardValidateAction).toMatchObject({ host: '127.0.0.1', port: 9, validateResponse: false, validationMode: 'STRICT' });
+  expect(by('httpResponseObjectCallback').httpResponseObjectCallback).toMatchObject({ clientId: 'client-1' });
+  expect(by('httpForwardObjectCallback').httpForwardObjectCallback).toMatchObject({ clientId: 'client-2', responseCallback: true });
+  expect(by('grpcBidiResponse').grpcBidiResponse).toMatchObject({ statusName: 'OK', rules: [{ matchJson: '.*"sku": "42".*', responses: [{ json: '{"inStock": 3}' }] }] });
+
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/validated/ }).click();
+  await expect(page.getByLabel('Check the response against the specification')).not.toBeChecked();
+  await expect(page.getByLabel('Check the request against the specification')).toBeChecked();
+  await page.getByRole('complementary').getByRole('button', { name: /\/object-forward/ }).click();
+  await expect(page.getByLabel('The client also returns the response')).toBeChecked();
+});

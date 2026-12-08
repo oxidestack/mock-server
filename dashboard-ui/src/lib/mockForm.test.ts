@@ -129,24 +129,19 @@ describe('the advanced form', () => {
     expect(advancedProblem({ ...read.form, body: '[1]' })).toBe('mocks.problem.bodyMatcher');
   });
 
-  it('edits an action it has no form for as JSON, and switching away drops it', () => {
+  it('edits an action with a panel, and switching away drops it', () => {
     const original = { httpRequest: { path: '/s' }, httpOverrideForwardedRequest: { requestOverride: { path: '/old' } } };
     const read = readAdvanced(original);
     expect(read.form.action).toBe('other');
     expect(read.form.otherAction).toBe('httpOverrideForwardedRequest');
-    expect(read.preserved).not.toContain('httpOverrideForwardedRequest');
-    const again = writeAdvanced({ ...read.form, otherJson: '{"requestOverride": {"path": "/new"}}' }, original);
+    expect(read.preserved).toEqual([]);
+    const again = writeAdvanced({ ...read.form, actionState: { ...read.form.actionState, requestOverride: { ...(read.form.actionState.requestOverride as object), path: '/new' } } }, original);
     expect(again.httpOverrideForwardedRequest).toEqual({ requestOverride: { path: '/new' } });
     expect(again.httpResponse).toBeUndefined();
     const plain = writeAdvanced({ ...read.form, action: 'response' }, original);
     expect(plain.httpOverrideForwardedRequest).toBeUndefined();
     expect(plain.httpResponse).toMatchObject({ statusCode: 200 });
-    const fresh = writeAdvanced({ ...EMPTY_ADVANCED, action: 'other' }, undefined);
-    expect(fresh.httpOverrideForwardedRequest).toMatchObject({ httpRequest: { headers: { Host: ['backend:8080'] } } });
-    expect(fresh.httpResponse).toBeUndefined();
-    expect(advancedProblem({ ...read.form, otherJson: '{' })).toBe('mocks.problem.otherAction');
-    // half-typed JSON is still written, for the review to show
-    expect(writeAdvanced({ ...read.form, otherJson: '{' }, original).httpOverrideForwardedRequest).toBe('{');
+    expect(advancedProblem({ ...EMPTY_ADVANCED, action: 'other', otherAction: 'httpResponseObjectCallback', actionState: { clientId: '' } })).toBe('mocks.problem.actionFields');
   });
 
   it('says why it cannot be saved', () => {

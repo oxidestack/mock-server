@@ -82,7 +82,7 @@ test('lines without a separator are reported, and a refusal lists the server err
   await expect(alert).toContainText('incorrect expectation json format');
 });
 
-test('a body matcher and an action without a form of their own are written as JSON, and read back', async ({ page, ownServer }) => {
+test('a body matcher the form does not model stays JSON, and an overridden forward is edited in its panel and read back', async ({ page, ownServer }) => {
   const dated = { type: 'JSON_PATH', jsonPath: '$.deliverBy', dateTime: { after: 'now' } };
   await put(ownServer.origin, 'expectation', { id: 'dated', httpRequest: { path: '/orders', body: dated }, httpResponse: { statusCode: 200 } });
   await open(page, ownServer.origin);
@@ -92,10 +92,7 @@ test('a body matcher and an action without a form of their own are written as JS
   await page.getByLabel('Body matcher as JSON').fill('{"type": "JSON_PATH", "jsonPath": "$.shipBy", "dateTime": {"before": "now"}}');
   await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
   await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('httpOverrideForwardedRequest');
-  const json = page.getByLabel('httpOverrideForwardedRequest as JSON');
-  await json.fill('{"requestOverride": ');
-  await expect(page.getByText('The action is not a JSON object')).toBeVisible();
-  await json.fill('{"requestOverride": {"path": "/new"}}');
+  await page.getByRole('group', { name: 'Request to send instead' }).getByLabel('Path', { exact: true }).fill('/new');
   await page.getByRole('button', { name: 'Update' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved:' })).toBeVisible();
   const [e] = await stored(ownServer.origin);
