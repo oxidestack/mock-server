@@ -13,7 +13,7 @@ export interface ToolProps {
   format?: string | undefined;
 }
 
-const TOOLS = ['clock', 'unmatched', 'playground', 'import-openapi', 'import-wsdl', 'import-graphql', 'pact', 'asyncapi', 'crud', 'files', 'diff', 'baseline'] as const;
+const TOOLS = ['clock', 'unmatched', 'playground', 'import-openapi', 'import-wsdl', 'import-graphql', 'pact', 'asyncapi', 'oidc', 'saml', 'scim', 'crud', 'files', 'diff', 'baseline'] as const;
 type ToolId = (typeof TOOLS)[number];
 
 const modules = import.meta.glob<{ default: Component<ToolProps> }>('../tools/*/index.tsx');
@@ -31,6 +31,9 @@ const COMPONENTS: Readonly<Record<ToolId, () => Component<ToolProps>>> = {
   playground: () => load('playground'),
   pact: () => load('pact'),
   asyncapi: () => load('asyncapi'),
+  oidc: () => load('provider'),
+  saml: () => load('provider'),
+  scim: () => load('provider'),
 };
 const loaded = new Map<ToolId, Component<ToolProps>>();
 const componentOf = (id: ToolId) => {
@@ -43,7 +46,7 @@ const componentOf = (id: ToolId) => {
 };
 
 /** What a tool's dialog starts on: the importer's format, the identity provider. */
-const startOf = (id: ToolId): string | undefined => (id.startsWith('import-') ? id.slice('import-'.length) : undefined);
+const startOf = (id: ToolId): string | undefined => (id.startsWith('import-') ? id.slice('import-'.length) : id === 'oidc' || id === 'saml' || id === 'scim' ? id : undefined);
 
 export function ToolsMenu(props: { base: string }) {
   const [open, setOpen] = createSignal<ToolId | undefined>();

@@ -27,7 +27,7 @@ test('imports an OpenAPI spec with the named example chosen for an operation', a
   await home(page, origin);
   await tool(page, /^Import OpenAPI/);
   const dialog = page.getByRole('dialog', { name: 'Import OpenAPI' });
-  await dialog.getByLabel('Text', { exact: true }).fill(spec);
+  await dialog.getByLabel('Document', { exact: true }).fill(spec);
   await expect(dialog.getByRole('group', { name: 'Named examples' })).toBeVisible();
   await dialog.getByRole('group', { name: 'Named examples' }).getByRole('combobox').selectOption('none');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
