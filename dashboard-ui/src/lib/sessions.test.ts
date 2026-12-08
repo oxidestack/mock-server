@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareRuns, conversationMocks, explainArguments, laneMatches, lanes, mergedConversation, mermaidOf, readServerDiff } from './sessions.ts';
+import { compareRuns, conversationMocks, explainArguments, laneMatches, lanes, layoutGraph, mergedConversation, mermaidOf, readServerDiff } from './sessions.ts';
 import { combineTraffic } from './traffic.ts';
 
 const chat = (key: string, time: string, messages: { role: string; content: string }[], answer: string, extra: { headers?: object; tool?: string; tokens?: number } = {}) => ({
@@ -121,5 +121,40 @@ describe('the server', () => {
       tokens: { inputBefore: 1, inputAfter: 2, outputBefore: 3, outputAfter: 4, costBefore: 0, costAfter: 0.5 },
     });
     expect(readServerDiff({})).toBeUndefined();
+  });
+});
+
+describe('layoutGraph', () => {
+  const graph = {
+    nodes: [
+      { id: 'm0', kind: 'USER', label: 'hi' },
+      { id: 'm1', kind: 'ASSISTANT', label: 'calling' },
+      { id: 'm1_tc0', kind: 'TOOL_CALL', label: 'search' },
+      { id: 'm1_tc1', kind: 'TOOL_CALL', label: 'fetch' },
+      { id: 'm2', kind: 'TOOL', label: 'found' },
+    ],
+    edges: [
+      { from: 'm0', to: 'm1', kind: 'NEXT' },
+      { from: 'm1', to: 'm1_tc0', kind: 'INVOKES' },
+      { from: 'm1', to: 'm1_tc1', kind: 'INVOKES' },
+      { from: 'm1', to: 'm2', kind: 'NEXT' },
+      { from: 'm1_tc0', to: 'm2', kind: 'RESULT' },
+    ],
+  };
+
+  it('puts messages in a column and each call beside its assistant message, one row apiece', () => {
+    const { boxes, links, height } = layoutGraph(graph);
+    const at = (id: string) => boxes.find((b) => b.id === id)!;
+    expect(boxes).toHaveLength(5);
+    expect([at('m0').y, at('m1').y, at('m2').y]).toEqual([0, 48, 144]);
+    expect(at('m1_tc0').y).toBe(at('m1').y);
+    expect(at('m1_tc1').y).toBe(at('m1').y + 48);
+    expect(at('m1_tc0').x).toBeGreaterThan(at('m1').x);
+    expect(links.map((l) => l.kind)).toEqual(['next', 'invokes', 'invokes', 'next', 'result']);
+    expect(height).toBe(144 + 30);
+  });
+
+  it('is empty for no graph', () => {
+    expect(layoutGraph(undefined)).toEqual({ boxes: [], links: [], width: 0, height: 0 });
   });
 });

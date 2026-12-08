@@ -3,11 +3,16 @@
 // the JSON-RPC exchange for MCP), and the actions on it.
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
+import { CostChip, ScriptedTurns } from '../../kit/Llm.tsx';
+import { rowCost } from '../../lib/llmCost.ts';
+import { storedConversations } from '../../lib/llm.ts';
+import { conversationAt } from '../../lib/scripted.ts';
 import { conversation, mcpExchange, sseEvents } from '../../lib/trafficDetail.ts';
+import { useFeed } from '../../shell/feedContext.ts';
 import { bodyText, entries, isSecretHeader, MASK, masked, prettyBody, segments, type TrafficRow } from '../../lib/traffic.ts';
 
 type Json = Record<string, unknown>;
-type Tab = 'request' | 'response' | 'conversation' | 'events' | 'mcp' | 'raw';
+type Tab = 'request' | 'response' | 'conversation' | 'scripted' | 'events' | 'mcp' | 'raw';
 
 function Pairs(props: { title: string; value: unknown }) {
   const list = () => entries(props.value);
@@ -90,12 +95,16 @@ export function Detail(props: DetailProps) {
   const response = () => props.whole?.response ?? props.row.response;
   const llm = () => props.row.kind !== 'http' && props.row.kind !== 'mcp';
   const turns = createMemo(() => (llm() ? conversation(request(), response()) : []));
+  const feed = useFeed();
+  // the conversation mock this call went to, read from the active expectations
+  const scripted = createMemo(() => (llm() ? conversationAt(storedConversations(feed.data().activeExpectations.map((row) => row.value)), props.row.path) : undefined));
   const events = createMemo(() => sseEvents(response()));
   const mcp = createMemo(() => (props.row.kind === 'mcp' ? mcpExchange(request(), response()) : undefined));
   const tabs = createMemo<Tab[]>(() => [
     'request',
     'response',
     ...(turns().length > 0 ? (['conversation'] as Tab[]) : []),
+    ...(scripted() !== undefined ? (['scripted'] as Tab[]) : []),
     ...(events().length > 0 ? (['events'] as Tab[]) : []),
     ...(mcp() !== undefined ? (['mcp'] as Tab[]) : []),
     'raw',
@@ -129,6 +138,7 @@ export function Detail(props: DetailProps) {
           <Show when={props.row.tokens}>
             {(tokens) => <span>{t('traffic.tokens', { input: tokens().input ?? 0, output: tokens().output ?? 0, total: tokens().total ?? 0 })}</span>}
           </Show>
+          <CostChip usd={rowCost(props.row)} />
         </p>
       </Show>
       <div class="detail-actions">{props.actions}</div>
@@ -174,6 +184,9 @@ export function Detail(props: DetailProps) {
               )}
             </For>
           </ol>
+        </Show>
+        <Show when={shown() === 'scripted'}>
+          <ScriptedTurns conversation={scripted()} />
         </Show>
         <Show when={shown() === 'events'}>
           <ol class="traffic-events">

@@ -239,3 +239,83 @@ export function readServerDiff(answer: unknown): ServerRunDiff | undefined {
         : { inputBefore: n(t.inputTokensBefore), inputAfter: n(t.inputTokensAfter), outputBefore: n(t.outputTokensBefore), outputAfter: n(t.outputTokensAfter), costBefore: n(t.costUsdBefore), costAfter: n(t.costUsdAfter) },
   };
 }
+
+export interface GraphBox {
+  id: string;
+  kind: string;
+  label: string;
+  x: number;
+  y: number;
+}
+export interface GraphLink {
+  kind: 'next' | 'invokes' | 'result';
+  /** an SVG path from one box's edge to the other's */
+  path: string;
+}
+export interface GraphLayout {
+  boxes: GraphBox[];
+  links: GraphLink[];
+  width: number;
+  height: number;
+}
+
+export const BOX = { width: 230, height: 30, gapY: 18, gapX: 70 } as const;
+
+/**
+ * `explain_agent_run`'s `callGraph` laid out for an SVG: the messages run down the left column in order, and each
+ * assistant message's tool calls stand to its right, one row apiece; a result edge returns from a call to the tool
+ * message that answered it.
+ */
+export function layoutGraph(graph: unknown): GraphLayout {
+  const empty: GraphLayout = { boxes: [], links: [], width: 0, height: 0 };
+  if (!isRecord(graph) || !Array.isArray(graph.nodes)) return empty;
+  const nodes = graph.nodes.filter((n): n is Json & { id: string } => isRecord(n) && typeof n.id === 'string');
+  const edges = (Array.isArray(graph.edges) ? graph.edges : []).filter((e): e is Json & { from: string; to: string } => isRecord(e) && typeof e.from === 'string' && typeof e.to === 'string');
+  const isCall = (n: Json) => String(n.kind).toUpperCase() === 'TOOL_CALL';
+  const callsOf = (id: string) => edges.filter((e) => e.from === id && String(e.kind).toUpperCase() === 'INVOKES').map((e) => e.to);
+  const pitch = BOX.height + BOX.gapY;
+  const boxes = new Map<string, GraphBox>();
+  let row = 0;
+  for (const node of nodes) {
+    if (isCall(node)) continue;
+    const calls = callsOf(node.id);
+    boxes.set(node.id, { id: node.id, kind: String(node.kind ?? '').toLowerCase(), label: String(node.label ?? ''), x: 0, y: row * pitch });
+    calls.forEach((call, i) => {
+      const target = nodes.find((n) => n.id === call);
+      if (target !== undefined) boxes.set(call, { id: call, kind: 'tool_call', label: String(target.label ?? ''), x: BOX.width + BOX.gapX, y: (row + i) * pitch });
+    });
+    row += Math.max(1, calls.length);
+  }
+  // a call nobody invokes (not produced by the server today) still gets a row, so no node is dropped
+  for (const node of nodes) {
+    if (boxes.has(node.id)) continue;
+    boxes.set(node.id, { id: node.id, kind: String(node.kind ?? '').toLowerCase(), label: String(node.label ?? ''), x: BOX.width + BOX.gapX, y: row++ * pitch });
+  }
+  const links: GraphLink[] = [];
+  for (const edge of edges) {
+    const a = boxes.get(edge.from);
+    const b = boxes.get(edge.to);
+    if (a === undefined || b === undefined) continue;
+    const kind = String(edge.kind).toLowerCase();
+    const mid = (box: GraphBox) => box.y + BOX.height / 2;
+    if (a.x === b.x) {
+      links.push({ kind: 'next', path: `M${a.x + BOX.width / 2} ${a.y + BOX.height}V${b.y}` });
+    } else if (a.x < b.x) {
+      links.push({ kind: 'invokes', path: `M${a.x + BOX.width} ${mid(a)}H${b.x}` });
+    } else {
+      // a result: from the call's left edge round to the message's right edge
+      const x1 = a.x;
+      const x2 = b.x + BOX.width;
+      const half = (x1 - x2) / 2;
+      links.push({ kind: kind === 'result' ? 'result' : 'next', path: `M${x1} ${mid(a)}C${x1 - half} ${mid(a)} ${x2 + half} ${mid(b)} ${x2} ${mid(b)}` });
+    }
+  }
+  const all = [...boxes.values()];
+  const wide = all.some((b) => b.x > 0);
+  return {
+    boxes: all,
+    links,
+    width: wide ? BOX.width * 2 + BOX.gapX : BOX.width,
+    height: all.length === 0 ? 0 : Math.max(...all.map((b) => b.y)) + BOX.height,
+  };
+}

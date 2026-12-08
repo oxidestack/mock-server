@@ -4,16 +4,23 @@
 // server's prompt-level diff with token and cost deltas.
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { loadMessages, t } from '../../i18n/index.ts';
+import { CostChip, ScriptedTurns } from '../../kit/Llm.tsx';
 import { toast } from '../../kit/toast.ts';
+import { laneCost } from '../../lib/llmCost.ts';
+import { storedConversations } from '../../lib/llm.ts';
+import { conversationNamed } from '../../lib/scripted.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
 import { McpSession } from '../../lib/kinds.ts';
 import {
   compareRuns,
   conversationMocks,
   explainArguments,
+  type GraphLayout,
   type Lane,
   laneMatches,
   lanes as lanesOf,
+  layoutGraph,
+  BOX,
   mergedConversation,
   mermaidOf,
   readServerDiff,
@@ -74,6 +81,45 @@ function RequestChip(props: { row: TrafficRow; open: boolean; toggle: () => void
   );
 }
 
+const KINDS = ['user', 'assistant', 'tool', 'system', 'tool_call'];
+
+/** The run's call graph as an SVG: messages down the left, each assistant message's tool calls on its right. */
+function GraphDrawing(props: { layout: GraphLayout }) {
+  const pad = 8;
+  const clip = (text: string) => (text.length > 30 ? `${text.slice(0, 29)}…` : text);
+  return (
+    <div class="trace-graph-scroll">
+      <svg
+        class="trace-graph-svg"
+        role="img"
+        aria-label={t('trace.graph.drawn')}
+        width={props.layout.width + pad * 2}
+        height={props.layout.height + pad * 2}
+        viewBox={`${-pad} ${-pad} ${props.layout.width + pad * 2} ${props.layout.height + pad * 2}`}
+      >
+        <defs>
+          <marker id="trace-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="trace-arrow-head" />
+          </marker>
+        </defs>
+        <For each={props.layout.links}>{(link) => <path class={`trace-link trace-link-${link.kind}`} d={link.path} marker-end="url(#trace-arrow)" />}</For>
+        <For each={props.layout.boxes}>
+          {(box) => (
+            <g class={`trace-box trace-box-${KINDS.includes(box.kind) ? box.kind : 'other'}`} transform={`translate(${box.x} ${box.y})`}>
+              <title>{`${box.kind}: ${box.label}`}</title>
+              <rect width={BOX.width} height={BOX.height} rx="5" />
+              <text x="9" y={BOX.height / 2} dominant-baseline="central">
+                <tspan class="trace-box-kind">{box.kind.replace('_', ' ')} </tspan>
+                {clip(box.label)}
+              </text>
+            </g>
+          )}
+        </For>
+      </svg>
+    </div>
+  );
+}
+
 function Graph(props: { base: string; lane: Lane }) {
   const session = new McpSession(async (body, id) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
@@ -81,7 +127,7 @@ function Graph(props: { base: string; lane: Lane }) {
     const answer = await call(props.base, 'mcp', { method: 'POST', headers, body: JSON.stringify(body) });
     return { status: answer.status, session: answer.headers.get('mcp-session-id'), json: json(answer) };
   });
-  const [graph] = createResource(async (): Promise<{ ok: true; source: string; tools: string[] } | { ok: false; error: string }> => {
+  const [graph] = createResource(async (): Promise<{ ok: true; source: string; tools: string[]; layout: GraphLayout } | { ok: false; error: string }> => {
     try {
       const answer = await session.call('explain_agent_run', explainArguments(props.lane));
       const result = isRecord(answer) && isRecord(answer.result) ? answer.result : undefined;
@@ -89,7 +135,7 @@ function Graph(props: { base: string; lane: Lane }) {
       const parsed = typeof text?.text === 'string' ? (JSON.parse(text.text) as unknown) : undefined;
       if (!isRecord(parsed)) return { ok: false, error: t('trace.graph.failed') };
       if (typeof parsed.error === 'string' || typeof parsed.message === 'string') return { ok: false, error: String(parsed.error ?? parsed.message) };
-      return { ok: true, source: mermaidOf(parsed.callGraph), tools: Array.isArray(parsed.toolCallSequence) ? parsed.toolCallSequence.map(String) : [] };
+      return { ok: true, source: mermaidOf(parsed.callGraph), layout: layoutGraph(parsed.callGraph), tools: Array.isArray(parsed.toolCallSequence) ? parsed.toolCallSequence.map(String) : [] };
     } catch {
       return { ok: false, error: t('trace.graph.failed') };
     }
@@ -102,13 +148,16 @@ function Graph(props: { base: string; lane: Lane }) {
             {(ok) => (
               <>
                 <p>{ok().tools.length === 0 ? t('trace.graph.noTools') : t('trace.graph.tools', { tools: ok().tools.join(' → ') })}</p>
+                <Show when={ok().layout.boxes.length > 0}>
+                  <GraphDrawing layout={ok().layout} />
+                </Show>
                 <p class="muted">{t('trace.graph.note')}</p>
                 <div class="detail-actions">
                   <button type="button" class="button" onClick={() => copy(ok().source)}>
                     {t('trace.graph.copy')}
                   </button>
                 </div>
-                <pre class="part-json">{ok().source}</pre>
+                <pre class="part-json" aria-label={t('trace.graph.source')}>{ok().source}</pre>
               </>
             )}
           </Show>
@@ -122,6 +171,10 @@ function LaneView(props: { base: string; lane: Lane }) {
   const [openRow, setOpenRow] = createSignal<string | undefined>();
   const [showConversation, setShowConversation] = createSignal(false);
   const [showGraph, setShowGraph] = createSignal(false);
+  const [showScript, setShowScript] = createSignal(false);
+  const feed = useFeed();
+  const script = createMemo(() => (props.lane.basis === 'scenario' ? conversationNamed(storedConversations(feed.data().activeExpectations.map((row) => row.value)), props.lane.name) : undefined));
+  const cost = createMemo(() => laneCost(props.lane.rows));
   const merged = createMemo(() => mergedConversation(props.lane));
   const opened = () => props.lane.rows.find((r) => r.key === openRow());
   return (
@@ -130,9 +183,15 @@ function LaneView(props: { base: string; lane: Lane }) {
         <h2 class="section-title">{laneTitle(props.lane)}</h2>
         <span class="chip">{t('trace.requests', { count: props.lane.rows.length })}</span>
         <span class="chip">{t('trace.tokens', { total: props.lane.tokens })}</span>
+        <CostChip usd={cost().priced > 0 ? cost().usd : undefined} unpriced={cost().unpriced} />
         <button type="button" class="button" aria-pressed={showConversation()} onClick={() => setShowConversation(!showConversation())}>
           {t('trace.conversation')}
         </button>
+        <Show when={script()}>
+          <button type="button" class="button" aria-pressed={showScript()} onClick={() => setShowScript(!showScript())}>
+            {t('trace.scripted')}
+          </button>
+        </Show>
         <button type="button" class="button" aria-pressed={showGraph()} onClick={() => setShowGraph(!showGraph())}>
           {t('trace.graph.open')}
         </button>
@@ -165,6 +224,9 @@ function LaneView(props: { base: string; lane: Lane }) {
           </p>
         </Show>
         <Turns turns={merged().turns} />
+      </Show>
+      <Show when={showScript()}>
+        <ScriptedTurns conversation={script()} class="trace-scripted" />
       </Show>
       <Show when={showGraph()}>
         <Graph base={props.base} lane={props.lane} />
