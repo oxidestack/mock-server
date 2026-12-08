@@ -36,6 +36,25 @@ test('imports through the shared form and exports in the formats a scope offers'
   await expect(panel.getByLabel('Format')).toHaveValue('log_entries');
 });
 
+test('writes code that verifies the received requests, in seven languages', async ({ page, ownServer }) => {
+  await put(ownServer.origin, 'expectation', { httpRequest: { path: '/seen' }, httpResponse: { body: 'ok' } });
+  await fetch(`${ownServer.origin}/seen?a=1`);
+  await open(page, ownServer.origin, 'export');
+  const panel = page.getByRole('tabpanel', { name: 'Export' });
+  await panel.getByLabel('What to export').selectOption('requests');
+  await expect(panel.getByLabel('Format').locator('option[value^="verify_"]')).toHaveCount(7);
+  await panel.getByLabel('Format').selectOption('verify_java');
+  await panel.getByRole('button', { name: 'Show' }).click();
+  await expect(panel.getByLabel('Exported text')).toContainText('MockServerClient');
+  await expect(panel.getByLabel('Exported text')).toContainText('"/seen"');
+  await panel.getByLabel('Format').selectOption('verify_python');
+  await panel.getByRole('button', { name: 'Show' }).click();
+  await expect(panel.getByLabel('Exported text')).toContainText('/mockserver/verify');
+  const download = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Download' }).click();
+  expect((await download).suggestedFilename()).toBe('requests-verification.py');
+});
+
 test('records a cassette from forwarded traffic, loads it and removes it from the list', async ({ page, ownServer }) => {
   const origin = ownServer.origin;
   const port = new URL(origin).port;

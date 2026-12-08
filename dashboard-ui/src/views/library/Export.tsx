@@ -3,7 +3,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
-import { BINARY, exportFileName, exportPath, FORMATS, LOSSY, type Scope, SCOPES } from '../../lib/library.ts';
+import { BINARY, exportFileName, exportPath, FORMATS, LOSSY, type Scope, SCOPES, sourcePath, verificationCode, verifyLanguage } from '../../lib/library.ts';
 import { reason, saveAs } from './shared.ts';
 
 export function Export(props: { base: string }) {
@@ -19,7 +19,7 @@ export function Export(props: { base: string }) {
   };
   const fetchIt = async (): Promise<Response | undefined> => {
     try {
-      const response = await fetch(`${props.base}mockserver/${exportPath(scope(), format())}`, { method: 'PUT', cache: 'no-store' });
+      const response = await fetch(`${props.base}mockserver/${verifyLanguage(format()) === undefined ? exportPath(scope(), format()) : sourcePath(scope())}`, { method: 'PUT', cache: 'no-store' });
       if (!response.ok) {
         const body = await response.text();
         toast(reason({ status: response.status, text: body, headers: response.headers }, t('lib.unreachable')), 'error');
@@ -31,17 +31,37 @@ export function Export(props: { base: string }) {
       return undefined;
     }
   };
+  /** The exported text: the server's, or for verification code the code written from the scope's JSON. */
+  const exported = async (response: Response): Promise<string | undefined> => {
+    const language = verifyLanguage(format());
+    if (language === undefined) return response.text();
+    let retrieved: unknown;
+    try {
+      retrieved = JSON.parse(await response.text());
+    } catch {
+      retrieved = undefined;
+    }
+    const code = verificationCode(language, retrieved, new URL(props.base, window.location.href).href.replace(/\/$/, ''));
+    if (code === undefined) toast(t('lib.export.noRequests'), 'error');
+    return code;
+  };
   const show = async () => {
     setBusy(true);
     const response = await fetchIt();
+    const value = response === undefined ? undefined : await exported(response);
     setBusy(false);
-    if (response !== undefined) setText(await response.text());
+    if (value !== undefined) setText(value);
   };
   const download = async () => {
     setBusy(true);
     const response = await fetchIt();
+    const value = response !== undefined && verifyLanguage(format()) !== undefined ? await exported(response) : undefined;
     setBusy(false);
     if (response === undefined) return;
+    if (verifyLanguage(format()) !== undefined) {
+      if (value !== undefined) saveAs(exportFileName(scope(), format()), 'text/plain', value);
+      return;
+    }
     saveAs(exportFileName(scope(), format()), response.headers.get('content-type') ?? 'application/octet-stream', await response.arrayBuffer());
   };
   const copy = async () => {
@@ -91,6 +111,9 @@ export function Export(props: { base: string }) {
       </div>
       <Show when={LOSSY.has(format())}>
         <p class="muted">{t('lib.export.lossy')}</p>
+      </Show>
+      <Show when={verifyLanguage(format())}>
+        <p class="muted">{t('lib.export.verifyNote')}</p>
       </Show>
       <Show when={text()}>{(value) => <pre class="lib-output" aria-label={t('lib.export.output')}>{value()}</pre>}</Show>
     </div>
