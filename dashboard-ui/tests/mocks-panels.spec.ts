@@ -1,14 +1,20 @@
-// The mock form's matchers, actions and picker against a real server: the existing-mocks list per kind, body matchers
-// and the response actions with fields of their own, and the client address. What the form registers is read back from
-// the server, and the mocks answer real requests.
+// The mock form's matchers, actions and picker against a real server: body matchers and the response actions with
+// fields of their own, the client address, and the existing-mocks list per kind. What the form registers is read back
+// from the server, and the mocks answer real requests.
 import type { Page } from '@playwright/test';
 import { expect, test } from './server.ts';
 
 const put = (origin: string, path: string, body: unknown) => fetch(`${origin}/mockserver/${path}`, { method: 'PUT', body: JSON.stringify(body) });
+const stored = async (origin: string) => (await (await fetch(`${origin}/mockserver/retrieve?type=active_expectations&format=json`, { method: 'PUT' })).json()) as Record<string, any>[];
 const open = async (page: Page, origin: string) => {
   await page.goto(`${origin}/mockserver/dashboard/?lang=en#/composer`);
   await page.getByRole('tab', { name: 'Advanced' }).click();
 };
+const register = async (page: Page) => {
+  await page.getByRole('button', { name: /^(Register|Update)$/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved:' })).toBeVisible();
+};
+const bodyType = (page: Page, type: string) => page.getByRole('combobox', { name: /^Request body/ }).selectOption(type);
 
 test('the existing mocks are listed per kind, a gRPC row by its service and method', async ({ page, ownServer }) => {
   await put(ownServer.origin, 'expectation', [
@@ -33,4 +39,217 @@ test('the existing mocks are listed per kind, a gRPC row by its service and meth
   await page.getByRole('radio', { name: 'LLM conversation' }).check();
   await expect(list.getByRole('button', { name: /\/v1\/chat\/completions/ })).toBeVisible();
   await expect(list.getByRole('button', { name: /api\.example\.test/ })).toHaveCount(0);
+});
+
+test('a GraphQL matcher has its own fields', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path', { exact: true }).fill('/graphql');
+  await bodyType(page, 'GRAPHQL');
+  await expect(page.getByRole('button', { name: 'Register' })).toBeDisabled();
+  await page.getByLabel('Query', { exact: true }).fill('{ item(sku: "42") { inStock } }');
+  await page.getByLabel('Operation name or regular expression').fill('Stock');
+  await page.getByLabel('Comparison').selectOption('AST_SUBSET');
+  await page.getByLabel('Match the bodies this does not match').check();
+  await register(page);
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpRequest.body).toMatchObject({ type: 'GRAPHQL', query: '{ item(sku: "42") { inStock } }', operationName: 'Stock', selectionSetMatchType: 'AST_SUBSET', not: true });
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/graphql/ }).click();
+  await expect(page.getByRole('combobox', { name: /^Request body/ })).toHaveValue('GRAPHQL');
+  await expect(page.getByLabel('Operation name or regular expression')).toHaveValue('Stock');
+  await expect(page.getByLabel('Comparison')).toHaveValue('AST_SUBSET');
+  await expect(page.getByLabel('Match the bodies this does not match')).toBeChecked();
+});
+
+test('form fields, bytes, an XML Schema and a WASM module have their own fields and match', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Method').fill('POST');
+  await page.getByLabel('Path', { exact: true }).fill('/orders');
+  await bodyType(page, 'PARAMETERS');
+  await page.getByLabel('Form fields', { exact: true }).fill('sku=42\nqty=[0-9]+');
+  await page.getByRole('radio', { name: 'Respond' }).check();
+  await page.getByLabel('Status').fill('201');
+  await register(page);
+  const answer = (body: string) => fetch(`${ownServer.origin}/orders`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  expect((await answer('sku=42&qty=3')).status).toBe(201);
+  expect((await answer('sku=7&qty=3')).status).toBe(404);
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpRequest.body).toMatchObject({ type: 'PARAMETERS' });
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Method').fill('POST');
+  await page.getByLabel('Path', { exact: true }).fill('/photo');
+  await bodyType(page, 'BINARY');
+  await page.getByLabel('Bytes in base64').fill('iVBORw0KGgo=');
+  await register(page);
+  const bytes = await fetch(`${ownServer.origin}/photo`, { method: 'POST', body: Buffer.from('iVBORw0KGgo=', 'base64') });
+  expect(bytes.status).toBe(200);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/xml');
+  await bodyType(page, 'XML_SCHEMA');
+  await page.getByLabel('XML Schema', { exact: true }).fill('<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="order" type="xs:string"/></xs:schema>');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/wasm');
+  await bodyType(page, 'WASM');
+  await page.getByLabel('Name of the uploaded WASM module').fill('gift-wrap');
+  await register(page);
+  const all = await stored(ownServer.origin);
+  expect(all.map((x) => x.httpRequest.body.type)).toEqual(expect.arrayContaining(['PARAMETERS', 'BINARY', 'XML_SCHEMA', 'WASM']));
+});
+
+test('an allOf matcher takes several matchers, each negatable, and is read back', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Method').fill('POST');
+  await page.getByLabel('Path', { exact: true }).fill('/orders');
+  await bodyType(page, 'ALL_OF');
+  await expect(page.getByRole('button', { name: 'Register' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Add: Matchers that must all match' }).click();
+  const first = page.getByRole('group', { name: 'Matchers that must all match 1' });
+  await first.getByLabel(/^Type/).selectOption('JSON_PATH');
+  await first.getByLabel('JSONPath expression').fill('$.sku');
+  await page.getByRole('button', { name: 'Add: Matchers that must all match' }).click();
+  const second = page.getByRole('group', { name: 'Matchers that must all match 2' });
+  await second.getByLabel(/^Type/).selectOption('REGEX');
+  await second.getByLabel('Regular expression').fill('.*gift.*');
+  await second.getByLabel('Match what this does not match').check();
+  await register(page);
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpRequest.body).toMatchObject({ type: 'ALL_OF', bodyAllOf: [{ type: 'JSON_PATH', jsonPath: '$.sku' }, { type: 'REGEX', regex: '.*gift.*', not: true }] });
+  const send = (body: unknown) => fetch(`${ownServer.origin}/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  expect((await send({ sku: '42' })).status).toBe(200);
+  expect((await send({ sku: '42', note: 'gift' })).status).toBe(404);
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/orders/ }).click();
+  const again = page.getByRole('group', { name: 'Matchers that must all match 2' });
+  await expect(again.getByLabel('Regular expression')).toHaveValue('.*gift.*');
+  await expect(again.getByLabel('Match what this does not match')).toBeChecked();
+});
+
+test('the client address is an address or a CIDR range, negatable', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path', { exact: true }).fill('/mine');
+  await page.getByLabel('Client address').fill('localhost');
+  await expect(page.getByText('not a host name').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Register' })).toBeDisabled();
+  await page.getByLabel('Client address').fill('!10.0.0.0/8');
+  await register(page);
+  const [e] = await stored(ownServer.origin);
+  expect(JSON.stringify(e!.httpRequest.clientIp)).toMatch(/10\.0\.0\.0\/8/);
+  // the caller is on 127.0.0.1 (or ::1), outside 10.0.0.0/8
+  expect((await fetch(`${ownServer.origin}/mine`)).status).toBe(200);
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/mine/ }).click();
+  await expect(page.getByLabel('Client address')).toHaveValue('!10.0.0.0/8');
+  await page.getByLabel('Client address').fill('127.0.0.0/8');
+  await register(page);
+  const ranged = (await stored(ownServer.origin))[0]!;
+  expect(JSON.stringify(ranged.httpRequest.clientIp)).toMatch(/127\.0\.0\.0\/8/);
+  await page.getByLabel('Client address').fill('');
+  await register(page);
+  expect((await stored(ownServer.origin))[0]!.httpRequest.clientIp).toBeUndefined();
+});
+
+test('server-sent events are built with a panel of their own and stream', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path', { exact: true }).fill('/events');
+  await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
+  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('httpSseResponse');
+  const first = page.getByRole('group', { name: 'Events 1' });
+  await first.getByLabel('Event name').fill('stock');
+  await first.getByLabel('Data').fill('{"inStock": 3}');
+  await page.getByRole('button', { name: 'Add: Events' }).click();
+  const second = page.getByRole('group', { name: 'Events 2' });
+  await second.getByLabel('Data').fill('bye');
+  await second.getByLabel('Event id').fill('2');
+  await page.getByLabel('Close the connection at the end').check();
+  await register(page);
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpSseResponse).toMatchObject({ statusCode: 200, events: [{ event: 'stock', data: '{"inStock": 3}' }, { data: 'bye', id: '2' }], closeConnection: true });
+  const text = await (await fetch(`${ownServer.origin}/events`)).text();
+  expect(text).toContain('event: stock');
+  expect(text).toContain('data: bye');
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/events/ }).click();
+  await expect(page.getByRole('group', { name: 'Events 2' }).getByLabel('Event id')).toHaveValue('2');
+  await page.getByRole('group', { name: 'Events 1' }).getByRole('button', { name: 'Remove' }).click();
+  await register(page);
+  expect((await stored(ownServer.origin))[0]!.httpSseResponse.events).toHaveLength(1);
+});
+
+test('a forward with a fallback answers from the fallback when the service is down', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  await page.getByLabel('Path', { exact: true }).fill('/inventory');
+  await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
+  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('httpForwardWithFallback');
+  await expect(page.getByRole('button', { name: 'Register' })).toBeDisabled();
+  const forward = page.getByRole('group', { name: 'Forward to' });
+  await forward.getByLabel('Host').fill('127.0.0.1');
+  await forward.getByLabel('Port').fill('1');
+  const fallback = page.getByRole('group', { name: 'Fallback response' });
+  await fallback.getByLabel('Status code').fill('203');
+  await fallback.getByLabel('Body').fill('cached');
+  await page.getByLabel(/^Answer from the fallback on these status codes/).fill('502, 503');
+  await register(page);
+  const [e] = await stored(ownServer.origin);
+  expect(e!.httpForwardWithFallback).toMatchObject({ httpForward: { host: '127.0.0.1', port: 1 }, fallbackResponse: { statusCode: 203, body: 'cached' }, fallbackOnStatusCodes: [502, 503] });
+  const answer = await fetch(`${ownServer.origin}/inventory`);
+  expect(answer.status).toBe(203);
+  expect(await answer.text()).toBe('cached');
+});
+
+test('a class callback, a WebSocket session, a gRPC stream and a binary reply have panels', async ({ page, ownServer }) => {
+  await open(page, ownServer.origin);
+  const other = async (action: string) => {
+    await page.getByRole('radio', { name: 'Callback, stream, binary…' }).check();
+    await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption(action);
+  };
+  await page.getByLabel('Path', { exact: true }).fill('/reserve');
+  await other('httpResponseClassCallback');
+  await page.getByLabel('Callback class').fill('com.example.ReserveCallback');
+  await page.getByLabel('Delay (ms)').fill('20');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/ws');
+  await other('httpWebSocketResponse');
+  await page.getByLabel('Subprotocol').fill('chat');
+  await page.getByRole('group', { name: 'Messages sent on connect 1' }).getByLabel('Text').fill('welcome');
+  await page.getByRole('button', { name: 'Add: Frame matchers (answers to the client)' }).click();
+  const frame = page.getByRole('group', { name: 'Frame matchers (answers to the client) 1' });
+  await frame.getByLabel('Frame type').selectOption('TEXT');
+  await frame.getByLabel('Text the frame contains').fill('ping');
+  await frame.getByRole('button', { name: 'Add: Responses' }).click();
+  await frame.getByRole('group', { name: 'Responses 1' }).getByLabel('Text').fill('pong');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Path', { exact: true }).fill('/pkg.Stock/Watch');
+  await other('grpcStreamResponse');
+  await page.getByLabel('gRPC status at the end').selectOption('UNAVAILABLE');
+  await page.getByLabel('Status message').fill('offline');
+  await page.getByRole('group', { name: 'Messages sent on connect 1' }).getByLabel('Message (JSON)').fill('{"sku":"42"}');
+  await register(page);
+
+  await page.getByRole('complementary').getByRole('button', { name: 'New', exact: true }).click();
+  await other('binaryResponse');
+  await expect(page.getByLabel('Path', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Message to answer (base64)').fill('AAEC');
+  await page.getByLabel('Reply bytes in base64').fill('AwQ=');
+  await page.getByLabel('What happens upstream').selectOption('ANSWER_ONLY');
+  await register(page);
+
+  const all = await stored(ownServer.origin);
+  const byKey = (key: string) => all.find((x) => x[key] !== undefined)!;
+  expect(byKey('httpResponseClassCallback').httpResponseClassCallback).toMatchObject({ callbackClass: 'com.example.ReserveCallback', delay: { value: 20 } });
+  expect(byKey('httpWebSocketResponse').httpWebSocketResponse).toMatchObject({ subprotocol: 'chat', messages: [{ text: 'welcome' }], matchers: [{ frameType: 'TEXT', textMatcher: 'ping', responses: [{ text: 'pong' }] }] });
+  expect(byKey('grpcStreamResponse').grpcStreamResponse).toMatchObject({ statusName: 'UNAVAILABLE', statusMessage: 'offline', messages: [{ json: '{"sku":"42"}' }] });
+  expect(byKey('binaryResponse')).toMatchObject({ httpRequest: { binaryData: 'AAEC' }, binaryResponse: { binaryData: 'AwQ=' } });
+
+  await page.reload();
+  await page.getByRole('complementary').getByRole('button', { name: /\/reserve/ }).click();
+  await expect(page.getByLabel('Callback class')).toHaveValue('com.example.ReserveCallback');
+  await expect(page.getByLabel('Delay (ms)')).toHaveValue('20');
 });

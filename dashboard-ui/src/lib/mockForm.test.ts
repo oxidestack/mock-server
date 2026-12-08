@@ -130,23 +130,23 @@ describe('the advanced form', () => {
   });
 
   it('edits an action it has no form for as JSON, and switching away drops it', () => {
-    const original = { httpRequest: { path: '/s' }, httpSseResponse: { events: [{ data: 'hi' }] } };
+    const original = { httpRequest: { path: '/s' }, httpOverrideForwardedRequest: { requestOverride: { path: '/old' } } };
     const read = readAdvanced(original);
     expect(read.form.action).toBe('other');
-    expect(read.form.otherAction).toBe('httpSseResponse');
-    expect(read.preserved).not.toContain('httpSseResponse');
-    const again = writeAdvanced({ ...read.form, otherJson: '{"events": [{"data": "bye"}]}' }, original);
-    expect(again.httpSseResponse).toEqual({ events: [{ data: 'bye' }] });
+    expect(read.form.otherAction).toBe('httpOverrideForwardedRequest');
+    expect(read.preserved).not.toContain('httpOverrideForwardedRequest');
+    const again = writeAdvanced({ ...read.form, otherJson: '{"requestOverride": {"path": "/new"}}' }, original);
+    expect(again.httpOverrideForwardedRequest).toEqual({ requestOverride: { path: '/new' } });
     expect(again.httpResponse).toBeUndefined();
     const plain = writeAdvanced({ ...read.form, action: 'response' }, original);
-    expect(plain.httpSseResponse).toBeUndefined();
+    expect(plain.httpOverrideForwardedRequest).toBeUndefined();
     expect(plain.httpResponse).toMatchObject({ statusCode: 200 });
     const fresh = writeAdvanced({ ...EMPTY_ADVANCED, action: 'other' }, undefined);
     expect(fresh.httpOverrideForwardedRequest).toMatchObject({ httpRequest: { headers: { Host: ['backend:8080'] } } });
     expect(fresh.httpResponse).toBeUndefined();
     expect(advancedProblem({ ...read.form, otherJson: '{' })).toBe('mocks.problem.otherAction');
     // half-typed JSON is still written, for the review to show
-    expect(writeAdvanced({ ...read.form, otherJson: '{' }, original).httpSseResponse).toBe('{');
+    expect(writeAdvanced({ ...read.form, otherJson: '{' }, original).httpOverrideForwardedRequest).toBe('{');
   });
 
   it('says why it cannot be saved', () => {

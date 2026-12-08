@@ -3,11 +3,17 @@
 // what the form leaves out is listed, so the person knows it is kept.
 import { EXTRA_TOP_KEYS, type TemplateType, TEMPLATE_TYPES } from './mockExtras.ts';
 import { isRecord } from './storage.ts';
+import { pairLines, parseLines } from './lines.ts';
+import { hasPanel, panelKept, panelProblem, readPanel, writePanel } from './actionPanels.ts';
+import { bodyModelled, bodyProblem, FIELD_BODY_TYPES, isFieldBodyType, readBodyState, writeBodyState } from './bodyMatchers.ts';
+import { type State } from './fields.ts';
+
+export { pairLines, parseLines, type ParsedLines } from './lines.ts';
 
 type Json = Record<string, unknown>;
 
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
-export const BODY_TYPES = ['', 'STRING', 'JSON', 'REGEX', 'JSON_PATH', 'XPATH', 'JSON_SCHEMA', 'XML', 'OTHER'] as const;
+export const BODY_TYPES = ['', 'STRING', 'JSON', 'REGEX', 'JSON_PATH', 'XPATH', 'JSON_SCHEMA', 'XML', ...FIELD_BODY_TYPES, 'OTHER'] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
 export const ACTIONS = ['response', 'forward', 'error', 'template', 'forwardTemplate', 'other'] as const;
 /** The actions the form edits as JSON (the `other` action): callbacks, overridden and fallback forwards, streams. */
@@ -34,50 +40,6 @@ function str(value: unknown): string {
 
 function clone<T>(value: T): T {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
-}
-
-/** `{name: [values]}` or `[{name, values}]` as `Name: value` lines (one line per value). */
-export function pairLines(value: unknown, separator: ': ' | '='): string {
-  const lines: string[] = [];
-  const add = (name: string, values: unknown) => {
-    for (const v of Array.isArray(values) ? values : [values]) lines.push(`${name}${separator}${typeof v === 'string' ? v : JSON.stringify(v)}`);
-  };
-  if (isRecord(value)) for (const [name, values] of Object.entries(value)) add(name, values);
-  else if (Array.isArray(value)) for (const item of value) if (isRecord(item) && typeof item.name === 'string') add(item.name, item.values ?? item.value);
-  return lines.join('\n');
-}
-
-export interface ParsedLines {
-  value: Record<string, unknown[]> | undefined;
-  /** 1-based numbers of the lines that have no separator */
-  ignored: number[];
-}
-
-/** `Name: value` (or `name=value`) lines into the map form; a value that is JSON (an object) stays a matcher object. */
-export function parseLines(text: string, separator: ':' | '='): ParsedLines {
-  const out: Record<string, unknown[]> = {};
-  const ignored: number[] = [];
-  text.split('\n').forEach((raw, index) => {
-    const line = raw.trim();
-    if (line === '') return;
-    const at = line.indexOf(separator);
-    if (at <= 0) {
-      ignored.push(index + 1);
-      return;
-    }
-    const name = line.slice(0, at).trim();
-    const rest = line.slice(at + 1).trim();
-    let value: unknown = rest;
-    if (rest.startsWith('{')) {
-      try {
-        value = JSON.parse(rest);
-      } catch {
-        value = rest;
-      }
-    }
-    (out[name] ??= []).push(value);
-  });
-  return { value: Object.keys(out).length === 0 ? undefined : out, ignored };
 }
 
 /** Cookies are one value per name. */
@@ -117,11 +79,44 @@ export function bodyOf(body: unknown): { text: string; type: BodyType; editable:
   return { text: typeof value === 'string' ? value : JSON.stringify(value, null, 2), type: body.type as BodyType, editable: true };
 }
 
-/** A request body matcher as the advanced form shows it: one of a type it has a field for is edited as its text, any
- * other (GraphQL, binary, XML schema, parameters, WASM, allOf…) as the whole matcher in JSON. */
-export function requestBodyOf(body: unknown): { text: string; type: BodyType; editable: boolean } {
+/** The keys of each long-standing body matcher the form edits (besides `type` and `not`); another key sends it to JSON. */
+const BODY_KEYS: Readonly<Record<string, readonly string[]>> = {
+  STRING: ['string', 'subString'],
+  JSON: ['json', 'matchType'],
+  REGEX: ['regex'],
+  JSON_PATH: ['jsonPath'],
+  XPATH: ['xpath'],
+  JSON_SCHEMA: ['jsonSchema'],
+  XML: ['xml'],
+};
+
+export interface RequestBodyRead {
+  type: BodyType;
+  /** the text of a long-standing type */
+  text: string;
+  /** the fields of a type that has its own (GraphQL, binary, allOf…) */
+  state: State;
+  not: boolean;
+  jsonStrict: boolean;
+  subString: boolean;
+}
+
+/** A request body matcher read into the form: a type with fields of its own, a long-standing type as its text, any other
+ * matcher (or one that holds more than the form edits) as JSON. */
+export function readRequestBody(body: unknown): RequestBodyRead {
+  const out: RequestBodyRead = { type: '', text: '', state: {}, not: false, jsonStrict: false, subString: false };
+  if (isRecord(body) && typeof body.type === 'string') {
+    const type = body.type;
+    if (isFieldBodyType(type) && bodyModelled(body)) return { ...out, type, state: readBodyState(body), not: body.not === true };
+    const known = BODY_KEYS[type];
+    if (known !== undefined && Object.keys(body).every((key) => key === 'type' || key === 'not' || known.includes(key) || body[key] === null || body[key] === false)) {
+      const read = bodyOf(body);
+      return { ...out, type: read.type, text: read.text, not: body.not === true, jsonStrict: body.matchType === 'STRICT', subString: body.subString === true };
+    }
+    return { ...out, type: 'OTHER', text: JSON.stringify(body, null, 2) };
+  }
   const read = bodyOf(body);
-  return read.editable ? read : { text: read.text, type: 'OTHER', editable: true };
+  return { ...out, type: read.type, text: read.text };
 }
 
 /** A response body from the editor's text: JSON when the content type says JSON and the text parses, else the text. */
@@ -240,6 +235,12 @@ export interface AdvancedForm {
   pathParameters: string;
   bodyType: BodyType;
   body: string;
+  /** the fields of a body matcher that has its own (see `bodyMatchers.ts`) */
+  bodyState: State;
+  /** the body matcher matches the bodies it would not */
+  bodyNot: boolean;
+  /** an address or CIDR range, a leading `!` for any other */
+  clientIp: string;
   /** JSON bodies: STRICT, or ONLY_MATCHING_FIELDS (extra fields allowed) */
   jsonStrict: boolean;
   /** string bodies: a part of the body is enough */
@@ -266,6 +267,10 @@ export interface AdvancedForm {
   /** the `other` action: which one, and its JSON */
   otherAction: OtherAction;
   otherJson: string;
+  /** the fields of an `other` action that has a panel */
+  actionState: State;
+  /** a binary mock's request: the message to answer, in base64 */
+  binaryRequest: string;
 }
 
 export const EMPTY_ADVANCED: AdvancedForm = {
@@ -278,6 +283,9 @@ export const EMPTY_ADVANCED: AdvancedForm = {
   pathParameters: '',
   bodyType: '',
   body: '',
+  bodyState: {},
+  bodyNot: false,
+  clientIp: '',
   jsonStrict: false,
   subString: false,
   secure: 'any',
@@ -298,9 +306,11 @@ export const EMPTY_ADVANCED: AdvancedForm = {
   template: '',
   otherAction: 'httpOverrideForwardedRequest',
   otherJson: '{\n  "httpRequest": {\n    "headers": { "Host": ["backend:8080"] }\n  }\n}',
+  actionState: {},
+  binaryRequest: '',
 };
 
-const ADVANCED_REQUEST = new Set(['method', 'path', 'headers', 'queryStringParameters', 'cookies', 'pathParameters', 'body', 'secure', 'jwt']);
+const ADVANCED_REQUEST = new Set(['method', 'path', 'headers', 'queryStringParameters', 'cookies', 'pathParameters', 'body', 'secure', 'jwt', 'clientIp', 'binaryData']);
 /** The field of each action the form models field by field (`other` names its field in the form). */
 export const ACTION_KEYS: Readonly<Record<Exclude<Action, 'other'>, string>> = { response: 'httpResponse', forward: 'httpForward', error: 'httpError', template: 'httpResponseTemplate', forwardTemplate: 'httpForwardTemplate' };
 const MODELLED = ['response', 'forward', 'error', 'template', 'forwardTemplate'] as const;
@@ -342,15 +352,16 @@ export function readAdvanced(expectation: Json | undefined): AdvancedRead {
   form.query = pairLines(request.queryStringParameters, '=');
   form.cookies = pairLines(request.cookies, '=');
   form.pathParameters = pairLines(request.pathParameters, ': ');
-  const body = requestBodyOf(request.body);
-  if (body.editable) {
-    form.bodyType = body.type;
-    form.body = body.text;
-    if (isRecord(request.body)) {
-      form.jsonStrict = request.body.matchType === 'STRICT';
-      form.subString = request.body.subString === true;
-    }
-  } else preserved.push('httpRequest.body');
+  const body = readRequestBody(request.body);
+  form.bodyType = body.type;
+  form.body = body.text;
+  form.bodyState = body.state;
+  form.bodyNot = body.not;
+  form.jsonStrict = body.jsonStrict;
+  form.subString = body.subString;
+  const clientIp = request.clientIp;
+  form.clientIp = isRecord(clientIp) ? `${clientIp.not === true ? '!' : ''}${str(clientIp.value)}` : str(clientIp);
+  form.binaryRequest = str(request.binaryData);
   form.secure = request.secure === true ? 'https' : request.secure === false ? 'http' : 'any';
   for (const key of Object.keys(request)) if (!ADVANCED_REQUEST.has(key)) preserved.push(`httpRequest.${key}`);
   form.priority = str(expectation.priority) || '0';
@@ -369,9 +380,11 @@ export function readAdvanced(expectation: Json | undefined): AdvancedRead {
   if (form.action === 'other') {
     form.otherAction = other!;
     form.otherJson = JSON.stringify(expectation[other!], null, 2);
+    if (hasPanel(other!)) form.actionState = readPanel(other!, expectation[other!] as Json);
   }
   const actionKey = form.action === 'other' ? form.otherAction : ACTION_KEYS[form.action];
   const action = isRecord(expectation[actionKey]) && form.action !== 'other' ? (expectation[actionKey] as Json) : {};
+  if (form.action === 'other' && hasPanel(form.otherAction)) for (const key of panelKept(form.otherAction, expectation[form.otherAction] as Json)) preserved.push(`${form.otherAction}.${key}`);
   if (form.action === 'response') {
     form.status = str(action.statusCode) || '200';
     form.responseHeaders = pairLines(action.headers, ': ');
@@ -402,7 +415,15 @@ function negatable(text: string): unknown {
 }
 
 function requestBody(form: AdvancedForm): unknown {
-  if (form.bodyType === '' || form.body === '') return undefined;
+  if (form.bodyType === 'OTHER') return form.body === '' ? undefined : jsonOrText(form.body);
+  if (form.bodyType === '') return undefined;
+  if (isFieldBodyType(form.bodyType)) return writeBodyState(form.bodyType, form.bodyState, form.bodyNot);
+  if (form.body === '') return undefined;
+  const matcher = longStanding(form);
+  return form.bodyNot ? { ...matcher, not: true } : matcher;
+}
+
+function longStanding(form: AdvancedForm): Json {
   switch (form.bodyType) {
     case 'STRING':
       return form.subString ? { type: 'STRING', string: form.body, subString: true } : { type: 'STRING', string: form.body };
@@ -416,11 +437,14 @@ function requestBody(form: AdvancedForm): unknown {
       return { type: 'XPATH', xpath: form.body };
     case 'JSON_SCHEMA':
       return { type: 'JSON_SCHEMA', jsonSchema: form.body };
-    case 'XML':
+    default:
       return { type: 'XML', xml: form.body };
-    case 'OTHER':
-      return jsonOrText(form.body);
   }
+}
+
+/** The action is a binary reply: the mock then matches the message's bytes, not a method and a path. */
+function isBinary(form: AdvancedForm): boolean {
+  return form.action === 'other' && form.otherAction === 'binaryResponse';
 }
 
 /** Text the user is still typing as JSON: parsed when it parses, else kept as text, which `advancedProblem` reports. */
@@ -441,14 +465,21 @@ export function writeAdvanced(form: AdvancedForm, original: Json | undefined): J
   const out: Json = clone(original) ?? {};
   setOrDelete(out, 'id', form.id.trim() === '' ? undefined : form.id.trim());
   const request: Json = isRecord(out.httpRequest) ? out.httpRequest : {};
-  setOrDelete(request, 'method', form.method.trim() === '' ? undefined : negatable(form.method.trim()));
-  setOrDelete(request, 'path', form.path === '' ? undefined : negatable(form.path));
+  if (!isBinary(form)) {
+    setOrDelete(request, 'method', form.method.trim() === '' ? undefined : negatable(form.method.trim()));
+    setOrDelete(request, 'path', form.path === '' ? undefined : negatable(form.path));
+  }
   setOrDelete(request, 'headers', parseLines(form.headers, ':').value);
   setOrDelete(request, 'queryStringParameters', parseLines(form.query, '=').value);
   setOrDelete(request, 'cookies', singleValues(parseLines(form.cookies, '=').value));
   setOrDelete(request, 'pathParameters', parseLines(form.pathParameters, ':').value);
-  const editableBody = original === undefined || requestBodyOf(isRecord(original.httpRequest) ? original.httpRequest.body : undefined).editable;
-  if (editableBody) setOrDelete(request, 'body', requestBody(form));
+  setOrDelete(request, 'body', requestBody(form));
+  setOrDelete(request, 'clientIp', form.clientIp.trim() === '' ? undefined : form.clientIp.trim());
+  if (isBinary(form)) {
+    delete request.method;
+    delete request.path;
+    request.binaryData = form.binaryRequest.trim();
+  } else if (typeof request.binaryData === 'string' && form.action !== 'other') delete request.binaryData;
   setOrDelete(request, 'secure', form.secure === 'any' ? undefined : form.secure === 'https');
   out.httpRequest = request;
   setOrDelete(out, 'priority', form.priority.trim() === '' ? undefined : Number(form.priority));
@@ -458,7 +489,7 @@ export function writeAdvanced(form: AdvancedForm, original: Json | undefined): J
   const key = form.action === 'other' ? form.otherAction : ACTION_KEYS[form.action];
   for (const field of [...Object.values(ACTION_KEYS), ...OTHER_ACTIONS]) if (field !== key) delete out[field];
   if (form.action === 'other') {
-    out[key] = jsonOrText(form.otherJson);
+    out[key] = hasPanel(form.otherAction) ? writePanel(form.otherAction, form.actionState, isRecord(out[key]) ? (out[key] as Json) : undefined) : jsonOrText(form.otherJson);
     return out;
   }
   const action: Json = isRecord(out[key]) ? (out[key] as Json) : {};
@@ -486,9 +517,36 @@ export function writeAdvanced(form: AdvancedForm, original: Json | undefined): J
 
 const DIGITS = /^\d+$/;
 
+function isBase64(text: string): boolean {
+  return text === '' || /^[A-Za-z0-9+/]*={0,2}$/.test(text);
+}
+
+/** An IPv4 or IPv6 address or CIDR range, a leading `!` for any other; a host name is not one. */
+export function validClientIp(text: string): boolean {
+  const value = text.startsWith('!') ? text.slice(1).trim() : text;
+  const [address, prefix, ...more] = value.split('/');
+  if (address === undefined || address === '' || more.length > 0) return false;
+  const bare = address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address;
+  let bits = 0;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) {
+    if (bare.split('.').some((octet) => Number(octet) > 255)) return false;
+    bits = 32;
+  } else if (bare.includes(':') && /^[0-9a-fA-F:.]+$/.test(bare)) {
+    try {
+      new URL(`http://[${bare}]/`);
+    } catch {
+      return false;
+    }
+    bits = 128;
+  } else return false;
+  return prefix === undefined || (/^\d{1,3}$/.test(prefix) && Number(prefix) <= bits);
+}
+
 /** Why the advanced form cannot be saved (a message key), or undefined. */
 export function advancedProblem(form: AdvancedForm): string | undefined {
-  if (form.path.trim() === '' || form.path === '!') return 'mocks.problem.path';
+  if (!isBinary(form) && (form.path.trim() === '' || form.path === '!')) return 'mocks.problem.path';
+  if (form.clientIp.trim() !== '' && !validClientIp(form.clientIp.trim())) return 'mocks.problem.clientIp';
+  if (isBinary(form) && !isBase64(form.binaryRequest.trim())) return 'mocks.problem.base64';
   if (form.priority.trim() !== '' && !/^-?\d+$/.test(form.priority.trim())) return 'mocks.problem.priority';
   if (form.times.trim() !== '' && !DIGITS.test(form.times.trim())) return 'mocks.problem.times';
   if (form.timeToLive.trim() !== '' && !DIGITS.test(form.timeToLive.trim())) return 'mocks.problem.ttl';
@@ -500,7 +558,10 @@ export function advancedProblem(form: AdvancedForm): string | undefined {
       return 'mocks.problem.bodyMatcher';
     }
   }
-  if (form.action === 'other') {
+  if (isFieldBodyType(form.bodyType) && bodyProblem(form.bodyType, form.bodyState) !== undefined) return 'mocks.problem.bodyFields';
+  if (form.action === 'other' && hasPanel(form.otherAction)) {
+    if (panelProblem(form.otherAction, form.actionState) !== undefined) return 'mocks.problem.actionFields';
+  } else if (form.action === 'other') {
     try {
       if (!isRecord(JSON.parse(form.otherJson))) return 'mocks.problem.otherAction';
     } catch {

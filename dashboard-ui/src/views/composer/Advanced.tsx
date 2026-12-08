@@ -4,8 +4,12 @@
 // Lines without a separator are reported, not sent.
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
-import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS, OTHER_ACTIONS } from '../../lib/mockForm.ts';
+import { hasPanel, panelStart } from '../../lib/actionPanels.ts';
+import { bodyFieldsOf, isFieldBodyType, newBodyState } from '../../lib/bodyMatchers.ts';
+import { ACTIONS, type AdvancedForm, BODY_TYPES, ignoredLines, METHODS, OTHER_ACTIONS, validClientIp } from '../../lib/mockForm.ts';
+import { ACTION_FIELDS } from '../../lib/actionPanels.ts';
 import { withMatcherLine } from '../../lib/matcherTools.ts';
+import { Fields } from './Fields.tsx';
 import { DateTimeDialog } from './MatcherTools.tsx';
 import { TemplateEditor } from './Template.tsx';
 
@@ -16,6 +20,7 @@ type LineField = 'headers' | 'query' | 'cookies' | 'pathParameters' | 'responseH
 
 export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<AdvancedForm>) => void; base: string; stepsReplace: boolean }) {
   const ignored = () => ignoredLines(props.form);
+  const binary = () => props.form.action === 'other' && props.form.otherAction === 'binaryResponse';
   const [dateTime, setDateTime] = createSignal(false);
   const text = (key: keyof AdvancedForm, label: string, extra: JSX.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label class="field">
@@ -34,6 +39,7 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
     <div class="mock-form">
       <fieldset class="mock-section">
         <legend>{t('mocks.adv.request')}</legend>
+        <Show when={!binary()}>
         <div class="filter-row">
           <label class="field">
             <span>{t('mocks.method')}</span>
@@ -45,6 +51,14 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
           <div class="field-grow">{text('path', t('mocks.path'))}</div>
         </div>
         <p class="muted">{t('mocks.adv.negate')}</p>
+        </Show>
+        <Show when={binary()}>
+          <label class="field">
+            <span>{t('mocks.adv.binaryRequest')}</span>
+            <textarea rows="2" class="code" spellcheck={false} placeholder={t('mocks.adv.binaryRequestHint')} value={props.form.binaryRequest} onInput={(e) => props.set({ binaryRequest: e.currentTarget.value })} />
+          </label>
+        </Show>
+        <Show when={!binary()}>
         {lines('headers', t('mocks.adv.headers'), t('mocks.adv.headersHint'))}
         {lines('query', t('mocks.adv.query'), t('mocks.adv.queryHint'))}
         {lines('cookies', t('mocks.adv.cookies'), t('mocks.adv.queryHint'))}
@@ -54,6 +68,7 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
             {t('mocks.dateTime.open')}
           </button>
         </div>
+        </Show>
         <Show when={dateTime()}>
           <DateTimeDialog
             onClose={() => setDateTime(false)}
@@ -66,7 +81,10 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
         <div class="filter-row">
           <label class="field">
             <span>{t('mocks.adv.bodyType')}</span>
-            <select value={props.form.bodyType} onChange={(e) => props.set({ bodyType: e.currentTarget.value as AdvancedForm['bodyType'] })}>
+            <select value={props.form.bodyType} onChange={(e) => {
+                const bodyType = e.currentTarget.value as AdvancedForm['bodyType'];
+                props.set(isFieldBodyType(bodyType) ? { bodyType, bodyState: newBodyState(bodyType) } : { bodyType });
+              }}>
               <For each={BODY_TYPES}>{(type) => <option value={type}>{t(`mocks.adv.body.${type === '' ? 'ANY' : type}`)}</option>}</For>
             </select>
           </label>
@@ -82,8 +100,17 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
               <span>{t('mocks.adv.subString')}</span>
             </label>
           </Show>
+          <Show when={props.form.bodyType !== '' && props.form.bodyType !== 'OTHER'}>
+            <label class="field-inline">
+              <input type="checkbox" checked={props.form.bodyNot} onChange={(e) => props.set({ bodyNot: e.currentTarget.checked })} />
+              <span>{t('mocks.adv.bodyNot')}</span>
+            </label>
+          </Show>
         </div>
-        <Show when={props.form.bodyType !== ''}>
+        <Show when={isFieldBodyType(props.form.bodyType)}>
+          <Fields defs={bodyFieldsOf(props.form.bodyType)} state={props.form.bodyState} set={(bodyState) => props.set({ bodyState })} />
+        </Show>
+        <Show when={props.form.bodyType !== '' && !isFieldBodyType(props.form.bodyType)}>
           <label class="field">
             <span>{props.form.bodyType === 'OTHER' ? t('mocks.adv.bodyMatcher') : t('mocks.adv.requestBody')}</span>
             <textarea rows="4" class="code" spellcheck={false} value={props.form.body} onInput={(e) => props.set({ body: e.currentTarget.value })} />
@@ -100,6 +127,15 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
           </label>
           {text('id', t('mocks.adv.id'), { placeholder: t('mocks.adv.idHint') })}
         </div>
+        <Show when={!binary()}>
+          <label class="field">
+            <span>{t('mocks.adv.clientIp')}</span>
+            <input spellcheck={false} placeholder={t('mocks.adv.clientIpHint')} value={props.form.clientIp} onInput={(e) => props.set({ clientIp: e.currentTarget.value })} />
+            <Show when={props.form.clientIp.trim() !== '' && !validClientIp(props.form.clientIp.trim())}>
+              <span class="field-error">{t('mocks.problem.clientIp')}</span>
+            </Show>
+          </label>
+        </Show>
       </fieldset>
       <fieldset class="mock-section">
         <legend>{t('mocks.adv.limits')}</legend>
@@ -161,14 +197,24 @@ export function Advanced(props: { form: AdvancedForm; set: (patch: Partial<Advan
         <Show when={props.form.action === 'other'}>
           <label class="field">
             <span>{t('mocks.adv.otherAction')}</span>
-            <select value={props.form.otherAction} onChange={(e) => props.set({ otherAction: e.currentTarget.value as AdvancedForm['otherAction'] })}>
+            <select value={props.form.otherAction} onChange={(e) => {
+                const otherAction = e.currentTarget.value as AdvancedForm['otherAction'];
+                props.set(hasPanel(otherAction) ? { otherAction, actionState: panelStart(otherAction) } : { otherAction });
+              }}>
               <For each={OTHER_ACTIONS}>{(key) => <option value={key}>{t(`mocks.adv.other.${key}`)}</option>}</For>
             </select>
           </label>
-          <label class="field">
-            <span>{t('mocks.adv.otherJson', { field: props.form.otherAction })}</span>
-            <textarea rows="8" class="code" spellcheck={false} value={props.form.otherJson} onInput={(e) => props.set({ otherJson: e.currentTarget.value })} />
-          </label>
+          <Show
+            when={hasPanel(props.form.otherAction)}
+            fallback={
+              <label class="field">
+                <span>{t('mocks.adv.otherJson', { field: props.form.otherAction })}</span>
+                <textarea rows="8" class="code" spellcheck={false} value={props.form.otherJson} onInput={(e) => props.set({ otherJson: e.currentTarget.value })} />
+              </label>
+            }
+          >
+            <Fields defs={ACTION_FIELDS[props.form.otherAction] ?? []} state={props.form.actionState} set={(actionState) => props.set({ actionState })} />
+          </Show>
         </Show>
         <Show when={props.form.action === 'error'}>
           <label class="field-inline">
