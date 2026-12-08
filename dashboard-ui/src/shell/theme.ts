@@ -1,4 +1,4 @@
-// The theme: dark by default, light, or the system's (`prefers-color-scheme`), kept under `mockserver-theme`.
+// The theme: the system's (`prefers-color-scheme`) by default, dark or light, kept under `mockserver-theme`.
 import { createRoot, createSignal } from 'solid-js';
 import { KEYS, readTheme, type ThemeChoice } from '../lib/storage.ts';
 import { local } from './store.ts';

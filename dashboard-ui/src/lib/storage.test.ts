@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { type KeyValue, readComposerMode, readFlag, readJson, readSearch, readSplit, readTheme, safe } from './storage.ts';
 
 describe('the storage readers', () => {
-  it('read the theme, dark unless light or system was chosen', () => {
+  it('read the theme, the system\'s unless dark or light was chosen', () => {
     expect([null, 'dark', 'light', 'system', 'Light', '{}'].map(readTheme)).toEqual([
-      'dark',
+      'system',
       'dark',
       'light',
       'system',
-      'dark',
-      'dark',
+      'system',
+      'system',
     ]);
   });
 

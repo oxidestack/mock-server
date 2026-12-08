@@ -69,9 +69,9 @@ export function isRecord(candidate: unknown): candidate is Record<string, unknow
 
 export type ThemeChoice = 'dark' | 'light' | 'system';
 
-/** The stored theme: `dark` (the default), `light`, or `system` to follow the browser. */
+/** The stored theme: `dark`, `light`, or `system` (the default) to follow the browser. */
 export function readTheme(value: string | null): ThemeChoice {
-  return value === 'light' || value === 'system' ? value : 'dark';
+  return value === 'dark' || value === 'light' ? value : 'system';
 }
 
 /** Search terms per panel, `{panel: text}`; entries that are not text are dropped. */

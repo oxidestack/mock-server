@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <script>
+      // The theme before the first paint, as shell/theme.ts applies it: the stored choice, else the system's.
+      (function () {
+        var t;
+        try { t = localStorage.getItem('mockserver-theme'); } catch (e) {}
+        if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+      })();
       (function () {
         var p = location.pathname, m = '/mockserver/dashboard', i = p.lastIndexOf(m);
         var b = document.createElement('base');

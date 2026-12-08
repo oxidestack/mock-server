@@ -64,9 +64,15 @@ test.describe('on a narrow window', () => {
   });
 });
 
-test('the theme is dark at first, and the choice survives a reload', async ({ page, server }) => {
+test('the theme follows the system at first, and the choice survives a reload', async ({ page, server }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto(`${server.origin}/mockserver/dashboard/?lang=en`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Theme' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'As in the system' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Theme' }).click();
   await page.getByRole('menuitemradio', { name: 'Light' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
