@@ -42,6 +42,7 @@ test('a picked turn opens its conversation, in Russian', async ({ page, ownServe
   await page.getByRole('button', { name: 'Зарегистрировать' }).click();
   await expect(page.getByRole('button', { name: /1 реплика/ })).toBeVisible();
   await page.reload();
+  await page.getByRole('radio', { name: 'Диалог с LLM' }).check();
   await page.getByRole('complementary').getByRole('button', { name: /\/v1\/chat\/completions/ }).click();
   await expect(page.getByRole('group', { name: 'Реплика 1' }).getByLabel('Текст ответа')).toHaveValue('Привет');
   await expect(page.getByRole('button', { name: 'Обновить 1 реплику' })).toBeVisible();

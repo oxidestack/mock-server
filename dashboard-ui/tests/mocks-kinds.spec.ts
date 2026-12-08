@@ -28,6 +28,7 @@ test('a DNS mock is written as a question and its records, and read back', async
   expect(e!.dnsResponse).toMatchObject({ answerRecords: [{ name: 'api.example.test', type: 'A', value: '10.1.2.3', ttl: 30 }], responseCode: 'NOERROR' });
   expect(e!.httpResponse).toBeUndefined();
   await page.reload();
+  await page.getByRole('radio', { name: 'DNS' }).check();
   await page.getByRole('complementary').getByRole('button', { name: /api\.example\.test/ }).click();
   await expect(page.getByRole('radio', { name: 'DNS' })).toBeChecked();
   await expect(page.getByLabel('Answer records')).toHaveValue('A 10.1.2.3 30');

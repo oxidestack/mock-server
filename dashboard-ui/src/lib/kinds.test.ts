@@ -57,3 +57,26 @@ describe('kinds of mock', () => {
     expect(calls).toEqual(['initialize@-', 'notifications/initialized@s1', 'tools/call@s1', 'tools/call@s1', 'tools/call@s1', 'initialize@-', 'notifications/initialized@s2', 'tools/call@s2']);
   });
 });
+
+describe('DNS records beyond the answer', () => {
+  it('reads and writes the three sections, MX and SRV fields and a record\'s own name', () => {
+    const e = {
+      httpRequest: { dnsName: '_inv._tcp.test', dnsType: 'SRV' },
+      dnsResponse: {
+        answerRecords: [{ name: '_inv._tcp.test', type: 'SRV', priority: 10, weight: 5, port: 8080, value: 'inv.test' }],
+        authorityRecords: [{ name: '_inv._tcp.test', type: 'MX', priority: 20, value: 'mx.test', ttl: 30 }],
+        additionalRecords: [{ name: 'inv.test', type: 'A', value: '10.0.0.42', ttl: 30 }],
+        responseCode: 'NOERROR',
+      },
+    };
+    const form = readDns(e);
+    expect(form).toMatchObject({ records: 'SRV 10 5 8080 inv.test', authority: 'MX 20 mx.test 30', additional: 'inv.test A 10.0.0.42 30' });
+    expect(writeDns(form, e)).toEqual(e);
+    expect(dnsProblem({ ...form, authority: 'MX mx.test' })).toBe('mocks.problem.dnsRecords');
+  });
+
+  it('keeps a TXT value of several words, with or without a TTL', () => {
+    expect(parseRecords('TXT hello world', 'n').records).toEqual([{ name: 'n', type: 'TXT', value: 'hello world' }]);
+    expect(parseRecords('TXT hello world 30', 'n').records).toEqual([{ name: 'n', type: 'TXT', value: 'hello world', ttl: 30 }]);
+  });
+});

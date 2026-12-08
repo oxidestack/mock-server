@@ -200,7 +200,7 @@ export default function Mocks() {
     <section class="page mocks">
       <h1>{t('view.composer.title')}</h1>
       <div class="mocks-layout">
-        <Picker editing={editingId()} onPick={(facts) => void pick(facts)} onNew={startNew} />
+        <Picker kind={kind()} editing={editingId()} onPick={(facts) => void pick(facts)} onNew={startNew} />
         <div class="mocks-editor">
           <div class="tabs" role="tablist" aria-label={t('mocks.pane')}>
             <button type="button" role="tab" class="tab" aria-selected={!importing() && !scenarios()} onClick={() => showPane('compose')}>

@@ -2,7 +2,7 @@
 // for one: provider, path, model, per-session isolation, and turns, each matched on the conversation so far and
 // answered with a completion, with optional chaos. Registering goes through the server's `create_llm_conversation` MCP
 // tool; an edited conversation keeps its expectation ids, and one whose turn count changed replaces the old turns.
-import { createSignal, For, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, on, onMount, Show } from 'solid-js';
 import { t } from '../../i18n/index.ts';
 import { toast } from '../../kit/toast.ts';
 import { McpSession } from '../../lib/kinds.ts';
@@ -43,6 +43,20 @@ export function LlmConversations(props: { base: string; select?: string | undefi
     const wanted = stored().find((c) => c.scenarioName === props.select);
     if (wanted !== undefined) edit(wanted);
   });
+
+  // a turn picked from the list of mocks while this form is open opens its conversation
+  createEffect(
+    on(
+      () => props.select,
+      async (name) => {
+        if (name === undefined) return;
+        if (stored().every((c) => c.scenarioName !== name)) await refresh();
+        const wanted = stored().find((c) => c.scenarioName === name);
+        if (wanted !== undefined) edit(wanted);
+      },
+      { defer: true },
+    ),
+  );
 
   const set = (patch: Partial<Conversation>) => setForm((f) => ({ ...f, ...patch }));
   const turn = (index: number, patch: Partial<Turn>) => set({ turns: form().turns.map((x, i) => (i === index ? { ...x, ...patch } : x)) });

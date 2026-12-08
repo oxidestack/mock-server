@@ -58,7 +58,7 @@ export function GrpcPanel(props: { base: string; path: string; onPick: (method: 
 }
 
 export function DnsEditor(props: { form: DnsForm; set: (patch: Partial<DnsForm>) => void }) {
-  const bad = () => parseRecords(props.form.records, props.form.name).bad;
+  const bad = (text: string) => parseRecords(text, props.form.name).bad;
   return (
     <div class="mock-form">
       <fieldset class="mock-section">
@@ -98,13 +98,23 @@ export function DnsEditor(props: { form: DnsForm; set: (patch: Partial<DnsForm>)
             <input inputMode="numeric" value={props.form.delayMs} onInput={(e) => props.set({ delayMs: e.currentTarget.value })} />
           </label>
         </div>
-        <label class="field">
-          <span>{t('mocks.dns.records')}</span>
-          <textarea rows="4" class="code" spellcheck={false} value={props.form.records} onInput={(e) => props.set({ records: e.currentTarget.value })} />
-          <Show when={bad().length > 0}>
-            <span class="field-error">{t('mocks.dns.badLines', { lines: bad().join(', ') })}</span>
-          </Show>
-        </label>
+        <For
+          each={[
+            ['records', 'mocks.dns.records'],
+            ['authority', 'mocks.dns.authority'],
+            ['additional', 'mocks.dns.additional'],
+          ] as const}
+        >
+          {([key, label]) => (
+            <label class="field">
+              <span>{t(label)}</span>
+              <textarea rows={key === 'records' ? 4 : 2} class="code" spellcheck={false} value={props.form[key]} onInput={(e) => props.set({ [key]: e.currentTarget.value })} />
+              <Show when={bad(props.form[key]).length > 0}>
+                <span class="field-error">{t('mocks.dns.badLines', { lines: bad(props.form[key]).join(', ') })}</span>
+              </Show>
+            </label>
+          )}
+        </For>
         <p class="muted">{t('mocks.dns.recordsHint')}</p>
       </fieldset>
     </div>
