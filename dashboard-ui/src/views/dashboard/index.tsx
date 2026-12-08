@@ -8,15 +8,22 @@ import { toast } from '../../kit/toast.ts';
 import { reconcile, type Row } from '../../lib/frame.ts';
 import type { Messages } from '../../lib/i18n/catalogue.ts';
 import {
+  actionTypes,
   type ExpectationFacts,
   expectationFacts,
+  filterExpectations,
+  holdExpectations,
   isExplainable,
   isForwarded,
   isUnmatched,
   type LogEntry,
   type LogRow,
   logRow,
+  llmProviders,
   logText,
+  metadataOf,
+  type Pills,
+  predicatesOf,
   type RequestFacts,
   requestFacts,
 } from '../../lib/rows.ts';
@@ -38,21 +45,14 @@ import { MismatchDialog } from './Mismatch.tsx';
 import { Panel } from './Panel.tsx';
 import { PressureBanner } from './Pressure.tsx';
 import { StubDialog } from './Stub.tsx';
+import { copy, pretty } from './copy.ts';
+import { JsonTree } from './JsonTree.tsx';
+import { Parts } from './Parts.tsx';
 
 const LintDialog = lazy(() => import('../../tools/lint/index.tsx'));
+const PlaygroundDialog = lazy(() => import('./PlaygroundDialog.tsx'));
 
 await loadMessages(import.meta.glob<Messages>('./i18n/*.json', { import: 'default' }));
-
-function pretty(value: unknown): string {
-  return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-}
-
-function copy(text: string): void {
-  void navigator.clipboard.writeText(text).then(
-    () => toast(t('live.copied'), 'success'),
-    () => toast(t('live.copyFailed'), 'error'),
-  );
-}
 
 /** A panel's held rows: reconciled by key with the previous ones, holding what the window dropped while paused. */
 function held<T>(source: () => readonly Row[], hold: () => boolean, read: (row: Row) => T | undefined) {
@@ -72,29 +72,69 @@ function held<T>(source: () => readonly Row[], hold: () => boolean, read: (row: 
   });
 }
 
-function Entry(props: { entry: LogEntry }) {
+function PillChips(props: { pills: Pills }) {
   return (
-    <div class="log-entry">
-      <div class="log-entry-head">
-        <span class="time">{props.entry.time}</span> <span class="type">{props.entry.type}</span>
-      </div>
-      <For each={props.entry.parts}>
-        {(part) => (
-          <Show
-            when={part.because}
-            fallback={
-              <Show when={part.json} fallback={<p class="part-text">{pretty(part.value)}</p>}>
-                <pre class="part-json">{pretty(part.value)}</pre>
-              </Show>
-            }
-          >
-            <details class="because" open>
-              <summary>{t('live.because')}</summary>
-              <pre>{(Array.isArray(part.value) ? part.value : [part.value]).map(String).join('\n').trim()}</pre>
-            </details>
-          </Show>
+    <>
+      <Show when={props.pills.operation !== undefined}>
+        <span class="chip chip-graphql" title={t('live.pill.graphql')}>
+          {'GraphQL'}
+          {props.pills.operation === '' ? '' : ` ${props.pills.operation}`}
+        </span>
+      </Show>
+      <Show when={props.pills.traceId}>
+        {(id) => (
+          <button type="button" class="chip chip-button" title={t('live.pill.trace', { value: props.pills.traceParent ?? '' })} onClick={() => copy(props.pills.traceParent ?? id())}>
+            {t('live.pill.traceShort', { id: id().slice(0, 8) })}
+          </button>
         )}
-      </For>
+      </Show>
+    </>
+  );
+}
+
+function entryText(entry: LogEntry): string {
+  return [`${entry.fullTime} ${entry.type}`, ...entry.parts.map((p) => pretty(p.value))].join('\n');
+}
+
+/** Scrolls to a sibling entry in the open row and lights it for a moment. */
+function showEntry(from: HTMLElement, key: string): void {
+  const target = from.closest('.panel-detail')?.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`);
+  if (target === null || target === undefined) return;
+  target.scrollIntoView({ block: 'nearest' });
+  target.classList.add('flash');
+  setTimeout(() => target.classList.remove('flash'), 1200);
+}
+
+function Entry(props: { entry: LogEntry; siblings: readonly LogEntry[]; base: string }) {
+  return (
+    <div class="log-entry" data-entry-key={props.entry.key}>
+      <div class="log-entry-head">
+        <span class="time" title={props.entry.fullTime}>
+          {props.entry.time}
+        </span>{' '}
+        <span class="colour-dot" style={{ background: props.entry.colour }} aria-hidden="true" />
+        <span class="type">{props.entry.type}</span>
+        <PillChips pills={props.entry.pills} />
+        <Show when={props.entry.summary}>
+          <span class="muted entry-summary">{props.entry.summary}</span>
+        </Show>
+        <button type="button" class="chip chip-button" onClick={() => copy(entryText(props.entry))}>
+          {t('live.copy')}
+        </button>
+      </div>
+      <Show when={props.siblings.length > 0}>
+        <div class="related" role="group" aria-label={t('live.related')}>
+          <span class="muted">{t('live.related')}</span>
+          <For each={props.siblings}>
+            {(other) => (
+              <button type="button" class="chip chip-button" title={t('live.related.go', { time: other.time })} onClick={(event) => showEntry(event.currentTarget, other.key)}>
+                {other.type}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Parts parts={props.entry.parts} base={props.base} />
     </div>
   );
 }
@@ -184,8 +224,26 @@ export default function LiveView() {
   const visibleLogs = createMemo(() => (showForwarded() ? logs() : logs().filter((row) => !isForwarded(row))));
   const received = held(() => data().recordedRequests, () => !followReceived(), requestFacts);
   const proxied = held(() => data().proxiedRequests, () => !followProxied(), requestFacts);
-  // expectations keep the server's order (by priority), first at the top
-  const expectations = createMemo<ExpectationFacts[]>(() => data().activeExpectations.map(expectationFacts).filter((e): e is ExpectationFacts => e !== undefined));
+  // expectations keep the server's order (by priority), first at the top; while the panel is scrolled or a row is open
+  // they stay where they are (rows that went are marked, new ones come last) until the user asks for the fresh list
+  const [holdingExpectations, setHoldingExpectations] = createSignal(false);
+  const [released, setReleased] = createSignal(0);
+  const [heldChanges, setHeldChanges] = createSignal(0);
+  const [actionFilter, setActionFilter] = createSignal('');
+  const [providerFilter, setProviderFilter] = createSignal('');
+  const [playground, setPlayground] = createSignal<Record<string, unknown> | undefined>();
+  let lastRelease = 0;
+  const expectations = createMemo<ExpectationFacts[]>((previous) => {
+    const fresh = data().activeExpectations.map(expectationFacts).filter((e): e is ExpectationFacts => e !== undefined);
+    const release = released();
+    const hold = holdingExpectations() && release === lastRelease;
+    lastRelease = release;
+    const held = holdExpectations(previous ?? [], fresh, hold);
+    setHeldChanges(held.changes);
+    return held.rows;
+  }, []);
+  const actions = createMemo(() => actionTypes(expectations()));
+  const providers = createMemo(() => llmProviders(expectations()));
   // the first frame drawn: what the first-live-rows budget measures
   let firstRendered = false;
   createEffect(() => {
@@ -209,6 +267,10 @@ export default function LiveView() {
     const found = json<Record<string, unknown>[]>(answer)?.[0];
     if (found === undefined) toast(t('live.expectation.loadFailed'), 'error');
     return found;
+  };
+  const testExpectation = async (facts: ExpectationFacts) => {
+    const value = await whole(facts);
+    if (value !== undefined) setPlayground(value);
   };
   const copyExpectation = async (facts: ExpectationFacts) => {
     const value = await whole(facts);
@@ -244,6 +306,7 @@ export default function LiveView() {
       <span class="time">{facts.time}</span>
       <span class="method">{facts.method || facts.description}</span>
       <span class="path">{facts.path}</span>
+      <PillChips pills={facts.pills} />
       <Show when={facts.status !== undefined}>
         <span class={`status status-${String(facts.status).charAt(0)}xx`}>{facts.status}</span>
       </Show>
@@ -271,7 +334,7 @@ export default function LiveView() {
           {t('live.copy')}
         </button>
       </div>
-      <pre class="part-json">{pretty(facts.request)}</pre>
+      <JsonTree value={facts.request} />
     </>
   );
   const proxyExample = () => {
@@ -318,8 +381,11 @@ export default function LiveView() {
           follows
           following={followLogs}
           setFollowing={setFollowLogs}
-          operators={[]}
-          facts={(r) => ({ text: logText(r) })}
+          operators={['operation', 'method', 'path']}
+          facts={(r) => {
+            const asked = r.entries.find((e) => e.request)?.request;
+            return { text: logText(r), operation: r.entries.find((e) => e.pills.operation !== undefined)?.pills.operation, method: String(asked?.method ?? ''), path: String(asked?.path ?? '') };
+          }}
           search={search('logs')}
           setSearch={searchSetter('logs')}
           live
@@ -335,6 +401,7 @@ export default function LiveView() {
                   {t('live.group', { count: r.entries.length })}
                 </span>
               </Show>
+              <PillChips pills={r.entries.find((e) => e.pills.operation !== undefined || e.pills.traceId !== undefined)?.pills ?? { traceId: undefined, traceParent: undefined, operation: undefined }} />
               <span class="path">{String(r.entries.find((e) => e.request)?.request?.path ?? (r.entries[0]!.parts.find((p) => typeof p.value === 'string')?.value as string | undefined) ?? '')}</span>
             </>
           )}
@@ -381,7 +448,7 @@ export default function LiveView() {
                   {t('live.copy')}
                 </button>
               </div>
-              <For each={r.entries}>{(entry) => <Entry entry={entry} />}</For>
+              <For each={r.entries}>{(entry) => <Entry entry={entry} siblings={r.entries.filter((other) => other !== entry)} base={feed.base} />}</For>
             </>
           )}
           empty={() => t('live.empty.logs')}
@@ -400,6 +467,8 @@ export default function LiveView() {
           search={search('expectations')}
           setSearch={searchSetter('expectations')}
           onShown={(rows) => (shownExpectations = rows)}
+          onHold={setHoldingExpectations}
+          rowFilter={(e) => filterExpectations([e], actionFilter(), providerFilter()).length > 0}
           selection={{
             on: selecting,
             has: (key) => chosen().has(key),
@@ -408,6 +477,23 @@ export default function LiveView() {
           }}
           actions={
             <>
+              <Show when={heldChanges() > 0}>
+                <button type="button" class="chip chip-button" onClick={() => setReleased((n) => n + 1)}>
+                  {t('live.expectation.held', { count: heldChanges() })}
+                </button>
+              </Show>
+              <Show when={actions().length > 1}>
+                <select class="chip-select" aria-label={t('live.filter.action')} value={actionFilter()} onChange={(e) => setActionFilter(e.currentTarget.value)}>
+                  <option value="">{t('live.filter.anyAction')}</option>
+                  <For each={actions()}>{(a) => <option value={a}>{a}</option>}</For>
+                </select>
+              </Show>
+              <Show when={providers().length > 0}>
+                <select class="chip-select" aria-label={t('live.filter.provider')} value={providerFilter()} onChange={(e) => setProviderFilter(e.currentTarget.value)}>
+                  <option value="">{t('live.filter.anyProvider')}</option>
+                  <For each={providers()}>{(p) => <option value={p}>{p}</option>}</For>
+                </select>
+              </Show>
               <button
                 type="button"
                 class="chip chip-button"
@@ -430,6 +516,14 @@ export default function LiveView() {
               <span class="method">{e.method}</span>
               <span class="path">{e.path}</span>
               <span class="action">{e.action}</span>
+              <Show when={e.chaos !== undefined}>
+                <span class="chip chip-chaos" title={t('live.expectation.chaosTitle', { profile: e.chaos ?? '' })}>
+                  {t('live.expectation.chaos')}
+                </span>
+              </Show>
+              <Show when={e.gone}>
+                <span class="chip severity-warning">{t('live.expectation.gone')}</span>
+              </Show>
               <Show when={e.priority !== 0}>
                 <span class="chip">{t('live.expectation.priority', { priority: e.priority })}</span>
               </Show>
@@ -465,6 +559,9 @@ export default function LiveView() {
                 <button type="button" class="button" onClick={() => void editExpectation(e, true)}>
                   {t('live.expectation.duplicate')}
                 </button>
+                <button type="button" class="button" onClick={() => void testExpectation(e)}>
+                  {t('live.expectation.test')}
+                </button>
                 <button type="button" class="button" onClick={() => void copyExpectation(e)}>
                   {t('live.copy')}
                 </button>
@@ -472,10 +569,32 @@ export default function LiveView() {
                   {t('live.expectation.delete')}
                 </button>
               </div>
+              <Show when={e.gone}>
+                <p class="muted">{t('live.expectation.goneNote')}</p>
+              </Show>
               <Show when={e.truncated}>
                 <p class="muted">{t('live.expectation.truncated')}</p>
               </Show>
-              <pre class="part-json">{pretty(e.value)}</pre>
+              <div class="pills" aria-label={t('live.expectation.predicates')}>
+                <For each={predicatesOf(e.value)}>
+                  {(p) => (
+                    <span class="chip">
+                      <span class="muted">{p.field}</span> {p.value}
+                    </span>
+                  )}
+                </For>
+              </div>
+              <dl class="meta">
+                <For each={metadataOf(e.value)}>
+                  {(m) => (
+                    <>
+                      <dt>{m.label}</dt>
+                      <dd>{m.value}</dd>
+                    </>
+                  )}
+                </For>
+              </dl>
+              <JsonTree value={e.value} />
             </>
           )}
           empty={() => (
@@ -493,8 +612,8 @@ export default function LiveView() {
           follows
           following={followReceived}
           setFollowing={setFollowReceived}
-          operators={['status', 'method', 'path', 'host']}
-          facts={(r) => ({ text: `${r.method} ${r.path} ${r.host} ${r.status ?? ''} ${r.description}`, status: r.status, method: r.method, path: r.path, host: r.host })}
+          operators={['status', 'method', 'path', 'host', 'operation']}
+          facts={(r) => ({ text: `${r.method} ${r.path} ${r.host} ${r.status ?? ''} ${r.description}`, status: r.status, method: r.method, path: r.path, host: r.host, operation: r.pills.operation })}
           search={search('received')}
           setSearch={searchSetter('received')}
           summary={requestRow}
@@ -503,6 +622,9 @@ export default function LiveView() {
             <>
               <p>{t('live.empty.received', { target: describeTarget(activeTarget()) })}</p>
               <pre class="part-json">{proxyExample()}</pre>
+              <button type="button" class="button" onClick={() => copy(proxyExample())}>
+                {t('live.empty.copyExample')}
+              </button>
             </>
           )}
         />
@@ -513,8 +635,8 @@ export default function LiveView() {
           follows
           following={followProxied}
           setFollowing={setFollowProxied}
-          operators={['status', 'method', 'path', 'host']}
-          facts={(r) => ({ text: `${r.method} ${r.path} ${r.host} ${r.status ?? ''} ${r.description}`, status: r.status, method: r.method, path: r.path, host: r.host })}
+          operators={['status', 'method', 'path', 'host', 'operation']}
+          facts={(r) => ({ text: `${r.method} ${r.path} ${r.host} ${r.status ?? ''} ${r.description}`, status: r.status, method: r.method, path: r.path, host: r.host, operation: r.pills.operation })}
           search={search('proxied')}
           setSearch={searchSetter('proxied')}
           summary={requestRow}
@@ -533,6 +655,9 @@ export default function LiveView() {
       </Show>
       <Show when={capture()} keyed>
         {(facts) => <CaptureDialog base={feed.base} request={facts.request} response={facts.response} onClose={() => setCapture(undefined)} />}
+      </Show>
+      <Show when={playground()} keyed>
+        {(draft) => <PlaygroundDialog draft={draft} onClose={() => setPlayground(undefined)} />}
       </Show>
       <Show when={lint()}>
         <LintDialog base={feed.base} onClose={() => setLint(false)} onEdit={(id) => {

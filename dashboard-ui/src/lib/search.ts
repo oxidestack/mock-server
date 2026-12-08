@@ -44,7 +44,7 @@ export interface Facts {
   method?: string;
   path?: string;
   host?: string;
-  operation?: string;
+  operation?: string | undefined;
   kind?: string;
   model?: string;
 }

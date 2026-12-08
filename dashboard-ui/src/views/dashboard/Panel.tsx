@@ -38,6 +38,10 @@ export interface PanelProps<T extends { key: string }> {
   };
   /** told the rows the search leaves shown, for actions over them (select all) */
   onShown?: (rows: readonly T[]) => void;
+  /** a filter beside the search: rows it refuses are not shown (and the count says so) */
+  rowFilter?: (row: T) => boolean;
+  /** told whether the panel wants its rows held in place: it is scrolled away from the top, or a row is open */
+  onHold?: (hold: boolean) => void;
 }
 
 export function Panel<T extends { key: string }>(props: PanelProps<T>) {
@@ -50,10 +54,11 @@ export function Panel<T extends { key: string }>(props: PanelProps<T>) {
   const search = createMemo(() => parseSearch(props.search(), props.operators));
   const shown = createMemo(() => {
     const query = search();
-    const all = props.rows();
+    const all = props.rowFilter === undefined ? props.rows() : props.rows().filter(props.rowFilter);
     if (query.words.length === 0 && query.regex === undefined && Object.keys(query.operators).length === 0) return all;
     return all.filter((row) => matches(query, props.facts(row)));
   });
+  createEffect(() => props.onHold?.(scrollTop() > 0 || selected() !== undefined));
   createEffect(() => props.onShown?.(shown()));
   const filtered = () => shown().length !== props.rows().length;
   const count = () => {

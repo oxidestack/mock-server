@@ -80,7 +80,7 @@ test('an expectation is deleted from its details', async ({ page, ownServer }) =
   await page.goto(`${ownServer.origin}/mockserver/dashboard/?lang=en#/dashboard`);
   const expectations = panel(page, 'Active expectations');
   await expectations.getByRole('listitem').getByRole('button').click();
-  await expect(expectations.getByRole('region', { name: 'Details' })).toContainText('"path": "/hello"');
+  await expect(expectations.getByRole('region', { name: 'Details' })).toContainText('path: "/hello"');
   await expectations.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Expectation deleted' })).toBeVisible();
   await expect(expectations.getByRole('listitem')).toHaveCount(0);
