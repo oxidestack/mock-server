@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterMessages, readStatus, shorten, stateOf } from './asyncapi.ts';
+import { filterMessages, readStatus, shorten, stateOf, EMPTY_VERIFY, httpExpectationsBody, readVerify, verifyBody } from './asyncapi.ts';
 
 const loaded = readStatus({
   loaded: true,
@@ -47,5 +47,31 @@ describe('AsyncAPI status', () => {
     expect(filterMessages(loaded.recorded, ' ')).toHaveLength(3);
     expect(shorten('abcdef', 4)).toBe('abc…');
     expect(shorten('abc', 4)).toBe('abc');
+  });
+});
+
+describe('the AsyncAPI tool', () => {
+  it('sends a spec as it is, or wrapped with a path prefix', () => {
+    expect(httpExpectationsBody('asyncapi: 2.6.0', '  ')).toBe('asyncapi: 2.6.0');
+    expect(JSON.parse(httpExpectationsBody('asyncapi: 2.6.0', ' /events '))).toEqual({ spec: 'asyncapi: 2.6.0', channelPathPrefix: '/events' });
+  });
+  it('builds a verification and names what is missing', () => {
+    expect(verifyBody(EMPTY_VERIFY).problem).toBe('channel');
+    expect(verifyBody({ ...EMPTY_VERIFY, channel: 'orders', count: 'x' }).problem).toBe('count');
+    expect(verifyBody({ ...EMPTY_VERIFY, channel: 'orders', jsonPath: '$.id' }).problem).toBe('jsonPath');
+    expect(verifyBody({ ...EMPTY_VERIFY, channel: ' orders ', mode: 'exactly', count: '2', substring: 'x', jsonPath: '$.id', expected: '7' }).body).toEqual({
+      channel: 'orders',
+      count: { exactly: 2 },
+      payloadSubstring: 'x',
+      payloadJsonPath: '$.id',
+      expectedValue: '7',
+    });
+    expect(verifyBody({ ...EMPTY_VERIFY, channel: 'orders' }).body).toEqual({ channel: 'orders', count: { atLeast: 1 } });
+  });
+  it('reads the verdict', () => {
+    expect(readVerify(202, '')).toEqual({ kind: 'passed' });
+    expect(readVerify(406, 'expected at least 1 message(s) but found 0\n')).toEqual({ kind: 'failed', report: 'expected at least 1 message(s) but found 0' });
+    expect(readVerify(400, '{"error":"unknown field"}')).toEqual({ kind: 'error', message: 'unknown field' });
+    expect(readVerify(500, '')).toEqual({ kind: 'error', message: 'HTTP 500' });
   });
 });

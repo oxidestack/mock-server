@@ -80,3 +80,57 @@ export function filterMessages(messages: readonly RecordedMessage[], filter: str
 export function shorten(text: string, max = 120): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The AsyncAPI tool: HTTP expectations from a spec, and the verification of consumed messages
+
+/** The body of `PUT /mockserver/asyncapi/http`: the spec as it is, or with a prefix for the channel paths. */
+export function httpExpectationsBody(spec: string, prefix: string): string {
+  const path = prefix.trim();
+  return path === '' ? spec : JSON.stringify({ spec, channelPathPrefix: path });
+}
+
+export const COUNT_MODES = ['atLeast', 'atMost', 'exactly'] as const;
+export type CountMode = (typeof COUNT_MODES)[number];
+
+export interface VerifyForm {
+  channel: string;
+  substring: string;
+  jsonPath: string;
+  expected: string;
+  mode: CountMode;
+  count: string;
+}
+
+export const EMPTY_VERIFY: VerifyForm = { channel: '', substring: '', jsonPath: '', expected: '', mode: 'atLeast', count: '1' };
+
+export type VerifyBuilt = { body: Record<string, unknown>; problem?: undefined } | { body?: undefined; problem: 'channel' | 'count' | 'jsonPath' };
+
+/** The body of `PUT /mockserver/asyncapi/verify`; a JSON path and its expected value go together. */
+export function verifyBody(form: VerifyForm): VerifyBuilt {
+  if (form.channel.trim() === '') return { problem: 'channel' };
+  if (!/^\d+$/.test(form.count.trim())) return { problem: 'count' };
+  if ((form.jsonPath.trim() === '') !== (form.expected === '')) return { problem: 'jsonPath' };
+  const body: Record<string, unknown> = { channel: form.channel.trim(), count: { [form.mode]: Number(form.count.trim()) } };
+  if (form.substring !== '') body.payloadSubstring = form.substring;
+  if (form.jsonPath.trim() !== '') {
+    body.payloadJsonPath = form.jsonPath.trim();
+    body.expectedValue = form.expected;
+  }
+  return { body };
+}
+
+export type VerifyVerdict = { kind: 'passed' } | { kind: 'failed'; report: string } | { kind: 'error'; message: string };
+
+/** 202 passed, 406 failed with the report as text, anything else the server's error. */
+export function readVerify(status: number, text: string): VerifyVerdict {
+  if (status === 202) return { kind: 'passed' };
+  if (status === 406) return { kind: 'failed', report: text.trim() };
+  try {
+    const body: unknown = JSON.parse(text);
+    if (isRecord(body) && typeof body.error === 'string') return { kind: 'error', message: body.error };
+  } catch {
+    // not JSON
+  }
+  return { kind: 'error', message: text.trim() || `HTTP ${status}` };
+}

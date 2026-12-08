@@ -13,7 +13,7 @@ export interface ToolProps {
   format?: string | undefined;
 }
 
-const TOOLS = ['clock', 'unmatched', 'playground', 'import-openapi', 'import-wsdl', 'import-graphql', 'crud', 'files', 'diff', 'baseline'] as const;
+const TOOLS = ['clock', 'unmatched', 'playground', 'import-openapi', 'import-wsdl', 'import-graphql', 'pact', 'asyncapi', 'crud', 'files', 'diff', 'baseline'] as const;
 type ToolId = (typeof TOOLS)[number];
 
 const modules = import.meta.glob<{ default: Component<ToolProps> }>('../tools/*/index.tsx');
@@ -29,6 +29,8 @@ const COMPONENTS: Readonly<Record<ToolId, () => Component<ToolProps>>> = {
   baseline: () => load('baseline'),
   unmatched: () => load('unmatched'),
   playground: () => load('playground'),
+  pact: () => load('pact'),
+  asyncapi: () => load('asyncapi'),
 };
 const loaded = new Map<ToolId, Component<ToolProps>>();
 const componentOf = (id: ToolId) => {
