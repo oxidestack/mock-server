@@ -332,6 +332,7 @@ impl BodyMatcher {
                     &[expr, found, &format!("no node the xpath selected has a date-time {}", date_time.value)],
                 ))
             }
+            Kind::JsonSchema(validator, styles, schema) if styles.is_empty() => schema_difference(validator.as_deref(), schema, request),
             // `JsonSchemaMatcher` records nothing for a blank body.
             Kind::JsonSchema(validator, styles, schema) => match json_matched(request, styles).filter(|f| !f.trim().is_empty()) {
                 None => super::Difference::None,
@@ -602,9 +603,7 @@ impl BodyMatcher {
                     })
                 })
             }
-            Kind::JsonSchema(validator, styles, schema) if styles.is_empty() => {
-                json_body_once(request).value.as_ref().is_some_and(|actual| crate::schema::value_matches(validator.as_deref(), schema, actual))
-            }
+            Kind::JsonSchema(validator, styles, schema) if styles.is_empty() => schema_report(validator.as_deref(), schema, request).is_some_and(|r| r.is_empty()),
             Kind::JsonSchema(validator, styles, schema) => {
                 json_body(request, styles).is_some_and(|actual| crate::schema::value_matches(validator.as_deref(), schema, &actual))
             }
@@ -1844,6 +1843,176 @@ fn json_body_once(request: &HttpRequest) -> std::rc::Rc<JsonBody> {
         *read = Some(ReadBody { content_type: content_type.map(str::to_string), kind: request.body_kind, body: request.body.clone(), json: json.clone() });
     });
     json
+}
+
+/// What the `JSON_SCHEMA` body matchers have worked out about one large request body while a [`LargeBodyMemo`] is
+/// held: an unmatched request's log entries and closest match evaluate the same schema against the same multi-megabyte
+/// body again and again (its match, its difference, the because of its log entry, its matched-field count), and each
+/// evaluation read and validated the whole body anew. Held only for the request being handled, so no thread keeps a
+/// large body or its texts once the request has been answered.
+struct SchemaMemo {
+    /// The body worked on, with what [`json_body`] reads it by; holding it keeps its bytes where they are.
+    body: bytes::Bytes,
+    content_type: Option<String>,
+    kind: request::BodyKind,
+    /// Per schema (its address: the expectations that hold the schemas outlive the request's matching).
+    entries: Vec<(*const Value, Memoised)>,
+}
+
+/// One schema's results against the memo's body.
+#[derive(Default)]
+struct Memoised {
+    /// [`crate::schema::value_report`] of the body read as JSON (`None` inside: the body does not read as JSON).
+    report: Option<Option<std::rc::Rc<str>>>,
+    /// [`BodyMatcher::difference`] (`None` inside: [`super::Difference::None`]).
+    difference: Option<Option<std::rc::Rc<str>>>,
+}
+
+thread_local! {
+    /// `None`: no [`LargeBodyMemo`] is held on this thread; `Some(None)`: one is, with nothing remembered yet.
+    static SCHEMA_MEMO: std::cell::RefCell<Option<Option<SchemaMemo>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times a `JSON_SCHEMA` body matcher has validated a body on this thread.
+    static SCHEMA_VALIDATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a `JSON_SCHEMA` body matcher has validated a body on this thread.
+#[cfg(test)]
+pub(crate) fn schema_validations() -> usize {
+    SCHEMA_VALIDATIONS.with(std::cell::Cell::get)
+}
+
+/// While held, the `JSON_SCHEMA` body matchers remember what they work out about a body of
+/// [`crate::blocking::LARGE_BODY`] or more ([`SchemaMemo`]); dropping it forgets it. Taken for one request's matching
+/// and logging, on the thread that runs them: it is neither `Send` nor held across an `await`. Nested, only the
+/// outermost one counts.
+pub struct LargeBodyMemo {
+    outermost: bool,
+    _thread: std::marker::PhantomData<*const ()>,
+}
+
+impl LargeBodyMemo {
+    /// A memo for a request whose body is `len` bytes: nothing is remembered for a smaller body, which is read once
+    /// per thread already ([`json_body_once`]) and validates quickly.
+    pub fn hold(len: usize) -> LargeBodyMemo {
+        let outermost = len >= crate::blocking::LARGE_BODY
+            && SCHEMA_MEMO.with_borrow_mut(|memo| {
+                let free = memo.is_none();
+                if free {
+                    *memo = Some(None);
+                }
+                free
+            });
+        LargeBodyMemo { outermost, _thread: std::marker::PhantomData }
+    }
+}
+
+impl Drop for LargeBodyMemo {
+    fn drop(&mut self) {
+        if self.outermost {
+            // taken out first, so the body and texts are freed without the cell borrowed
+            let memo = SCHEMA_MEMO.with_borrow_mut(Option::take);
+            drop(memo);
+        }
+    }
+}
+
+/// `f` on what the memo holds for `schema` against `request`'s body, when a [`LargeBodyMemo`] is held and the body is
+/// large; a memo of another body starts again with this one. `None` when nothing is remembered for this body.
+fn with_memo<R>(request: &HttpRequest, schema: &Value, f: impl FnOnce(&mut Memoised) -> R) -> Option<R> {
+    if request.body.len() < crate::blocking::LARGE_BODY {
+        return None;
+    }
+    SCHEMA_MEMO.with_borrow_mut(|memo| {
+        let memo = memo.as_mut()?;
+        let content_type = request.headers.content_type();
+        let same = memo.as_ref().is_some_and(|m| {
+            m.kind == request.body_kind
+                && m.body.as_ptr() == request.body.as_ptr()
+                && m.body.len() == request.body.len()
+                && m.content_type.as_deref() == content_type
+        });
+        if !same {
+            *memo = Some(SchemaMemo {
+                body: request.body.clone(),
+                content_type: content_type.map(str::to_string),
+                kind: request.body_kind,
+                entries: Vec::new(),
+            });
+        }
+        let memo = memo.as_mut().expect("set above");
+        let key: *const Value = schema;
+        let at = match memo.entries.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                memo.entries.push((key, Memoised::default()));
+                memo.entries.len() - 1
+            }
+        };
+        Some(f(&mut memo.entries[at].1))
+    })
+}
+
+/// [`crate::schema::value_report`] of `request`'s body read as JSON ([`json_body_once`]) against `schema`, from the
+/// memo when it holds it; `None` when the body does not read as JSON.
+fn schema_report(validator: Option<&jsonschema::Validator>, schema: &Value, request: &HttpRequest) -> Option<std::rc::Rc<str>> {
+    if let Some(Some(report)) = with_memo(request, schema, |m| m.report.clone()) {
+        return report;
+    }
+    let body = json_body_once(request);
+    let Some(actual) = body.value.as_ref() else {
+        with_memo(request, schema, |m| m.report = Some(None));
+        return None;
+    };
+    #[cfg(test)]
+    SCHEMA_VALIDATIONS.with(|n| n.set(n.get() + 1));
+    let (report, thrown) = crate::schema::value_report_thrown(validator, schema, actual);
+    let report: std::rc::Rc<str> = report.into();
+    if !thrown {
+        with_memo(request, schema, |m| m.report = Some(Some(report.clone())));
+    }
+    Some(report)
+}
+
+/// [`BodyMatcher::difference`] of a `JSON_SCHEMA` body without parameter styles, whose body is not empty.
+fn schema_difference(validator: Option<&jsonschema::Validator>, schema: &Value, request: &HttpRequest) -> super::Difference {
+    let text = |t: Option<std::rc::Rc<str>>| t.map_or(super::Difference::None, |t| super::Difference::Text(t.to_string()));
+    if let Some(Some(difference)) = with_memo(request, schema, |m| m.difference.clone()) {
+        return text(difference);
+    }
+    // `JsonSchemaMatcher` records nothing for a blank body.
+    let Some(found) = json_matched(request, &[]).filter(|f| !f.trim().is_empty()) else {
+        with_memo(request, schema, |m| m.difference = Some(None));
+        return super::Difference::None;
+    };
+    // `JsonSchemaValidator.isValid`: read leniently, or the parse failure as `<Exception> - <message>`. The body as
+    // received is what its match read and validated; an XML or form body is read here from the JSON it became.
+    let content_type = request.headers.content_type().unwrap_or_default();
+    let as_received = !(content_type.contains("application/xml") || content_type.contains("text/xml") || content_type.contains("application/x-www-form-urlencoded"));
+    let (because, thrown) = match as_received.then(|| schema_report(validator, schema, request)).flatten() {
+        Some(report) => (report.to_string(), false),
+        None => match crate::json::parse_lenient(found.as_bytes()) {
+            Ok(instance) => {
+                #[cfg(test)]
+                SCHEMA_VALIDATIONS.with(|n| n.set(n.get() + 1));
+                crate::schema::value_report_thrown(validator, schema, &instance)
+            }
+            Err(_) => (super::string::jackson_parse_error(&found), false),
+        },
+    };
+    let difference = super::format_log_message(
+        1,
+        "json schema match failed expected:{}found:{}failed because:{}",
+        &[&crate::json::pretty(schema), &found, &because],
+    );
+    if !thrown {
+        let kept: std::rc::Rc<str> = difference.as_str().into();
+        with_memo(request, schema, |m| m.difference = Some(Some(kept)));
+    }
+    super::Difference::Text(difference)
 }
 
 /// [`json_body`] without parameter styles, telling whether it is the body as received.

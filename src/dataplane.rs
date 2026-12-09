@@ -184,6 +184,9 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     // as they are when INFO is off.
     // the evaluations are listed only for the INFO entries that log them
     let traced = state.info_enabled();
+    // The scan and the log entries below evaluate the same large body against the same schemas: what they work out
+    // is kept until the entries are written.
+    let memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
     let ((found, evaluated), scan_timeouts) = match early {
         Some(found) => ((Some(found), Vec::new()), Vec::new()),
         None => crate::matcher::regex_timeouts(regex_timeout_millis(state), || state.store.first_match_traced_if(&request, namespace.as_deref(), traced)),
@@ -246,6 +249,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
             log_namespace_silence(state, &request, namespace.as_deref());
         }
     }
+    drop(memo);
     crate::control::log_lazy_removals(state, None);
     // `RequestMatchers.firstMatchingExpectation`'s counts.
     if crate::metrics::enabled(&state.config) {
@@ -2471,6 +2475,7 @@ pub(crate) fn log_evaluated(state: &State, request: &HttpRequest, evaluated: &[c
 /// nothing matched, so the closest expectation is logged, chosen among those its namespace admits.
 pub(crate) fn log_evaluations(state: &State, request: &HttpRequest, evaluated: &[crate::store::Evaluated], unmatched: Option<Option<&str>>, detailed: bool) {
     crate::blocking::off_worker_when_large(request.body.len(), || {
+        let _memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
         let shown = crate::recorded::LoggedRequest::of(request);
         log_evaluations_logged(state, request, &shown, Some(&shown.request), None, evaluated, unmatched, detailed)
     });
@@ -2653,9 +2658,13 @@ fn log_evaluations_logged(
             continue;
         }
         // A conditional or OpenAPI expectation logs from the matchers it is made of.
-        let (logs, timeouts) = crate::matcher::regex_timeouts(millis, || e.expectation.matcher.match_logs(request, reasons, crate::log::debug_enabled(state), trace));
+        // Each branch's or operation's did-not-match entry draws on the request's budget, as the match lists it; one
+        // past the budget is not built. Their matchers reject a used-up or expired expectation without logging
+        // anything, so its entries draw nothing.
+        let active = e.active;
+        let mut admit = || active && budget.admit();
+        let (logs, timeouts) = crate::matcher::regex_timeouts(millis, || e.expectation.matcher.match_logs(request, reasons, crate::log::debug_enabled(state), trace, &mut admit));
         if let Some(logs) = logs {
-            // Their matchers reject a used-up or expired expectation without logging anything.
             if !e.active {
                 continue;
             }
@@ -2664,9 +2673,7 @@ fn log_evaluations_logged(
                 if let crate::matcher::Logged::Branch { notes, .. } = &mut entry {
                     log_match_notes(state, std::mem::take(notes), request);
                 }
-                // Each branch's or operation's did-not-match entry draws on the request's budget.
-                let not_matched_entry = matches!(entry, crate::matcher::Logged::Branch { matched: false, .. } | crate::matcher::Logged::Operation { matched: false, .. });
-                if not_matched_entry && !budget.admit() {
+                if matches!(entry, crate::matcher::Logged::Branch { admitted: false, .. }) {
                     continue;
                 }
                 let entry = match entry {
@@ -2806,7 +2813,12 @@ fn log_evaluations_logged(
     // Under `detailedMatchFailures=false` the hint's scan records what an OpenAPI matcher's own contexts record, so it
     // differs from this one; otherwise the two are the same evaluation (unless this one stopped at the cap).
     let scan = (records && checked.is_none()).then(|| ClosestScan { candidates, closest: live_closest.clone(), timeouts });
-    let closest = live_closest.map(|(closest, _)| {
+    let closest = live_closest.map(|(closest, differences)| {
+        // An OpenAPI matcher's count is that of the differences the scan above just recorded (it writes no notes, and
+        // its count meets no timeout it reports): its every operation is not evaluated again.
+        if records && closest.matcher.is_openapi() {
+            return (closest, crate::matcher::RequestMatcher::matched_field_count_of(differences.len()));
+        }
         // `countMatchedApplicableFields` re-evaluates it without fail-fast, meeting its regex timeouts again.
         let ((notes, count), timeouts) = crate::matcher::regex_timeouts(millis, || {
             let notes = if crate::log::debug_enabled(state) { closest.matcher.match_notes(request, false, trace_enabled(state)) } else { Vec::new() };
@@ -3858,6 +3870,8 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
     let diagnostic = state.config.hot_bool(crate::config::Hot::AttachMismatchDiagnosticToResponse, false);
     let detailed_match_failures = state.config.hot_bool(crate::config::Hot::DetailedMatchFailures, true);
     if debug_diff || hint_enabled || diagnostic {
+        // the scan and the differences below evaluate the same large body against the same schemas
+        let _memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
         // `findClosestMatchHint` checks at most the first `CLOSEST_MATCH_MAX_EVALUATIONS` expectations.
         let (candidates, truncated) = state.store.active_candidates().first(CLOSEST_MATCH_MAX_EVALUATIONS);
         let truncated_at = truncated.then_some(CLOSEST_MATCH_MAX_EVALUATIONS);

@@ -143,3 +143,46 @@ async fn the_returning_response_line_quotes_the_stored_response() {
     assert_eq!(logs.matches(&action).count(), 2, "{logs}");
     server.shutdown().await;
 }
+
+/// A request posting a large body that fails an OpenAPI operation's body schema: the scan, the operation's
+/// did-not-match entry and its because, and the closest match share one validation of the body, where each read and
+/// validated the whole body again (scale row `openapi-validate-request-5mb/miss`); the next request validates afresh.
+#[tokio::test(flavor = "current_thread")]
+async fn a_large_body_missing_an_openapi_operation_is_validated_once() {
+    use serde_json::json;
+    let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+    let item = json!({"type": "object", "properties": {"id": {"type": "integer", "minimum": 0}, "name": {"type": "string"}}});
+    let schema = json!({"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": item}}});
+    let spec = json!({
+        "openapi": "3.0.0", "info": {"title": "bulk", "version": "1"},
+        "paths": {"/bulk": {"post": {"operationId": "bulkCreate",
+            "requestBody": {"required": true, "content": {"application/json": {"schema": schema}}},
+            "responses": {"201": {"description": "created"}}}}}
+    });
+    let definition = json!({"httpRequest": {"specUrlOrPayload": spec.to_string(), "operationId": "bulkCreate"}, "httpResponse": {"statusCode": 201}});
+    state.store.upsert(vec![crate::control::compile_expectation(&state, definition.as_object().unwrap())]);
+    let body = |broken: bool| {
+        let items: Vec<_> = (0..20_000).map(|i| json!({"id": if broken && i == 19_999 { -1 } else { i }, "name": "item name"})).collect();
+        let body = json!({"items": items}).to_string();
+        assert!(body.len() >= crate::blocking::LARGE_BODY);
+        body
+    };
+    let post = |body: String| {
+        let mut request = crate::request::HttpRequest { method: "POST".into(), path: "/bulk".into(), body: bytes::Bytes::from(body), ..Default::default() };
+        request.headers.push(("Content-Type".to_string(), vec!["application/json".to_string()]));
+        std::sync::Arc::new(request)
+    };
+    let status = |outcome: crate::handler::Outcome| match outcome {
+        crate::handler::Outcome::Respond(reply) => reply.status,
+        _ => panic!("a response"),
+    };
+    let validations = crate::matcher::schema_validations;
+    let before = validations();
+    assert_eq!(status(super::handle(&state, post(body(true))).await), 404);
+    assert_eq!(validations() - before, 1);
+    assert_eq!(status(super::handle(&state, post(body(false))).await), 201);
+    assert_eq!(validations() - before, 2);
+    // the miss's entries hold the schema failure all the same
+    let logs: Vec<String> = state.log.messages(|_| true, |_| true).into_iter().map(|(_, line)| line).collect();
+    assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("json schema match failed")), "{} lines", logs.len());
+}

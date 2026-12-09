@@ -20,7 +20,9 @@ pub(crate) mod string;
 use serde_json::Value;
 
 use body::BodyMatcher;
-pub use body::with_xpath_timeout;
+pub use body::{with_xpath_timeout, LargeBodyMemo};
+#[cfg(test)]
+pub(crate) use body::schema_validations;
 pub use body::{multipart_parts, MultipartPart};
 use multimap::MultiMapMatcher;
 pub(crate) use multimap::with_definition_values;
@@ -325,9 +327,20 @@ fn merge(context: &mut Context, field: &'static str, differences: Vec<Difference
 pub enum Logged {
     /// A conditional branch, as its throwaway expectation, with the `would match` DEBUG entries its data-plane
     /// `RegexStringMatcher`s write first (only collected at DEBUG), and its differences' TRACE entries (at TRACE).
-    Branch { matched: bool, id: String, expectation: Value, because: String, notes: Vec<string::MatchNote> },
+    /// `admitted`: its entry is written (a did-not-match entry past the request's budget is listed for its notes alone,
+    /// with no because).
+    Branch { matched: bool, admitted: bool, id: String, expectation: Value, because: String, notes: Vec<string::MatchNote> },
     /// One OpenAPI operation's request matcher: its description and the request matcher it prints.
     Operation { matched: bool, description: String, request: Value, because: String },
+}
+
+/// The entries a traced match writes ([`RequestMatcher::match_logs`]), and what admits its did-not-match ones.
+struct Logs<'a> {
+    entries: Vec<Logged>,
+    admit: &'a mut dyn FnMut() -> bool,
+    /// Whether the match's `MatchDifference` context is read afterwards: a conditional's branches print what the
+    /// earlier ones recorded; an OpenAPI matcher's own context, merged from its operations', is never read here.
+    record: bool,
 }
 
 /// What a plain matcher logs as while traced.
@@ -1153,7 +1166,7 @@ impl RequestMatcher {
         // Upstream does not re-evaluate an OpenAPI matcher here (it takes the fail-fast count), so what this pass meets
         // (a schema that throws, a regex timeout) is not logged a second time.
         if self.openapi.is_some() {
-            return APPLICABLE - string::unreported_regex_timeouts(|| self.differences(request)).len().min(APPLICABLE);
+            return Self::matched_field_count_of(string::unreported_regex_timeouts(|| self.differences(request)).len());
         }
         if self.unsupported || self.conditional.is_some() {
             return APPLICABLE - self.differences(request).len().min(APPLICABLE);
@@ -1166,6 +1179,13 @@ impl RequestMatcher {
             .filter(|(field, difference)| APPLICABLE_FIELDS.contains(field) && self.records_any(field, request, difference.as_ref()))
             .count();
         APPLICABLE - failed
+    }
+
+    /// [`RequestMatcher::matched_field_count`] of an OpenAPI matcher whose [`RequestMatcher::differences`] are
+    /// `differences` many.
+    pub fn matched_field_count_of(differences: usize) -> usize {
+        const APPLICABLE: usize = 10;
+        APPLICABLE - differences.min(APPLICABLE)
     }
 
     /// Whether [`RequestMatcher::recorded_texts`] is not empty.
@@ -1313,13 +1333,16 @@ impl RequestMatcher {
 
     /// The match-result log entries a data-plane match writes, for a conditional or OpenAPI matcher (`None` for
     /// any other: it logs as the expectation). `reasons`: what the mismatch reasons carry.
-    pub fn match_logs(&self, request: &HttpRequest, reasons: Reasons, debug: bool, trace: bool) -> Option<Vec<Logged>> {
+    /// `admit` is asked, in matching order, for each did-not-match entry whether it is written (the request's
+    /// `maxLoggedMatchFailures` budget): a withheld operation's entry is neither built nor listed, a withheld
+    /// branch's is listed only for its notes ([`Logged::Branch`]'s `admitted`).
+    pub fn match_logs(&self, request: &HttpRequest, reasons: Reasons, debug: bool, trace: bool, admit: &mut dyn FnMut() -> bool) -> Option<Vec<Logged>> {
         if self.conditional.is_none() && self.openapi.is_none() {
             return None;
         }
-        let mut logs = Vec::new();
+        let mut logs = Logs { entries: Vec::new(), admit, record: self.conditional.is_some() };
         self.trace(request, &mut Context::new(), Some((&mut logs, reasons, debug, trace)), LogAs::Nothing);
-        Some(logs)
+        Some(logs.entries)
     }
 
     /// `AnyOfRequestMatcher.matchesKeepingClosestBranch` (a diagnostic context): the first matching branch's context
@@ -1373,7 +1396,7 @@ impl RequestMatcher {
 
     /// A data-plane match that records into one shared `context` (a conditional's branches share it) and, given
     /// `logs`, writes the log entries of the matchers it is made of.
-    fn trace(&self, request: &HttpRequest, context: &mut Context, mut logs: Option<(&mut Vec<Logged>, Reasons, bool, bool)>, log_as: LogAs) -> bool {
+    fn trace(&self, request: &HttpRequest, context: &mut Context, mut logs: Option<(&mut Logs<'_>, Reasons, bool, bool)>, log_as: LogAs) -> bool {
         if self.unsupported {
             return false;
         }
@@ -1407,23 +1430,32 @@ impl RequestMatcher {
             return false;
         }
         let matched = self.matches(request, Mode::DataPlane);
+        let record = logs.as_ref().is_none_or(|(l, ..)| l.record);
         if let Some((logs, reasons, debug, trace)) = logs {
-            let because = if matched { String::new() } else { self.because_after(request, reasons, context, true) };
+            // A did-not-match entry past the budget is not written, so its because is not built: the match above met
+            // every regex timeout the because would meet again.
+            let admitted = !matches!(log_as, LogAs::Nothing) && (matched || (logs.admit)());
+            let because = |context: &Context| if matched || !admitted { String::new() } else { self.because_after(request, reasons, context, true) };
             match log_as {
                 LogAs::Nothing => {}
                 LogAs::Branch(b) => {
                     // A branch is a data-plane matcher of its own (`new Expectation(branch)`): its fail-fast match
                     // writes `would match` entries before its result.
+                    let because = because(context);
                     let notes = if debug { self.match_notes(request, true, trace) } else { Vec::new() };
-                    logs.push(Logged::Branch { matched, id: b.id.clone(), expectation: b.expectation.clone(), because, notes })
+                    logs.entries.push(Logged::Branch { matched, admitted, id: b.id.clone(), expectation: b.expectation.clone(), because, notes })
                 }
-                LogAs::Operation((description, request)) => {
-                    logs.push(Logged::Operation { matched, description: description.clone(), request: request.clone(), because })
+                LogAs::Operation((description, operation)) if admitted => {
+                    let because = because(context);
+                    logs.entries.push(Logged::Operation { matched, description: description.clone(), request: operation.clone(), because })
                 }
+                LogAs::Operation(_) => {}
             }
         }
-        for (field, ds) in self.recorded(request) {
-            merge(context, field, ds);
+        if record {
+            for (field, ds) in self.recorded(request) {
+                merge(context, field, ds);
+            }
         }
         matched
     }
@@ -1774,6 +1806,33 @@ mod tests {
         let mut literal = get("/abd");
         literal.headers = vec![("x-key".into(), vec!["abcdef".into()])].into();
         assert!(pairs(&literal, false).is_empty());
+    }
+
+    /// An OpenAPI matcher's did-not-match entries draw on the request's budget as its operations are tried: one past
+    /// the budget is neither built nor listed (scale row `specurl-whole-github/miss`, 1,288 operations against a
+    /// budget of 50), and every one is still offered, so the budget counts it as withheld.
+    #[test]
+    fn operations_past_the_budget_are_not_built() {
+        let paths: serde_json::Map<String, serde_json::Value> = (0..60)
+            .map(|i| (format!("/op{i}"), json!({"get": {"operationId": format!("op{i}"), "responses": {"200": {"description": "ok"}}}})))
+            .collect();
+        let spec = json!({"openapi": "3.0.0", "info": {"title": "t", "version": "1"}, "paths": paths});
+        let m = RequestMatcher::compile(&json!({"specUrlOrPayload": spec.to_string()}));
+        let (mut offered, mut left) = (0, 2);
+        let mut admit = || {
+            offered += 1;
+            left > 0 && {
+                left -= 1;
+                true
+            }
+        };
+        let logs = m.match_logs(&get("/none"), super::Reasons::Full, false, false, &mut admit).expect("an OpenAPI matcher logs");
+        assert_eq!(offered, 60);
+        assert_eq!(logs.len(), 2);
+        assert!(logs.iter().all(|l| matches!(l, super::Logged::Operation { matched: false, because, .. } if because.contains("path didn't match"))));
+        // a match is listed whatever the budget
+        let logs = m.match_logs(&get("/op59"), super::Reasons::Full, false, false, &mut || false).expect("an OpenAPI matcher logs");
+        assert!(matches!(logs.last(), Some(super::Logged::Operation { matched: true, .. })), "{}", logs.len());
     }
 
     /// The closest match's field count counts the fields `all_differences` lists, without writing their texts.

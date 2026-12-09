@@ -426,19 +426,25 @@ fn messages(validator: &Validator, value: &Value) -> Vec<String> {
 /// also the match decision (`JsonSchemaMatcher.matches`). `validator` (the `jsonschema` crate's build of the same
 /// schema) reports only when the schema reaches a remote document it fetched.
 pub fn value_report(validator: Option<&Validator>, schema: &Value, instance: &Value) -> String {
+    value_report_thrown(validator, schema, instance).0
+}
+
+/// [`value_report`], and whether validating threw: the report is then the exception's text, which each validation
+/// notes for the current regex scope, so such a report is never reused in place of validating again.
+pub fn value_report_thrown(validator: Option<&Validator>, schema: &Value, instance: &Value) -> (String, bool) {
     let thrown = |report: String| {
         crate::matcher::string::note_schema_exception(&report, &instance.to_string());
-        report
+        (report, true)
     };
     match crate::networknt::validate_user(schema, instance) {
-        Ok(errors) if errors.is_empty() => String::new(),
-        Ok(errors) => format_report(errors, Kind::Other, false),
+        Ok(errors) if errors.is_empty() => (String::new(), false),
+        Ok(errors) => (format_report(errors, Kind::Other, false), false),
         Err(crate::networknt::Halt::Unresolved(reference)) => thrown(format!("{INVALID_SCHEMA_REF}Reference {reference} cannot be resolved")),
         Err(crate::networknt::Halt::Failed(report)) => thrown(report),
         Err(crate::networknt::Halt::Remote(reference)) => match validator {
             Some(validator) => {
                 let errors = messages(validator, instance);
-                if errors.is_empty() { String::new() } else { format_report(errors, Kind::Other, false) }
+                (if errors.is_empty() { String::new() } else { format_report(errors, Kind::Other, false) }, false)
             }
             None => thrown(format!("{INVALID_SCHEMA_REF}Reference {reference} cannot be resolved")),
         },
