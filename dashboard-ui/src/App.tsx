@@ -1,5 +1,5 @@
 import { createMemo, onCleanup, onMount, Show } from 'solid-js';
-import { AppBar } from './shell/AppBar.tsx';
+import { AppBar, ViewDescription } from './shell/AppBar.tsx';
 import { ConnectionBanners, ConnectionChip } from './shell/Connection.tsx';
 import { AnalyticsNotice, ClearMenu, ConfigButton, FollowControl, Http3Chip, ModeSelect } from './shell/Controls.tsx';
 import { FeedContext } from './shell/feedContext.ts';
@@ -50,6 +50,7 @@ export function App() {
         }
       />
       <WorkspaceTabs />
+      <ViewDescription />
       <UrlNotices />
       <Show when={`${active().id} ${feed().base}`} keyed>
         {(_key) => (

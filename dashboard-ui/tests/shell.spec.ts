@@ -105,3 +105,14 @@ test('the shell is reachable by keyboard, and ? opens the shortcuts list', async
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
+
+test('the bar keeps its width across views, so it never wraps onto a second row when the view changes', async ({ page, server }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  const end = page.getByRole('banner').locator('.bar-end');
+  await page.goto(`${server.origin}/mockserver/dashboard/?lang=en#/dashboard`);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Following' })).toBeVisible();
+  const live = (await end.boundingBox())!.width;
+  await page.goto(`${server.origin}/mockserver/dashboard/?lang=en#/slo`);
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Following' })).toBeHidden();
+  expect((await end.boundingBox())!.width).toBe(live);
+});

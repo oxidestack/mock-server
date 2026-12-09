@@ -80,19 +80,21 @@ export function Http3Chip(props: { base: string }) {
 
 /** One control for every live panel on screen: pauses them all, or makes them all follow; hidden when there is none. */
 export function FollowControl() {
+  // Kept in the bar when no panel is live, only invisible: the bar keeps its width, so switching views never wraps it
+  // onto a second row and moves the page under the pointer.
   return (
-    <Show when={anyLivePanel()}>
-      <button
-        type="button"
-        class="icon-button follow-all"
-        aria-pressed={allFollowing()}
-        aria-label={allFollowing() ? t('shell.follow.following') : t('shell.follow.paused')}
-        title={allFollowing() ? t('shell.follow.on') : t('shell.follow.off')}
-        onClick={toggleAll}
-      >
-        <Icon name={allFollowing() ? 'play' : 'pause'} />
-      </button>
-    </Show>
+    <button
+      type="button"
+      class="icon-button follow-all"
+      style={{ visibility: anyLivePanel() ? 'visible' : 'hidden' }}
+      disabled={!anyLivePanel()}
+      aria-pressed={allFollowing()}
+      aria-label={allFollowing() ? t('shell.follow.following') : t('shell.follow.paused')}
+      title={allFollowing() ? t('shell.follow.on') : t('shell.follow.off')}
+      onClick={toggleAll}
+    >
+      <Icon name={allFollowing() ? 'play' : 'pause'} />
+    </button>
   );
 }
 

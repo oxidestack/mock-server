@@ -94,7 +94,11 @@ export function AppBar(props: { controls?: import('solid-js').JSX.Element }) {
           <LanguagePicker />
         </span>
       </header>
-      <p class="view-description">{t(`view.${view()}.description`)}</p>
     </>
   );
+}
+
+/** The current view's one-line description; below the workspace tabs, so its height never moves them. */
+export function ViewDescription() {
+  return <p class="view-description">{t(`view.${view()}.description`)}</p>;
 }

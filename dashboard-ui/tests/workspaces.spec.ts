@@ -10,8 +10,12 @@ test('workspaces keep their own view, are renamed and closed, and survive a relo
   await expect(page).toHaveURL(/#\/dashboard$/);
   await expect(tabs.getByRole('tab')).toHaveText(['Workspace 1', 'Workspace 2']);
   await expect(tabs.getByRole('tab', { name: 'Workspace 2' })).toHaveAttribute('aria-selected', 'true');
+  const top = async () => (await tabs.boundingBox())!.y;
+  const before = await top();
   await tabs.getByRole('tab', { name: 'Workspace 1' }).click();
   await expect(page).toHaveURL(/#\/slo$/);
+  // Switching never moves the tabs under the pointer (a double click would land beside the tab).
+  expect(await top()).toBe(before);
   await tabs.getByRole('tab', { name: 'Workspace 2' }).dblclick();
   const input = tabs.getByRole('textbox', { name: 'Workspace name' });
   await input.fill('Payments');
