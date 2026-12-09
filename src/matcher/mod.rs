@@ -37,7 +37,15 @@ pub(crate) use definition::{body_deserialization_failure, expectation_body_failu
 
 /// `JsonSchemaValidator.isValid(json)`: the report for `json_text` against `schema`, empty when it passes.
 pub fn json_schema_report(schema: &Value, json_text: &str) -> String {
-    // A schema the `jsonschema` crate cannot build is still evaluated (networknt accepts more).
+    // A schema the `jsonschema` crate cannot build is still evaluated (networknt accepts more). Offline, its build
+    // reads nothing and is made only when the report consults it; with remote references allowed, the build
+    // fetches what networknt then reads, so it comes first.
+    if !string::remote_refs_allowed() {
+        return match crate::json::parse_lenient(json_text.as_bytes()) {
+            Ok(instance) => crate::schema::value_report_with(|| string::validator(schema).ok(), schema, &instance),
+            Err(e) => format!("JsonParseException - {e}"),
+        };
+    }
     let validator = string::validator(schema).ok();
     match crate::json::parse_lenient(json_text.as_bytes()) {
         Ok(instance) => crate::schema::value_report(validator.as_ref(), schema, &instance),

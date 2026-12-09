@@ -731,14 +731,6 @@ fn parse_spec_unchecked(spec: &str) -> Result<LoadedSpec, String> {
     }
 }
 
-/// `mapOperations`: a path item's operations as `(METHOD, operation)`.
-pub fn map_operations(path_item: &Value) -> Vec<(String, Value)> {
-    METHODS
-        .iter()
-        .filter_map(|m| path_item.get(*m).filter(|o| o.is_object()).map(|o| (m.to_ascii_uppercase(), o.clone())))
-        .collect()
-}
-
 /// `OpenAPIParser.addMissingOperationIds`: every operation gets a unique, non-blank id; authored ids are kept
 /// (duplicates get ` (2)`, ` (3)`…), missing ones become `"<METHOD> <path>"` (`"<METHOD> webhook:<name>"`).
 pub fn add_missing_operation_ids(openapi: &mut Value) {

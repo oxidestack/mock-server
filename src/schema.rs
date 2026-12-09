@@ -432,6 +432,21 @@ pub fn value_report(validator: Option<&Validator>, schema: &Value, instance: &Va
 /// [`value_report`], and whether validating threw: the report is then the exception's text, which each validation
 /// notes for the current regex scope, so such a report is never reused in place of validating again.
 pub fn value_report_thrown(validator: Option<&Validator>, schema: &Value, instance: &Value) -> (String, bool) {
+    value_report_thrown_with(|| validator, schema, instance)
+}
+
+/// [`value_report`] with the `jsonschema` build made only when the report needs it: it is consulted for a remote
+/// reference alone, and building it costs far more than the networknt evaluation.
+pub fn value_report_with<V: std::borrow::Borrow<Validator>>(validator: impl FnOnce() -> Option<V>, schema: &Value, instance: &Value) -> String {
+    value_report_thrown_with(validator, schema, instance).0
+}
+
+/// [`value_report_thrown`] with the `jsonschema` build made only when the report needs it, as [`value_report_with`].
+pub fn value_report_thrown_with<V: std::borrow::Borrow<Validator>>(
+    validator: impl FnOnce() -> Option<V>,
+    schema: &Value,
+    instance: &Value,
+) -> (String, bool) {
     let thrown = |report: String| {
         crate::matcher::string::note_schema_exception(&report, &instance.to_string());
         (report, true)
@@ -441,9 +456,9 @@ pub fn value_report_thrown(validator: Option<&Validator>, schema: &Value, instan
         Ok(errors) => (format_report(errors, Kind::Other, false), false),
         Err(crate::networknt::Halt::Unresolved(reference)) => thrown(format!("{INVALID_SCHEMA_REF}Reference {reference} cannot be resolved")),
         Err(crate::networknt::Halt::Failed(report)) => thrown(report),
-        Err(crate::networknt::Halt::Remote(reference)) => match validator {
+        Err(crate::networknt::Halt::Remote(reference)) => match validator() {
             Some(validator) => {
-                let errors = messages(validator, instance);
+                let errors = messages(validator.borrow(), instance);
                 (if errors.is_empty() { String::new() } else { format_report(errors, Kind::Other, false) }, false)
             }
             None => thrown(format!("{INVALID_SCHEMA_REF}Reference {reference} cannot be resolved")),

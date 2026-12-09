@@ -31,6 +31,12 @@ pub fn with_remote_refs_policy<R>(allow: bool, f: impl FnOnce() -> R) -> R {
     result
 }
 
+#[cfg(test)]
+thread_local! {
+    /// [`validator`] builds made on this thread, for tests that count work.
+    pub(crate) static VALIDATORS_BUILT: Cell<usize> = const { Cell::new(0) };
+}
+
 pub(crate) fn remote_refs_allowed() -> bool {
     ALLOW_REMOTE_REFS.with(Cell::get)
 }
@@ -139,6 +145,8 @@ pub struct Schema {
 /// is false, which refuses any reference not already inside `schema` itself — internal (`#/...`) refs and the
 /// two bundled `json-schema.org` meta-schemas are unaffected, since those never leave the built-in registry.
 pub fn validator(schema: &Value) -> Result<jsonschema::Validator, String> {
+    #[cfg(test)]
+    VALIDATORS_BUILT.with(|n| n.set(n.get() + 1));
     let draft = match schema.get("$schema").and_then(Value::as_str) {
         Some(s) if s.contains("draft-03") || s.contains("draft-04") => jsonschema::Draft::Draft4,
         Some(s) if s.contains("draft-05") || s.contains("draft-06") => jsonschema::Draft::Draft6,

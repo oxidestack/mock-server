@@ -5,46 +5,117 @@
 use std::sync::{Arc, LazyLock};
 
 use parking_lot::Mutex;
+use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 
 use crate::matcher::json_schema_report;
 use crate::request::{self, HttpRequest, MultiMap};
 
+/// A parsed spec with what every validated message reads from it derived once: its path templates split for
+/// matching, and its operations by id.
+struct Spec {
+    openapi: Value,
+    /// `paths`' templates in declaration order.
+    templates: Box<[Template]>,
+    /// Operation id to `(section, template or webhook name, method)`, the first declared winning (`paths` before
+    /// `webhooks`, methods in `mapOperations`' order).
+    operations: FxHashMap<Box<str>, (&'static str, Box<str>, &'static str)>,
+}
+
+/// The methods an operation may sit under, in `mapOperations`' order, and the same in upper case.
+const METHODS: [&str; 8] = ["get", "put", "post", "patch", "delete", "head", "options", "trace"];
+const VERBS: [&str; 8] = ["GET", "PUT", "POST", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"];
+
+impl Spec {
+    fn new(openapi: Value) -> Self {
+        let templates = openapi.get("paths").and_then(Value::as_object).into_iter().flatten().map(|(t, _)| Template::new(t)).collect();
+        let mut operations = FxHashMap::default();
+        for section in ["paths", "webhooks"] {
+            for (name, item) in openapi.get(section).and_then(Value::as_object).into_iter().flatten() {
+                for m in METHODS {
+                    if let Some(id) = item.get(m).filter(|o| o.is_object()).and_then(|o| o.get("operationId")).and_then(Value::as_str) {
+                        operations.entry(Box::from(id)).or_insert_with(|| (section, Box::from(name.as_str()), m));
+                    }
+                }
+            }
+        }
+        Spec { openapi, templates, operations }
+    }
+
+    /// The operation whose id is `operation_id`.
+    fn operation(&self, operation_id: &str) -> Option<&Value> {
+        let (section, name, method) = self.operations.get(operation_id)?;
+        self.openapi.get(*section)?.get(&**name)?.get(*method)
+    }
+}
+
+/// A path template as `OpenApiTrafficValidator.pathMatches` reads it: the literal text around its placeholders,
+/// each a `{`, one or more characters other than `}`, and a `}` (Java's `\{[^}]+}`).
+struct Template {
+    key: Box<str>,
+    /// One more literal than there are placeholders; a placeholder sits between each two.
+    literals: Box<[Box<str>]>,
+}
+
+impl Template {
+    fn new(template: &str) -> Self {
+        #[cfg(test)]
+        tests::TEMPLATES_DERIVED.with(|n| n.set(n.get() + 1));
+        let bytes = template.as_bytes();
+        let mut literals = Vec::new();
+        let (mut literal_start, mut at) = (0, 0);
+        while let Some(open) = bytes[at..].iter().position(|b| *b == b'{').map(|i| at + i) {
+            match bytes[open + 1..].iter().position(|b| *b == b'}') {
+                // no `}` after it: no placeholder further on either
+                None => break,
+                // `{}` is none; the search resumes after its `{`
+                Some(0) => at = open + 1,
+                Some(n) => {
+                    literals.push(Box::from(&template[literal_start..open]));
+                    literal_start = open + n + 2;
+                    at = literal_start;
+                }
+            }
+        }
+        literals.push(Box::from(&template[literal_start..]));
+        Template { key: template.into(), literals: literals.into() }
+    }
+
+    fn placeholders(&self) -> usize {
+        self.literals.len() - 1
+    }
+
+    /// Whether the whole of `path` matches, each placeholder standing for one or more characters other than `/`.
+    fn matches(&self, path: &str) -> bool {
+        let (first, rest) = self.literals.split_first().expect("one literal at least");
+        path.as_bytes().strip_prefix(first.as_bytes()).is_some_and(|tail| placeholders_match(rest, tail))
+    }
+}
+
+/// Whether `tail` is a placeholder, `literals[0]`, a placeholder, `literals[1]`… ending with the last literal; the
+/// empty `tail` when `literals` is empty.
+fn placeholders_match(literals: &[Box<str>], tail: &[u8]) -> bool {
+    let Some((literal, rest)) = literals.split_first() else { return tail.is_empty() };
+    let run = tail.iter().position(|b| *b == b'/').unwrap_or(tail.len());
+    (1..=run).any(|taken| tail[taken..].strip_prefix(literal.as_bytes()).is_some_and(|after| placeholders_match(rest, after)))
+}
+
 /// Parsed specs by their text (`OpenAPIParser`'s cache).
-fn spec(spec_url_or_payload: &str) -> Result<Arc<Value>, String> {
-    type Parsed = (String, Arc<Value>);
+fn spec(spec_url_or_payload: &str) -> Result<Arc<Spec>, String> {
+    type Parsed = (Box<str>, Arc<Spec>);
     static CACHE: LazyLock<Mutex<Vec<Parsed>>> = LazyLock::new(Default::default);
-    if let Some((_, v)) = CACHE.lock().iter().find(|(k, _)| k == spec_url_or_payload) {
+    if let Some((_, v)) = CACHE.lock().iter().find(|(k, _)| **k == *spec_url_or_payload) {
         return Ok(v.clone());
     }
     let mut openapi = crate::openapi::load(spec_url_or_payload)?;
     crate::openapi::add_missing_operation_ids(&mut openapi);
-    let openapi = Arc::new(openapi);
+    let parsed = Arc::new(Spec::new(openapi));
     let mut cache = CACHE.lock();
     if cache.len() >= 16 {
         cache.remove(0);
     }
-    cache.push((spec_url_or_payload.to_string(), openapi.clone()));
-    Ok(openapi)
-}
-
-fn placeholder_count(template: &str) -> usize {
-    template.matches('{').count()
-}
-
-/// A path template's `{…}` segments match any run of non-`/` characters.
-fn path_matches(template: &str, path: &str) -> bool {
-    let mut pattern = String::from("^");
-    let mut rest = template;
-    while let Some(start) = rest.find('{') {
-        let Some(end) = rest[start..].find('}') else { break };
-        pattern.push_str(&regex::escape(&rest[..start]));
-        pattern.push_str("[^/]+");
-        rest = &rest[start + end + 1..];
-    }
-    pattern.push_str(&regex::escape(rest));
-    pattern.push('$');
-    regex::Regex::new(&pattern).is_ok_and(|r| r.is_match(path))
+    cache.push((spec_url_or_payload.into(), parsed.clone()));
+    Ok(parsed)
 }
 
 /// How [`find_operation`] picks among the path templates a path matches.
@@ -56,22 +127,24 @@ enum Precedence {
     Declared,
 }
 
-/// The operation `method` and `path` select, the path template chosen by `precedence`. `(template, METHOD,
-/// operation)`.
-fn find_operation<'a>(openapi: &'a Value, path: &str, method: &str, precedence: Precedence) -> Option<(String, String, &'a Value)> {
-    let paths = openapi.get("paths")?.as_object()?;
-    let mut matching: Vec<(&String, &Value)> = paths.iter().filter(|(t, _)| path_matches(t, path)).collect();
-    if precedence == Precedence::MostSpecific {
-        matching.sort_by_key(|(t, _)| placeholder_count(t));
-    }
-    for (template, item) in matching {
-        for m in ["get", "put", "post", "patch", "delete", "head", "options", "trace"] {
-            if m.eq_ignore_ascii_case(method) && let Some(operation) = item.get(m).filter(|o| o.is_object()) {
-                return Some((template.clone(), m.to_ascii_uppercase(), operation));
-            }
+/// The operation `method` and `path` select: among the path templates that match `path` and declare `method`, the
+/// one `precedence` picks. `(template, METHOD, operation)`.
+fn find_operation<'a>(spec: &'a Spec, path: &str, method: &str, precedence: Precedence) -> Option<(&'a str, &'static str, &'a Value)> {
+    let paths = spec.openapi.get("paths")?.as_object()?;
+    let index = METHODS.iter().position(|m| m.eq_ignore_ascii_case(method))?;
+    let mut best: Option<(&Template, &Value)> = None;
+    for template in &spec.templates {
+        // a later template wins only with fewer placeholders
+        if best.is_some_and(|(b, _)| b.placeholders() <= template.placeholders()) || !template.matches(path) {
+            continue;
+        }
+        let Some(operation) = paths.get(&*template.key).and_then(|item| item.get(METHODS[index])).filter(|o| o.is_object()) else { continue };
+        best = Some((template, operation));
+        if precedence == Precedence::Declared {
+            break;
         }
     }
-    None
+    best.map(|(template, operation)| (&*template.key, VERBS[index], operation))
 }
 
 fn schema_of(v: &Value) -> Option<Value> {
@@ -95,18 +168,23 @@ fn primary_type(schema: &Value) -> Option<String> {
 
 /// `validate(spec, request)`: every way `request` breaks the operation it selects.
 pub fn validate_request(spec_url_or_payload: &str, request: &HttpRequest, matched_template: Option<&str>) -> Vec<String> {
-    let openapi = match spec(spec_url_or_payload) {
+    let spec = match spec(spec_url_or_payload) {
         Ok(o) => o,
         Err(e) => return vec![format!("OpenAPI request validation failed: {e}")],
     };
     let path = if request.path.is_empty() { "/" } else { &request.path };
     let method = if request.method.is_empty() { "get" } else { &request.method };
-    let Some((template, _, operation)) = find_operation(&openapi, path, method, Precedence::MostSpecific) else {
+    let Some((template, _, operation)) = find_operation(&spec, path, method, Precedence::MostSpecific) else {
         return vec![format!("no operation found matching {} {path} in OpenAPI spec", method.to_ascii_uppercase())];
     };
-    let template = matched_template.map(str::to_string).unwrap_or(template);
+    operation_errors(operation, request, matched_template.unwrap_or(template))
+}
+
+/// [`validate_request`] once the operation is found: its parameters, path ones read through `template`, and its
+/// request body.
+fn operation_errors(operation: &Value, request: &HttpRequest, template: &str) -> Vec<String> {
     let mut errors = Vec::new();
-    validate_parameters(operation, request, &template, &mut errors);
+    validate_parameters(operation, request, template, &mut errors);
     validate_request_body(operation, request, &mut errors);
     errors
 }
@@ -376,12 +454,15 @@ pub struct Response<'a> {
 
 /// `OpenAPIResponseValidator.validate`: how `response` breaks what operation `operation_id` declares for its status.
 pub fn validate_response(spec_url_or_payload: &str, operation_id: &str, response: &Response) -> Vec<String> {
-    let openapi = match spec(spec_url_or_payload) {
-        Ok(o) => o,
-        Err(e) => return vec![format!("OpenAPI response validation for operation {operation_id} failed: {e}")],
-    };
-    let operation = ["paths", "webhooks"].iter().filter_map(|s| openapi.get(*s).and_then(Value::as_object)).flat_map(|items| items.values()).flat_map(crate::openapi::map_operations).map(|(_, o)| o).find(|o| o.get("operationId").and_then(Value::as_str) == Some(operation_id));
-    let Some(operation) = operation else { return vec![format!("operation {operation_id} not found in OpenAPI spec")] };
+    match spec(spec_url_or_payload) {
+        Ok(spec) => response_errors(&spec, operation_id, response),
+        Err(e) => vec![format!("OpenAPI response validation for operation {operation_id} failed: {e}")],
+    }
+}
+
+/// [`validate_response`] against a parsed spec.
+fn response_errors(spec: &Spec, operation_id: &str, response: &Response) -> Vec<String> {
+    let Some(operation) = spec.operation(operation_id) else { return vec![format!("operation {operation_id} not found in OpenAPI spec")] };
     let status = response.status.to_string();
     let responses = operation.get("responses").and_then(Value::as_object);
     let bucket = format!("{}XX", &status[..1]);
@@ -422,9 +503,9 @@ pub fn validate_response(spec_url_or_payload: &str, operation_id: &str, response
 
 /// `resolveOperationId`: the operation id a request selects, if any.
 pub fn operation_id(spec_url_or_payload: &str, request: &HttpRequest) -> Option<String> {
-    let openapi = spec(spec_url_or_payload).ok()?;
+    let spec = spec(spec_url_or_payload).ok()?;
     let method = if request.method.is_empty() { "get" } else { &request.method };
-    let (_, _, operation) = find_operation(&openapi, &request.path, method, Precedence::MostSpecific)?;
+    let (_, _, operation) = find_operation(&spec, &request.path, method, Precedence::MostSpecific)?;
     operation.get("operationId").and_then(Value::as_str).map(str::to_string)
 }
 
@@ -445,20 +526,21 @@ pub fn spec_fetch_blocked(state: &crate::state::State, spec: &str) -> Option<Str
 
 /// `OpenApiTrafficValidator.validate` as the `trafficValidate` report: one result per request-response pair.
 pub fn traffic_report(spec_url_or_payload: &str, pairs: &[(HttpRequest, Response)]) -> Result<Value, String> {
-    let openapi = spec(spec_url_or_payload)?;
-    let mut results = Vec::new();
+    let spec = spec(spec_url_or_payload)?;
+    let mut results = Vec::with_capacity(pairs.len());
     for (request, response) in pairs {
         let path = if request.path.is_empty() { "/".to_string() } else { request.path.clone() };
         let method = if request.method.is_empty() { "GET".to_string() } else { request.method.to_ascii_uppercase() };
-        let result = match find_operation(&openapi, &path, &method, Precedence::MostSpecific) {
+        let result = match find_operation(&spec, &path, &method, Precedence::MostSpecific) {
             None => json!({
                 "method": method, "path": path, "matchedOperation": null, "passed": false,
                 "requestErrors": [format!("no matching operation found for {method} {path}")], "responseErrors": [],
             }),
             Some((template, verb, operation)) => {
-                let operation_id = operation.get("operationId").and_then(Value::as_str).unwrap_or_default().to_string();
-                let request_errors = validate_request(spec_url_or_payload, request, Some(&template));
-                let response_errors = validate_response(spec_url_or_payload, &operation_id, response);
+                // the request is checked against the operation just found, as `validate` would find it again
+                let operation_id = operation.get("operationId").and_then(Value::as_str).unwrap_or_default();
+                let request_errors = operation_errors(operation, request, template);
+                let response_errors = response_errors(&spec, operation_id, response);
                 let passed = request_errors.is_empty() && response_errors.is_empty();
                 json!({
                     "method": method, "path": path, "matchedOperation": format!("{verb} {template}"), "passed": passed,
@@ -481,10 +563,103 @@ pub fn traffic_report(spec_url_or_payload: &str, pairs: &[(HttpRequest, Response
 /// `HttpForwardValidateActionHandler.findOperationId`: the operation id of the first declared operation whose path
 /// template matches the request's path and whose method is the request's; `unknown` when there is none.
 pub fn forward_operation_id(spec_url_or_payload: &str, request: &HttpRequest) -> String {
-    let Ok(openapi) = spec(spec_url_or_payload) else { return "unknown".into() };
+    let Ok(spec) = spec(spec_url_or_payload) else { return "unknown".into() };
     let path = if request.path.is_empty() { "/" } else { &request.path };
     let method = if request.method.is_empty() { "get" } else { &request.method };
-    find_operation(&openapi, path, method, Precedence::Declared)
+    find_operation(&spec, path, method, Precedence::Declared)
         .and_then(|(_, _, o)| o.get("operationId").and_then(Value::as_str).map(str::to_string))
         .unwrap_or_else(|| "unknown".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    thread_local! {
+        /// [`Template::new`] calls on this thread.
+        pub(super) static TEMPLATES_DERIVED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// `OpenApiTrafficValidator.pathMatches`: the template as a regex, literals quoted, each `\{[^}]+}` a `[^/]+`.
+    fn java_regex(template: &str) -> regex::Regex {
+        let placeholder = regex::Regex::new(r"\{[^}]+\}").expect("valid");
+        let mut pattern = String::from("^(?s:");
+        let mut last = 0;
+        for m in placeholder.find_iter(template) {
+            pattern.push_str(&regex::escape(&template[last..m.start()]));
+            pattern.push_str("[^/]+");
+            last = m.end();
+        }
+        pattern.push_str(&regex::escape(&template[last..]));
+        pattern.push_str(")$");
+        regex::Regex::new(&pattern).expect("valid")
+    }
+
+    #[test]
+    fn templates_match_as_java_reads_them() {
+        let templates = ["/", "/pets", "/pets/{id}", "/pets/{id}/toys/{toy}", "/files/{name}.{ext}", "/a{x}b", "/odd/{}", "/odd/{}/{id}", "/open/{id", "/nest/{a{b}", "/{a}{b}"];
+        let paths = ["/", "/pets", "/pets/", "/pets/1", "/pets/1/2", "/pets/1/toys/ball", "/pets//toys/ball", "/files/a.b.c", "/files/.c", "/files/a.", "/a1b", "/ab", "/odd/{}", "/odd/x", "/odd/{}/7", "/open/{id", "/nest/x", "/xy", "/x", "/pets/é", "/pets/a\nb"];
+        let placeholder = regex::Regex::new(r"\{[^}]+\}").expect("valid");
+        for template in templates {
+            let ours = Template::new(template);
+            let java = java_regex(template);
+            assert_eq!(ours.placeholders(), placeholder.find_iter(template).count(), "{template}");
+            for path in paths {
+                assert_eq!(ours.matches(path), java.is_match(path), "{template} against {path:?}");
+            }
+        }
+    }
+
+    fn spec_text(resources: usize, title: &str) -> String {
+        let mut paths = serde_json::Map::new();
+        for i in 0..resources {
+            paths.insert(format!("/resource{i}"), json!({"get": {"operationId": format!("list{i}"), "responses": {"200": {"description": "ok"}}}}));
+            paths.insert(format!("/resource{i}/{{id}}"), json!({"get": {"operationId": format!("get{i}"),
+                "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {
+                    "type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}}}}}}}));
+        }
+        paths.insert("/resource0/me".into(), json!({"get": {"operationId": "me", "responses": {"200": {"description": "ok"}}}}));
+        json!({"openapi": "3.0.0", "info": {"title": title, "version": "1"}, "paths": paths}).to_string()
+    }
+
+    fn get(path: &str) -> HttpRequest {
+        HttpRequest { method: "GET".into(), path: path.into(), ..HttpRequest::default() }
+    }
+
+    /// The most specific template wins, ties going to the first declared; the declared precedence takes the first.
+    #[test]
+    fn operations_found_by_precedence() {
+        let spec = spec(&spec_text(3, "precedence")).expect("spec");
+        let found = |path: &str, precedence| find_operation(&spec, path, "get", precedence).map(|(t, v, _)| format!("{v} {t}"));
+        assert_eq!(found("/resource0/me", Precedence::MostSpecific).as_deref(), Some("GET /resource0/me"));
+        assert_eq!(found("/resource0/me", Precedence::Declared).as_deref(), Some("GET /resource0/{id}"));
+        assert_eq!(found("/resource2/7", Precedence::MostSpecific).as_deref(), Some("GET /resource2/{id}"));
+        assert_eq!(found("/resource9/7", Precedence::MostSpecific), None);
+        assert_eq!(find_operation(&spec, "/resource2", "post", Precedence::MostSpecific).map(|(t, ..)| t), None);
+        assert!(spec.operation("get2").is_some_and(|o| o["operationId"] == "get2"));
+    }
+
+    /// A traffic report over many exchanges derives the spec's templates once, and builds no `jsonschema` validator
+    /// for schemas networknt evaluates alone: the work per exchange no longer grows with the spec.
+    #[test]
+    fn traffic_report_derives_the_spec_once() {
+        let text = spec_text(40, "derive-once");
+        let headers: MultiMap = vec![("Content-Type".into(), vec!["application/json".into()])];
+        let requests: Vec<HttpRequest> = (0..200).map(|i| get(&format!("/resource{}/{i}", i % 50))).collect();
+        let pairs: Vec<(HttpRequest, Response)> = requests.iter().map(|r| (r.clone(), Response { status: 200, headers: &headers, body: r#"{"id":"x"}"# })).collect();
+        TEMPLATES_DERIVED.with(|n| n.set(0));
+        crate::matcher::string::VALIDATORS_BUILT.with(|n| n.set(0));
+        let report = traffic_report(&text, &pairs).expect("report");
+        assert_eq!(TEMPLATES_DERIVED.with(Cell::get), 81, "each template once");
+        assert_eq!(crate::matcher::string::VALIDATORS_BUILT.with(Cell::get), 0);
+        assert_eq!(report["totalRequests"], 200);
+        assert_eq!(report["passed"], 160, "{report:#}");
+        assert_eq!(report["results"][45]["requestErrors"][0], "no matching operation found for GET /resource45/45");
+        assert_eq!(report["results"][3]["matchedOperation"], "GET /resource3/{id}");
+        traffic_report(&text, &pairs).expect("report");
+        assert_eq!(TEMPLATES_DERIVED.with(Cell::get), 81, "a second report reuses the parsed spec");
+    }
 }
