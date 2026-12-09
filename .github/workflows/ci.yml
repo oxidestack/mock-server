@@ -214,7 +214,7 @@ jobs:
           path: dashboard
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless maven python3 jq >/dev/null
       # The commit `mock_server_native_build_info{git_hash}` reports; build.rs writes `unknown` without it.
-      - run: MOCK_SERVER_GIT_HASH="$(git rev-parse --short=8 HEAD)" cargo build --locked --release
+      - run: MOCK_SERVER_DASHBOARD_DIR="$PWD/dashboard" MOCK_SERVER_GIT_HASH="$(git rev-parse --short=8 HEAD)" cargo build --locked --release
       - run: cargo build --locked --release -p mock-server-integration-testing-callbacks
       # The guide's examples (`make docs-check`, site/WRITING.md "The example check") against the same release
       # binary, and the guide against its rules and its coverage checklist, the checklist against the submodule's
