@@ -2516,6 +2516,7 @@ fn listed_expectations(active: &[std::sync::Arc<Expectation>], max: usize) -> Op
         return Some("[]".to_string());
     }
     let specs: Vec<_> = active.iter().filter_map(|e| e.shared_spec().cloned()).collect();
+    make_listed(active);
     // `JacksonFormatter`: an array adds no nesting level, so each element is written as it is written alone, after
     // `[ ` or `, `; the remaining counts (at most 20 digits each) are not in the kept texts
     let mut text = String::with_capacity(active.iter().map(|e| e.listed_len() + 22).sum::<usize>() + 2);
@@ -2539,6 +2540,38 @@ fn listed_expectations(active: &[std::sync::Arc<Expectation>], max: usize) -> Op
         form
     }));
     (crate::shared_spec::java_bytes_of(&text) <= max).then_some(text)
+}
+
+/// The fewest expectations whose listing texts are not made yet that [`make_listed`] gives a thread of their own.
+const LISTED_PER_THREAD: usize = 512;
+
+/// Makes the kept listing texts ([`Expectation::write_listed`]) of `active` not made yet on as many threads as the
+/// process may use, when there are enough of them to share: the first listing of tens of thousands of expectations
+/// parses, canonicalises and writes each one, which takes the one thread a second. Fewer are made in turn as they are
+/// written.
+fn make_listed(active: &[std::sync::Arc<Expectation>]) {
+    let unmade = active.iter().filter(|e| !e.is_listed()).count();
+    if unmade < 2 * LISTED_PER_THREAD {
+        return;
+    }
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(unmade / LISTED_PER_THREAD);
+    if threads < 2 {
+        return;
+    }
+    let make = |share: &[std::sync::Arc<Expectation>]| share.iter().for_each(|e| e.make_listed());
+    crate::blocking::off_worker(|| {
+        std::thread::scope(|s| {
+            let mut shares = active.chunks(active.len().div_ceil(threads));
+            let own = shares.next().unwrap_or_default();
+            for share in shares {
+                // a share no thread could be started for is made by this one
+                if std::thread::Builder::new().name("listing".into()).spawn_scoped(s, move || make(share)).is_err() {
+                    make(share);
+                }
+            }
+            make(own);
+        })
+    });
 }
 
 pub fn compile_expectation(state: &State, input: &serde_json::Map<String, Value>) -> Expectation {
@@ -3952,8 +3985,10 @@ fn logged_request_definition(subject: &Value) -> Value {
 
 /// `REMOVED_EXPECTATION_MESSAGE_FORMAT`, a log line about the expectation's request matcher.
 fn log_removed(state: &State, e: &Expectation, correlation: &str) {
-    let shown = canonical::logged_expectation_ending(&e.current(), e.end_date_millis());
-    let subject = e.request_definition();
+    let current = e.current();
+    let shown = canonical::logged_expectation_ending(&current, e.end_date_millis());
+    // the request definition is the form's own, not parsed and derived again
+    let subject = e.request_definition_in(&current);
     // A binary definition is written as it prints (upstream #102; `null` before).
     let attached = logged_request_definition(&subject);
     let mut entry = crate::recorded::LogEntry::new(crate::recorded::Kind::RemovedExpectation, "removed expectation:{}with id:{}")
@@ -4095,5 +4130,29 @@ mod retrieve_heap_tests {
         assert_eq!(crate::store::PARSES.with(|n| n.get()), active.len(), "nothing parsed again");
         assert_eq!(listed_expectations(&[], usize::MAX).as_deref(), Some("[]"));
         assert_eq!(listed_expectations(&active, 10), None);
+    }
+
+    /// The first listing of many expectations shares making their texts between threads: this one parses only its
+    /// share. The listing is the tree's, in order.
+    #[test]
+    fn a_first_listing_of_many_is_made_on_several_threads() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let n = 2 * LISTED_PER_THREAD + 7;
+        let inputs: Vec<Value> = (0..n)
+            .map(|i| json!({"id": format!("exp-{i:05}"), "httpRequest": {"path": format!("/r/{i}")}, "httpResponse": {"body": i}, "times": {"remainingTimes": 1 + i % 3}}))
+            .collect();
+        state.store.upsert(inputs.iter().map(|i| compile_expectation(&state, i.as_object().unwrap())).collect());
+        let active = state.store.retrievable();
+        assert_eq!(active.len(), n);
+        let tree = json::pretty_expectations_owned(Value::Array(active.iter().map(|e| e.current()).collect()));
+        crate::store::PARSES.with(|c| c.set(0));
+        assert_eq!(listed_expectations(&active, usize::MAX).unwrap(), tree);
+        assert!(active.iter().all(|e| e.is_listed()));
+        let parsed_here = crate::store::PARSES.with(|c| c.get());
+        if std::thread::available_parallelism().map_or(1, usize::from) >= 2 {
+            assert!(parsed_here < n, "{parsed_here} of {n} parsed on the calling thread");
+        } else {
+            assert_eq!(parsed_here, n);
+        }
     }
 }

@@ -201,6 +201,16 @@ impl Expectation {
         definition
     }
 
+    /// [`Expectation::request_definition`] taken from `form`, a canonical form of this expectation already derived
+    /// ([`Expectation::current`], [`Expectation::canonical`]), rather than derived again; a binary definition, which
+    /// the canonical form may show without its `binaryData`, is derived as that does.
+    pub fn request_definition_in(&self, form: &Value) -> Value {
+        if self.input.contains("\"binaryData\"") {
+            return self.request_definition();
+        }
+        form.get("httpRequest").cloned().unwrap_or_else(|| Value::Object(Default::default()))
+    }
+
     /// [`Expectation::request_definition`] with [`crate::shared_spec::MARKER`] where it names its
     /// [`Expectation::shared_spec`].
     pub fn marked_request_definition(&self) -> Value {
@@ -290,6 +300,16 @@ impl Expectation {
     /// The length of its entry in a JSON listing (its kept text, made now if it was not; without the remaining count).
     pub fn listed_len(&self) -> usize {
         self.listed().text.len()
+    }
+
+    /// Whether its entry in a JSON listing is made and kept.
+    pub fn is_listed(&self) -> bool {
+        self.listed.get().is_some()
+    }
+
+    /// Makes its entry in a JSON listing now, if it was not, to be kept for [`Expectation::write_listed`].
+    pub fn make_listed(&self) {
+        self.listed();
     }
 
     /// Writes its current form into `out` as one element of a JSON listing of expectations: what
@@ -2325,6 +2345,24 @@ mod tests {
         }
         assert_eq!(marker.listed().count_at, super::Listed::UNKEPT);
         assert_eq!(unlimited.listed().count_at, super::Listed::UNLIMITED);
+    }
+
+    /// The request definition a removal logs is taken from the form it logs, not parsed and derived again, and equals
+    /// the one derived alone.
+    #[test]
+    fn a_request_definition_is_taken_from_its_form() {
+        let state = State::new(Config::for_tests(), Vec::new());
+        let compile = |input: Value| crate::control::compile_expectation(&state, input.as_object().unwrap()).into_stored();
+        let plain = compile(json!({"httpRequest": {"method": "GET", "path": "/a", "headers": {"Accept": ["x"]}}, "httpResponse": {}}));
+        let binary = compile(json!({"httpRequest": {"binaryData": ""}, "httpResponse": {}}));
+        for e in [&plain, &binary] {
+            let current = e.current();
+            assert_eq!(e.request_definition_in(&current), e.request_definition());
+        }
+        let current = plain.current();
+        super::PARSES.with(|n| n.set(0));
+        plain.request_definition_in(&current);
+        assert_eq!(super::PARSES.with(|n| n.get()), 0);
     }
 
     /// `batchUpdateKeepsBackendInSync`: a batch replace (`update(Expectation[], cause)`) removes the cause's
