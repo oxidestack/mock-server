@@ -187,6 +187,7 @@ fn load_json_file(state: &State, file: &str, completed: &str) -> Result<usize, S
     let mut expectations = Vec::new();
     let mut skipped = Vec::new();
     let mut generated = std::collections::HashSet::new();
+    let mut ids = None;
     let count = items.len();
     for (index, mut item) in items.into_iter().enumerate() {
         if let Some(o) = item.as_object().filter(|o| o.contains_key("specUrlOrPayload")) {
@@ -213,9 +214,7 @@ fn load_json_file(state: &State, file: &str, completed: &str) -> Result<usize, S
         }
         let Some(o) = item.as_object_mut() else { continue };
         if !o.contains_key("id") {
-            // Stable across restarts and reloads, like upstream's name-based UUID of (path, content, index).
-            let name = format!("{file}\n{index}\n{text}");
-            let id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, name.as_bytes()).to_string();
+            let id = ids.get_or_insert_with(|| GeneratedIds::new(file, &text)).id(index);
             generated.insert(id.clone());
             o.insert("id".into(), id.into());
         }
@@ -229,6 +228,29 @@ fn load_json_file(state: &State, file: &str, completed: &str) -> Result<usize, S
     log_loaded(state, completed, &expectations, file);
     update(state, file, expectations, Some(file));
     Ok(n)
+}
+
+/// The ids given to a file's entries that have none: stable across restarts and reloads, and new whenever the file's
+/// content changes, like upstream's name-based UUID of (path, content, index). The content is hashed once per load:
+/// each entry's name holds the content's digest, not the content, so n entries do not hash the file n times.
+struct GeneratedIds<'a> {
+    file: &'a str,
+    content: uuid::Uuid,
+}
+
+impl<'a> GeneratedIds<'a> {
+    fn new(file: &'a str, text: &str) -> Self {
+        GeneratedIds { file, content: uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, text.as_bytes()) }
+    }
+
+    /// What the id of entry `index` is the name-based UUID of.
+    fn name(&self, index: usize) -> String {
+        format!("{}\n{index}\n{}", self.file, self.content.simple())
+    }
+
+    fn id(&self, index: usize) -> String {
+        uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, self.name(index).as_bytes()).to_string()
+    }
 }
 
 /// `ExpectationInitializerLoader.adviseOnLoad`: one WARN naming the file for the lint problems of what it loaded
@@ -391,4 +413,23 @@ pub fn watch(state: &Arc<State>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GeneratedIds;
+
+    #[test]
+    fn generated_ids_hash_the_content_once_not_per_entry() {
+        // A file of a megabyte: what each entry's id hashes stays a few dozen bytes, not the whole file.
+        let text = "x".repeat(1 << 20);
+        let ids = GeneratedIds::new("/mocks/init.json", &text);
+        assert!(ids.name(4_999).len() < 80, "per-entry name of {} bytes", ids.name(4_999).len());
+        // Stable for the same path and content; distinct per entry, path and content.
+        assert_eq!(ids.id(7), GeneratedIds::new("/mocks/init.json", &text).id(7));
+        assert_ne!(ids.id(7), ids.id(8));
+        assert_ne!(ids.id(7), GeneratedIds::new("/mocks/other.json", &text).id(7));
+        let changed = format!("{text}y");
+        assert_ne!(ids.id(7), GeneratedIds::new("/mocks/init.json", &changed).id(7));
+    }
 }
