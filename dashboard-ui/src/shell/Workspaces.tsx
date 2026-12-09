@@ -1,5 +1,5 @@
 // The workspace tab row (shown once there are two workspaces or one has a server of its own) and the target dialog.
-import { createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { t } from '../i18n/index.ts';
 import { Dialog } from '../kit/Dialog.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -120,11 +120,20 @@ export function NewWorkspaceButton() {
 
 export function WorkspaceTabs() {
   const [editing, setEditing] = createSignal<Workspace | undefined>();
+  const ids = createMemo(() => workspaces().list.map((workspace) => workspace.id));
   return (
     <>
       <Show when={tabsShown()}>
         <div class="workspace-tabs" role="tablist" aria-label={t('shell.workspace.list')}>
-          <For each={workspaces().list}>{(workspace) => <Tab workspace={workspace} onTarget={setEditing} />}</For>
+          {/* Keyed by id: every save makes new workspace objects, and a row made again between the two clicks of a
+              double click would lose the rename. */}
+          <For each={ids()}>
+            {(id) => (
+              <Show when={workspaces().list.find((workspace) => workspace.id === id)}>
+                {(workspace) => <Tab workspace={workspace()} onTarget={setEditing} />}
+              </Show>
+            )}
+          </For>
           <NewWorkspaceButton />
         </div>
       </Show>
