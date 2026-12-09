@@ -2657,7 +2657,7 @@ fn removal_walk(state: &State, candidates: &[std::sync::Arc<Expectation>]) -> (V
 fn reset_aborted(state: &State) -> Option<&'static str> {
     let (ids, error) = removal_walk(state, &state.store.all());
     let error = error?;
-    let removed = state.store.take_where(|e| ids.contains(&e.id));
+    let removed = state.store.take_where(removal_set(&ids));
     for e in &removed {
         log_removals(state, std::slice::from_ref(e), &uuid::Uuid::new_v4().to_string());
     }
@@ -2681,10 +2681,17 @@ fn clear_failed(state: &State, request: &HttpRequest, correlation: &str, error: 
     text(400, message)
 }
 
+/// Whether an expectation is one of `ids` ([`removal_walk`]'s), looked up in a set: asked of every stored
+/// expectation, a scan of the list made clearing tens of thousands quadratic.
+fn removal_set(ids: &[String]) -> impl Fn(&Expectation) -> bool + use<'_> {
+    let ids: rustc_hash::FxHashSet<&str> = ids.iter().map(String::as_str).collect();
+    move |e| ids.contains(e.id.as_str())
+}
+
 /// [`removal_walk`] for a clear: removes and logs what it reaches; the error, if it threw.
 fn clear_walk(state: &State, candidates: &[std::sync::Arc<Expectation>], correlation: &str) -> Option<&'static str> {
     let (ids, error) = removal_walk(state, candidates);
-    let removed = state.store.take_where(|e| ids.contains(&e.id));
+    let removed = state.store.take_where(removal_set(&ids));
     log_removals(state, &removed, correlation);
     error
 }
@@ -3986,14 +3993,14 @@ fn logged_request_definition(subject: &Value) -> Value {
 /// `REMOVED_EXPECTATION_MESSAGE_FORMAT`, a log line about the expectation's request matcher.
 fn log_removed(state: &State, e: &Expectation, correlation: &str) {
     let current = e.current();
-    let shown = canonical::logged_expectation_ending(&current, e.end_date_millis());
     // the request definition is the form's own, not parsed and derived again
     let subject = e.request_definition_in(&current);
+    let shown = canonical::logged_expectation_ending_owned(current, e.end_date_millis());
     // A binary definition is written as it prints (upstream #102; `null` before).
     let attached = logged_request_definition(&subject);
     let mut entry = crate::recorded::LogEntry::new(crate::recorded::Kind::RemovedExpectation, "removed expectation:{}with id:{}")
         .request_json(attached)
-        .args([crate::recorded::Arg::from(shown.clone()), (&e.id).into()]);
+        .args([crate::recorded::Arg::from(shown), (&e.id).into()]);
     if !correlation.is_empty() {
         entry = entry.correlation(correlation);
     }

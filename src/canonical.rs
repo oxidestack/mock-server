@@ -322,7 +322,12 @@ fn side_action(v: &Value) -> Value {
 /// An expectation as log lines print it (`Expectation.toString`): the echoed form, with an LLM action's properties
 /// sorted.
 pub fn logged_expectation_ending(canonical: &Value, end_date: Option<i64>) -> Value {
-    let mut shown = logged_expectation(canonical);
+    logged_expectation_ending_owned(canonical.clone(), end_date)
+}
+
+/// [`logged_expectation_ending`] of a form no longer needed, changed in place rather than copied.
+pub fn logged_expectation_ending_owned(canonical: Value, end_date: Option<i64>) -> Value {
+    let mut shown = logged_expectation_owned(canonical);
     // The log prints the `Expectation` object, whose time to live carries the `endDate` the DTO echo leaves out.
     if let (Some(end), Some(Value::Object(ttl))) = (end_date, shown.get_mut("timeToLive")) {
         ttl.insert("endDate".into(), end.into());
@@ -340,8 +345,8 @@ pub fn logged_matched_expectation(canonical: &Value, end_date: Option<i64>) -> V
     shown
 }
 
-pub fn logged_expectation(canonical: &Value) -> Value {
-    let mut shown = canonical.clone();
+/// An expectation's canonical form, no longer needed, as log lines print it (changed in place rather than copied).
+pub fn logged_expectation_owned(mut shown: Value) -> Value {
     // The log's mapper writes map values `NON_EMPTY`: nulls, empty strings, empty lists and maps (once their own
     // values were left out) are not written, and a metadata left empty is not either; list items stay. The echo keeps
     // them all (`MetadataJson`).
