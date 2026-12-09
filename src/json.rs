@@ -769,25 +769,55 @@ pub fn pretty_expectations(value: &serde_json::Value) -> String {
 
 /// [`pretty_expectations`] of a value no longer needed, marked in place rather than copied.
 pub fn pretty_expectations_owned(mut marked: serde_json::Value) -> String {
-    use serde_json::Value;
-    fn mark(v: &mut Value, raw: &mut Vec<String>) {
-        match v {
-            Value::Array(items) => items.iter_mut().for_each(|i| mark(i, raw)),
-            Value::Object(o) => {
-                if let Some(m) = o.get_mut("metadata").filter(|m| m.is_object()) {
-                    raw.push(m.to_string());
-                    *m = Value::String(format!("\u{1}raw-metadata-{}\u{1}", raw.len() - 1));
-                }
-                if let Some(list) = o.get_mut("expectations") {
-                    mark(list, raw);
-                }
-            }
-            _ => {}
+    let mut raw = Vec::new();
+    mark_metadata(&mut marked, &mut raw);
+    with_raw_metadata(pretty(&marked), &raw)
+}
+
+/// [`pretty_expectations`] of the array of `items`, each written as it comes and then dropped: the text equals that
+/// of `Value::Array(items.collect())`, without the array of trees held or copied.
+pub fn pretty_expectation_list(items: impl ExactSizeIterator<Item = serde_json::Value>) -> String {
+    use std::cell::{Cell, RefCell};
+    struct List<I> {
+        items: Cell<Option<I>>,
+        raw: RefCell<Vec<String>>,
+    }
+    impl<I: ExactSizeIterator<Item = serde_json::Value>> Serialize for List<I> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let items = self.items.take().expect("a list is written once");
+            // the exact length makes `collect_seq` open the array as `Value::Array` does
+            serializer.collect_seq(items.map(|mut item| {
+                mark_metadata(&mut item, &mut self.raw.borrow_mut());
+                item
+            }))
         }
     }
-    let mut raw = Vec::new();
-    mark(&mut marked, &mut raw);
-    let mut out = pretty(&marked);
+    let list = List { items: Cell::new(Some(items)), raw: RefCell::new(Vec::new()) };
+    let out = pretty(&list);
+    with_raw_metadata(out, &list.raw.into_inner())
+}
+
+/// Each expectation's object `metadata` (in a list, or under an object's `expectations`) taken into `raw` as compact
+/// text, a placeholder in its place that [`with_raw_metadata`] writes the text back in for.
+fn mark_metadata(v: &mut serde_json::Value, raw: &mut Vec<String>) {
+    use serde_json::Value;
+    match v {
+        Value::Array(items) => items.iter_mut().for_each(|i| mark_metadata(i, raw)),
+        Value::Object(o) => {
+            if let Some(m) = o.get_mut("metadata").filter(|m| m.is_object()) {
+                raw.push(m.to_string());
+                *m = Value::String(format!("\u{1}raw-metadata-{}\u{1}", raw.len() - 1));
+            }
+            if let Some(list) = o.get_mut("expectations") {
+                mark_metadata(list, raw);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `out` with [`mark_metadata`]'s placeholders replaced by the compact texts of `raw`.
+fn with_raw_metadata(mut out: String, raw: &[String]) -> String {
     for (i, text) in raw.iter().enumerate() {
         out = out.replace(&format!("\"{}\"", pretty(&format!("\u{1}raw-metadata-{i}\u{1}")).trim_matches('"')), text);
     }

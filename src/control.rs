@@ -1984,7 +1984,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
     // `ExpectationLinter.adviseOnUpsert` of each upserted expectation (input, canonical form), as it is stored; an MCP
     // tool calls `httpState.add` directly, which the lint advice is not part of
     let mut advice = (!request.trusted).then(crate::lint::UpsertAdvice::default);
-    let unwritable = expectations.iter().any(unwritable);
+    let unwritable = expectations.iter().any(Expectation::unwritable);
     // `HttpState.add` takes the expectations one at a time: it throws when the clustered backend's `put` fails (an
     // over-long expectation), after that one's local mutation, so the ones after it are never added or logged, and
     // the ones before it were already announced to the persistence listeners. `HttpRequestHandler` answers any other
@@ -2067,12 +2067,7 @@ fn create_expectations(state: &State, request: &HttpRequest) -> Reply {
     reply
 }
 
-/// An expectation [`canonical::unwritable_json_body`] reports: `ExpectationSerializer` cannot write it.
-fn unwritable(e: &Expectation) -> bool {
-    e.marked_input().as_object().is_some_and(canonical::unwritable_json_body)
-}
-
-/// `ExpectationSerializer.failure`: the RuntimeException a JSON rendering of an [`unwritable`] expectation throws,
+/// `ExpectationSerializer.failure`: the RuntimeException a JSON rendering of an [`Expectation::unwritable`] one throws,
 /// a fault answered 500 (`ControlPlaneFailureResponse`). Its cause, Jackson's parse error, is not reproduced.
 fn unwritable_failure(state: &State, request: &HttpRequest) -> Reply {
     let message = "Exception while serializing expectation to JSON";
@@ -2511,6 +2506,38 @@ fn listed_with_specs(expectations: Vec<(Value, Option<std::sync::Arc<crate::shar
         })
         .collect();
     let text = write(spliced);
+    (crate::shared_spec::java_bytes_of(&text) <= max).then_some(text)
+}
+
+/// [`listed_with_specs`] of `active` in their current forms, as `retrieve` lists them: each expectation's element is
+/// copied from the text it keeps for listings ([`Expectation::write_listed`]) into the one listing, no tree built.
+fn listed_expectations(active: &[std::sync::Arc<Expectation>], max: usize) -> Option<String> {
+    if active.is_empty() {
+        return Some("[]".to_string());
+    }
+    let specs: Vec<_> = active.iter().filter_map(|e| e.shared_spec().cloned()).collect();
+    // `JacksonFormatter`: an array adds no nesting level, so each element is written as it is written alone, after
+    // `[ ` or `, `; the remaining counts (at most 20 digits each) are not in the kept texts
+    let mut text = String::with_capacity(active.iter().map(|e| e.listed_len() + 22).sum::<usize>() + 2);
+    for (i, e) in active.iter().enumerate() {
+        text.push_str(if i == 0 { "[ " } else { ", " });
+        e.write_listed(&mut text);
+    }
+    text.push_str(" ]");
+    if specs.is_empty() {
+        // without specs a marker in the text is a definition's own, which writing again would write the same
+        return (crate::shared_spec::java_bytes_of(&text) <= max).then_some(text);
+    }
+    if let Some(written) = crate::shared_spec::Written::new(&text, &specs) {
+        return (written.java_bytes() <= max).then(|| written.into_string());
+    }
+    let text = json::pretty_expectation_list(active.iter().map(|e| {
+        let mut form = e.current_marked();
+        if let Some(spec) = e.shared_spec() {
+            spec.splice_canonical(&mut form);
+        }
+        form
+    }));
     (crate::shared_spec::java_bytes_of(&text) <= max).then_some(text)
 }
 
@@ -3276,16 +3303,11 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                 .collect();
             let active = expectation_filter.page(active);
             let reply = match (format.as_str(), language) {
-                ("JSON", _) if active.iter().any(|e| unwritable(e)) => return unwritable_failure(state, request),
-                ("JSON", _) => {
-                    // each spec is written in once the listing is written out, not held in a tree per expectation
-                    let listed = active.iter().map(|e| (e.current_marked(), e.shared_spec().cloned())).collect();
-                    let write = |items: Vec<Value>| if items.is_empty() { "[]".to_string() } else { json::pretty_expectations_owned(Value::Array(items)) };
-                    match listed_with_specs(listed, write, MAX_LISTED_EXPECTATIONS_BYTES) {
-                        Some(body) => Reply::api_body(200, "application/json", body),
-                        None => return retrieve_heap_exhausted(state, request),
-                    }
-                }
+                ("JSON", _) if active.iter().any(|e| e.unwritable()) => return unwritable_failure(state, request),
+                ("JSON", _) => match listed_expectations(&active, MAX_LISTED_EXPECTATIONS_BYTES) {
+                    Some(body) => Reply::api_body(200, "application/json", body),
+                    None => return retrieve_heap_exhausted(state, request),
+                },
                 ("JAVA", _) => {
                     let current: Vec<Value> = active.iter().map(|e| e.current()).collect();
                     let inputs: Vec<_> = active.iter().map(|e| e.input()).collect();
@@ -4035,5 +4057,43 @@ mod retrieve_heap_tests {
             "the retrieve response is too large to build in memory (java.lang.OutOfMemoryError: Java heap space); to retrieve less send a request matcher that matches fewer requests, clear the log, or keep less in it (maxLogEntries, maxEventLogSizeInBytes, maxLoggedBodyBytes); or give MockServer more memory"
         );
         assert_eq!(reply.default_content_type.as_deref(), Some("text/plain; charset=utf-8"));
+    }
+
+    /// A JSON listing of active expectations reads each one's text once, the first time it is listed: whether it is
+    /// writable is known from when it was built, and its element's text is kept from then on. The text is the tree's.
+    #[test]
+    fn a_json_listing_parses_each_expectation_once_ever() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let inputs: Vec<Value> = (0..12)
+            .map(|i| {
+                let mut e = json!({
+                    "id": format!("exp-{i}"),
+                    "httpRequest": {"method": "GET", "path": format!("/r/{i}"), "headers": {"Accept": ["application/json"]}},
+                    "httpResponse": {"statusCode": 200, "body": {"id": i, "note": "n"}},
+                });
+                if i % 3 == 0 {
+                    e["metadata"] = json!({"owner": format!("team-{i}"), "tags": ["a", "b"]});
+                }
+                if i % 4 == 0 {
+                    e["times"] = json!({"remainingTimes": 2, "unlimited": false});
+                }
+                e
+            })
+            .collect();
+        state.store.upsert(inputs.iter().map(|i| compile_expectation(&state, i.as_object().unwrap())).collect());
+        let active = state.store.retrievable();
+        assert_eq!(active.len(), inputs.len());
+        let tree = json::pretty_expectations_owned(Value::Array(active.iter().map(|e| e.current()).collect()));
+
+        crate::store::PARSES.with(|n| n.set(0));
+        assert!(!active.iter().any(|e| e.unwritable()));
+        let listed = listed_expectations(&active, usize::MAX).unwrap();
+        assert_eq!(crate::store::PARSES.with(|n| n.get()), active.len(), "one parse per expectation");
+        assert_eq!(listed, tree);
+        // listed again: every element copied from the text kept the first time
+        assert_eq!(listed_expectations(&active, usize::MAX).unwrap(), tree);
+        assert_eq!(crate::store::PARSES.with(|n| n.get()), active.len(), "nothing parsed again");
+        assert_eq!(listed_expectations(&[], usize::MAX).as_deref(), Some("[]"));
+        assert_eq!(listed_expectations(&active, 10), None);
     }
 }

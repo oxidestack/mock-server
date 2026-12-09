@@ -75,6 +75,32 @@ pub struct Expectation {
     metrics_action: Option<u8>,
     /// Why `getAction()` throws for it (several action types without exactly one primary), worked out when it is built.
     primary_error: Option<&'static str>,
+    /// [`crate::canonical::unwritable_json_body`] of the JSON as given, worked out when it is built: a listing asks
+    /// it of every expectation, which would otherwise parse each one's text for it.
+    unwritable: bool,
+    /// Its entry in a JSON listing of expectations ([`Expectation::write_listed`]), written when first listed and kept:
+    /// a listing of tens of thousands copies these rather than parsing, canonicalising and writing each one again.
+    listed: std::sync::OnceLock<Listed>,
+}
+
+/// [`crate::json::pretty_expectations`] of an expectation's current form as one element of a listing, all but its
+/// remaining count, which changes as it serves requests.
+struct Listed {
+    /// The text, without the remaining count.
+    text: Box<str>,
+    /// Where in `text` the remaining count goes: [`Listed::UNLIMITED`] for an unlimited expectation (none goes in),
+    /// [`Listed::UNKEPT`] when the text could not be kept (it is written afresh each time).
+    count_at: u32,
+}
+
+impl Listed {
+    const UNLIMITED: u32 = u32::MAX;
+    const UNKEPT: u32 = u32::MAX - 1;
+    /// What the form holds as its remaining count while its text is written, then cut out: no other string of a
+    /// form is written with it unless it names it itself, which [`Expectation::listed`] finds (it then keeps nothing).
+    const COUNT_MARKER: &str = "\u{1}remaining-times\u{1}";
+    /// [`Listed::COUNT_MARKER`] as the text holds it.
+    const WRITTEN_COUNT_MARKER: &str = "\"\\u0001remaining-times\\u0001\"";
 }
 
 /// An expectation's JSON forms parsed ([`Expectation::hot`]).
@@ -91,7 +117,15 @@ fn json_text(v: &Value) -> Box<str> {
 }
 
 fn parse_text(text: &str) -> Value {
+    #[cfg(test)]
+    PARSES.with(|n| n.set(n.get() + 1));
     serde_json::from_str(text).unwrap_or_default()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: how many times this thread parsed an expectation's text ([`parse_text`]).
+    pub(crate) static PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The canonical form of an expectation given as `input`, with id `id`, as it was built.
@@ -219,6 +253,7 @@ impl Expectation {
         let rare = rare_fields(&input, &canonical);
         let metrics_action = crate::metrics::action_index(&canonical);
         let primary_error = input.as_object().and_then(|o| crate::side_actions::primary(o).err());
+        let unwritable = input.as_object().is_some_and(crate::canonical::unwritable_json_body);
         Expectation {
             weight,
             early,
@@ -247,7 +282,62 @@ impl Expectation {
             rare,
             metrics_action,
             primary_error,
+            unwritable,
+            listed: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The length of its entry in a JSON listing (its kept text, made now if it was not; without the remaining count).
+    pub fn listed_len(&self) -> usize {
+        self.listed().text.len()
+    }
+
+    /// Writes its current form into `out` as one element of a JSON listing of expectations: what
+    /// [`crate::json::pretty_expectations`] writes for [`Expectation::current_marked`] there. The text is made when it
+    /// is first listed and kept (only the remaining count is written each time), as the form is immutable.
+    pub fn write_listed(&self, out: &mut String) {
+        let remaining = self.remaining_now();
+        let listed = self.listed();
+        match listed.count_at {
+            Listed::UNLIMITED if remaining < 0 => out.push_str(&listed.text),
+            Listed::UNLIMITED | Listed::UNKEPT => out.push_str(&crate::json::pretty_expectations_owned(self.current_marked())),
+            _ if remaining < 0 => out.push_str(&crate::json::pretty_expectations_owned(self.current_marked())),
+            at => {
+                let (before, after) = listed.text.split_at(at as usize);
+                out.push_str(before);
+                use std::fmt::Write;
+                let _ = write!(out, "{remaining}");
+                out.push_str(after);
+            }
+        }
+    }
+
+    /// Its kept [`Listed`] text, made when first asked for.
+    fn listed(&self) -> &Listed {
+        self.listed.get_or_init(|| {
+            let mut form = self.marked_canonical().into_owned();
+            if self.remaining_now() < 0 {
+                return Listed { text: crate::json::pretty_expectations_owned(form).into_boxed_str(), count_at: Listed::UNLIMITED };
+            }
+            form["times"] = serde_json::json!({"remainingTimes": Listed::COUNT_MARKER});
+            let text = crate::json::pretty_expectations_owned(form);
+            let mut found = text.match_indices(Listed::WRITTEN_COUNT_MARKER);
+            match (found.next(), found.next()) {
+                (Some((at, _)), None) if u32::try_from(at).is_ok_and(|at| at < Listed::UNKEPT) => {
+                    let mut kept = String::with_capacity(text.len() - Listed::WRITTEN_COUNT_MARKER.len());
+                    kept.push_str(&text[..at]);
+                    kept.push_str(&text[at + Listed::WRITTEN_COUNT_MARKER.len()..]);
+                    Listed { text: kept.into_boxed_str(), count_at: at as u32 }
+                }
+                _ => Listed { text: Box::default(), count_at: Listed::UNKEPT },
+            }
+        })
+    }
+
+    /// `ExpectationSerializer` cannot write it as JSON ([`crate::canonical::unwritable_json_body`] of the JSON as
+    /// given, its shared spec's marker in place).
+    pub fn unwritable(&self) -> bool {
+        self.unwritable
     }
 
     /// The JSON as given, in its own key order: borrowed when [`Expectation::hot`] keeps it, else parsed from its
@@ -2208,6 +2298,33 @@ mod tests {
     fn expectation(state: &State, id: &str, path: &str, body: &str) -> Expectation {
         let input = json!({"id": id, "httpRequest": {"path": path}, "httpResponse": {"body": body}});
         crate::control::compile_expectation(state, input.as_object().unwrap())
+    }
+
+    /// A listing's element is kept as text with its remaining count left out: the count written is the current one, and
+    /// an element whose own strings name the count's marker is written afresh each time. Each equals the tree's text.
+    #[test]
+    fn a_kept_listing_element_writes_the_current_count() {
+        let state = State::new(Config::for_tests(), Vec::new());
+        let compile = |input: Value| crate::control::compile_expectation(&state, input.as_object().unwrap()).into_stored();
+        let limited = compile(json!({"id": "a", "httpRequest": {"path": "/a"}, "httpResponse": {"body": "x"}, "times": {"remainingTimes": 3}}));
+        let unlimited = compile(json!({"id": "b", "httpRequest": {"path": "/b"}, "httpResponse": {"body": "y"}, "metadata": {"k": [1]}}));
+        let marker = compile(json!({"id": "c", "httpRequest": {"path": "/c"}, "httpResponse": {"body": "\u{1}remaining-times\u{1}"}, "times": {"remainingTimes": 2}}));
+        let listed = |e: &Expectation| {
+            let mut out = String::new();
+            e.write_listed(&mut out);
+            out
+        };
+        for e in [&limited, &unlimited, &marker] {
+            assert_eq!(listed(e), crate::json::pretty_expectations_owned(e.current_marked()));
+        }
+        assert!(listed(&limited).contains("\"remainingTimes\" : 3"));
+        assert!(limited.consume() && marker.consume());
+        assert!(listed(&limited).contains("\"remainingTimes\" : 2"));
+        for e in [&limited, &unlimited, &marker] {
+            assert_eq!(listed(e), crate::json::pretty_expectations_owned(e.current_marked()));
+        }
+        assert_eq!(marker.listed().count_at, super::Listed::UNKEPT);
+        assert_eq!(unlimited.listed().count_at, super::Listed::UNLIMITED);
     }
 
     /// `batchUpdateKeepsBackendInSync`: a batch replace (`update(Expectation[], cause)`) removes the cause's
