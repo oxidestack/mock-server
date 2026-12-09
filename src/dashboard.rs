@@ -1059,15 +1059,60 @@ fn mocks_llm(expectation: &Value) -> bool {
     expectation.get("httpLlmResponse").is_some_and(|v| !v.is_null())
 }
 
+/// A log entry a frame's walk may take: its type is known before it is made a row, so the walk passes over an entry
+/// no section still takes without making it.
+trait Pending {
+    fn kind(&self) -> Option<&str>;
+    fn row(self) -> DashEntry;
+}
+
+impl Pending for DashEntry {
+    fn kind(&self) -> Option<&str> {
+        self.kind.as_deref()
+    }
+
+    fn row(self) -> DashEntry {
+        self
+    }
+}
+
+/// An entry of the log made a row only when the walk takes it.
+struct Lazy<F> {
+    kind: &'static str,
+    make: F,
+}
+
+impl<F: FnOnce() -> DashEntry> Pending for Lazy<F> {
+    fn kind(&self) -> Option<&str> {
+        Some(self.kind)
+    }
+
+    fn row(self) -> DashEntry {
+        (self.make)()
+    }
+}
+
+/// The log's sections of a frame, as its walk over the log left them.
+struct Walked {
+    log_items: Vec<LogItem>,
+    log_processor: Rc<DescriptionProcessor>,
+    recorded: Vec<Item>,
+    proxied: Vec<Item>,
+}
+
 /// [`build_frame_within`] of `entries` (newest first) and `active`.
-fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Frame {
+fn build_frame_from(entries: impl IntoIterator<Item = impl Pending>, active: Active, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Frame {
+    let walked = walk(entries, redact_secrets_in_log, budget);
+    assemble(walked, active, budget)
+}
+
+/// The frame of `walked` and `active`.
+fn assemble(walked: Walked, active: Active, budget: &FrameBudget) -> Frame {
+    let Walked { log_items, log_processor, recorded, proxied } = walked;
     // Over every expectation the filter retrieved, not the capped page.
     let Active { shown: expectations, renders, total: active_total, include_llm: active_include_llm } = active;
     let mut inserts: Vec<Insert> = Vec::new();
     let active_processor = DescriptionProcessor::new();
-    let log_processor = DescriptionProcessor::new();
-    let recorded_processor = DescriptionProcessor::new();
-    let proxied_processor = DescriptionProcessor::new();
 
     let active: Vec<Item> = expectations
         .into_iter()
@@ -1106,6 +1151,48 @@ fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active
         .collect();
     let active_ids: Vec<String> = active.iter().map(|i| i.key.clone()).collect();
 
+    let mut frame = Map::new();
+    let log_messages: Vec<Value> = log_items
+        .iter()
+        .map(|item| match item {
+            LogItem::Entry(entry) => entry_value(entry),
+            LogItem::Group(group) => group_value(group, &log_processor),
+        })
+        .collect();
+    if !log_messages.is_empty() {
+        frame.insert("logMessages".into(), Value::Array(log_messages));
+    }
+    let active_values: Vec<Value> = active.iter().zip(&active_ids).map(|(item, id)| item.to_value(Some(id))).collect();
+    if !active_values.is_empty() {
+        frame.insert("activeExpectations".into(), Value::Array(active_values));
+    }
+    frame.insert("activeExpectationsTotal".into(), active_total.into());
+    frame.insert("activeExpectationsIncludeLlm".into(), active_include_llm.into());
+    let recorded_values: Vec<Value> = recorded.iter().map(|i| i.to_value(None)).collect();
+    if !recorded_values.is_empty() {
+        frame.insert("recordedRequests".into(), Value::Array(recorded_values));
+    }
+    let proxied_values: Vec<Value> = proxied.iter().map(|i| i.to_value(None)).collect();
+    if !proxied_values.is_empty() {
+        frame.insert("proxiedRequests".into(), Value::Array(proxied_values));
+    }
+    // only when it applies, so an update under the ceiling is unchanged
+    if budget.rows_limit_reached() {
+        frame.insert("frameLimitReached".into(), true.into());
+    }
+    if budget.log_messages_limit_reached() {
+        frame.insert("logMessagesLimitReached".into(), true.into());
+    }
+    Frame { value: Value::Object(frame), inserts, refs: Default::default() }
+}
+
+/// The walk of a frame over `entries` (newest first): the log messages, recorded and proxied rows it takes, under
+/// `budget`. It stops once no section takes another entry, and passes over an entry only the proxied section could
+/// take (a `FORWARDED_REQUEST`) without making it a row once the others are full: their frame is a full walk's.
+fn walk(entries: impl IntoIterator<Item = impl Pending>, redact_secrets_in_log: bool, budget: &mut FrameBudget) -> Walked {
+    let log_processor = DescriptionProcessor::new();
+    let recorded_processor = DescriptionProcessor::new();
+    let proxied_processor = DescriptionProcessor::new();
     let mut log_items: Vec<LogItem> = Vec::new();
     let mut group_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut recorded: Vec<Item> = Vec::new();
@@ -1113,12 +1200,21 @@ fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active
     // A response is stashed by correlation id when it is met, newest first, so the request that follows it can
     // be shown with its response.
     let mut responses: std::collections::HashMap<String, RowMessage> = std::collections::HashMap::new();
-    for mut entry in entries.into_iter().filter(|e| !e.deleted) {
+    for pending in entries {
         // the walk stops once no section can take another item (the frame is the same as a full walk's)
-        if !((!budget.log_messages_limit_reached() && log_items.len() < ITEM_LIMIT)
-            || (!budget.rows_limit_reached() && (recorded.len() < ITEM_LIMIT || proxied.len() < ITEM_LIMIT)))
-        {
+        let log_open = !budget.log_messages_limit_reached() && log_items.len() < ITEM_LIMIT;
+        let rows_open = !budget.rows_limit_reached();
+        if !(log_open || (rows_open && (recorded.len() < ITEM_LIMIT || proxied.len() < ITEM_LIMIT))) {
             break;
+        }
+        // Only the proxied section takes more: the budget refuses nothing more to the others, and a response stashed
+        // for a recorded row has no row left to go to.
+        if !log_open && !(rows_open && recorded.len() < ITEM_LIMIT) && pending.kind() != Some("FORWARDED_REQUEST") {
+            continue;
+        }
+        let mut entry = pending.row();
+        if entry.deleted {
+            continue;
         }
         entry.cap_bodies();
         let caps = entry.caps.clone().unwrap_or_default();
@@ -1217,40 +1313,7 @@ fn build_frame_from(entries: impl IntoIterator<Item = DashEntry>, active: Active
             }
         }
     }
-
-    let mut frame = Map::new();
-    let log_messages: Vec<Value> = log_items
-        .iter()
-        .map(|item| match item {
-            LogItem::Entry(entry) => entry_value(entry),
-            LogItem::Group(group) => group_value(group, &log_processor),
-        })
-        .collect();
-    if !log_messages.is_empty() {
-        frame.insert("logMessages".into(), Value::Array(log_messages));
-    }
-    let active_values: Vec<Value> = active.iter().zip(&active_ids).map(|(item, id)| item.to_value(Some(id))).collect();
-    if !active_values.is_empty() {
-        frame.insert("activeExpectations".into(), Value::Array(active_values));
-    }
-    frame.insert("activeExpectationsTotal".into(), active_total.into());
-    frame.insert("activeExpectationsIncludeLlm".into(), active_include_llm.into());
-    let recorded_values: Vec<Value> = recorded.iter().map(|i| i.to_value(None)).collect();
-    if !recorded_values.is_empty() {
-        frame.insert("recordedRequests".into(), Value::Array(recorded_values));
-    }
-    let proxied_values: Vec<Value> = proxied.iter().map(|i| i.to_value(None)).collect();
-    if !proxied_values.is_empty() {
-        frame.insert("proxiedRequests".into(), Value::Array(proxied_values));
-    }
-    // only when it applies, so an update under the ceiling is unchanged
-    if budget.rows_limit_reached() {
-        frame.insert("frameLimitReached".into(), true.into());
-    }
-    if budget.log_messages_limit_reached() {
-        frame.insert("logMessagesLimitReached".into(), true.into());
-    }
-    Frame { value: Value::Object(frame), inserts, refs: Default::default() }
+    Walked { log_items, log_processor, recorded, proxied }
 }
 
 /// The frame as the text of a WebSocket message: compact, or pretty-printed as Jackson does.
@@ -1360,13 +1423,63 @@ fn occurrences<'a>(state: &State, raw: &'a [Value]) -> Vec<(usize, &'a Value)> {
     raw.iter()
         .filter(|entry| overrides.shows(entry))
         .map(|entry| {
-            let signature = format!("{}{}{}{}", entry["epochTime"], entry["type"], entry["correlationId"], message_identity(entry));
-            let count = seen.entry(signature).or_insert(0);
+            let count = seen.entry(signature(entry)).or_insert(0);
             let occurrence = *count;
             *count += 1;
             (occurrence, entry)
         })
         .collect()
+}
+
+/// What makes two log entries the same for [`stable_id`]: their time, type, correlation id and message.
+fn signature(entry: &Value) -> String {
+    format!("{}{}{}{}", entry["epochTime"], entry["type"], entry["correlationId"], message_identity(entry))
+}
+
+/// [`occurrences`] over a [`DashLog`], worked out for the entries a frame takes only: an entry's count is of the
+/// earlier shown entries of its time and type (which every equal signature shares, read without rendering) whose
+/// signature is its own, so only those are rendered.
+struct LazyOccurrences<'a, 'l> {
+    log: &'a crate::recorded::DashLog<'l>,
+    /// The log's indices of the entries shown, oldest first.
+    shown: Vec<u32>,
+    /// By time and type, the positions in `shown` of the entries of that time and type, in order.
+    groups: rustc_hash::FxHashMap<(i64, &'static str), Vec<u32>>,
+    signatures: std::cell::RefCell<rustc_hash::FxHashMap<u32, String>>,
+}
+
+impl<'a, 'l> LazyOccurrences<'a, 'l> {
+    fn new(state: &State, log: &'a crate::recorded::DashLog<'l>) -> Self {
+        let overrides = LevelOverrides::of(state);
+        // the overrides read each entry's level, which only its rendering gives
+        let shown: Vec<u32> = (0..log.len()).filter(|&i| overrides.overrides.is_empty() || overrides.shows(log.json(i))).map(|i| i as u32).collect();
+        let mut groups: rustc_hash::FxHashMap<(i64, &'static str), Vec<u32>> = rustc_hash::FxHashMap::default();
+        for (position, &i) in shown.iter().enumerate() {
+            groups.entry((log.epoch_millis(i as usize), log.kind(i as usize))).or_default().push(position as u32);
+        }
+        LazyOccurrences { log, shown, groups, signatures: Default::default() }
+    }
+
+    fn signature_at(&self, position: u32) -> String {
+        if let Some(known) = self.signatures.borrow().get(&position) {
+            return known.clone();
+        }
+        let made = signature(self.log.json(self.shown[position as usize] as usize));
+        self.signatures.borrow_mut().insert(position, made.clone());
+        made
+    }
+
+    /// How many shown before the entry at `position` have its signature.
+    fn occurrence(&self, position: u32) -> usize {
+        let i = self.shown[position as usize] as usize;
+        let group = &self.groups[&(self.log.epoch_millis(i), self.log.kind(i))];
+        let before = &group[..group.partition_point(|&p| p < position)];
+        if before.is_empty() {
+            return 0;
+        }
+        let own = self.signature_at(position);
+        before.iter().filter(|&&p| self.signature_at(p) == own).count()
+    }
 }
 
 /// `GET /mockserver/logEntryBody?id=<log entry id>&part=request|response` (`HttpState.handleLogEntryBodyGet`): the
@@ -1416,19 +1529,43 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>, share: bool) -> Fr
     let effective = matcher.as_ref().unwrap_or(&any);
     // `RequestMatchers.isUnfiltered`: the dashboard's `{}` is "show all", not a reverse match.
     let unfiltered = filter.is_none_or(crate::control::is_empty_filter);
-    let (raw, log_specs) = state.log.dashboard_log_entries(
+    let mut budget = FrameBudget::new(MAX_UPDATE_CHARACTERS);
+    let redact = state.config.redact_secrets_in_log();
+    let (walked, log_specs) = state.log.with_dashboard_log(
         |r| effective.matches(r, crate::matcher::Mode::ControlPlane),
         (!unfiltered).then_some(|d: &Value| crate::control::definition_matches_filter(d, effective)),
         Some(state.first_port()),
         &state.config,
+        |log| {
+            #[cfg(test)]
+            if EAGER.with(Cell::get) {
+                let raw: Vec<Value> = (0..log.len()).map(|i| log.json(i).clone()).collect();
+                let entries: Vec<DashEntry> = occurrences(state, &raw).into_iter().rev().map(|(o, entry)| DashEntry::from_log_json(entry, stable_id(entry, o))).collect();
+                return (walk(entries, redact, &mut budget), log.specs().clone());
+            }
+            let occurrences = LazyOccurrences::new(state, log);
+            // newest first, each rendered and made a row only when the frame's walk takes it
+            let entries = (0..occurrences.shown.len() as u32).rev().map(|position| {
+                let i = occurrences.shown[position as usize] as usize;
+                let occurrences = &occurrences;
+                Lazy {
+                    kind: log.kind(i),
+                    make: move || {
+                        let entry = log.json(i);
+                        DashEntry::from_log_json(entry, stable_id(entry, occurrences.occurrence(position)))
+                    },
+                }
+            });
+            let walked = walk(entries, redact, &mut budget);
+            WALK_RENDERS.with(|n| n.set(n.get() + log.renders()));
+            (walked, log.specs().clone())
+        },
     );
     // the specs the log's expectations name, each written into the frame's text once it is written
     let mut refs: rustc_hash::FxHashMap<usize, Arc<SpecRender>> = rustc_hash::FxHashMap::default();
     for spec in &log_specs {
         refs.entry(Arc::as_ptr(spec) as usize).or_insert_with(|| state.dashboard_frames.spec_render(spec));
     }
-    // newest first, each made a row only when the frame's walk reaches it
-    let entries = occurrences(state, &raw).into_iter().rev().map(|(occurrence, entry)| DashEntry::from_log_json(entry, stable_id(entry, occurrence)));
     // A frame shows the first expectations only; the others are counted, and asked whether they mock an LLM.
     let mut active = Active { shown: Vec::with_capacity(ITEM_LIMIT), renders: Vec::with_capacity(ITEM_LIMIT), total: 0, include_llm: false };
     for e in crate::control::retrievable_logged(state).into_iter().filter(|e| unfiltered || crate::control::expectation_matches_filter(e, effective)) {
@@ -1452,9 +1589,20 @@ fn frame_for_unchecked(state: &State, filter: Option<&Value>, share: bool) -> Fr
         active.shown.push(ActiveExpectation { id: e.id.clone(), http_request, spec: e.shared_spec().cloned(), value });
         active.renders.push(render);
     }
-    let mut frame = build_frame_from(entries, active, state.config.redact_secrets_in_log(), &mut FrameBudget::new(MAX_UPDATE_CHARACTERS));
+    let mut frame = assemble(walked, active, &budget);
     frame.refs = refs;
     frame
+}
+
+thread_local! {
+    /// How many log entries the frames built on this thread rendered (a test reads it).
+    static WALK_RENDERS: Cell<usize> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A frame's walk takes every entry of the log rendered, as it did before it rendered them lazily.
+    static EAGER: Cell<bool> = const { Cell::new(false) };
 }
 
 /// A frame as [`frame_for`] builds it: its JSON, with a placeholder ([`Insert::placeholder`]) where each of `inserts`
@@ -2179,6 +2327,72 @@ mod shared_frame_tests {
         assert!(Generation::now(&state).newer_than(&frame.generation));
         let expired = shared_frame(&state, &slot, Generation::now(&state)).await;
         assert!(!expired.text.contains("activeExpectations\""), "{}", expired.text);
+    }
+
+    async fn traffic(state: &Arc<State>, requests: usize) {
+        let expectations: Vec<Value> = (0..20)
+            .map(|i| json!({"httpRequest": {"method": "GET", "path": format!("/api/resource{i}")}, "httpResponse": {"statusCode": 200, "body": format!("{{\"id\":{i}}}")}}))
+            .collect();
+        put_expectation(state, Value::Array(expectations));
+        // a fifth of them match nothing
+        for i in 0..requests {
+            let request = HttpRequest { method: "GET".into(), path: format!("/api/resource{}", i % 25), ..Default::default() };
+            crate::handler::dispatch(state, Arc::new(request), &Default::default()).await;
+        }
+    }
+
+    fn logged(state: &State) -> usize {
+        state.log.with_dashboard_log(|_| true, None::<fn(&Value) -> bool>, Some(state.first_port()), &state.config, |log| log.len())
+    }
+
+    /// A frame renders the log entries it shows, not every entry of the log: its walk takes the newest few hundred
+    /// and passes over the rest by their type, read without rendering. Every entry of a log of 65,000 was rendered as
+    /// JSON for each frame, and the first frame over 5000 expectations and 20,000 requests took 0.87 s against Java's
+    /// 0.54 s. The frame is the one rendering every entry gives.
+    #[tokio::test]
+    async fn a_frame_renders_only_the_entries_it_shows() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        traffic(&state, 1500).await;
+        let logged = logged(&state);
+        assert!(logged >= 3000, "{logged}");
+        let before = WALK_RENDERS.with(Cell::get);
+        let lazy = frame_for(&state, None).text();
+        let rendered = WALK_RENDERS.with(Cell::get) - before;
+        // the entries of the newest hundred requests (a request unmatched logs one line per expectation it missed)
+        assert!(rendered * 10 < logged, "{rendered} of {logged} entries rendered");
+        EAGER.with(|e| e.set(true));
+        let eager = frame_for(&state, None).text();
+        EAGER.with(|e| e.set(false));
+        assert!(lazy.contains("recordedRequests") && lazy.contains("logMessages"));
+        assert_eq!(lazy, eager);
+        // a filter walks the same way
+        let filter = json!({"path": "/api/resource3"});
+        let lazy = frame_for(&state, Some(&filter)).text();
+        EAGER.with(|e| e.set(true));
+        let eager = frame_for(&state, Some(&filter)).text();
+        EAGER.with(|e| e.set(false));
+        assert_eq!(lazy, eager);
+    }
+
+    /// Each entry's count of equal entries before it is the one counting over the whole log gives, also where equal
+    /// entries repeat.
+    #[tokio::test]
+    async fn lazy_occurrences_count_as_the_whole_log_does() {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        traffic(&state, 200).await;
+        // lines with no correlation id, logged within a millisecond of each other
+        for _ in 0..50 {
+            state.log.message(crate::log_entry::LogEntry::new(crate::log_entry::Kind::Info, "the same line"));
+        }
+        traffic(&state, 50).await;
+        state.log.with_dashboard_log(|_| true, None::<fn(&Value) -> bool>, Some(state.first_port()), &state.config, |log| {
+            let raw: Vec<Value> = (0..log.len()).map(|i| log.json(i).clone()).collect();
+            let whole: Vec<usize> = occurrences(&state, &raw).into_iter().map(|(o, _)| o).collect();
+            let lazy = LazyOccurrences::new(&state, log);
+            let counted: Vec<usize> = (0..lazy.shown.len() as u32).map(|p| lazy.occurrence(p)).collect();
+            assert!(whole.iter().any(|&o| o > 0), "some entries repeat");
+            assert_eq!(counted, whole);
+        });
     }
 
     /// A slot lives as long as a connection holds it.

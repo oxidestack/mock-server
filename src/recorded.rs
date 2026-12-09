@@ -364,6 +364,82 @@ pub enum EntryScope {
     ReceivedDefinitions,
 }
 
+/// The dashboard's view of the log ([`RequestLog::with_dashboard_log`]): its messages, oldest first, each rendered as
+/// [`RequestLog::dashboard_log_entries`] renders it the first time it is asked for, and its type and time known
+/// without rendering it.
+pub struct DashLog<'a> {
+    entries: Vec<&'a Entry>,
+    /// Boxed: a slot per entry of the log, most never filled.
+    rendered: Box<[std::cell::OnceCell<Box<Value>>]>,
+    fields: Option<Vec<String>>,
+    port: Option<u16>,
+    specs: std::cell::RefCell<Vec<Arc<crate::shared_spec::SharedSpec>>>,
+    renders: std::cell::Cell<usize>,
+}
+
+impl DashLog<'_> {
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The `type` entry `i` renders, without rendering it.
+    pub fn kind(&self, i: usize) -> &'static str {
+        match self.entries[i] {
+            Entry::Received(..) => Kind::ReceivedRequest.name(),
+            Entry::Exchange(x) => x.entry_kind().expect("a viewed exchange has an entry").name(),
+            Entry::Message(m) => m.kind.name(),
+        }
+    }
+
+    /// The `epochTime` entry `i` renders, without rendering it.
+    pub fn epoch_millis(&self, i: usize) -> i64 {
+        match self.entries[i] {
+            Entry::Received(_, ts, ..) => ts.timestamp_millis(),
+            Entry::Exchange(x) => x.timestamp.timestamp_millis(),
+            Entry::Message(m) => m.timestamp.timestamp_millis(),
+        }
+    }
+
+    /// Entry `i` as `retrieve?format=LOG_ENTRIES` writes it for the dashboard, rendered once.
+    pub fn json(&self, i: usize) -> &Value {
+        self.rendered[i].get_or_init(|| {
+            self.renders.set(self.renders.get() + 1);
+            let fields = self.fields.as_deref();
+            let render = |entry: &LogEntry, timestamp: &DateTime<Local>| {
+                let entry = entry.settled();
+                let entry = &*entry;
+                let redacted = fields.map(|f| entry.redacted(f));
+                let entry = redacted.as_ref().unwrap_or(entry);
+                entry.to_dashboard_json(timestamp, self.port, &mut self.specs.borrow_mut())
+            };
+            let value = match self.entries[i] {
+                Entry::Received(r, ts, id, _, whole, _) => received_log_entry(r, ts, received_id(r, id), whole.as_deref(), fields, true),
+                Entry::Exchange(x) => render(x.entry().expect("a viewed exchange has an entry"), &x.timestamp),
+                Entry::Message(m) => render(m.entry(), &m.timestamp),
+            };
+            let value = redact_entry_json(value, fields);
+            debug_assert_eq!(value.get("type").and_then(Value::as_str), Some(self.kind(i)));
+            debug_assert_eq!(value.get("epochTime").and_then(Value::as_i64), Some(self.epoch_millis(i)));
+            Box::new(value)
+        })
+    }
+
+    /// How many entries were rendered so far.
+    pub fn renders(&self) -> usize {
+        self.renders.get()
+    }
+
+    /// The specs the rendered entries' expectations name, each standing in them as its
+    /// [`crate::shared_spec::reference`].
+    pub fn specs(&self) -> std::cell::Ref<'_, Vec<Arc<crate::shared_spec::SharedSpec>>> {
+        self.specs.borrow()
+    }
+}
+
 /// A line of `retrieve?type=LOGS`.
 /// One entry [`RequestLog::explainable`] reads: its type, the HTTP request it holds, when it was logged, and the
 /// entry itself (none for a request's arrival).
@@ -1807,6 +1883,46 @@ impl RequestLog {
         let specs = std::cell::RefCell::new(Vec::new());
         let entries = self.log_entries_filtered(EntryScope::Messages, request, definition, port, config, Some(&specs), None);
         (entries, specs.into_inner())
+    }
+
+    /// The log's messages for the dashboard as [`RequestLog::dashboard_log_entries`] selects them, given to `read` as a
+    /// [`DashLog`] that renders an entry only when asked for it. A frame reads the few hundred newest entries it shows,
+    /// not every entry of a log of tens of thousands. The log stays locked while `read` runs: pushes meanwhile are
+    /// staged, as under any reader, but `read` must not read the log itself.
+    pub fn with_dashboard_log<R>(
+        &self,
+        request: impl Fn(&HttpRequest) -> bool,
+        definition: Option<impl Fn(&Value) -> bool>,
+        port: Option<u16>,
+        config: &Config,
+        read: impl FnOnce(&DashLog<'_>) -> R,
+    ) -> R {
+        let admits_all = definition.is_none();
+        let definition = |d: &Value| definition.as_ref().is_none_or(|f| f(d));
+        let ring = self.locked();
+        let entries: Vec<&Entry> = ring
+            .entries()
+            .filter(|e| match e {
+                Entry::Received(r, ..) => crate::matcher::as_received(|| request(r)),
+                Entry::Exchange(x) => x.entry_kind().is_some() && request(&x.request),
+                Entry::Message(m) => match &m.subject {
+                    Subject::None => true,
+                    Subject::Request(r) => request(r),
+                    Subject::Definition(d) => definition(d),
+                    Subject::SharedDefinition(d, spec) => admits_all || definition(&spliced_definition(d, spec)),
+                    Subject::Definitions(ds) => ds.is_empty() || ds.iter().any(&definition),
+                },
+            })
+            .collect();
+        let log = DashLog {
+            rendered: std::iter::repeat_with(std::cell::OnceCell::new).take(entries.len()).collect(),
+            entries,
+            fields: redact_fields(config),
+            port,
+            specs: Default::default(),
+            renders: Default::default(),
+        };
+        read(&log)
     }
 
     /// `retrieveLogEntriesByCorrelationId` as `retrieve?type=LOGS&format=LOG_ENTRIES&correlationId=` serialises it:
