@@ -40,9 +40,8 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
 
 - `cargo build` builds the server; the Rust version it needs is `rust-version` in `Cargo.toml`.
 - `make image` builds the container image for your machine's architecture; it needs Docker.
-- `make dashboard` builds MockServer's dashboard bundle into the binary (Node 22); without it the build embeds none
-  unless it can build one itself. `make dashboard UI=ours` builds the project's own dashboard (`dashboard-ui/`, a
-  preview) instead, and `MOCK_SERVER_DASHBOARD_UI=ours cargo build` embeds it; in `dashboard-ui/`, `npm ci` and then
+- The dashboard (`dashboard-ui/`, SolidJS and TypeScript) is built by `cargo build` itself when Node 22 is on PATH, or
+  once by `make dashboard`; without either the binary embeds none. In `dashboard-ui/`, `npm ci` and then
   `npm run typecheck`, `npm test` and `npm run build` check and build it, `npm run i18n-check` fails on text missing
   from a language or left untranslated (its message files are `src/i18n/<lang>.json` for English, Russian, Chinese
   and Spanish; `?lang=en-XA` shows a pseudo-locale in `npm run dev`), `npm run size` holds the build to

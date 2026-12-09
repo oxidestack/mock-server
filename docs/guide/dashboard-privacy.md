@@ -1,8 +1,8 @@
 # Dashboard privacy
 
-The dashboard at `/mockserver/dashboard` has an analytics module that can send anonymous usage events to a PostHog
-instance. As shipped, it sends nothing: the binary, the image and the Helm chart set no analytics endpoint and no key,
-and the project has no analytics account. This page says what the module would send if you gave it an endpoint and key
+The dashboard at `/mockserver/dashboard` has an analytics module that can send anonymous usage events to a
+PostHog-compatible capture endpoint. As shipped, it sends nothing: the binary, the image and the Helm chart set no
+analytics endpoint and no key, and the project has no analytics account. This page says what the module would send if you gave it an endpoint and key
 of your own, when it would send, and every way to keep it off.
 
 ## When anything is sent
@@ -11,12 +11,12 @@ of your own, when it would send, and every way to keep it off.
 flowchart TD
     accTitle: The checks the dashboard makes before it sends any usage event
     A["Dashboard page loads"] --> B{"dashboardAnalyticsEnabled true?"}
-    B -- no --> X["Module never loads: nothing sent, no note"]
+    B -- no --> X["Nothing sent, no note"]
     B -- yes --> C{"Endpoint and key both set?"}
     C -- no --> X
     C -- yes --> D{"Do Not Track, Global Privacy Control, or opted out in this browser?"}
     D -- yes --> X
-    D -- no --> E{"Offline, automated browser, or IDE suppressing telemetry?"}
+    D -- no --> E{"Offline, or an automated browser?"}
     E -- yes --> X
     E -- no --> S["Note shown once; events sent"]
 ```
@@ -27,31 +27,21 @@ Events go out only when all of these hold:
 - [`dashboardAnalyticsEndpoint`](configuration.md#dashboard-analytics-endpoint) and
   [`dashboardAnalyticsKey`](configuration.md#dashboard-analytics-key) are both set, which nothing shipped does;
 - the browser sends neither Do Not Track nor Global Privacy Control, and has not opted out;
-- the browser is online, is not driven by automation (`navigator.webdriver`), and is not in an IDE that has turned
-  telemetry off.
+- the browser is online and is not driven by automation (`navigator.webdriver`).
 
-Otherwise the module sends nothing and shows nothing. When it does run, it measures only how the dashboard itself is
-used in your browser, never the traffic the server mocks or proxies, and the first time it is active it shows a
-one-line note with an **Opt out** button.
-
-The label [`dashboardAnalyticsDistribution`](configuration.md#dashboard-analytics-distribution) says which build sent an
-event: the image sets `docker-standard` (`docker-clustered` for its clustered build), the chart `helm`, and the plain
-binary leaves it empty. The label alone never turns analytics on.
+Otherwise the dashboard sends nothing and shows nothing. When it does send, it measures only which views of the dashboard
+are opened in your browser, never the traffic the server mocks or proxies, and the first time it is active it shows a
+note with an **Opt out** button and a **Got it** button.
 
 ## What would be sent
 
-Four kinds of event, each carrying only values from a fixed list:
-
-| Event | Sent | Carries |
-| --- | --- | --- |
-| `app_open` | once per page load, after every check above passes | the dashboard version; the surface (`browser` or `ide-embedded`); the theme (`light`, `dark`, `system`); the distribution label (`docker-standard`, `docker-graaljs`, `docker-clustered`, `docker-http3`, `helm`, `binary` or `unknown`) |
-| `view_change` | each time you change tab | the tab's name, such as `traffic`, `composer` or `chaos` |
-| `feature_used` | when you use a feature | its name from a fixed list (`expectation_created`, `chaos_started`, `load_run_started`, …), and sometimes a mode, `quick` or `advanced` |
-| `error_shown` | when the dashboard shows you an error | a category: `load_failed`, `save_failed`, `connection_failed`, `validation_failed` or `unknown`, never the message |
+One kind of event, `view`, sent once when the page loads and again each time you open another view. It carries one
+value, the view's name, such as `traffic`, `composer` or `chaos`, and a random identifier that lasts for that page
+load, and nothing else.
 
 ## What is never sent
 
-The module's functions take only values from those fixed lists; none takes free text, so none of this can reach the
+The event carries only the name of a view from a fixed list, never free text, so none of this can reach the
 analytics backend:
 
 - URLs, paths, query strings or host names of requests;
@@ -64,12 +54,12 @@ analytics backend:
 
 ## No cookies, no identifier
 
-The module starts PostHog with `persistence: 'memory'`:
+The module posts each event to the endpoint's capture path with the browser's `fetch`, without credentials:
 
 - it sets no cookie;
-- it writes no tracking identifier to `localStorage` or `sessionStorage`;
-- each page load stands alone, with nothing to tie visits together;
-- autocapture and session recording are off.
+- it writes no tracking identifier to `localStorage` or `sessionStorage`: the random identifier lives in the page's
+  memory, and each page load stands alone, with nothing to tie visits together;
+- it records no clicks, no text typed and no session.
 
 ## Turn it off
 
@@ -78,7 +68,7 @@ each on its own.
 
 ### For everyone, at the server
 
-Set [`dashboardAnalyticsEnabled`](configuration.md#dashboard-analytics-enabled) to `false`: the module never loads and
+Set [`dashboardAnalyticsEnabled`](configuration.md#dashboard-analytics-enabled) to `false`: nothing is sent and
 the note never shows, whatever else is set.
 
 ```bash nocheck

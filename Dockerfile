@@ -1,26 +1,8 @@
 # Drop-in for mockserver/mockserver: same port, env vars, CLI arguments and /config layout.
-# The dashboard: MockServer's (`mockserver`, the default) or our own (`ours`, dashboard-ui/), as
-# scripts/build-dashboard.sh chooses with the same variable. Each `ui-*` stage leaves the bundle in /out/dashboard and
-# its third-party notices in /out/DASHBOARD-THIRD-PARTY-NOTICES.txt; only the chosen one is built.
-ARG MOCK_SERVER_DASHBOARD_UI=mockserver
-
-# MockServer's dashboard UI, built as upstream's `build-ui` Maven profile does (same node version); build.rs embeds it.
-# The node version is mockserver-ui/.nvmrc's, pinned by digest and moved by hand with the submodule (Renovate leaves
-# node alone). The working directory keeps upstream's sibling layout: build-constants.ts
-# reads ../mockserver-client-rust/Cargo.toml (scripts/build-dashboard.sh's `siblings`).
-FROM node:22.23.1-bookworm-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS ui-mockserver
-WORKDIR /ui/mockserver-ui
-COPY upstream/mockserver/mockserver-client-rust/Cargo.toml /ui/mockserver-client-rust/Cargo.toml
-COPY upstream/mockserver/mockserver-ui/package.json upstream/mockserver/mockserver-ui/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
-COPY upstream/mockserver/mockserver-ui ./
-RUN npm run build
-COPY DASHBOARD-THIRD-PARTY-NOTICES.txt /out/
-RUN cp -R build /out/dashboard
-
-# Our own dashboard, on the same node image: `npm ci` from its lockfile, no submodule. Its build writes the notices
-# from the bundle's module graph.
-FROM node:22.23.1-bookworm-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS ui-ours
+# The dashboard (dashboard-ui/): `npm ci` from its lockfile, then its build, which also writes the third-party
+# notices from the bundle's module graph. The stage leaves the bundle in /out/dashboard and the notices in
+# /out/DASHBOARD-THIRD-PARTY-NOTICES.txt.
+FROM node:22.23.1-bookworm-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3 AS ui
 WORKDIR /ui
 COPY dashboard-ui/package.json dashboard-ui/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
@@ -28,8 +10,6 @@ COPY dashboard-ui ./
 RUN npm run build \
     && mkdir -p /out && cp -R dist /out/dashboard && rm -rf /out/dashboard/.vite \
     && cp THIRD-PARTY-NOTICES.txt /out/DASHBOARD-THIRD-PARTY-NOTICES.txt
-
-FROM ui-${MOCK_SERVER_DASHBOARD_UI} AS ui
 
 FROM rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
 RUN apk add --no-cache musl-dev

@@ -102,76 +102,48 @@ jobs:
           if-no-files-found: ignore
 
   dashboard:
-    # Both dashboards build.rs can embed (MOCK_SERVER_DASHBOARD_UI), one matrix entry each, on node 22. `mockserver`:
-    # MockServer's bundle, built as upstream's `build-ui` profile does (node 22.14.0), the bundle the image and the
-    # release still carry; the full image: the script needs git, python3 and shasum; only upstream/mockserver, its
-    # build reads nothing else. `ours`: dashboard-ui/, failing fast in this order: type check, unit tests, the text
-    # check (every message in four languages, translated, in the ICU subset; no text outside the catalogue), the
-    # clean-room check (no code, text, palette or file shared with MockServer's dashboard), the build,
-    # the size budgets (budgets.json), the third-party notices its build writes against the committed copy, and their
-    # licences against deny.toml's allowlist. Each bundle is kept for the jobs after this one.
+    # Our dashboard (dashboard-ui/), on node 22, failing fast in this order: type check, unit tests, the text check
+    # (every message in four languages, translated, in the ICU subset; no text outside the catalogue), the clean-room
+    # check (no code, text, palette or file shared with MockServer's dashboard), the build, the size budgets
+    # (budgets.json), the third-party notices its build writes against the committed copy, and their licences against
+    # deny.toml's allowlist. The bundle is kept for the jobs after this one.
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
-    name: dashboard (${{ matrix.ui }})
-    strategy:
-      fail-fast: false
-      matrix:
-        ui: [mockserver, ours]
     runs-on: ubuntu-24.04
     permissions:
       contents: read  # actions/checkout reads the repository
-    container: node:22.14.0-bookworm@sha256:e5ddf893cc6aeab0e5126e4edae35aa43893e2836d1d246140167ccc2616f5d7
+    container: node:22.23.1-bookworm@sha256:5647be709086c696ff32edaaf1c70cd26d1da6ab2b39c32f3c7b4c4a31957e37
     timeout-minutes: 20
-    env:
-      MOCK_SERVER_DASHBOARD_UI: ${{ matrix.ui }}
+    defaults:
+      run:
+        working-directory: dashboard-ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # mockserver builds from the submodule; ours compares itself with it (the clean-room check)
+      # the clean-room check compares our dashboard with MockServer's sources
       - run: git submodule update --init --depth 1 upstream/mockserver
-      - if: ${{ matrix.ui == 'mockserver' }}
-        run: scripts/build-dashboard.sh
-      # The third-party notices are generated from what the bundle contains; a stale committed copy is a failure.
-      - if: ${{ matrix.ui == 'mockserver' }}
-        run: git diff --exit-code -- DASHBOARD-THIRD-PARTY-NOTICES.txt
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm ci --no-audit --no-fund
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm run typecheck
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm test
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm run i18n-check
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm run clean-room
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm run build
-      - if: ${{ matrix.ui == 'ours' }}
-        working-directory: dashboard-ui
-        run: npm run size
-      - if: ${{ matrix.ui == 'ours' }}
-        run: git diff --exit-code -- dashboard-ui/THIRD-PARTY-NOTICES.txt
-      # With no exceptions: tools/noncargo-licence-exceptions.txt names MockServer's bundle's packages, and ours needs
-      # none.
-      - if: ${{ matrix.ui == 'ours' }}
-        run: python3 tools/check-noncargo-licenses.py --exceptions /dev/null npm --notices dashboard-ui/THIRD-PARTY-NOTICES.txt
-      # The bundle build.rs embeds; for ours dist/, whose `.vite/` manifest stays behind (hidden files are not uploaded).
+        working-directory: .
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run i18n-check
+      - run: npm run clean-room
+      - run: npm run build
+      - run: npm run size
+      - run: git diff --exit-code -- THIRD-PARTY-NOTICES.txt
+      - run: python3 tools/check-noncargo-licenses.py npm --notices dashboard-ui/THIRD-PARTY-NOTICES.txt
+        working-directory: .
+      # The bundle build.rs embeds: dist/, whose `.vite/` manifest stays behind (hidden files are not uploaded).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: ${{ matrix.ui == 'mockserver' && 'dashboard' || 'dashboard-ours' }}
-          path: ${{ matrix.ui == 'mockserver' && 'dashboard/' || 'dashboard-ui/dist/' }}
+          name: dashboard
+          path: dashboard-ui/dist/
           retention-days: 1
           if-no-files-found: error
 
   dashboard-browser:
     # Our dashboard's browser tests (dashboard-ui/tests/, Playwright) against the release binary with the bundle the
-    # `dashboard (ours)` job built embedded: the spec starts the binary itself and drives the page it serves. Node for
+    # `dashboard` job built embedded: the spec starts the binary itself and drives the page it serves. Node for
     # Playwright comes from nodejs.org at dashboard-ui/.nvmrc's version, checked against its SHASUMS256.txt
     # (scripts/dashboard-node.sh); Chromium and its system libraries from Playwright's own installer. The Playwright report is
     # kept on failure.
@@ -194,7 +166,7 @@ jobs:
           key: dashboard-browser-${{ hashFiles('Cargo.lock') }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: dashboard-ours
+          name: dashboard
           path: dashboard
       - run: MOCK_SERVER_DASHBOARD_DIR="$PWD/dashboard" cargo build --locked --release --bin mock-server
       - run: bash scripts/dashboard-node.sh "$(cat dashboard-ui/.nvmrc)" "$RUNNER_TEMP/node" >> "$GITHUB_PATH"

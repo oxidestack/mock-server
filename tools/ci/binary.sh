@@ -10,9 +10,9 @@
 #       with cargo-auditable and the dashboard embedded (Dockerfile); prints its path.
 #   sh tools/ci/binary.sh build <directory>
 #       macOS: builds the binary as the Dockerfile's build stage does: the dashboard bundle (scripts/build-dashboard.sh,
-#       node from nodejs.org at mockserver-ui/.nvmrc's version), then `cargo auditable build --profile image --locked`
+#       node from nodejs.org at dashboard-ui/.nvmrc's version), then `cargo auditable build --profile image --locked`
 #       with cargo-auditable at the Dockerfile's version and the commit build.rs reports; copies it into <directory>
-#       and prints its path. Needs the upstream/mockserver submodule and rustup's cargo.
+#       and prints its path. Needs rustup's cargo.
 #   sh tools/ci/binary.sh smoke <binary>
 #       Runs it as a user would: `--version` names MockServer's version; the server starts on a free port and answers
 #       `PUT /mockserver/status` with 200, and the dashboard is embedded (`GET /mockserver/dashboard/index.html`). On
@@ -79,7 +79,8 @@ build)
 	work=${CARGO_TARGET_DIR:-$ROOT/target}/binary
 	mkdir -p "$work" "$out"
 	say "the dashboard bundle"
-	# The bundle's notices go to the working directory: the archive carries the tracked file, as the image does.
+	# The bundle's notices go to the working directory: the archive carries the tracked file
+	# (dashboard-ui/THIRD-PARTY-NOTICES.txt), as the image does.
 	DASHBOARD_NODE=download DASHBOARD_OUT="$work/dashboard" DASHBOARD_NOTICES="$work/notices.txt" \
 		bash scripts/build-dashboard.sh >&2
 	[ -f "$work/dashboard/index.html" ] || {
@@ -152,7 +153,8 @@ package)
 	mkdir "$stage/$name"
 	cp "$bin" "$stage/$name/mock-server"
 	chmod 755 "$stage/$name/mock-server"
-	cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/DASHBOARD-THIRD-PARTY-NOTICES.txt" "$stage/$name/"
+	cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$stage/$name/"
+	cp "$ROOT/dashboard-ui/THIRD-PARTY-NOTICES.txt" "$stage/$name/DASHBOARD-THIRD-PARTY-NOTICES.txt"
 	# COPYFILE_DISABLE: macOS's tar adds no AppleDouble (._*) files.
 	(cd "$stage" && COPYFILE_DISABLE=1 tar -czf "$name.tar.gz" "$name")
 	chmod 644 "$stage/$name.tar.gz"

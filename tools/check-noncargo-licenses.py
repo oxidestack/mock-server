@@ -2,8 +2,9 @@
 """The CNCF third-party licence policy over the non-Cargo dependencies of what is distributed.
 
 deny.toml and tools/check-third-party.sh cover the Cargo graph and third_party/. This covers:
-  npm    the packages bundled into the embedded dashboard, as DASHBOARD-THIRD-PARTY-NOTICES.txt lists them (generated
-         from the bundle's module graph by scripts/dashboard-notices.py; the dashboard CI job fails when it is stale)
+  npm    the packages bundled into the embedded dashboard, as dashboard-ui/THIRD-PARTY-NOTICES.txt lists them (generated
+         from the bundle's module graph by its build, dashboard-ui/scripts/notices.ts; the dashboard CI job fails when
+         it is stale)
   maven  the compile and runtime dependencies (transitive too) of java-launcher/, the one Maven artifact built for
          distribution; test-scope dependencies are not distributed and are not read
 
@@ -294,7 +295,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="kind", required=True)
     n = sub.add_parser("npm")
-    n.add_argument("--notices", type=pathlib.Path, default=ROOT / "DASHBOARD-THIRD-PARTY-NOTICES.txt")
+    n.add_argument("--notices", type=pathlib.Path, default=ROOT / "dashboard-ui" / "THIRD-PARTY-NOTICES.txt")
     m = sub.add_parser("maven")
     m.add_argument("--list", type=pathlib.Path, required=True)
     m.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(os.path.expanduser("~/.m2/repository")))

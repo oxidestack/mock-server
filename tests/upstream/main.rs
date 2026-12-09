@@ -53,6 +53,7 @@ mod control_plane_oidc;
 mod connection_chaos;
 mod reset_connection;
 mod chaos_connection_reset;
+mod dashboard_bundle;
 mod dashboard_model;
 mod dashboard_websocket;
 mod dns;

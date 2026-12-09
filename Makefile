@@ -109,19 +109,17 @@ site-versions:
 	docker run --rm --name mock-server-site-versions-$$$$ --user "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$(CURDIR):/src" -w /src \
 		$(SITE_NODE_IMAGE) sh site/versions/build.sh
 
-# The dashboard UI (node 22) into dashboard/, which build.rs embeds into the binary; without it the binary answers
-# /mockserver/dashboard with 404. UI=mockserver (the default) builds MockServer's (upstream/mockserver/mockserver-ui),
-# UI=ours our own (dashboard-ui/). The script skips the build when the bundle is current (FORCE=1 rebuilds). The
-# image builds the UI in its own stage and does not need this; `make image UI=ours` builds it with ours.
-UI ?= mockserver
+# The dashboard UI (dashboard-ui/, node 22) into dashboard/, which build.rs embeds into the binary; cargo builds it
+# itself when node is on PATH, so this is only needed to build it once outside cargo. The script skips the build when
+# the bundle is current (FORCE=1 rebuilds). The image builds the UI in its own stage and does not need this.
 dashboard:
-	MOCK_SERVER_DASHBOARD_UI=$(UI) scripts/build-dashboard.sh
+	scripts/build-dashboard.sh
 
 # The commit goes in as a build argument (the build context has no `.git`), for `mock_server_native_build_info{git_hash}`.
 # The `clustered` target is the same image with upstream's clustered distribution value, tagged as upstream tags it.
 image:
-	docker build --build-arg MOCK_SERVER_DASHBOARD_UI=$(UI) --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) -t $(IMAGE):latest -t $(IMAGE):$(ORACLE_VERSION) -t $(IMAGE):mockserver-$(ORACLE_VERSION) .
-	docker build --build-arg MOCK_SERVER_DASHBOARD_UI=$(UI) --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) --target clustered -t $(IMAGE):clustered-latest -t $(IMAGE):clustered-$(ORACLE_VERSION) -t $(IMAGE):clustered-mockserver-$(ORACLE_VERSION) .
+	docker build --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) -t $(IMAGE):latest -t $(IMAGE):$(ORACLE_VERSION) -t $(IMAGE):mockserver-$(ORACLE_VERSION) .
+	docker build --build-arg MOCK_SERVER_GIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null) --target clustered -t $(IMAGE):clustered-latest -t $(IMAGE):clustered-$(ORACLE_VERSION) -t $(IMAGE):clustered-mockserver-$(ORACLE_VERSION) .
 
 # README.md's quick start, its `docker run` and its curls as a reader types them, against the image `make image`
 # builds (QUICKSTART_IMAGE overrides): the answer the README's last line names, or a failure (tools/ci/quickstart.sh).
