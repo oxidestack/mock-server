@@ -917,9 +917,9 @@ VELOCITY = ('{"statusCode": 200, "headers": {"Content-Type": ["application/json"
             '\\"method\\": \\"$!request.method\\", \\"n\\": [#foreach($i in [1..20])$i#if($foreach.hasNext),#end#end]}"}')
 MUSTACHE = ('{"statusCode": 200, "headers": {"Content-Type": ["application/json"]}, "body": "{\\"path\\": \\"{{ request.path }}\\", '
             '\\"method\\": \\"{{ request.method }}\\", \\"id\\": \\"{{ uuid }}\\"}"}')
-JAVASCRIPT = ('return {statusCode: 200, headers: {"Content-Type": ["application/json"]}, '
-              'body: JSON.stringify({path: request.path, method: request.method, n: [1,2,3,4,5,6,7,8,9,10]})};')
-for kind, tpl in (("VELOCITY", VELOCITY), ("MUSTACHE", MUSTACHE), ("JAVASCRIPT", JAVASCRIPT)):
+# JAVASCRIPT is not measured: the oracle image has no JavaScript engine, so both servers answer every such request
+# with a failure (measured: 10000 of 10000 failed on each side).
+for kind, tpl in (("VELOCITY", VELOCITY), ("MUSTACHE", MUSTACHE)):
     case(f"dp-template-{kind.lower()}", [expectations({"httpRequest": {"path": "/tpl"},
                                                       "httpResponseTemplate": {"templateType": kind, "template": tpl}}),
                                         load_step("load", "/tpl", n=10000)],
@@ -955,7 +955,8 @@ case("dp-load-injection", [expectations(STATIC),
                            Step("start", "PUT", "/mockserver/loadScenario/start", lambda: jbytes({"name": "scale"}),
                                 compare="status"),
                            Step("run", run=until_load_finished("scale"), compare="status")],
-     "load injection: 50 virtual users for 10 s against the server's own mocked path", env=NO_STEP_CAP)
+     "load injection: 50 virtual users for 10 s against the server's own mocked path",
+     env={**NO_STEP_CAP, "MOCKSERVER_LOAD_GENERATION_ENABLED": "true"})
 
 
 def persist_puts(port):
