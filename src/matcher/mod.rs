@@ -586,7 +586,8 @@ impl RequestMatcher {
         let path_ok = match &self.path {
             Some(p) => {
                 let regex = request.path.is_empty() || if control_plane { p.matcher.matches_control_plane(&request.path) } else { p.matches_regex(&request.path) };
-                match p.extract(&request.path, &request.path_parameters) {
+                // a path the regex fails fails whatever it extracts: its parameters are not read
+                match if regex { p.extract(&request.path, &request.path_parameters) } else { None } {
                     Some(Ok(extracted)) => {
                         path_parameters = extracted;
                         regex
@@ -790,7 +791,7 @@ impl RequestMatcher {
             return true;
         }
         // `path_differences` is not empty
-        self.path.as_ref().is_some_and(|p| (!request.path.is_empty() && !p.matches_regex(&request.path)) || matches!(p.extract(&request.path, &[]), Some(Err(_))))
+        self.path.as_ref().is_some_and(|p| (!request.path.is_empty() && !p.matches_regex(&request.path)) || p.extract_error(&request.path).is_some())
     }
 
     /// Every field in upstream's matching order (`HttpRequestPropertiesMatcher.matches`), each with its
@@ -1072,7 +1073,7 @@ impl RequestMatcher {
             "cookies" => (&self.cookies, request.cookies.iter().map(|(k, v)| (k.clone(), vec![v.clone()])).collect(), MapKind::Cookies),
             "pathParameters" => {
                 // a path with another number of parts extracts nothing: the parameters are matched against none
-                let failed = self.path.as_ref().filter(|p| p.template.is_some()).and_then(|p| p.extract(&request.path, &request.path_parameters)).is_some_and(|r| r.is_err());
+                let failed = self.path.as_ref().is_some_and(|p| p.extract_error(&request.path).is_some());
                 let kind = if failed { MapKind::Parameters } else { MapKind::PathParameters };
                 (&self.path_parameters, self.path_parameters.split_values(&self.path_parameter_values(request)), kind)
             }
@@ -1708,10 +1709,19 @@ impl PathMatcher {
         if !self.matches_regex(path) {
             out.push(Difference::String { expected: self.value().to_string(), found: path.to_string() });
         }
-        if let Some(Err(message)) = self.extract(path, &[]) {
+        if let Some(message) = self.extract_error(path) {
             out.push(Difference::Text(format_log_message(1, &message, &[])));
         }
         out
+    }
+
+    /// The part-count failure of [`PathMatcher::extract`], its only failure, told without extracting any value.
+    fn extract_error(&self, path: &str) -> Option<String> {
+        let template = self.template.as_ref()?;
+        let n = template_parts(path).count();
+        (template.parts.len() != n).then(|| {
+            format!("expected path {} has {} parts but path {path} has {n} part{}", template.value, template.parts.len(), if n > 1 { "s " } else { " " })
+        })
     }
 
     /// `PathParametersDecoder.extractPathParameters`, `None` without declared path parameters: the request's own
@@ -1719,16 +1729,10 @@ impl PathMatcher {
     /// part-count failure.
     fn extract(&self, path: &str, seed: &[(String, Vec<String>)]) -> Option<Result<MultiMap, String>> {
         let template = self.template.as_ref()?;
-        let matched: Vec<&str> = template_parts(path).collect();
-        if template.parts.len() != matched.len() {
-            let n = matched.len();
-            return Some(Err(format!(
-                "expected path {} has {} parts but path {path} has {n} part{}",
-                template.value,
-                template.parts.len(),
-                if n > 1 { "s " } else { " " }
-            )));
+        if let Some(error) = self.extract_error(path) {
+            return Some(Err(error));
         }
+        let matched = template_parts(path);
         let mut parameters: MultiMap = seed.to_vec();
         for (name, segment) in template.parts.iter().zip(matched) {
             let Some(name) = name else { continue };
@@ -1759,6 +1763,12 @@ fn normalise_path_template(value: &str) -> String {
     format!("{}{}", joined.join("/"), if value.ends_with('/') { "/" } else { "" })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many path segments [`segment_values`] has read (each compiling a regex) on this thread.
+    static SEGMENTS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// `getPathParts`: the path without its leading `/`, split on `/`, blank parts dropped.
 fn template_parts(path: &str) -> impl Iterator<Item = &str> {
     path.strip_prefix('/').unwrap_or(path).split('/').filter(|p| !p.trim().is_empty())
@@ -1768,6 +1778,8 @@ fn template_parts(path: &str) -> impl Iterator<Item = &str> {
 /// and matrix (`;name=a`) prefixes dropped, comma-separated values apart. Exploded styles are split further by
 /// `ExpandedParameterDecoder.splitParameters` ([`MultiMapMatcher::split_values`]).
 fn segment_values(name: &str, segment: &str) -> Vec<String> {
+    #[cfg(test)]
+    SEGMENTS_READ.with(|n| n.set(n.get() + 1));
     let pattern = format!(r"[.;]?(?:{}=)?([^,]++)[.,;]?", fancy_regex::escape(name));
     let Ok(regex) = fancy_regex::Regex::new(&pattern) else { return vec![segment.to_string()] };
     regex.captures_iter(segment).flatten().filter_map(|c| c.get(1).map(|m| m.as_str().to_string())).collect()
@@ -1833,6 +1845,29 @@ mod tests {
         // a match is listed whatever the budget
         let logs = m.match_logs(&get("/op59"), super::Reasons::Full, false, false, &mut || false).expect("an OpenAPI matcher logs");
         assert!(matches!(logs.last(), Some(super::Logged::Operation { matched: true, .. })), "{}", logs.len());
+    }
+
+    /// A path its template's regex fails is never read for its parameters (each read compiles a regex per parameter):
+    /// matching and describing a miss against a template of as many parts reads none (scale row
+    /// `specurl-whole-github/miss`, hundreds of five-part operations); a path of another number of parts is still
+    /// told by its part count, and a matching path is read.
+    #[test]
+    fn a_path_the_regex_fails_is_not_read_for_parameters() {
+        let read = || super::SEGMENTS_READ.with(std::cell::Cell::get);
+        let m = RequestMatcher::compile(&json!({"method": "GET", "path": "/repos/{owner}/{repo}/issues/{n}", "pathParameters": {"owner": ["a"]}}));
+        let before = read();
+        let miss = get("/no/such/path/at/all");
+        assert!(!m.matches(&miss, Mode::DataPlane));
+        assert!(m.fails_at_method_or_path(&miss));
+        assert_eq!(m.differences(&miss).len(), 1);
+        assert!(m.because(&miss).contains("path didn't match"));
+        assert_eq!(read() - before, 0);
+        let shorter = get("/repos/a/b");
+        assert!(!m.matches(&shorter, Mode::DataPlane));
+        assert!(m.because(&shorter).contains("has 5 parts but path /repos/a/b has 3 parts"), "{}", m.because(&shorter));
+        assert_eq!(read() - before, 0);
+        assert!(m.matches(&get("/repos/a/b/issues/1"), Mode::DataPlane));
+        assert!(read() - before > 0);
     }
 
     /// The closest match's field count counts the fields `all_differences` lists, without writing their texts.

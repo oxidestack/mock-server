@@ -1061,10 +1061,26 @@ fn push_timestamp(out: &mut String, now: std::time::SystemTime) {
 /// Whether `bytes` hold a byte [`escape_controls`] may rewrite. Compared 32 at a time with no early exit inside a
 /// block, which the compiler turns into vector compares: a console line is kilobytes.
 fn has_suspect(bytes: &[u8]) -> bool {
-    // 0xC2 leads the UTF-8 of every C1 control (U+0080 .. U+009F)
-    let suspect = |b: u8| (b == 0x1b) | (b == 0x07) | (b == 0x08) | (b == 0x0c) | (b == 0x7f) | (b == 0xc2);
-    let (blocks, rest) = bytes.as_chunks::<32>();
-    blocks.iter().any(|block| block.iter().fold(0u8, |found, &b| found | u8::from(suspect(b))) != 0) || rest.iter().any(|&b| suspect(b))
+    next_suspect(bytes, 0) < bytes.len()
+}
+
+/// A byte [`escape_controls`] may rewrite. 0xC2 leads the UTF-8 of every C1 control (U+0080 .. U+009F).
+fn suspect(b: u8) -> bool {
+    (b == 0x1b) | (b == 0x07) | (b == 0x08) | (b == 0x0c) | (b == 0x7f) | (b == 0xc2)
+}
+
+/// Where the first [`suspect`] byte at or after `from` is, `bytes.len()` when none is: blocks of 32 without one are
+/// passed over with vector compares (a line quoting a document in a language other than English holds a 0xC2 lead
+/// byte every few kilobytes, and was read byte by byte).
+fn next_suspect(bytes: &[u8], from: usize) -> usize {
+    let mut at = from;
+    while let Some(block) = bytes.get(at..at + 32) {
+        if block.iter().fold(0u8, |found, &b| found | u8::from(suspect(b))) != 0 {
+            break;
+        }
+        at += 32;
+    }
+    bytes[at..].iter().position(|&b| suspect(b)).map_or(bytes.len(), |p| at + p)
 }
 
 /// The message from `start` on with ESC, BEL, BS, FF and DEL written `\x1b` .. and C1 controls `\u{85}` .., as
@@ -1079,7 +1095,11 @@ fn escape_controls(out: &mut String, start: usize, scratch: &mut String) {
     out.truncate(start);
     let bytes = scratch.as_bytes();
     let (mut from, mut at) = (0, 0);
-    while at < bytes.len() {
+    loop {
+        at = next_suspect(bytes, at);
+        if at >= bytes.len() {
+            break;
+        }
         let escape: Option<(&str, usize)> = match (bytes[at], bytes.get(at + 1)) {
             (0x1b, _) => Some(("\\x1b", 1)),
             (0x07, _) => Some(("\\x07", 1)),
@@ -1233,11 +1253,14 @@ mod tests {
     #[test]
     fn a_console_line_is_the_tracing_formatter_line() {
         use super::{event_with, format_line, Level as L, Target};
+        // controls and lead bytes far apart, on and across the scan's 32-byte blocks
+        let long: String = (0..400).map(|i| match i % 37 { 0 => "\u{a9}", 5 => "\u{85}", 11 => "\u{1b}", 23 => "\u{9f}x", _ => "abcdefg" }).collect();
         let messages = [
             "started on port: 1080",
             "",
             "received request:\n\n  {\n    \"path\" : \"/e0\"\n  }\n",
             "bell \u{7} esc \u{1b}[31m bs \u{8} ff \u{c} del \u{7f} c1 \u{85}\u{9b}\u{80}\u{9f} not c1 \u{a9}\u{100}",
+            &long,
         ];
         for (level, target, port) in [(L::Info, Target::Server, Some(1080)), (L::Warn, Target::Matching, None), (L::Error, Target::General, Some(1)), (L::Debug, Target::Cluster, None), (L::Trace, Target::RequestLifecycle, Some(65535))] {
             for message in messages {
