@@ -37,6 +37,19 @@ use refs::{Index, Target};
 pub use construct::{construction_error, construction_error_at};
 pub use remote::prefetch as prefetch_remote;
 
+#[cfg(test)]
+thread_local! {
+    /// Whole-schema walks made on this thread to set an evaluation up: an index built, a schema searched for remote
+    /// documents.
+    static SETUP_WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// [`SETUP_WALKS`] so far.
+#[cfg(test)]
+pub fn setup_walks() -> usize {
+    SETUP_WALKS.with(std::cell::Cell::get)
+}
+
 /// A JSON Schema specification version, in networknt's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Spec {
@@ -112,7 +125,8 @@ pub enum Halt {
 pub struct UnresolvedRef(pub String);
 
 /// Evaluates `instance` against `schema` (an assembled control-plane document, draft 7 by default): each error as
-/// `Error.toString()` gives it.
+/// `Error.toString()` gives it. The server evaluates its schemas through [`Prepared`].
+#[cfg(test)]
 pub fn validate(schema: &Value, instance: &Value) -> Result<Vec<String>, UnresolvedRef> {
     validate_with(schema, instance, Spec::Draft7).map_err(|halt| match halt {
         Halt::Unresolved(r) | Halt::Remote(r) | Halt::Failed(r) => UnresolvedRef(r),
@@ -135,9 +149,46 @@ fn validate_with(schema: &Value, instance: &Value, default: Spec) -> Result<Vec<
         index.add_document(iri, document, dialect);
     }
     load_meta_schemas(schema, &mut index);
-    let mut run = Run { index: &index, errors: Vec::new(), ev_path: Vec::new(), annotations: Vec::new(), uneval_props: false, uneval_items: false, scope: Vec::new() };
+    evaluate(&index, schema, spec, instance)
+}
+
+fn evaluate(index: &Index<'_>, schema: &Value, spec: Spec, instance: &Value) -> Result<Vec<String>, Halt> {
+    let mut run = Run { index, errors: Vec::new(), ev_path: Vec::new(), annotations: Vec::new(), uneval_props: false, uneval_items: false, scope: Vec::new() };
     run.eval(&Sch { node: schema, base: String::new(), spec }, instance, "$")?;
     Ok(run.errors)
+}
+
+/// A control-plane schema made ready once for every evaluation: its reference index, with the meta-schemas it names,
+/// is built here rather than per evaluation (a 50000-expectation body evaluates it 50000 times).
+pub struct Prepared {
+    schema: &'static Value,
+    spec: Spec,
+    /// `None` when the schema names a remote document: whether that one is loaded can change between calls, so each
+    /// call builds its own index.
+    index: Option<Index<'static>>,
+}
+
+impl Prepared {
+    pub fn new(schema: &'static Value) -> Prepared {
+        let spec = schema.get("$schema").and_then(Value::as_str).and_then(dialect_of).unwrap_or(Spec::Draft7);
+        let index = (!remote::names_remote(schema)).then(|| {
+            let mut index = Index::build(schema, spec);
+            load_meta_schemas(schema, &mut index);
+            index
+        });
+        Prepared { schema, spec, index }
+    }
+
+    /// Evaluates `instance` against the prepared schema: each error as `Error.toString()` gives it.
+    pub fn validate(&self, instance: &Value) -> Result<Vec<String>, UnresolvedRef> {
+        let result = match &self.index {
+            Some(index) => evaluate(index, self.schema, self.spec, instance),
+            None => validate_with(self.schema, instance, Spec::Draft7),
+        };
+        result.map_err(|halt| match halt {
+            Halt::Unresolved(r) | Halt::Remote(r) | Halt::Failed(r) => UnresolvedRef(r),
+        })
+    }
 }
 
 /// Adds every bundled meta-schema a reference in `schema` (or in a meta-schema it reaches) names.
@@ -746,16 +797,21 @@ impl<'a, 'i> Run<'a, 'i> {
     }
 
     fn resolve_ref(&self, base: &str, spec: Spec, reference: &str) -> Result<Sch<'a>, Halt> {
-        let absolute = refs::resolve(base, reference);
-        let (doc, fragment) = match absolute.split_once('#') {
-            Some((d, f)) => (d.to_string(), Some(f.to_string())),
-            None => (absolute.clone(), None),
+        // a fragment of the document without a base (every reference of a control-plane schema) resolves to itself
+        let absolute = if base.is_empty() && reference.starts_with('#') {
+            std::borrow::Cow::Borrowed(reference)
+        } else {
+            std::borrow::Cow::Owned(refs::resolve(base, reference))
         };
-        let resource = match self.index.get(&doc) {
+        let (doc, fragment) = match absolute.split_once('#') {
+            Some((d, f)) => (d, Some(f)),
+            None => (&*absolute, None),
+        };
+        let resource = match self.index.get(doc) {
             Some(t) => t.clone(),
             None if doc.is_empty() => return Err(Halt::Unresolved(reference.to_string())),
-            None if refs::is_remote(&doc) => {
-                return Err(match remote::get(&doc) {
+            None if refs::is_remote(doc) => {
+                return Err(match remote::get(doc) {
                     Some(Err(report)) => Halt::Failed(report),
                     _ => Halt::Remote(reference.to_string()),
                 });
@@ -768,7 +824,7 @@ impl<'a, 'i> Run<'a, 'i> {
             None => return Err(Halt::Unresolved(reference.to_string())),
         };
         let _ = spec;
-        match fragment.as_deref() {
+        match fragment {
             None | Some("") => Ok(Sch { node: resource.node, base: resource.base, spec: resource.spec }),
             Some(f) if f.starts_with('/') => {
                 let mut node = resource.node;

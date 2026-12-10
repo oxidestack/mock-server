@@ -97,19 +97,21 @@ enum Kind {
 }
 
 struct ControlSchema {
-    schema: Value,
+    schema: crate::networknt::Prepared,
     kind: Kind,
 }
 
 impl ControlSchema {
+    /// The assembled document lives as long as the process (each is a `static`), so its reference index borrows it.
     fn new(root: &str, definitions: &[&str], kind: Kind) -> Self {
-        ControlSchema { schema: assemble(root, definitions), kind }
+        let schema: &'static Value = Box::leak(Box::new(assemble(root, definitions)));
+        ControlSchema { schema: crate::networknt::Prepared::new(schema), kind }
     }
 
     /// `JsonSchemaValidator.isValid`: `Err` carries the report (or the exception text for an unresolvable
     /// reference).
     fn check(&self, value: &Value, with_links: bool) -> Result<(), String> {
-        match crate::networknt::validate(&self.schema, value) {
+        match self.schema.validate(value) {
             Ok(errors) if errors.is_empty() => Ok(()),
             Ok(errors) => Err(format_report(errors, self.kind, with_links)),
             Err(crate::networknt::UnresolvedRef(fragment)) => Err(format!("{INVALID_SCHEMA_REF}Reference {fragment} cannot be resolved")),
@@ -489,5 +491,25 @@ fn describe(kind: &ValidationErrorKind) -> String {
         ValidationErrorKind::Pattern { pattern } => format!("does not match the regex pattern {pattern}"),
         ValidationErrorKind::MinLength { limit } => format!("must be at least {limit} characters long"),
         other => format!("{other:?}"),
+    }
+}
+
+#[cfg(test)]
+mod prepared_tests {
+    use serde_json::json;
+
+    /// The expectation schema's reference index is built once: evaluating a body of many expectations walks no whole
+    /// schema per item (the index and the remote-document search were 43% of a 50000-expectation create).
+    #[test]
+    fn a_control_schema_is_set_up_once_not_per_evaluation() {
+        let valid = json!({"httpRequest": {"path": "/a"}, "httpResponse": {"statusCode": 200}});
+        let invalid = json!({"httpRequest": {"path": 1}, "httpResponse": {"statusCode": 200}});
+        super::validate_expectation(&valid).unwrap();
+        let before = crate::networknt::setup_walks();
+        for _ in 0..100 {
+            super::validate_expectation(&valid).unwrap();
+            assert!(super::validate_expectation(&invalid).is_err());
+        }
+        assert_eq!(crate::networknt::setup_walks(), before);
     }
 }

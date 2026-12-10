@@ -77,6 +77,8 @@ pub fn is_remote(iri: &str) -> bool {
 
 impl<'a> Index<'a> {
     pub fn build(root: &'a Value, spec: Spec) -> Index<'a> {
+        #[cfg(test)]
+        super::SETUP_WALKS.with(|n| n.set(n.get() + 1));
         let mut index = Index::default();
         // The document itself, for `#`-relative references when the root has no `$id`.
         index.entries.insert(String::new(), Target { node: root, base: String::new(), spec });

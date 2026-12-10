@@ -62,8 +62,15 @@ pub fn reachable(schema: &Value) -> Vec<(String, Arc<Value>)> {
     out
 }
 
+/// Whether `schema` names any remote document through a `$ref`.
+pub fn names_remote(schema: &Value) -> bool {
+    !remote_documents(schema, "").is_empty()
+}
+
 /// The remote documents `node`'s `$ref`s name, resolved against `base` and the `$id`s on the way.
 fn remote_documents(node: &Value, base: &str) -> Vec<String> {
+    #[cfg(test)]
+    super::SETUP_WALKS.with(|n| n.set(n.get() + 1));
     let mut out = Vec::new();
     collect(node, base, &mut out);
     out
