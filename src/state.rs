@@ -36,7 +36,9 @@ pub struct State {
     in_flight: InFlightCount,
     /// Accepted connections, closed when a stop has drained.
     pub connections: crate::server::OpenConnections,
-    pub log_level: String,
+    /// The effective `logLevel` as an index into [`LOG_LEVELS`]; a `PUT /mockserver/configuration` moves it
+    /// ([`State::refresh_log_level`]), so every gate reads it here and never the configuration.
+    log_level: std::sync::atomic::AtomicU8,
     pub store: crate::store::Store,
     /// The controllable clock (`TimeService`), shared with the store's time-to-live checks.
     pub clock: Arc<crate::clock::Clock>,
@@ -165,6 +167,14 @@ thread_local! {
     };
 }
 
+/// The SLF4J levels, most verbose first (`Config::log_level` normalises to these).
+const LOG_LEVELS: [&str; 6] = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF"];
+const LOG_LEVEL_INFO: u8 = 2;
+
+fn log_level_index(level: &str) -> u8 {
+    LOG_LEVELS.iter().position(|l| *l == level).unwrap_or(usize::from(LOG_LEVEL_INFO)) as u8
+}
+
 impl State {
     /// The client certificate the forwarding client offers to `host` over TLS (`crate::tls::forward_identity`).
     pub fn forward_identity(&self, host: &str) -> Option<crate::tls::ForwardIdentity> {
@@ -173,7 +183,18 @@ impl State {
 
     /// Whether INFO events are logged, and so kept for `retrieve?type=LOGS`.
     pub fn info_enabled(&self) -> bool {
-        !matches!(self.log_level.as_str(), "OFF" | "ERROR" | "WARN")
+        // INFO and below: TRACE, DEBUG, INFO
+        self.log_level.load(std::sync::atomic::Ordering::Relaxed) <= LOG_LEVEL_INFO
+    }
+
+    /// The effective `logLevel`, in the SLF4J spelling `Config::log_level` returns.
+    pub fn log_level(&self) -> &'static str {
+        LOG_LEVELS.get(usize::from(self.log_level.load(std::sync::atomic::Ordering::Relaxed))).copied().unwrap_or("INFO")
+    }
+
+    /// Re-reads `logLevel` from the configuration, after a runtime update set it (`ConfigurationDTO.applyTo`).
+    pub fn refresh_log_level(&self) {
+        self.log_level.store(log_level_index(&self.config.log_level()), std::sync::atomic::Ordering::Relaxed);
     }
 
     /// SECURITY: `JsonSchemaValidator.JSON_SCHEMA_ALLOW_REMOTE_REFS_PROPERTY` —
@@ -233,7 +254,7 @@ impl State {
         let static_files = crate::static_files::StaticFileDirectory::open(&static_files_directory);
         let state = Arc::new(State {
             log,
-            log_level: config.log_level(),
+            log_level: std::sync::atomic::AtomicU8::new(log_level_index(&config.log_level())),
             config,
             first_port: std::sync::atomic::AtomicU16::new(ports.first().copied().unwrap_or_default()),
             ports: RwLock::new(ports),

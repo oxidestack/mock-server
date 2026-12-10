@@ -82,8 +82,8 @@ pub enum Level {
 /// A WARN or ERROR event: the console and, at that level, `retrieve?type=LOGS`.
 pub fn event(state: &State, level: Level, entry: crate::recorded::LogEntry) {
     let logged = match level {
-        Level::Warn => !matches!(state.log_level.as_str(), "OFF" | "ERROR"),
-        Level::Error => state.log_level.as_str() != "OFF",
+        Level::Warn => !matches!(state.log_level(), "OFF" | "ERROR"),
+        Level::Error => state.log_level() != "OFF",
     };
     if logged {
         let mut entry = entry;

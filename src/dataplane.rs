@@ -428,7 +428,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                 Action::NonHttp(kind) => {
                     // `HttpActionHandler` BINARY_RESPONSE / DNS_RESPONSE: an HTTP request must still be answered.
                     let body = format!("the matched expectation's {kind} action cannot answer an HTTP request");
-                    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+                    if !matches!(state.log_level(), "OFF" | "ERROR") {
                         let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::Warn, "the matched expectation's{}action cannot answer an HTTP request, so returning 501 for request:{}")
                             .level(crate::recorded::Level::Warn)
                             .request(&request)
@@ -474,7 +474,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                 // it is answered `501` at once, the action's delay not waited out, with a WARN naming the expectation.
                 Action::WebSocket(_) if request.transport() == crate::request::Protocol::Http3 => {
                     const UNSUPPORTED: &str = "WebSocket mocking is not supported over HTTP/3 (it needs RFC 9220 extended CONNECT, which MockServer does not implement); send the request over HTTP/1.1";
-                    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+                    if !matches!(state.log_level(), "OFF" | "ERROR") {
                         let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::Warn, format!("{UNSUPPORTED} for request:{{}}from expectation:{{}}"))
                             .level(crate::recorded::Level::Warn)
                             .request(&request)
@@ -1474,7 +1474,7 @@ async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure:
             crate::ws_relay::blocked(state, &proxied).await?
         }
     };
-    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if !matches!(state.log_level(), "OFF" | "ERROR") {
         let entry = LogEntry::new(Kind::Warn, "proxied request blocked by SSRF policy:{}").level(Level::Warn).request(request).args([reason.clone()]);
         crate::log::entry_as(state, Level::Warn, &entry);
         state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(request.clone())));
@@ -3039,7 +3039,7 @@ fn log_match_notes(state: &State, notes: Vec<crate::matcher::MatchNote>, request
 
 /// Whether TRACE events are logged: the matchers then log each difference they record.
 pub(crate) fn trace_enabled(state: &State) -> bool {
-    state.log_level == "TRACE"
+    state.log_level() == "TRACE"
 }
 
 /// `MatchDifference.addDifference(mockServerLogger, …)`'s TRACE entry (`message` already formatted), about `request`.
@@ -3884,7 +3884,7 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
                 closest_match_traced(&candidates, request, debug, trace_enabled(state), detailed_match_failures)
             }),
         };
-        if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+        if !matches!(state.log_level(), "OFF" | "ERROR") {
             after.extend(timeouts.into_iter().map(regex_timeout_entry));
         }
         for note in notes {

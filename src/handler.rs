@@ -643,7 +643,7 @@ async fn serve_inline(state: &Arc<State>, mut request: Arc<HttpRequest>, metrics
     }
     // `HttpState.handle`, at TRACE: every request it is given, the control plane's too, before anything handles it
     // (an early match never reaches it).
-    if state.log_level == "TRACE" && !crate::dataplane::serving_early_match() {
+    if state.log_level() == "TRACE" && !crate::dataplane::serving_early_match() {
         let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Trace, "received request:{}").args([crate::recorded::Arg::from(crate::recorded::logged(&request))]);
         crate::log::entry(state, &entry);
         state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(HttpRequest::clone(&request))));

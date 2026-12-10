@@ -185,7 +185,7 @@ impl Streaming {
             drop(tx);
             if let Some(channel) = end.idle_channel() {
                 // `StreamIdleTimeoutHandler`, before the closed channel ends the stream.
-                if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+                if !matches!(state.log_level(), "OFF" | "ERROR") {
                     let text = format!("streaming response idle timeout - closing channel {channel}");
                     crate::log::warn(&state, &text);
                     state.log.message(recorded::LogEntry::at(recorded::Level::Warn, text));
@@ -1003,7 +1003,7 @@ pub(crate) fn log_warn_about(state: &State, entry: recorded::LogEntry, request: 
 fn log_about(state: &State, level: LogLevel, entry: recorded::LogEntry, request: &HttpRequest) {
     let enabled = match level {
         LogLevel::Info => state.info_enabled(),
-        LogLevel::Warn => !matches!(state.log_level.as_str(), "OFF" | "ERROR"),
+        LogLevel::Warn => !matches!(state.log_level(), "OFF" | "ERROR"),
     };
     if !enabled {
         return;
@@ -1537,7 +1537,7 @@ async fn send_via_reporting(
         (Err(client::Error::DirectMemory { .. }), _) => Some("Channel closed while still aggregating message".to_string()),
         (_, caught) => caught,
     };
-    if let Some(caught) = caught && !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if let Some(caught) = caught && !matches!(state.log_level(), "OFF" | "ERROR") {
         let text = format!("exception caught by HTTP client handler - {caught}");
         crate::log::warn(state, &text);
         state.log.message(recorded::LogEntry::at(recorded::Level::Warn, text));

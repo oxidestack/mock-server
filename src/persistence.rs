@@ -173,7 +173,7 @@ static WRITE_ORDER: Mutex<()> = Mutex::new(());
 /// `ExpectationFileSystemPersistence.updated`'s entry before each write: at TRACE `persisting expectations{}to{}` with
 /// the active expectations (as logged, a `List` argument), else at DEBUG `persisting expectations to{}`.
 fn log_persisting(state: &State, path: &str) {
-    let entry = if state.log_level == "TRACE" {
+    let entry = if state.log_level() == "TRACE" {
         let active = state.store.active().iter().map(|e| crate::recorded::Arg::from(crate::canonical::logged_expectation_ending(&e.current(), e.end_date_millis()))).collect();
         LogEntry::at(Level::Trace, "persisting expectations{}to{}").args([crate::recorded::Arg::list(active), path.into()])
     } else if crate::log::debug_enabled(state) {

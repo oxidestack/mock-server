@@ -631,7 +631,7 @@ fn write_replacement(state: &State, target: &RelayTarget, bytes: &[u8], cid: &st
 fn replied_locally(state: &State, conn: &Connection, target: &RelayTarget, latest: Option<&mut Latest>, cid: &str) {
     use crate::recorded::{Arg, Level, LogEntry};
     let Some(latest) = latest else { return };
-    if latest.overtaken_warned || latest.cid == cid || matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if latest.overtaken_warned || latest.cid == cid || matches!(state.log_level(), "OFF" | "ERROR") {
         return;
     }
     latest.overtaken_warned = true;

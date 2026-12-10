@@ -814,6 +814,7 @@ fn configuration(state: &State, request: &HttpRequest) -> Reply {
             }
             state.config.set_runtime(&name, text);
         }
+        state.refresh_log_level();
         if let Some(tls) = &state.tls {
             // a null or blank value changes nothing
             let given = |name: &str| update.get(name).is_some_and(|v| !v.is_null() && !matches!(v, Value::String(s) if s.trim().is_empty()));

@@ -1366,7 +1366,7 @@ impl LevelOverrides {
             }
         }
         // A global `OFF` is no level (`Configuration.logLevel()` is null), so `isEnabled` shows nothing it governs.
-        let global = if state.log_level.eq_ignore_ascii_case("OFF") { 50 } else { Self::level(&state.log_level).unwrap_or(20) };
+        let global = if state.log_level().eq_ignore_ascii_case("OFF") { 50 } else { Self::level(state.log_level()).unwrap_or(20) };
         LevelOverrides { overrides, global }
     }
 

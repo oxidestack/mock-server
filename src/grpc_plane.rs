@@ -958,7 +958,7 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
                     };
                     let entry = LogEntry::at(Level::Warn, format).request(&request).args([serde_json::json!(index + 1).into(), shown()]);
                     crate::log::entry_with_throwable(&state, Level::Warn, &entry, None, &e.to_string());
-                    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+                    if !matches!(state.log_level(), "OFF" | "ERROR") {
                         state.log.message(entry);
                     }
                     // `finishStream`: the stream ends with its own status trailers.

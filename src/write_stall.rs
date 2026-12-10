@@ -219,7 +219,7 @@ const OUTPUT_ENDED_LINGER: Duration = Duration::from_secs(5);
 fn stalled(watch: &Watch, socket: &TcpStream) {
     use crate::recorded::{Arg, Level, LogEntry};
     let state = &watch.state;
-    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if !matches!(state.log_level(), "OFF" | "ERROR") {
         let remote = socket.peer_addr().map(crate::http1::socket_address_arg);
         // `ChannelOutboundBuffer.totalPendingWriteBytes` counts what the pipeline has written that the socket has not
         // taken, plus 96 bytes of Netty's bookkeeping per message. Ours is the rest of the write the socket refused; what
@@ -503,7 +503,7 @@ impl StreamStalls {
     fn reset(&self, stream: u32) {
         use crate::recorded::{Arg, Level, LogEntry};
         let state = &self.state;
-        if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+        if !matches!(state.log_level(), "OFF" | "ERROR") {
             let entry = LogEntry::at(
                 Level::Warn,
                 "resetting HTTP/2 stream:{}from:{}because its client took none of the response waiting for it for:{}ms (responseWriteStallTimeoutMillis), so the response ends incomplete",
@@ -776,7 +776,7 @@ impl Http3Watcher {
             writer.wake();
         }
         let state = &self.state;
-        if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+        if !matches!(state.log_level(), "OFF" | "ERROR") {
             // the stream channel's `toString`: Netty's random channel id and the QUIC stream id
             let channel_id = &uuid::Uuid::new_v4().simple().to_string()[..8];
             let channel = format!("[id: 0x{channel_id}, QuicStreamAddress{{streamId={id}}}]");

@@ -64,7 +64,7 @@ impl HandshakeFailures {
     /// from.
     pub fn log(&self, state: &State, transport: Transport, client: SocketAddr, reason: &str, cause_text: &str) {
         let first = self.first_failure_from(transport, client.ip());
-        let enabled = if first { !matches!(state.log_level.as_str(), "OFF" | "ERROR") } else { crate::log::debug_enabled(state) };
+        let enabled = if first { !matches!(state.log_level(), "OFF" | "ERROR") } else { crate::log::debug_enabled(state) };
         if !enabled {
             return;
         }

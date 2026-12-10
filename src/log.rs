@@ -274,7 +274,7 @@ pub fn console_wanted(state: &State, level: Level, kind: Kind) -> bool {
 
 /// [`console_wanted`] read from the configuration.
 fn console_wanted_now(state: &State, level: Level, kind: Kind) -> bool {
-    console_enabled(&state.config, &state.log_level, level, kind) && !logging_disabled(&state.config) && !system_out_disabled(&state.config)
+    console_enabled(&state.config, state.log_level(), level, kind) && !logging_disabled(&state.config) && !system_out_disabled(&state.config)
 }
 
 /// [`compact_enabled`] of `state`'s configuration, read once per runtime generation on each thread.
@@ -414,12 +414,12 @@ pub fn throwable_text(classes: &[&str], bean: &serde_json::Value) -> String {
 
 /// Whether DEBUG events are logged.
 pub fn debug_enabled(state: &State) -> bool {
-    matches!(state.log_level.as_str(), "DEBUG" | "TRACE")
+    matches!(state.log_level(), "DEBUG" | "TRACE")
 }
 
 /// Whether ERROR events are logged.
 pub fn error_enabled(state: &State) -> bool {
-    state.log_level.as_str() != "OFF"
+    state.log_level() != "OFF"
 }
 
 /// An ERROR event without a request: on the console and in the event log (an entry of no type of its own is ERROR).
@@ -446,14 +446,14 @@ pub fn info_as(state: &State, kind: Kind, message: &str) {
 /// An INFO line written straight to `java.util.logging` by an SLF4J logger (`LOG.info(...)`, e.g. `AsyncAPI
 /// control-plane registered`): no port, no type, so only the global level governs it and `logLevelOverrides` does not.
 pub fn info_plain(state: &State, message: &str) {
-    if global_level(&state.log_level).is_some_and(|g| g <= level_int(Level::Info)) && !system_out_disabled(&state.config) {
+    if global_level(state.log_level()).is_some_and(|g| g <= level_int(Level::Info)) && !system_out_disabled(&state.config) {
         event(Level::Info, Target::General, None, message);
     }
 }
 
 /// [`info_plain`] at WARN, printed `WARNING` (`LlmCostBudgetMonitor`'s `LOG.warn`).
 pub fn warn_plain(state: &State, message: &str) {
-    if global_level(&state.log_level).is_some_and(|g| g <= level_int(Level::Warn)) && !system_out_disabled(&state.config) {
+    if global_level(state.log_level()).is_some_and(|g| g <= level_int(Level::Warn)) && !system_out_disabled(&state.config) {
         event(Level::Warn, Target::General, None, message);
     }
 }
@@ -465,7 +465,7 @@ static JAVA_LOGGER: parking_lot::RwLock<Option<(String, bool)>> = parking_lot::R
 
 /// Records `state`'s console settings as the process's `java.util.logging` configuration (see [`JAVA_LOGGER`]).
 pub(crate) fn configure_java_logger(state: &State) {
-    *JAVA_LOGGER.write() = Some((state.log_level.clone(), system_out_disabled(&state.config)));
+    *JAVA_LOGGER.write() = Some((state.log_level().to_string(), system_out_disabled(&state.config)));
 }
 
 /// [`warn_plain`] from code that runs with no server at hand (an SLF4J `LOGGER.warn` of a static helper, e.g.
@@ -511,7 +511,7 @@ pub fn info_event_about(state: &State, entry: LogEntry, request: &crate::request
 
 /// [`info_event`] at WARN.
 pub fn warn_event(state: &State, message: impl Into<LogEntry>) {
-    if matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if matches!(state.log_level(), "OFF" | "ERROR") {
         return;
     }
     let entry = message.into();
@@ -524,7 +524,7 @@ pub fn warn_event(state: &State, message: impl Into<LogEntry>) {
 /// [`warn_event`] about `request` (`setHttpRequest(request)`): a log clear or retrieve filtered by a request matcher
 /// finds it by that request.
 pub fn warn_event_about(state: &State, entry: LogEntry, request: &crate::request::HttpRequest) {
-    if matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if matches!(state.log_level(), "OFF" | "ERROR") {
         return;
     }
     let shown = redacted(state, &entry);

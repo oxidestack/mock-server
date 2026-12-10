@@ -78,7 +78,7 @@ pub fn load(state: &State) -> Result<(), String> {
             let entry = LogEntry::new(Kind::ServerConfiguration, "exception while loading JSON initialization class, ignoring class:{}").level(Level::Warn).args([&class]);
             // The exception is the entry's throwable upstream: on the console, not in the entry's message.
             log::entry_with_throwable(state, Level::Warn, &entry, None, &e);
-            if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+            if !matches!(state.log_level(), "OFF" | "ERROR") {
                 state.log.message(entry);
             }
             if fail {
@@ -99,7 +99,7 @@ fn fail_fast(kind: &str, source: &str) -> String {
 fn loading_failed(state: &State, format: &str, file: &str, error: &str) {
     let entry = LogEntry::new(Kind::ServerConfiguration, format).level(Level::Warn).args([file]);
     log::entry_with_throwable(state, Level::Warn, &entry, None, error);
-    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if !matches!(state.log_level(), "OFF" | "ERROR") {
         state.log.message(entry);
     }
 }
@@ -113,7 +113,7 @@ const UPDATING_FROM_OPENAPI_FILE: &str = "updating expectations:{}from OpenAPI f
 
 /// A TRACE entry of `expectations` (a `List` argument, each as logged) read from `source`.
 fn log_loaded(state: &State, format: &str, expectations: &[crate::store::Expectation], source: &str) {
-    if state.log_level != "TRACE" {
+    if state.log_level() != "TRACE" {
         return;
     }
     let shown = expectations.iter().map(|e| crate::recorded::Arg::from(crate::canonical::logged_expectation_ending(&e.canonical(), e.end_date_millis()))).collect();
@@ -206,7 +206,7 @@ fn load_json_file(state: &State, file: &str, completed: &str) -> Result<usize, S
                 .level(Level::Warn)
                 .args([file, entry.as_str(), errors.as_str()]);
             log::entry(state, &warning);
-            if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+            if !matches!(state.log_level(), "OFF" | "ERROR") {
                 state.log.message(warning);
             }
             skipped.push(entry);
@@ -259,7 +259,7 @@ impl<'a> GeneratedIds<'a> {
 fn advise_on_load(state: &State, file: &str, expectations: &[crate::store::Expectation], generated: &std::collections::HashSet<String>) {
     const MAX_LINT_DIGESTS: usize = 1_000;
     // `ExpectationLinter.adviseOnLoad` lints nothing when WARN is not logged, and leaves the digest as it was
-    if matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if matches!(state.log_level(), "OFF" | "ERROR") {
         return;
     }
     let loaded: Vec<(Value, Value, bool)> = expectations.iter().map(|e| (e.input().into_owned(), e.canonical().into_owned(), generated.contains(&e.id))).collect();
@@ -282,7 +282,7 @@ fn advise_on_load(state: &State, file: &str, expectations: &[crate::store::Expec
 
 /// A file that failed to load lints as empty: its digest is forgotten.
 fn forget_lint(state: &State, file: &str) {
-    if !matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if !matches!(state.log_level(), "OFF" | "ERROR") {
         state.lint_digests.lock().unwrap().remove(file);
     }
 }

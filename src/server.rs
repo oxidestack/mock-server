@@ -92,7 +92,7 @@ impl Server {
         // (`HttpState`), then the server's and the forwarding client's `NettySslContextFactory`.
         crate::recorded::portless(async {
             // `RequestMatchers`' constructor (`HttpState`), before the persistence.
-            if state.log_level == "TRACE" {
+            if state.log_level() == "TRACE" {
                 let size = state.config.int_property("maxExpectations", crate::config::default_max_expectations(&state.config));
                 let entry = LogEntry::at(Level::Trace, format!("expectation circular priority queue created, with size {size}"));
                 crate::log::entry(&state, &entry);
@@ -106,7 +106,7 @@ impl Server {
             // `HttpState`'s `MemoryMonitoring`, after the load scenarios
             crate::memory_csv::start(&state);
             // `HttpState`'s constructor, after the memory monitoring and before the gRPC descriptors.
-            if state.log_level == "TRACE" {
+            if state.log_level() == "TRACE" {
                 let size = crate::config::ring_buffer_size(&state.config);
                 let entry = LogEntry::at(Level::Trace, format!("log ring buffer created, with size {size}"));
                 crate::log::entry(&state, &entry);
@@ -393,7 +393,7 @@ async fn startup_warmup(state: Arc<State>, port: u16) {
             }
         }
     };
-    if let Err(error) = exchange.await && state.log_level == "TRACE" {
+    if let Err(error) = exchange.await && state.log_level() == "TRACE" {
         let entry = LogEntry::new(Kind::ServerConfiguration, "exception during start-up warm-up request (ignored):{}".to_string()).level(Level::Trace).args([error]);
         crate::log::entry(&state, &entry);
         state.log.message(entry);
@@ -1261,7 +1261,7 @@ fn refused_context_fault(state: &State, conn: &Connection, (sni, cause, severe):
     let sni = sni.map(|name| format!(" (SNI: {name})")).unwrap_or_default();
     let message = format!("SSL or decoder fault caught by port unification handler -> closing pipeline [id: 0x{id}, L:/{} - R:/{}]{sni}", java_socket_address(conn.local), java_socket_address(conn.remote));
     let throwable = format!("shaded_package.io.netty.handler.codec.DecoderException: Failed to get the SslContext for {target}\n{cause}");
-    if matches!(state.log_level.as_str(), "OFF" | "ERROR") {
+    if matches!(state.log_level(), "OFF" | "ERROR") {
         return;
     }
     // the console prints the exception and its causes after the message; the event log keeps them on the entry
@@ -1574,7 +1574,7 @@ fn log_stage_in_tls(state: &State, conn: &Connection, stage: &str, context_built
 }
 
 fn log_stage_in(state: &State, conn: &Connection, stage: &str, pipeline: &[&str]) {
-    if state.log_level != "TRACE" {
+    if state.log_level() != "TRACE" {
         return;
     }
     use crate::recorded::Arg;
@@ -1588,7 +1588,7 @@ fn log_stage_in(state: &State, conn: &Connection, stage: &str, pipeline: &[&str]
 /// (only with `http2Enabled`, which it checks first), and the first ask logs a non-blank one as the peer named it.
 fn log_alpn(state: &State, alpn: Option<&[u8]>) {
     let Some(alpn) = alpn.filter(|a| !a.trim_ascii().is_empty()) else { return };
-    if state.log_level != "TRACE" || !state.config.bool_property("http2Enabled", true) {
+    if state.log_level() != "TRACE" || !state.config.bool_property("http2Enabled", true) {
         return;
     }
     let entry = LogEntry::at(Level::Trace, "found ALPN protocol:{}").args([crate::recorded::Arg::from(String::from_utf8_lossy(alpn).into_owned())]);
@@ -1600,7 +1600,7 @@ fn log_alpn(state: &State, alpn: Option<&[u8]>) {
 /// logs again, as a failed ask caches nothing (the HTTP/2 pipeline's set-up asks once; on HTTP/1.1 the codec's set-up
 /// and `EarlyMatchingHandler`'s first request ask once each).
 pub(crate) fn log_no_client_certificate(state: &State, conn: &Connection) {
-    if state.log_level != "TRACE" || !conn.client_certificates.is_empty() {
+    if state.log_level() != "TRACE" || !conn.client_certificates.is_empty() {
         return;
     }
     let entry = LogEntry::at(Level::Trace, "no client certificate chain as client did not complete mTLS");

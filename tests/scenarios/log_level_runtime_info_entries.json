@@ -1,0 +1,13 @@
+{
+  "isolated": true,
+  "steps": [
+    {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "level-runtime", "httpRequest": {"path": "/level/runtime"}, "httpResponse": {"statusCode": 200, "body": "ok"}}},
+    {"method": "PUT", "path": "/mockserver/configuration", "body": {"logLevel": "WARN"}, "note": "from now on no INFO entry is recorded"},
+    {"method": "GET", "path": "/level/runtime", "note": "matched while WARN: no INFO entry"},
+    {"method": "GET", "path": "/level/unmatched", "note": "unmatched while WARN: no INFO entry"},
+    {"method": "PUT", "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES", "note": "the log holds none of the two requests' INFO entries", "mask": [{"regex": "\"epochTime\" : \\d+", "replace": "<epochTime>", "reason": "the entry time"}]},
+    {"method": "PUT", "path": "/mockserver/configuration", "body": {"logLevel": "INFO"}, "note": "back to INFO"},
+    {"method": "GET", "path": "/level/runtime", "note": "matched again: INFO entries are back"},
+    {"method": "PUT", "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES", "note": "the log holds the INFO entries of the last request", "mask": [{"regex": "\"epochTime\" : \\d+", "replace": "<epochTime>", "reason": "the entry time"}]}
+  ]
+}

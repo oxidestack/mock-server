@@ -270,7 +270,7 @@ pub fn log_ca_private_key_loaded(state: &crate::state::State, portless: bool) {
         return;
     }
     let path = authority_private_key_source(config).unwrap_or_else(|| BUNDLED_CA_KEY_PATH.into());
-    if state.log_level == "TRACE" {
+    if state.log_level() == "TRACE" {
         let pem = authority_private_key_pem(config);
         if let Some(text) = pem.as_deref().and_then(key_string::private_key_to_string) {
             log_ca_entry(state, portless, LogEntry::at(Level::Trace, "loaded CA private key from path{}containing PEM{}").args([path, text]));
@@ -1040,7 +1040,7 @@ impl Tls {
     /// with BouncyCastle's `toString` of it ([`bc_cert_string`]).
     fn log_minted(&self, state: &crate::state::State) {
         let minted = std::mem::take(&mut self.notices.lock().minted);
-        if state.log_level != "TRACE" {
+        if state.log_level() != "TRACE" {
             return;
         }
         for minted in minted {
@@ -1252,7 +1252,7 @@ impl Tls {
     pub fn client_context_needed(&self, state: &crate::state::State) {
         self.authority_needed_by(state, AuthorityUser::Client);
         let Some(minted) = self.client_leaf.lock().1.take() else { return };
-        if state.log_level == "TRACE" {
+        if state.log_level() == "TRACE" {
             log_minted_entry(state, minted);
         }
     }

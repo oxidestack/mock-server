@@ -892,7 +892,7 @@ async fn relay_decoded<S: AsyncWrite + Unpin>(stream: &mut S, conn: &Connection,
 /// `NettyResponseWriter.disconnectAndCloseChannel`, at TRACE: the socket closed after a response that closes the
 /// connection (`closeSocket`, or a request without keep-alive), named by its local address.
 fn log_socket_closed(state: &State, conn: &Connection) {
-    if state.log_level != "TRACE" {
+    if state.log_level() != "TRACE" {
         return;
     }
     let local = crate::server::java_local_address(conn);
@@ -905,7 +905,7 @@ fn log_socket_closed(state: &State, conn: &Connection) {
 /// `EarlyNettyResponseWriter.disconnectAndCloseChannel`, at TRACE: `closing socket {} after early response`, the
 /// local address as its argument.
 fn log_early_socket_closed(state: &State, conn: &Connection) {
-    if state.log_level != "TRACE" {
+    if state.log_level() != "TRACE" {
         return;
     }
     let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Trace, "closing socket {} after early response").args([socket_address_arg(conn.local)]);
