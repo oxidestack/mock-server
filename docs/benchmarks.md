@@ -231,3 +231,70 @@ same binary with that `#[global_allocator]`. `--cpus 2`, user-defined bridge, `o
   Against HEAD's own musl image RSS is higher on four rows by up to 0.5 GiB and lower on four; against tracing it is
   no better and no worse than HEAD was before the allocator change on the matched rows, which is what the allocator can change.
 - **Binary and image size**: mimalloc adds 0.2 MB (0.6 %), jemalloc 0.3 MB, glibc +9 MB.
+
+## Control plane at the size of a real project
+
+The sections above measure serving requests. This one measures the control plane and the dashboard at the size a real
+project reaches: imports of GitHub's, Stripe's and Kubernetes' public OpenAPI documents and of synthetic ones of 350 to
+2,000 operations, every import format, tens of thousands of expectations, a request log of 30,000 to 100,000
+entries, 4-5 MB request bodies through every body matcher and template engine, and the dashboard's push channel
+with 5,000 expectations or a 350-operation import behind it. Each case (`tools/scale/`, 78 of them; its README lists
+them) runs the same steps against the MockServer 9.2.0 image (`oracle.env`) and ours in a fresh container each, on
+the same limits, and records every step's wall time, the case's peak working set (`docker stats`' figure, sampled
+every 100 ms) and whether the answers agree after masking ids, times and UUIDs.
+
+The first sweep (2026-12-05 to 2026-12-09) found a hang and several crashes where the user's own service's OpenAPI
+import took Java 3 s: a 350-operation import and the dashboard frame after it ran the server out of memory,
+Stripe's spec overflowed the stack, 50,000 expectations created in one call took 28 times Java's time, the first
+dashboard frame over 5,000 expectations, a 5,000-entry initialization file (5.6x), traffic validation (7.6x) and
+5 MB body matching (up to 3x) were slower than Java's. Each is fixed, and the rows below are the
+current code's.
+
+Run 48598230549, GitHub arm64 runners (2 CPUs, 4 GB per container, the oracle with the image's own heap sizing,
+`--memory 4g --cpus 2 --java-options image`), the code of 73bd5bbf; every answer agrees. Peak is the case's peak
+working set.
+
+| case / step | Java | ours | time | peak, Java / ours |
+|---|---|---|---|---|
+| openapi-synth-350 / import | 3.08 s | 0.27 s | 0.09x | 1.3 GB / 238 MB |
+| openapi-stripe / import (612 operations; both answer 500) | 11.19 s | 3.11 s | 0.28x | 2.1 GB / 479 MB |
+| openapi-github / import (1,288 operations; both answer 500) | 14.14 s | 7.98 s | 0.56x | 2.1 GB / 473 MB |
+| specurl-whole-stripe / expectation | 2.88 s | 0.63 s | 0.22x | 954 MB / 326 MB |
+| specurl-whole-github / miss | 0.11 s | 0.07 s | 0.63x | (1.2 GB / 516 MB) |
+| loadscenario-github / generate | 1.81 s | 0.37 s | 0.21x | 585 MB / 242 MB |
+| har-synth-5000 / import | 1.48 s | 0.40 s | 0.27x | 475 MB / 224 MB |
+| recording-synth-5000 / import | 1.68 s | 0.59 s | 0.35x | 606 MB / 256 MB |
+| expectations-one-call-20000 / create | 6.12 s | 3.93 s | 0.64x | 1.3 GB / 787 MB |
+| expectations-one-call-20000 / clear-by-method | 3.61 s | 0.20 s | 0.06x | |
+| body-xml-exact-5mb / miss (5.5 MB) | 14.05 s | 0.23 s | 0.02x | 2.1 GB / 563 MB |
+| body-json-schema-5mb / match | 0.92 s | 0.19 s | 0.21x | 1.3 GB / 404 MB |
+| init-5000 / startup | 2.86 s | 1.07 s | 0.38x | 551 MB / 172 MB |
+| traffic-validate-2000 / validate | 2.30 s | 0.08 s | 0.03x | 1.0 GB / 44 MB |
+| dash-openapi-350 / first frame | 4.56 s | 0.46 s | 0.10x | 2.1 GB / 626 MB |
+| dash-5000 / first frame | 0.51 s | 0.02 s | 0.05x | 1.9 GB / 163 MB |
+| dp-static-h2tls / 20,000 requests | 12.85 s | 2.96 s | 0.23x | 719 MB / 127 MB |
+
+Two rows are not ahead. `body-string-exact-5mb / match` costs ours 0.11 s against Java's 0.04 s (the console line
+escapes the whole 4 MB body; not yet fixed). `dash-openapi-350 / idle-5` has Java stalling with five dashboards
+open on a 350-operation import: it does not answer within the 290 s deadline and burns 315 s of CPU, where ours
+idles at 0.7 s over 10 s. Where Java's event log drops entries under load (its ring buffer fills; the
+harness reads the warning from its console) the log-dependent answers cannot agree with ours, which drops none; the
+`dp-forward-record-5000` rows show it.
+
+### The scale gate
+
+The cases that found something, and one per area, run in CI against the oracle and fail the build when ours is slower
+or heavier beyond a margin or the answers differ (`tools/scale/gate.json`, `tools/scale/gate.py`, run by
+`.github/workflows/scale.yml` every night and on demand with `gate=true`): 46 cases in three groups, one runner each.
+Their measured part takes 5 to 12 minutes per group after the 30-minute native arm64 image build.
+
+| check | fails when |
+|---|---|
+| time | a step takes more than 1.5x Java's and more than 0.2 s longer |
+| peak memory | the case's peak is more than 1.25x Java's and more than 48 MiB larger |
+| answers | the answers differ, a step of ours does not answer, or our server is unresponsive afterwards |
+
+On the gate's cases the current code's worst rows are 0.64x Java's time and 0.71x its peak (excluding the exceptions above and the fixed-duration idle steps), so the margins
+leave about 2x of room for a runner's noise. The oracle's own times vary about 2x between runs, so a case that fails is
+run twice more and fails the gate only when every attempt fails. Known-divergent rows are listed in the policy with
+their reasons and printed as `allowed` in the run's table.
