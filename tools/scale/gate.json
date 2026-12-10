@@ -1,0 +1,170 @@
+{
+ "defaults": {
+  "time_ratio": 1.5,
+  "time_gap_s": 0.2,
+  "peak_ratio": 1.25,
+  "peak_gap_mb": 48,
+  "retries": 2
+ },
+ "groups": 3,
+ "cases": {
+  "dash-openapi-350": {
+   "why": "1146, 1163: a dashboard after a 350-operation import ran the server out of memory; Java stalls in idle-5"
+  },
+  "openapi-synth-350": {
+   "why": "1141, 1137: a 350-operation import ran out of memory where Java answered in 3 s; retrieving what it made was 2.5-3.6x Java's"
+  },
+  "expectations-one-call-20000": {
+   "why": "1140: creating tens of thousands of expectations was superlinear"
+  },
+  "openapi-stripe": {
+   "why": "1136: Stripe's shared schemas expand past 3 GiB"
+  },
+  "log-30000": {
+   "why": "1142, 1161: a long request log, count verification"
+  },
+  "specurl-per-op-synth-350": {
+   "why": "1137: 350 spec-matcher expectations; retrieve ran out of memory"
+  },
+  "dash-5000": {
+   "why": "1147: the first dashboard frame over 5000 expectations was slower than Java's"
+  },
+  "openapi-github": {
+   "why": "the largest public spec (14.5 MB), imported and retrieved"
+  },
+  "body-xml-exact-5mb": {
+   "why": "1157: 5 MB XML matching"
+  },
+  "specurl-whole-stripe": {
+   "why": "1136: a spec-matcher expectation over Stripe's spec overflowed the stack"
+  },
+  "specurl-whole-github": {
+   "why": "1144: a miss against a large spec matcher was slower than Java's"
+  },
+  "loadscenario-github": {
+   "why": "1160: load generation peaked at 1.23x Java's memory"
+  },
+  "loadscenario-synth-350": {
+   "why": "area: load scenarios from a spec"
+  },
+  "init-5000": {
+   "why": "1155: start-up with a 5000-expectation initialization file was 5.6x Java's"
+  },
+  "traffic-validate-2000": {
+   "why": "1156: traffic validation was 7.6x Java's"
+  },
+  "explain-unmatched-2000": {
+   "why": "1159: explainUnmatched answered differently after the oracle dropped log events"
+  },
+  "log-evict-20000": {
+   "why": "1142: the log window under eviction"
+  },
+  "body-json-strict-5mb": {
+   "why": "1157: 5 MB JSON matching"
+  },
+  "body-json-schema-5mb": {
+   "why": "1157: 5 MB JSON Schema matching"
+  },
+  "body-jsonpath-5mb": {
+   "why": "1157: 5 MB JSONPath matching"
+  },
+  "body-string-exact-5mb": {
+   "why": "1157, 1164: 5 MB exact string matching"
+  },
+  "template-velocity-json-5mb": {
+   "why": "1158: a Velocity template over a 5 MB body"
+  },
+  "openapi-validate-request-5mb": {
+   "why": "1144: an OpenAPI operation matcher against 4 MB bodies"
+  },
+  "expectations-many-calls-10000": {
+   "why": "area: expectations created one PUT each"
+  },
+  "expectations-default-cap-20000": {
+   "why": "area: eviction under the default maxExpectations"
+  },
+  "asyncapi-synth-500": {
+   "why": "area: AsyncAPI import"
+  },
+  "grpc-synth-100x10": {
+   "why": "area: gRPC descriptor import"
+  },
+  "har-synth-5000": {
+   "why": "area: import formats (HAR; Postman, Pact, WireMock follow)"
+  },
+  "postman-synth-2000": {
+   "why": "area: Postman import"
+  },
+  "pact-import-synth-2000": {
+   "why": "area: Pact import"
+  },
+  "wiremock-synth-2000": {
+   "why": "area: WireMock import"
+  },
+  "recording-synth-5000": {
+   "why": "area: recording import and promotion"
+  },
+  "wsdl-synth-500": {
+   "why": "area: WSDL import"
+  },
+  "graphql-github-sdl": {
+   "why": "area: GraphQL import"
+  },
+  "dp-static-h1": {
+   "why": "area: the data plane over HTTP/1.1"
+  },
+  "dp-static-h2tls": {
+   "why": "area: the data plane over TLS and HTTP/2"
+  },
+  "dp-forward-record-5000": {
+   "why": "area: recording 5000 forwarded requests, then their promotion"
+  },
+  "dp-template-velocity": {
+   "why": "area: response templates"
+  },
+  "dp-crud-5000": {
+   "why": "area: the CRUD data store"
+  },
+  "persist-2000": {
+   "why": "area: persistence"
+  },
+  "mcp-5000": {
+   "why": "area: the MCP endpoint"
+  },
+  "metrics-2000": {
+   "why": "area: metrics"
+  },
+  "pact-export-2000": {
+   "why": "area: Pact export"
+  },
+  "lint-5000": {
+   "why": "area: lint"
+  },
+  "debug-mismatch-5000": {
+   "why": "area: debugMismatch"
+  },
+  "contract-test-350": {
+   "why": "area: contract test"
+  }
+ },
+ "exceptions": [
+  {
+   "case": "dash-openapi-350",
+   "step": "idle-5",
+   "check": "agree",
+   "reason": "Java stalls with five dashboards open on a 350-operation import and does not answer (1163); ours idles at 0.6 s of CPU over 10 s"
+  },
+  {
+   "case": "dash-openapi-350",
+   "step": "first",
+   "check": "agree",
+   "reason": "the frame's list lengths differ by one between runs on Java's side (99 against 100 log messages from its asynchronous logging; 1159); the frame is 89 MB"
+  },
+  {
+   "case": "body-string-exact-5mb",
+   "step": "match",
+   "check": "time",
+   "reason": "ours 0.10 s against Java's 0.02 s: the console line escapes the 4 MB body (open: 1164); the gap floor already lets it pass"
+  }
+ ]
+}

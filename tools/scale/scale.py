@@ -34,6 +34,9 @@ import base64
 import struct
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DIR = os.path.join(os.path.expanduser("~"), ".heavy", "mock-server-scale")
@@ -1905,6 +1908,23 @@ def run_case(case_name, sock):
     return res
 
 
+def gate_case(policy, res, again, failed):
+    """A case's result under the gate: run again while it violates the policy, up to `retries` more times (the
+    oracle's own times vary about 2x between runs, so one slow attempt proves nothing); the result of the first
+    attempt that passes, or of the last. A case that still violates is added to `failed`, one line per violation."""
+    attempts = 1 + policy["defaults"]["retries"]
+    for attempt in range(1, attempts + 1):
+        found = gate.evaluate(policy, res)
+        if not found:
+            return res
+        lines = gate.report(policy, res, found, attempt, attempts)
+        log("\n".join(lines))
+        if attempt < attempts:
+            res = again()
+    failed.extend(lines)
+    return res
+
+
 def cleanup(*_):
     for name in list(STARTED):
         remove(name)
@@ -1926,6 +1946,14 @@ def main():
     p.add_argument("--dir", default=os.environ.get("SCALE_DIR", DEFAULT_DIR), help="inputs cache, answers, results")
     p.add_argument("--keep-answers", action="store_true", help="write each answer body under DIR/answers/")
     p.add_argument("--json", default=None, help="write the results as JSON to this file")
+    p.add_argument("--gate", action="store_true",
+                   help="the CI gate: run the cases the policy (--gate-policy) lists, or those named, run a failing "
+                        "case again up to the policy's `retries` times, and exit 1 when a case still fails: ours "
+                        "slower or heavier than the oracle beyond the margins, a step that does not answer, answers "
+                        "that differ (see gate.py; listed exceptions allowed)")
+    p.add_argument("--gate-policy", default=gate.POLICY, help="the gate's policy file (default tools/scale/gate.json)")
+    p.add_argument("--gate-groups", action="store_true",
+                   help="print the gate's cases as a JSON list of comma-separated groups, one per runner, and exit")
     p.add_argument("--openapi-file", default=None,
                    help="add the case `openapi-file`: this file, a PUT /mockserver/openapi body, imported as the "
                         "dashboard does (`includeLoadProblems=true`), then retrieved; for a spec that cannot be "
@@ -1938,6 +1966,9 @@ def main():
                                    lambda: open(path, "rb").read()), retrieve_step()],
              f"PUT /openapi with {os.path.basename(path)}", env=BIG_BODY)
 
+    if ARGS.gate_groups:
+        print(json.dumps(gate.groups(gate.load(ARGS.gate_policy))))
+        return 0
     if ARGS.list:
         for n, (_, note) in CASES.items():
             print(f"{n:32} {note}")
@@ -1948,7 +1979,8 @@ def main():
             print(f"ok {n} ({lic})")
         return 0
 
-    wanted = ARGS.cases or ["all"]
+    policy = gate.load(ARGS.gate_policy) if ARGS.gate else None
+    wanted = ARGS.cases or (list(policy["cases"]) if policy else ["all"])
     names = []
     for w in wanted:
         hits = list(CASES) if w == "all" else [c for c in CASES if c == w or (w.endswith("-") and c.startswith(w))]
@@ -1958,13 +1990,18 @@ def main():
 
     sock = docker_socket()
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    results = []
+    results, failed = [], []
     try:
         for n in names:
             try:
-                results.append(run_case(n, sock))
+                res = run_case(n, sock)
+                if policy:
+                    res = gate_case(policy, res, lambda n=n: run_case(n, sock), failed)
+                results.append(res)
             except RuntimeError as e:
                 log(f"case {n} failed: {e}")
+                if policy:
+                    failed.append(f"gate: {n} did not run: {e}")
             if ARGS.json:
                 with open(ARGS.json, "w") as f:
                     json.dump(results, f, indent=1, default=str)
@@ -1973,7 +2010,11 @@ def main():
     finally:
         cleanup()
     print_table(results)
-    return 0
+    if policy:
+        for line in gate.known(policy, results):
+            print(line)
+        print("\n".join(failed) if failed else f"gate: passed ({len(results)} cases)")
+    return 1 if failed else 0
 
 
 ARGS = None

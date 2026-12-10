@@ -1,7 +1,13 @@
 # The scale sweeps (tools/scale/README.md) on GitHub-hosted arm64 runners: our image built natively from the chosen
 # ref, then `tools/scale/scale.py` against it and the oracle image oracle.env pins, each case group on its own runner
-# in parallel. A manual run only (Actions → Scale → Run workflow, or
-# `gh workflow run scale.yml -f cases='expectations- log- body-,template-'`); it gates nothing.
+# in parallel. A manual run (Actions → Scale → Run workflow, or
+# `gh workflow run scale.yml -f cases='expectations- log- body-,template-'`) is a measurement and gates nothing.
+#
+# The scale gate: every night on the default branch, and on demand with `-f gate=true` (the cases are then the ones
+# tools/scale/gate.json lists, dealt into its groups, and the arguments are the same). A case that is slower or
+# heavier than the oracle beyond the policy's margins, or answers differently, is run again, and its group's job
+# fails when it still does (tools/scale/gate.py says how, the policy file why each case is in it and which rows are
+# known exceptions). The image build is about half an hour, the groups about ten minutes more.
 #
 # Each group's printed table is its job's summary; the table and results.json are its artifact `scale-<n>`.
 #
@@ -10,8 +16,14 @@
 name: Scale
 
 on:
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
+      gate:
+        description: Run the scale gate (tools/scale/gate.json's cases, failing on a regression) instead of `cases`
+        type: boolean
+        default: false
       cases:
         description: >-
           Case groups separated by spaces, each run on its own runner; a group is a comma-separated list of scale.py
@@ -32,17 +44,28 @@ permissions: {}
 
 jobs:
   plan:
-    # The groups as a JSON list for the matrix.
+    # The groups as a JSON list for the matrix: the gate's, or the dispatch's `cases` split on spaces.
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions:
+      contents: read  # actions/checkout reads the repository
     timeout-minutes: 5
     outputs:
       groups: ${{ steps.split.outputs.groups }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
       - id: split
         env:
+          GATE: ${{ github.event_name == 'schedule' || inputs.gate }}
           CASES: ${{ inputs.cases }}
-        run: python3 -c 'import json, os; print("groups=" + json.dumps(os.environ["CASES"].split() or ["all"]))' >> "$GITHUB_OUTPUT"
+        run: |
+          if [ "$GATE" = true ]; then
+            echo "groups=$(python3 tools/scale/scale.py --gate-groups)" >> "$GITHUB_OUTPUT"
+          else
+            python3 -c 'import json, os; print("groups=" + json.dumps(os.environ["CASES"].split() or ["all"]))' >> "$GITHUB_OUTPUT"
+          fi
 
   image:
     # Built once, natively on arm64 (the Dockerfile, as tools/ci/image-job.sh builds it), and handed to the groups.
@@ -101,11 +124,15 @@ jobs:
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
-          SCALE_ARGS: ${{ inputs.args }}
+          # A scheduled run has no inputs: the dispatch's defaults.
+          SCALE_ARGS: ${{ inputs.args || '--memory 4g --cpus 2 --java-options image --json results.json' }}
+          GATE: ${{ github.event_name == 'schedule' || inputs.gate }}
         run: |
           set -o pipefail
+          gate=
+          [ "$GATE" = true ] && gate=--gate
           # shellcheck disable=SC2086 # the options and the group's cases are separate words
-          python3 tools/scale/scale.py --image mock-server-scale:sweep $SCALE_ARGS ${GROUP//,/ } | tee table.txt
+          python3 tools/scale/scale.py --image mock-server-scale:sweep $SCALE_ARGS $gate ${GROUP//,/ } | tee table.txt
       - if: ${{ always() }}
         run: |
           { echo '```'; cat table.txt 2> /dev/null || echo 'no table'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

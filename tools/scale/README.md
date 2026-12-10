@@ -121,3 +121,28 @@ Adding a case: a list of `Step`s registered with `case(...)` in `scale.py`; a st
 per case and shared by the two servers. A step with `run` is a callable instead of one request: `setup(...)` runs it
 unmeasured, a measured one returns the answer (`h2load`, `dash_session`, `timed_calls`, `mcp_calls`). `case(...)`
 takes `env`, `mounts` (files in a fresh writable directory per server) and `startup`.
+
+## The gate
+
+`--gate` turns a run into a check: it runs the cases `gate.json` lists (or those named) and exits 1 when a case
+fails. `.github/workflows/scale.yml` runs it every night and on demand (`gh workflow run scale.yml -f gate=true -f
+ref=<sha>`), the cases dealt into the policy's groups, one runner each, against the oracle image `oracle.env` pins.
+`--gate-groups` prints the groups.
+
+A row fails when, against the oracle's, in the same container limits:
+
+| check | fails when |
+|---|---|
+| `time` | a step takes more than `time_ratio` times Java's (default 1.5x) and more than `time_gap_s` (0.2 s) longer |
+| `peak` | the case's peak memory is more than `peak_ratio` times Java's (1.25x) and more than `peak_gap_mb` (48 MiB) larger |
+| `agree` | the answers differ (the comparison above) |
+| `status` | one of our steps does not answer (`FAIL`, `TIMEOUT`, `ERROR`), or a side did not run |
+| `responsive` | our server does not answer `PUT /status` after the last step |
+
+The margins are ratios, so a runner's speed cancels, with a gap floor under each so a step of milliseconds is not
+judged by its ratio; the oracle's own times vary about 2x between runs, so a case that fails is run again, up to
+`retries` (2) more times, and fails the gate only when every attempt fails. The cases are the ones that found
+something in the 1127 sweep (each entry's `why` names its ticket) and one for each area. `exceptions` lists the
+known-divergent rows by case, step and check, each with its reason; a row the exception allows is printed as
+`allowed` in the run's table. A case's own entry may override a margin. `python3 -m unittest discover -s tools/scale`
+tests the evaluation and the retries on hand-made results.
