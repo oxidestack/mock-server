@@ -238,6 +238,8 @@ where
                     // close's echo, which the reader's `Out::Flush` (queued behind this frame) would write; it is
                     // written below, as the writer stops.
                     let mut echo_held = false;
+                    // The write failed on its own (the stream refused it) rather than because the reader ended.
+                    let mut refused = false;
                     let failed = tokio::select! {
                         sent = sink.send(message) => match sent {
                             // a reset is taken as written by `WriteStallIo`, which ends the output instead
@@ -248,11 +250,18 @@ where
                                     e,
                                     tokio_tungstenite::tungstenite::Error::Protocol(tokio_tungstenite::tungstenite::error::ProtocolError::SendAfterClosing)
                                 );
+                                refused = true;
                                 Some(WriteFailure::Closed)
                             }
                         },
                         gone = gone_w.wait_for(Option::is_some) => gone.map_or(Some(WriteFailure::Closed), |gone| *gone),
                     };
+                    // A read failure and the write it fails are one event: the stream refuses the write the moment the
+                    // read broke, on this task, while the reader is still on its way to log the failure (`TlsFault`).
+                    // Netty logs the read failure first, so the entry waits for the reader to end the session.
+                    if refused && !echo_held && scripted.as_ref().is_some_and(|s| s.logged) {
+                        let _ = tokio::time::timeout(std::time::Duration::from_millis(500), gone_w.wait_for(Option::is_some)).await;
+                    }
                     if let Some(scripted) = scripted {
                         match failed {
                             None => {
