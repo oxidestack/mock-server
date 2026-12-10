@@ -14,5 +14,7 @@ public final class MstcMain {
             // The module's own client, bound to the container.
             container.getClient().reset();
         }
+        // The client's event-loop threads are not daemons: end the process, as the scenario has passed.
+        System.exit(0);
     }
 }

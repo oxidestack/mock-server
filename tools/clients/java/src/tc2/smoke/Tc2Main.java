@@ -12,5 +12,7 @@ public final class Tc2Main {
             System.out.println("tc2: container started");
             Scenario.run("tc2", container.getHost(), container.getServerPort());
         }
+        // The client's event-loop threads are not daemons: end the process, as the scenario has passed.
+        System.exit(0);
     }
 }
