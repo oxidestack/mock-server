@@ -586,9 +586,19 @@ pub fn body_as_string<'a>(bytes: &'a [u8], content_type: Option<&str>) -> std::b
         // `BodyDecoderEncoder` makes a string-typed body a `StringBody`, which keeps a blank value as `""`
         // (`isNotBlank(value) ? value : ""`); a `JsonBody` or `XmlBody` keeps its whitespace.
         charset if !media.is_json() && !media.is_xml() && is_blank_string_body(bytes, charset) => std::borrow::Cow::Borrowed(""),
+        // ISO-8859-1 and US-ASCII read ASCII as it is: an ASCII body (most `text/plain` ones) is its own text,
+        // borrowed rather than decoded character by character into a copy.
+        Some(charset) if !is_utf8(charset) && reads_ascii_as_is(charset) && bytes.is_ascii() => {
+            std::borrow::Cow::Borrowed(std::str::from_utf8(bytes).expect("ASCII is UTF-8"))
+        }
         Some(charset) if !is_utf8(charset) => std::borrow::Cow::Owned(decode(bytes, Some(charset))),
         _ => String::from_utf8_lossy(bytes),
     }
+}
+
+/// Whether `charset` (a canonical name) decodes each ASCII byte to the character of that code.
+fn reads_ascii_as_is(charset: &str) -> bool {
+    charset.eq_ignore_ascii_case("iso-8859-1") || charset.eq_ignore_ascii_case("us-ascii")
 }
 
 /// `HttpRequest.getBodyAsJsonOrXmlString()`: a `StringBody` (a string type that is neither JSON nor XML, or no
@@ -743,6 +753,18 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
+    }
+
+    /// A `text/plain` body (ISO-8859-1 by default) or a US-ASCII one is read as it is when it is ASCII, not decoded
+    /// into a copy (scale row `body-string-exact-5mb/match`); one byte past ASCII is decoded as before.
+    #[test]
+    fn an_ascii_body_in_a_single_byte_charset_is_borrowed() {
+        use std::borrow::Cow;
+        for content_type in ["text/plain", "text/plain; charset=US-ASCII", "text/csv; charset=latin1"] {
+            assert!(matches!(super::body_as_string(b"{\"a\": 1}", Some(content_type)), Cow::Borrowed("{\"a\": 1}")), "{content_type}");
+        }
+        assert!(matches!(super::body_as_string(b"caf\xe9", Some("text/plain")), Cow::Owned(ref s) if s == "caf\u{e9}"));
+        assert!(matches!(super::body_as_string(b"caf\xe9", Some("text/plain; charset=US-ASCII")), Cow::Owned(ref s) if s == "caf\u{fffd}"));
     }
 
     #[test]

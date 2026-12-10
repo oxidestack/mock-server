@@ -186,3 +186,43 @@ async fn a_large_body_missing_an_openapi_operation_is_validated_once() {
     let logs: Vec<String> = state.log.messages(|_| true, |_| true).into_iter().map(|(_, line)| line).collect();
     assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("json schema match failed")), "{} lines", logs.len());
 }
+
+/// A request posting a large XML body that an `XPATH` and an `XML` expectation both miss: the scan, each did-not-match
+/// entry and its because, and the closest match share one evaluation of the expression and one comparison of the
+/// documents, where each read the whole body again (scale rows `body-xpath-5mb/miss`, `body-xml-exact-5mb/miss`);
+/// the next request evaluates afresh.
+#[tokio::test(flavor = "current_thread")]
+async fn a_large_xml_body_missing_its_matchers_is_evaluated_once() {
+    use serde_json::json;
+    let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+    let document = |broken: bool| {
+        let items: String =
+            (0..12_000).map(|i| format!("<item id=\"{}\"><name>item {i}</name></item>", if broken && i == 11_999 { -1 } else { i })).collect();
+        let body = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><catalog>{items}</catalog>");
+        assert!(body.len() >= crate::blocking::LARGE_BODY);
+        body
+    };
+    for body in [json!({"type": "XPATH", "xpath": "/catalog/item[@id='11999']/name"}), json!({"type": "XML", "xml": document(false)})] {
+        let definition = json!({"httpRequest": {"method": "POST", "path": "/big", "body": body}, "httpResponse": {"statusCode": 200}});
+        state.store.upsert(vec![crate::control::compile_expectation(&state, definition.as_object().unwrap())]);
+    }
+    let post = |body: String| {
+        let mut request = crate::request::HttpRequest { method: "POST".into(), path: "/big".into(), body: bytes::Bytes::from(body), ..Default::default() };
+        request.headers.push(("Content-Type".to_string(), vec!["application/xml".to_string()]));
+        std::sync::Arc::new(request)
+    };
+    let status = |outcome: crate::handler::Outcome| match outcome {
+        crate::handler::Outcome::Respond(reply) => reply.status,
+        _ => panic!("a response"),
+    };
+    let evaluations = crate::matcher::xml_evaluations;
+    let (xpaths, comparisons) = evaluations();
+    assert_eq!(status(super::handle(&state, post(document(true))).await), 404);
+    assert_eq!(evaluations(), (xpaths + 1, comparisons + 1));
+    assert_eq!(status(super::handle(&state, post(document(false))).await), 200);
+    assert_eq!(evaluations().0, xpaths + 2);
+    // the miss's entries hold both failures all the same
+    let logs: Vec<String> = state.log.messages(|_| true, |_| true).into_iter().map(|(_, line)| line).collect();
+    assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("xpath match failed")), "{} lines", logs.len());
+    assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("xml match failed")), "{} lines", logs.len());
+}

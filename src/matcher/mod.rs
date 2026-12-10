@@ -22,7 +22,7 @@ use serde_json::Value;
 use body::BodyMatcher;
 pub use body::{with_xpath_timeout, LargeBodyMemo};
 #[cfg(test)]
-pub(crate) use body::schema_validations;
+pub(crate) use body::{schema_validations, xml_evaluations};
 pub use body::{multipart_parts, MultipartPart};
 use multimap::MultiMapMatcher;
 pub(crate) use multimap::with_definition_values;

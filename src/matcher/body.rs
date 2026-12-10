@@ -208,7 +208,99 @@ impl BodyMatcher {
     }
 
     /// [`Self::difference`] as if the body were negated when `not`, else as its positive matcher.
+    #[inline]
     fn difference_as(&self, request: &HttpRequest, not: bool) -> Option<super::Difference> {
+        // One branch for a body below the memo's size: the memo costs the small bodies nothing.
+        if request.body.len() < crate::blocking::LARGE_BODY || !self.memoised() {
+            return self.evaluate_difference(request, not);
+        }
+        self.difference_as_memoised(request, not)
+    }
+
+    /// [`Self::difference_as`] of a large body, from the memo while a [`LargeBodyMemo`] is held.
+    #[cold]
+    #[inline(never)]
+    fn difference_as_memoised(&self, request: &HttpRequest, not: bool) -> Option<super::Difference> {
+        let at = usize::from(not);
+        if let Some(Some(difference)) = with_matcher_memo(request, self, |m| m.difference[at].clone()) {
+            return difference;
+        }
+        let difference = self.evaluate_difference(request, not);
+        with_matcher_memo(request, self, |m| m.difference[at] = Some(difference.clone()));
+        difference
+    }
+
+    /// Whether a large body's results against this matcher are kept while a [`LargeBodyMemo`] is held: the kinds
+    /// whose evaluation is a function of the matcher and the body alone. A regex (a body, date-time, JSON-RPC,
+    /// GraphQL, form or multipart matcher's) reports its timeouts to the scope evaluating it, and each re-evaluation
+    /// meets them again; a `JSON_SCHEMA` matcher keeps its own ([`with_memo`]), and a WebAssembly one runs the module.
+    fn memoised(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::String(_)
+                | Kind::SubString(_)
+                | Kind::Json { .. }
+                | Kind::JsonPath(..)
+                | Kind::XPath(..)
+                | Kind::Xml(..)
+                | Kind::XmlSchema(..)
+                | Kind::Binary(_)
+                | Kind::Fuzzy { .. }
+                | Kind::JsonSchemaBlocked(..)
+        )
+    }
+
+    /// [`xpath_evaluate`] of an `XPATH` matcher's expression over `body` (`request`'s), once while a
+    /// [`LargeBodyMemo`] is held: its match and its difference evaluate it.
+    fn xpath_once(&self, request: &HttpRequest, expr: &str, body: &str, millis: i64, namespaces: &XPathNamespaces) -> Option<bool> {
+        if let Some(Some(evaluated)) = with_matcher_memo(request, self, |m| m.xpath) {
+            return evaluated;
+        }
+        #[cfg(test)]
+        XPATH_EVALUATIONS.with(|n| n.set(n.get() + 1));
+        let evaluated = xpath_evaluate(expr, body, millis, namespaces);
+        with_matcher_memo(request, self, |m| m.xpath = Some(evaluated));
+        evaluated
+    }
+
+    /// [`xpath_parse_error`] of `body` (`request`'s), once while a [`LargeBodyMemo`] is held: an `XPATH` matcher's
+    /// difference and its recorded differences each ask it.
+    fn xpath_parse_error_once(&self, request: &HttpRequest, body: &str, aware: bool) -> Option<String> {
+        if let Some(Some(error)) = with_matcher_memo(request, self, |m| m.parse_error.clone()) {
+            return error;
+        }
+        let error = xpath_parse_error(body, aware);
+        with_matcher_memo(request, self, |m| m.parse_error = Some(error.clone()));
+        error
+    }
+
+    /// An `XML` matcher's first difference from `body` (`request`'s) as its difference words it (`None` inside: the
+    /// documents are similar), or `None` when the body does not parse; once while a [`LargeBodyMemo`] is held: its
+    /// match and its difference compare the documents.
+    fn xml_compared(&self, request: &HttpRequest, expected: &XmlNode, body: &str) -> Option<Option<String>> {
+        if let Some(Some(compared)) = with_matcher_memo(request, self, |m| m.xml.clone()) {
+            return compared;
+        }
+        #[cfg(test)]
+        XML_COMPARISONS.with(|n| n.set(n.get() + 1));
+        let compared = XmlNode::parse(body).map(|actual| xml_difference(expected, &actual, &format!("/{}[1]", expected.name.1), &format!("/{}[1]", actual.name.1)));
+        with_matcher_memo(request, self, |m| m.xml = Some(compared.clone()));
+        compared
+    }
+
+    /// Why an `XML_SCHEMA` matcher's schema rejects `body` (`request`'s), `None` when it is valid; once while a
+    /// [`LargeBodyMemo`] is held.
+    fn xsd_once(&self, request: &HttpRequest, schema: &crate::xsd::Schema, body: &str) -> Option<String> {
+        if let Some(Some(validated)) = with_matcher_memo(request, self, |m| m.xsd.clone()) {
+            return validated;
+        }
+        let validated = schema.validate(body).err();
+        with_matcher_memo(request, self, |m| m.xsd = Some(validated.clone()));
+        validated
+    }
+
+    /// [`Self::difference_as`], evaluated.
+    fn evaluate_difference(&self, request: &HttpRequest, not: bool) -> Option<super::Difference> {
         if not {
             // `ParameterStringMatcher` matches its parameters with the recording context before applying `not`, so
             // a negated form body that fails still records the comparisons its subset match made.
@@ -265,7 +357,7 @@ impl BodyMatcher {
                     super::format_log_message(1, "xml schema match failed expected:{}found:{}failed because xml is null or empty", &[schema, found])
                 } else {
                     let because = match compiled {
-                        Ok(s) => s.validate(&found).err().unwrap_or_default(),
+                        Ok(s) => self.xsd_once(request, s, &found).unwrap_or_default(),
                         Err(e) => e.message.clone(),
                     };
                     super::format_log_message(1, "xml schema match failed expected:{}found:{}failed because:{}", &[schema, &found, &because])
@@ -293,10 +385,12 @@ impl BodyMatcher {
             }
             Kind::JsonPath(_, path) => {
                 let found = json_matched(request, &[]);
+                // A body as received is the text its match read as JSON, as json-smart reads it: that document is used.
+                let read = (!request.body.is_empty()).then(|| json_body_once(request)).filter(|b| b.as_received);
                 super::Difference::Text(super::format_log_message(
                     1,
                     "json path match failed expected:{}found:{}failed because:{}",
-                    &[path, found.as_deref().unwrap_or("null"), &json_path_failure(path, found.as_deref())],
+                    &[path, found.as_deref().unwrap_or("null"), &json_path_failure(path, found.as_deref(), read.as_ref().and_then(|b| b.value.as_ref()))],
                 ))
             }
             // `JsonPathMatcher` with a date-time: an exception reading the path, else no selected value matched.
@@ -375,7 +469,7 @@ impl BodyMatcher {
                 let found = request.body_str();
                 let found = if absent { "null" } else { &found };
                 // `StringToXmlDocumentParser`: the error handler records a fatal error, then the parser throws it.
-                if let Some(because) = (!absent).then(|| xpath_parse_error(found, namespaces.is_some())).flatten() {
+                if let Some(because) = (!absent).then(|| self.xpath_parse_error_once(request, found, namespaces.is_some())).flatten() {
                     return Some(super::Difference::Text(super::format_log_message(
                         1,
                         "xpath match failed expected:{}found:{}failed because fatal error:{}",
@@ -385,7 +479,7 @@ impl BodyMatcher {
                 let falsy = super::format_log_message(1, "xpath match failed expected:{}found:{}failed because:{}", &[expr, found, "xpath did not evaluate to truthy"]);
                 // `XPathEvaluator`: a timeout is reported through the error logger at WARNING, then the `false` it
                 // returns is not truthy.
-                if !absent && xpath_evaluate(expr, found, *millis, namespaces).is_none() {
+                if !absent && self.xpath_once(request, expr, found, *millis, namespaces).is_none() {
                     let timed_out = format!("xpath evaluation timed out after {millis}ms for expression: {expr}");
                     let warning = super::format_log_message(1, "xpath match failed expected:{}found:{}failed because warning:{}", &[expr, found, &timed_out]);
                     return Some(super::Difference::Text(format!("{warning}\n{falsy}")));
@@ -400,10 +494,8 @@ impl BodyMatcher {
                 let because = match expected {
                     None => xml_parse_error(text),
                     Some(_) if request.body.is_empty() && !request.empty_body_given => Some("null".to_string()),
-                    Some(expected) => match XmlNode::parse(&found) {
-                        Some(actual) => {
-                            xml_difference(expected, &actual, &format!("/{}[1]", expected.name.1), &format!("/{}[1]", actual.name.1))
-                        }
+                    Some(expected) => match self.xml_compared(request, expected, &found) {
+                        Some(difference) => difference,
                         None => xml_parse_error(&found),
                     },
                 };
@@ -441,7 +533,30 @@ impl BodyMatcher {
         self.recorded_differences_as(request, false)
     }
 
+    #[inline]
     fn recorded_differences_as(&self, request: &HttpRequest, not: bool) -> Vec<String> {
+        // One branch for a body below the memo's size: the memo costs the small bodies nothing.
+        if request.body.len() < crate::blocking::LARGE_BODY || !self.memoised() {
+            return self.evaluate_recorded_differences(request, not);
+        }
+        self.recorded_differences_as_memoised(request, not)
+    }
+
+    /// [`Self::recorded_differences_as`] of a large body, from the memo while a [`LargeBodyMemo`] is held.
+    #[cold]
+    #[inline(never)]
+    fn recorded_differences_as_memoised(&self, request: &HttpRequest, not: bool) -> Vec<String> {
+        let at = usize::from(not);
+        if let Some(Some(texts)) = with_matcher_memo(request, self, |m| m.recorded[at].clone()) {
+            return texts;
+        }
+        let texts = self.evaluate_recorded_differences(request, not);
+        with_matcher_memo(request, self, |m| m.recorded[at] = Some(texts.clone()));
+        texts
+    }
+
+    /// [`Self::recorded_differences_as`], evaluated.
+    fn evaluate_recorded_differences(&self, request: &HttpRequest, not: bool) -> Vec<String> {
         // A body as received is JSON when it was read as JSON when it was matched; an XML or form body is read here.
         let unread = |request: &HttpRequest| {
             let parsed = json_body_once(request);
@@ -465,7 +580,7 @@ impl BodyMatcher {
             let found = request.body_str();
             let present = !request.body.is_empty() || request.empty_body_given;
             let compiled = xpath_compiles(expr, namespaces) && *expr != *found;
-            if let Some(because) = (present && compiled).then(|| xpath_parse_error(&found, namespaces.is_some())).flatten() {
+            if let Some(because) = (present && compiled).then(|| self.xpath_parse_error_once(request, &found, namespaces.is_some())).flatten() {
                 return ["failed because fatal error:{}", "failed because:{}"]
                     .iter()
                     .map(|reason| super::format_log_message(1, &format!("xpath match failed expected:{{}}found:{{}}{reason}"), &[expr, &found, &because]))
@@ -577,7 +692,30 @@ impl BodyMatcher {
         self.matches_positive(request, case_insensitive) != self.not
     }
 
+    #[inline]
     fn matches_positive(&self, request: &HttpRequest, ci: bool) -> bool {
+        // One branch for a body below the memo's size: the memo costs the small bodies nothing.
+        if request.body.len() < crate::blocking::LARGE_BODY || !self.memoised() {
+            return self.evaluate_positive(request, ci);
+        }
+        self.matches_positive_memoised(request, ci)
+    }
+
+    /// [`Self::matches_positive`] of a large body, from the memo while a [`LargeBodyMemo`] is held.
+    #[cold]
+    #[inline(never)]
+    fn matches_positive_memoised(&self, request: &HttpRequest, ci: bool) -> bool {
+        let at = usize::from(ci);
+        if let Some(Some(matched)) = with_matcher_memo(request, self, |m| m.positive[at]) {
+            return matched;
+        }
+        let matched = self.evaluate_positive(request, ci);
+        with_matcher_memo(request, self, |m| m.positive[at] = Some(matched));
+        matched
+    }
+
+    /// [`Self::matches_positive`], evaluated.
+    fn evaluate_positive(&self, request: &HttpRequest, ci: bool) -> bool {
         // Read as text only by the matchers that compare text: a JSON matcher reads the body parsed once
         // ([`json_body_once`]), and decoding 4 KiB for each of 1,000 of them was a tenth of their cost.
         let body = std::cell::LazyCell::new(|| request.body_str());
@@ -615,15 +753,12 @@ impl BodyMatcher {
                 !request.body.is_empty() && xpath_node_texts(expr, &body, namespaces).is_some_and(|texts| texts.iter().any(|t| date_time.matches(t, true)))
             }
             // XMLUnit's similarity, as `xml_difference` describes its first difference.
-            Kind::Xml(expected, _) => match (expected, XmlNode::parse(&body)) {
-                (Some(e), Some(a)) => xml_difference(e, &a, "", "").is_none(),
-                _ => false,
-            },
+            Kind::Xml(expected, _) => expected.as_ref().is_some_and(|e| self.xml_compared(request, e, &body).is_some_and(|d| d.is_none())),
             // `XPathMatcher`: no evaluator for a blank expression; a body equal to the expression matches unevaluated.
             Kind::XPath(expr, _, namespaces) if !xpath_compiles(expr, namespaces) => false,
             Kind::XPath(expr, ..) if !request.body.is_empty() && *expr == *body => true,
-            Kind::XPath(expr, millis, namespaces) => xpath_evaluate(expr, &body, *millis, namespaces) == Some(true),
-            Kind::XmlSchema(_, schema) => !body.trim().is_empty() && schema.as_ref().is_ok_and(|s| s.validate(&body).is_ok()),
+            Kind::XPath(expr, millis, namespaces) => self.xpath_once(request, expr, &body, *millis, namespaces) == Some(true),
+            Kind::XmlSchema(_, schema) => !body.trim().is_empty() && schema.as_ref().is_ok_and(|s| self.xsd_once(request, s, &body).is_none()),
             // `ParameterStringMatcher`: styled parameters split (`ExpandedParameterDecoder.splitParameters`) first.
             Kind::Parameters(m) => m.matches(&m.split_values(&request::parse_query(&body)), ci),
             // Either the body as received (a compressed one) or as inflated (`BodyMatching`'s original bytes);
@@ -1024,7 +1159,7 @@ fn java_to_string(v: &Value) -> String {
 /// Why `JsonPathMatcher` failed for `found` (the body as the JSON matchers see it, `None` when absent): the
 /// `PathNotFoundException` Jayway throws while reading a definite path, otherwise that the path did not evaluate
 /// to a truthy value.
-fn json_path_failure(path: &str, found: Option<&str>) -> String {
+fn json_path_failure(path: &str, found: Option<&str>, read: Option<&Value>) -> String {
     const NOT_TRUTHY: &str = "json path did not evaluate to truthy";
     let Some(found) = found else { return NOT_TRUTHY.to_string() };
     // `JsonPath.parse` refuses an empty document before json-smart reads it.
@@ -1032,10 +1167,18 @@ fn json_path_failure(path: &str, found: Option<&str>) -> String {
         return "json can not be null or empty".to_string();
     }
     // json-smart, in Jayway's permissive mode, reads a bare word as a string.
-    let document = crate::json::parse_lenient(found.as_bytes()).unwrap_or_else(|_| Value::String(found.trim().to_string()));
-    match JaywayPath::compile(path).evaluate(&document) {
+    // `read`: `found` read already
+    let parsed;
+    let document = match read {
+        Some(document) => document,
+        None => {
+            parsed = crate::json::parse_lenient(found.as_bytes()).unwrap_or_else(|_| Value::String(found.trim().to_string()));
+            &parsed
+        }
+    };
+    match JaywayPath::compile(path).evaluate(document) {
         Err(because) => because,
-        Ok(_) => upstream_definite_failure(path, &document).unwrap_or_else(|| NOT_TRUTHY.to_string()),
+        Ok(_) => upstream_definite_failure(path, document).unwrap_or_else(|| NOT_TRUTHY.to_string()),
     }
 }
 
@@ -1302,7 +1445,38 @@ fn xml_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &str, act
     if expected.name != actual.name {
         return Some(format!("Expected child '{}' but was 'null' - comparing {} at {expected_path} to <NULL>", xml_qname(expected), xml_short(expected)));
     }
-    xml_element_difference(expected, actual, expected_path, actual_path)
+    xml_element_difference(expected, actual, &XmlPath::Root(expected_path), &XmlPath::Root(actual_path))
+}
+
+/// The XPath of a node a difference names, rendered only when a difference is described: a document of 20,000
+/// children wrote each child's path, and counted its position among its siblings, for every comparison that matched.
+#[derive(Clone, Copy)]
+enum XmlPath<'a> {
+    Root(&'a str),
+    /// The `usize`th item of the node, under the node's path.
+    Child(&'a XmlPath<'a>, &'a XmlNode, usize),
+}
+
+impl std::fmt::Display for XmlPath<'_> {
+    /// Elements by name and position among same-named siblings, text nodes and processing instructions by position
+    /// among their kind.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (parent, n, i) = match *self {
+            XmlPath::Root(path) => return f.write_str(path),
+            XmlPath::Child(parent, n, i) => (parent, n, i),
+        };
+        let same = |a: &XmlItem, b: &XmlItem| match (a, b) {
+            (XmlItem::Element(x), XmlItem::Element(y)) => x.name.1 == y.name.1,
+            (XmlItem::Text(_), XmlItem::Text(_)) | (XmlItem::Instruction(..), XmlItem::Instruction(..)) => true,
+            _ => false,
+        };
+        let position = n.items[..=i].iter().filter(|c| same(c, &n.items[i])).count();
+        match &n.items[i] {
+            XmlItem::Element(e) => write!(f, "{parent}/{}[{position}]", e.name.1),
+            XmlItem::Text(_) => write!(f, "{parent}/text()[{position}]"),
+            XmlItem::Instruction(..) => write!(f, "{parent}/processing-instruction()[{position}]"),
+        }
+    }
 }
 
 mod simple_date_format;
@@ -1363,8 +1537,8 @@ fn xml_short(n: &XmlNode) -> String {
 
 /// `DOMDifferenceEngine.compareNodes` of two elements of the same name: child node count, attributes, then the
 /// paired children in the expected document's order, then the expected children left unpaired.
-fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &str, actual_path: &str) -> Option<String> {
-    let describe = |what: &str, e: &str, a: &str, en: String, ep: &str, an: String, ap: &str| {
+fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &XmlPath, actual_path: &XmlPath) -> Option<String> {
+    let describe = |what: &str, e: &str, a: &str, en: String, ep: &dyn std::fmt::Display, an: String, ap: &dyn std::fmt::Display| {
         format!("Expected {what} '{e}' but was '{a}' - comparing {en} at {ep} to {an} at {ap}")
     };
     // A placeholder that accepts a missing value (`${xmlunit.ignore}`) makes a missing text node or attribute equal.
@@ -1412,12 +1586,13 @@ fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &
         }
     }
     for attribute in &expected.attributes {
-        let attribute_path = format!("{expected_path}/@{}", attribute.name.1);
+        let attribute_path = || format!("{expected_path}/@{}", attribute.name.1);
         match actual.attributes.iter().find(|a| a.name == attribute.name) {
             None => match accepts_missing(&attribute.value) {
                 Ok(true) => {}
                 Err(thrown) => return Some(thrown),
                 Ok(false) => {
+                    let attribute_path = attribute_path();
                     return Some(format!(
                         "Expected attribute name '{attribute_path}' - comparing {} at {attribute_path} to {} at {actual_path}",
                         xml_short(expected),
@@ -1433,7 +1608,7 @@ fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &
                 }
                 let node = |a: &XmlAttribute| format!("<{} {}=\"{}\"...>", expected.name.1, a.qualified, a.value);
                 let found_path = format!("{actual_path}/@{}", found.name.1);
-                return Some(describe("attribute value", &attribute.value, &found.value, node(attribute), &attribute_path, node(found), &found_path));
+                return Some(describe("attribute value", &attribute.value, &found.value, node(attribute), &attribute_path(), node(found), &found_path));
             }
             Some(_) => {}
         }
@@ -1447,21 +1622,6 @@ fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &
             extra.name.1
         ));
     }
-    // The XPath of each child: elements by name and position among same-named siblings, text nodes and processing
-    // instructions by position among their kind.
-    let child_path = |n: &XmlNode, path: &str, i: usize| {
-        let same = |a: &XmlItem, b: &XmlItem| match (a, b) {
-            (XmlItem::Element(x), XmlItem::Element(y)) => x.name.1 == y.name.1,
-            (XmlItem::Text(_), XmlItem::Text(_)) | (XmlItem::Instruction(..), XmlItem::Instruction(..)) => true,
-            _ => false,
-        };
-        let position = n.items[..=i].iter().filter(|c| same(c, &n.items[i])).count();
-        match &n.items[i] {
-            XmlItem::Element(e) => format!("{path}/{}[{position}]", e.name.1),
-            XmlItem::Text(_) => format!("{path}/text()[{position}]"),
-            XmlItem::Instruction(..) => format!("{path}/processing-instruction()[{position}]"),
-        }
-    };
     // `DefaultNodeMatcher.match`: each expected child takes the first free compatible node after the last one paired,
     // wrapping around.
     let compatible = |a: &XmlItem, b: &XmlItem| match (a, b) {
@@ -1486,7 +1646,7 @@ fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &
         }
     }
     for (i, j) in pairs {
-        let (ep, ap) = (child_path(expected, expected_path, i), child_path(actual, actual_path, j));
+        let (ep, ap) = (XmlPath::Child(expected_path, expected, i), XmlPath::Child(actual_path, actual, j));
         let difference = match (&expected.items[i], &actual.items[j]) {
             (XmlItem::Element(e), XmlItem::Element(a)) => xml_element_difference(e, a, &ep, &ap),
             (XmlItem::Text(e), XmlItem::Text(a)) if e != a => match xml_placeholder(e, Some(a)) {
@@ -1527,7 +1687,7 @@ fn xml_element_difference(expected: &XmlNode, actual: &XmlNode, expected_path: &
         break Some(i);
     };
     first.map(|i| {
-        let path = child_path(expected, expected_path, i);
+        let path = XmlPath::Child(expected_path, expected, i);
         let (name, node) = match &expected.items[i] {
             XmlItem::Element(e) => (xml_qname(e), xml_short(e)),
             XmlItem::Text(t) => ("#text".to_string(), format!("<{} ...>{t}</{}>", expected.name.1, expected.name.1)),
@@ -1821,7 +1981,13 @@ thread_local! {
 /// thread holds at most one body below it, which the event log holds too while it keeps the request.
 fn json_body_once(request: &HttpRequest) -> std::rc::Rc<JsonBody> {
     if request.body.len() >= crate::blocking::LARGE_BODY {
-        return std::rc::Rc::new(read_json_body(request));
+        // read once while a [`LargeBodyMemo`] is held, else each time
+        if let Some(Some(json)) = with_body_memo(request, |m| m.json.clone()) {
+            return json;
+        }
+        let json = std::rc::Rc::new(read_json_body(request));
+        with_body_memo(request, |m| m.json = Some(json.clone()));
+        return json;
     }
     let content_type = request.headers.content_type();
     let remembered = READ_BODY.with_borrow_mut(|read| {
@@ -1857,6 +2023,30 @@ struct SchemaMemo {
     kind: request::BodyKind,
     /// Per schema (its address: the expectations that hold the schemas outlive the request's matching).
     entries: Vec<(*const Value, Memoised)>,
+    /// Per body matcher (its address, as the schemas'), for the kinds [`BodyMatcher::memoised`] names.
+    matchers: Vec<(*const BodyMatcher, MatcherMemo)>,
+    /// The body read as JSON ([`json_body_once`]).
+    json: Option<std::rc::Rc<JsonBody>>,
+}
+
+/// One body matcher's results against the memo's body: each a pure function of the matcher and the body, which an
+/// unmatched request's scan, log entries, because, closest match and hint ask for again and again.
+#[derive(Default)]
+struct MatcherMemo {
+    /// [`BodyMatcher::matches_positive`], by its `ci`.
+    positive: [Option<bool>; 2],
+    /// [`BodyMatcher::difference_as`], by its `not`.
+    difference: [Option<Option<super::Difference>>; 2],
+    /// [`BodyMatcher::recorded_differences_as`], by its `not`.
+    recorded: [Option<Vec<String>>; 2],
+    /// [`xpath_evaluate`] of an `XPATH` matcher's expression over the body.
+    xpath: Option<Option<bool>>,
+    /// [`BodyMatcher::xpath_parse_error_once`].
+    parse_error: Option<Option<String>>,
+    /// [`BodyMatcher::xml_compared`].
+    xml: Option<Option<Option<String>>>,
+    /// [`BodyMatcher::xsd_once`].
+    xsd: Option<Option<String>>,
 }
 
 /// One schema's results against the memo's body.
@@ -1885,7 +2075,21 @@ pub(crate) fn schema_validations() -> usize {
     SCHEMA_VALIDATIONS.with(std::cell::Cell::get)
 }
 
-/// While held, the `JSON_SCHEMA` body matchers remember what they work out about a body of
+#[cfg(test)]
+thread_local! {
+    /// How many times an `XPATH` body matcher has evaluated its expression over a body on this thread.
+    static XPATH_EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many times an `XML` body matcher has compared a body with its document on this thread.
+    static XML_COMPARISONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times the `XPATH` and the `XML` body matchers have evaluated a body on this thread.
+#[cfg(test)]
+pub(crate) fn xml_evaluations() -> (usize, usize) {
+    (XPATH_EVALUATIONS.with(std::cell::Cell::get), XML_COMPARISONS.with(std::cell::Cell::get))
+}
+
+/// While held, the body matchers remember what they work out about a body of
 /// [`crate::blocking::LARGE_BODY`] or more ([`SchemaMemo`]); dropping it forgets it. Taken for one request's matching
 /// and logging, on the thread that runs them: it is neither `Send` nor held across an `await`. Nested, only the
 /// outermost one counts.
@@ -1923,6 +2127,37 @@ impl Drop for LargeBodyMemo {
 /// `f` on what the memo holds for `schema` against `request`'s body, when a [`LargeBodyMemo`] is held and the body is
 /// large; a memo of another body starts again with this one. `None` when nothing is remembered for this body.
 fn with_memo<R>(request: &HttpRequest, schema: &Value, f: impl FnOnce(&mut Memoised) -> R) -> Option<R> {
+    with_body_memo(request, |memo| {
+        let key: *const Value = schema;
+        let at = match memo.entries.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                memo.entries.push((key, Memoised::default()));
+                memo.entries.len() - 1
+            }
+        };
+        f(&mut memo.entries[at].1)
+    })
+}
+
+/// `f` on what the memo holds for `matcher` against `request`'s body, as [`with_memo`] for a schema.
+fn with_matcher_memo<R>(request: &HttpRequest, matcher: &BodyMatcher, f: impl FnOnce(&mut MatcherMemo) -> R) -> Option<R> {
+    with_body_memo(request, |memo| {
+        let key: *const BodyMatcher = matcher;
+        let at = match memo.matchers.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                memo.matchers.push((key, MatcherMemo::default()));
+                memo.matchers.len() - 1
+            }
+        };
+        f(&mut memo.matchers[at].1)
+    })
+}
+
+/// `f` on the memo of `request`'s body, when a [`LargeBodyMemo`] is held and the body is large; a memo of another body
+/// starts again with this one.
+fn with_body_memo<R>(request: &HttpRequest, f: impl FnOnce(&mut SchemaMemo) -> R) -> Option<R> {
     if request.body.len() < crate::blocking::LARGE_BODY {
         return None;
     }
@@ -1941,18 +2176,11 @@ fn with_memo<R>(request: &HttpRequest, schema: &Value, f: impl FnOnce(&mut Memoi
                 content_type: content_type.map(str::to_string),
                 kind: request.body_kind,
                 entries: Vec::new(),
+                matchers: Vec::new(),
+                json: None,
             });
         }
-        let memo = memo.as_mut().expect("set above");
-        let key: *const Value = schema;
-        let at = match memo.entries.iter().position(|(k, _)| *k == key) {
-            Some(at) => at,
-            None => {
-                memo.entries.push((key, Memoised::default()));
-                memo.entries.len() - 1
-            }
-        };
-        Some(f(&mut memo.entries[at].1))
+        Some(f(memo.as_mut().expect("set above")))
     })
 }
 
