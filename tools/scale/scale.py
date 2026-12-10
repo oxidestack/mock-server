@@ -1745,7 +1745,23 @@ def with_losses(agree, losses):
     return f"{agree}, java dropped log events ({', '.join(losses)})"
 
 
-def compare(mode, a, b):
+DIGITS = re.compile(r"\d+")
+
+
+def blur_requests(v):
+    """An `explainUnmatched` answer with the identity of its requests blurred (every number in it), so that two
+    answers agree when they explain the same number of requests, each against the same expectations, whichever
+    requests the logs happened to keep."""
+    if isinstance(v, dict):
+        return {k: blur_requests(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [blur_requests(x) for x in v]
+    if isinstance(v, str):
+        return DIGITS.sub("#", v)
+    return v
+
+
+def compare(mode, a, b, losses=()):
     if a["status"] != b["status"]:
         return f"status {a['status']}/{b['status']}"
     if mode == "status" or a["status"] in ("TIMEOUT", "ERROR", "SKIP", "FAIL"):
@@ -1763,7 +1779,14 @@ def compare(mode, a, b):
             return "yes"
         common = sum((ca & cb).values())
         return f"{common}/{max(len(na), len(nb))} same ({len(na)} vs {len(nb)})"
-    return "yes" if canon(na) == canon(nb) else f"differs {len(ba)}/{len(bb)} B"
+    if canon(na) == canon(nb):
+        return "yes"
+    # Which requests `explainUnmatched` explains are the newest the log kept: after dropped log events, not the
+    # requests ours kept.
+    if losses and isinstance(na, dict) and isinstance(nb, dict) and "unmatchedRequests" in na \
+            and canon(blur_requests(na)) == canon(blur_requests(nb)):
+        return "yes"
+    return f"differs {len(ba)}/{len(bb)} B"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1846,7 +1869,8 @@ def run_case(case_name, sock):
     res["agree"] = []
     for i, s in enumerate(measured):
         if res["java"] and res["rs"]:
-            res["agree"].append(with_losses(compare(s.compare, res["java"]["steps"][i], res["rs"]["steps"][i]),
+            res["agree"].append(with_losses(compare(s.compare, res["java"]["steps"][i], res["rs"]["steps"][i],
+                                    res["java"].get("log_losses")),
                                             res["java"].get("log_losses")))
         else:
             res["agree"].append("-")

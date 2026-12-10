@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -29,6 +30,26 @@ class Agreement(unittest.TestCase):
         self.assertEqual(scale.with_losses("yes", ["ring full"]), "yes")
         self.assertEqual(scale.with_losses("-", ["ring full"]), "-")
         self.assertEqual(scale.with_losses("status 406/202", []), "status 406/202")
+
+
+class ExplainUnmatchedAfterLosses(unittest.TestCase):
+    @staticmethod
+    def answer(paths):
+        return json.dumps({"unmatchedRequestCount": len(paths), "unmatchedRequests": [
+            {"method": "GET", "path": p, "timestamp": "2026-12-09 10:00:00.001",
+             "closestExpectations": [{"differences": {"path": f"{p} does not match /api/x"}}]} for p in paths]}).encode()
+
+    def test_other_requests_kept_by_a_lossy_log_agree(self):
+        a = {"status": 200, "_body": self.answer(["/api/resource1/10", "/api/resource2/11"])}
+        b = {"status": 200, "_body": self.answer(["/api/resource1/10", "/api/resource3/12"])}
+        self.assertEqual(scale.compare("body", a, b, ["ring full"]), "yes")
+
+    def test_without_a_loss_or_with_another_count_they_differ(self):
+        a = {"status": 200, "_body": self.answer(["/api/resource1/10", "/api/resource2/11"])}
+        b = {"status": 200, "_body": self.answer(["/api/resource1/10", "/api/resource3/12"])}
+        self.assertTrue(scale.compare("body", a, b).startswith("differs"))
+        c = {"status": 200, "_body": self.answer(["/api/resource1/10"])}
+        self.assertTrue(scale.compare("body", a, c, ["ring full"]).startswith("differs"))
 
 
 if __name__ == "__main__":
