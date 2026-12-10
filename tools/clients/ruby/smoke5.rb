@@ -34,8 +34,8 @@ verify_api.verify_put(
   )
 )
 control.clear_put(MockServer::HttpRequest.new(path: '/smoke/ruby'))
-status, = get(host, port, '/smoke/ruby')
-raise "cleared expectation: #{status}" unless status == 404
+status, body = get(host, port, '/smoke/ruby')
+raise "cleared expectation: #{status}" if status == 200 && body == 'world'
 
 control.reset_put
 puts 'ruby client: ok'

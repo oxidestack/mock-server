@@ -26,7 +26,7 @@ client.when(HttpRequest.request("/smoke/python").with_method("GET")).respond(
 assert get("/smoke/python") == (200, "world"), "matching request"
 client.verify(HttpRequest.request("/smoke/python"), VerificationTimes.exactly(1))
 client.clear(HttpRequest.request("/smoke/python"))
-assert get("/smoke/python")[0] == 404, "cleared expectation"
+assert get("/smoke/python") != (200, "world"), "cleared expectation"
 client.reset()
 client.close()
 print("python client: ok")

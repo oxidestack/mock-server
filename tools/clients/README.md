@@ -8,7 +8,8 @@ client into a temporary directory and runs it against the server `MS_HOST:MS_POR
 2. create an expectation for `GET /smoke/<client>` answering `200` and `world`;
 3. send that request with the language's own HTTP client and check the answer;
 4. verify the request was received exactly once;
-5. clear the expectation and check the request is now answered `404`;
+5. clear the expectation and check the request is no longer answered `world` (it is answered `404`, or `502` where
+   the server proxies it to its own `Host`);
 6. reset.
 
 The Java scenarios (`java/`, one Maven project, variants `client`, `tc1`, `tc2` and `mstc`) start the container

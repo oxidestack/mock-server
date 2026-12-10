@@ -29,7 +29,7 @@ final class Scenario {
         client.verify(request().withPath(path), VerificationTimes.exactly(1));
         client.clear(request().withPath(path));
         HttpResponse<String> gone = get(http, host, port, path);
-        check(gone.statusCode() == 404, "cleared expectation: " + gone.statusCode());
+        check(!(gone.statusCode() == 200 && "world".equals(gone.body())), "cleared expectation: " + gone.statusCode());
         client.reset();
         System.out.println(name + ": ok");
     }

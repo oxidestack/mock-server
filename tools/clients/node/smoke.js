@@ -31,7 +31,7 @@ function get(path) {
   await client.verify({ method: 'GET', path: '/smoke/node' }, 1, 1);
   await client.clear({ path: '/smoke/node' });
   const gone = await get('/smoke/node');
-  assert.strictEqual(gone.status, 404);
+  assert.ok(!(gone.status === 200 && gone.body === 'world'), `cleared expectation: ${gone.status}`);
   await client.reset();
   console.log('node client: ok');
 })().then(

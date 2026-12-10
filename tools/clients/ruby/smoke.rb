@@ -11,7 +11,7 @@ def get(host, port, path)
   [res.code.to_i, res.body]
 end
 
-client = MockServer::MockServerClient.new(host, port)
+client = MockServer::Client.new(host, port)
 client.reset
 client.when(MockServer::HttpRequest.request(path: '/smoke/ruby').with_method('GET')).respond(
   MockServer::HttpResponse.response(body: 'world', status_code: 200)
@@ -22,8 +22,8 @@ raise "matching request: #{status} #{body.inspect}" unless status == 200 && body
 client.verify(MockServer::HttpRequest.request(path: '/smoke/ruby'),
               times: MockServer::VerificationTimes.exactly(1))
 client.clear(MockServer::HttpRequest.request(path: '/smoke/ruby'))
-status, = get(host, port, '/smoke/ruby')
-raise "cleared expectation: #{status}" unless status == 404
+status, body = get(host, port, '/smoke/ruby')
+raise "cleared expectation: #{status}" if status == 200 && body == 'world'
 
 client.reset
 puts 'ruby client: ok'

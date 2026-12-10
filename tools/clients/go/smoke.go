@@ -52,8 +52,8 @@ func run() error {
 	if err := client.Clear(mockserver.Request().Path("/smoke/go"), mockserver.ClearAll); err != nil {
 		return fmt.Errorf("clear: %w", err)
 	}
-	status, _, err = get(host, port, "/smoke/go")
-	if err != nil || status != 404 {
+	status, body, err = get(host, port, "/smoke/go")
+	if err != nil || (status == 200 && body == "world") {
 		return fmt.Errorf("cleared expectation: %d %v", status, err)
 	}
 	if err := client.Reset(); err != nil {

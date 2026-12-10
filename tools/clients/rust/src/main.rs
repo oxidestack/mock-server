@@ -29,7 +29,7 @@ fn main() {
         .verify(HttpRequest::new().path("/smoke/rust"), VerificationTimes::exactly(1))
         .unwrap();
     client.clear(Some(&HttpRequest::new().path("/smoke/rust")), None).unwrap();
-    assert_eq!(get(&host, port, "/smoke/rust").0, 404, "cleared expectation");
+    assert_ne!(get(&host, port, "/smoke/rust"), (200, "world".to_string()), "cleared expectation");
     client.reset().unwrap();
     println!("rust client: ok");
 }

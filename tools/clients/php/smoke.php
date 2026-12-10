@@ -28,8 +28,8 @@ if ($status !== 200 || $body !== 'world') {
 }
 $client->verify(HttpRequest::request()->path('/smoke/php'), VerificationTimes::exactly(1));
 $client->clear(HttpRequest::request()->path('/smoke/php'));
-[$status] = get($host, $port, '/smoke/php');
-if ($status !== 404) {
+[$status, $body] = get($host, $port, '/smoke/php');
+if ($status === 200 && $body === 'world') {
     throw new RuntimeException("cleared expectation: $status");
 }
 $client->reset();
