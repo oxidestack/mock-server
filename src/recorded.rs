@@ -2638,12 +2638,20 @@ fn received_text_into(out: &mut String, scratch: &mut String, logged: &crate::lo
 /// A request as log lines print it (`received request`, `request … didn't match`, …): the ordered form with the
 /// body as its bare value — JSON as JSON, text as a string, binary as its base64.
 pub fn logged(request: &HttpRequest) -> Value {
+    #[cfg(test)]
+    LOGGED_BUILDS.with(|n| n.set(n.get() + 1));
     let mut logged = bare_body(ordered_with(request, BodyForm::Logged));
     // The log's request printer leaves out the wire bytes of a decoded body (oracle, scenario request_decoding_codings).
     if let Some(o) = logged.as_object_mut() {
         o.remove("originalBody");
     }
     logged
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has built a request's [`logged`] form (the work-counting tests read it).
+    pub static LOGGED_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A forwarded response (as `REQUEST_RESPONSES` shows it) as log lines print it: its body bare, as [`logged`] does.

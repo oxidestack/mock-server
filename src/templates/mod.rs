@@ -643,10 +643,17 @@ pub fn execute(state: &State, instance: &VelocityEngine, template: &Template, re
             Ok(v) => crate::recorded::Arg::with_text(v.clone(), serde_json::to_string(v).unwrap_or_default()),
             Err(_) => text.clone().into(),
         };
-        let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::TemplateGenerated, "generated output:{}from template:{}for request:{}")
-            .args([argument, source.clone().into(), crate::recorded::logged(request).into()]);
+        // the request is quoted as its logged form rendered when read, not parsed into a tree here: a body may be
+        // megabytes of JSON
+        let shown = crate::recorded::LoggedRequest::shared(std::sync::Arc::new(request.clone()));
+        let mut entry = crate::recorded::LogEntry::new(crate::recorded::Kind::TemplateGenerated, "generated output:{}from template:{}for request:{}")
+            .args([argument, source.clone().into(), shown.arg()]);
+        // attached as the same logged form (a request whose credentials the log masks is attached masked by the log)
+        if !crate::credential_redaction::masked_for_log(&shown.request) {
+            entry = entry.request_logged(request, &shown);
+        }
         crate::log::entry_as(state, crate::recorded::Level::Info, &entry);
-        state.log.message_about(entry, crate::recorded::Subject::Request(std::sync::Arc::new(request.clone())));
+        state.log.message_about(entry, crate::recorded::Subject::Request(shown.request));
     }
     let generated = match generated {
         Ok(v) => v,

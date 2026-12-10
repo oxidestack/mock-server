@@ -215,14 +215,15 @@ pub struct RequestObject {
     /// What `getHeaders()` returns: `headers` itself, or the [`HeaderMap`] over it.
     headers_value: JValue,
     cookies: JMap,
-    body: String,
+    /// `BodyDTO.toString(body)`, shared by every `getBody()`: the body may be megabytes.
+    body: Arc<str>,
     secure: Option<bool>,
     local_address: Option<String>,
     remote_address: Option<String>,
     keep_alive: Option<bool>,
-    json_rpc_id: Option<String>,
-    json_rpc_raw_id: Option<String>,
-    json_rpc_method: Option<String>,
+    /// `extractJsonRpcFields`, read from the body when first asked for: reading it parses the whole body, which a
+    /// template that never asks need not pay for.
+    json_rpc: OnceLock<JsonRpc>,
     /// `clientCertificateChain`: a list of [`CertificateObject`], `null` when the client sent none.
     client_certificate_chain: JValue,
     /// `getId()`: the log correlation id.
@@ -587,7 +588,6 @@ impl RequestObject {
             (map.clone(), JValue::Map(map))
         };
         let body = DecodedBody::decode(&request.body, request.first_header("content-type"));
-        let (json_rpc_id, json_rpc_raw_id, json_rpc_method) = json_rpc(body.as_ref());
         RequestObject {
             method: request.method.clone(),
             path: request.path.clone(),
@@ -598,14 +598,12 @@ impl RequestObject {
             headers,
             headers_value,
             cookies: JMap::from_entries(MapKind::Hash, request.cookies.iter().map(|(k, v)| (JValue::str(k.as_str()), JValue::str(v.as_str())))),
-            body: body.map(|b| b.template_string()).unwrap_or_default(),
+            body: body.map_or_else(|| Arc::from(""), |b| Arc::from(b.into_template_string())),
             secure: Some(request.secure),
             local_address: Some(request.local_address.to_string()).filter(|a| !a.is_empty()),
             remote_address: Some(request.remote_address.to_string()).filter(|a| !a.is_empty()),
             keep_alive: request.keep_alive_flag(),
-            json_rpc_id,
-            json_rpc_raw_id,
-            json_rpc_method,
+            json_rpc: OnceLock::new(),
             client_certificate_chain: if request.client_certificates.is_empty() {
                 JValue::Null
             } else {
@@ -636,14 +634,14 @@ impl RequestObject {
     /// The bean properties, alphabetically, as `ObjectWithJsonToString.toString()` serialises them.
     fn properties(&self) -> Vec<(&'static str, JValue)> {
         vec![
-            ("body", JValue::str(self.body.as_str())),
-            ("bodyAsString", JValue::str(self.body.as_str())),
+            ("body", JValue::Str(self.body.clone())),
+            ("bodyAsString", JValue::Str(self.body.clone())),
             ("clientCertificateChain", self.client_certificate_chain.clone()),
             ("cookies", JValue::Map(self.cookies.clone())),
             ("headers", JValue::Map(self.headers.clone())),
-            ("jsonRpcId", opt_str(&self.json_rpc_id)),
-            ("jsonRpcMethod", opt_str(&self.json_rpc_method)),
-            ("jsonRpcRawId", opt_str(&self.json_rpc_raw_id)),
+            ("jsonRpcId", opt_str(&self.json_rpc().id)),
+            ("jsonRpcMethod", opt_str(&self.json_rpc().method)),
+            ("jsonRpcRawId", opt_str(&self.json_rpc().raw_id)),
             ("keepAlive", opt_bool(self.keep_alive)),
             ("localAddress", opt_str(&self.local_address)),
             ("method", JValue::str(self.method.as_str())),
@@ -659,17 +657,39 @@ impl RequestObject {
     }
 }
 
-/// `extractJsonRpcFields`: id (text or JSON), raw id (JSON, `null` for a notification) and method.
-fn json_rpc(body: Option<&DecodedBody>) -> (Option<String>, Option<String>, Option<String>) {
-    let Some(text) = body.map(DecodedBody::template_string) else { return (None, None, None) };
+/// `extractJsonRpcFields`' id (text or JSON), raw id (JSON, `null` for a notification) and method.
+#[derive(Default)]
+struct JsonRpc {
+    id: Option<String>,
+    raw_id: Option<String>,
+    method: Option<String>,
+}
+
+impl RequestObject {
+    /// The JSON-RPC fields, read on first use.
+    fn json_rpc(&self) -> &JsonRpc {
+        self.json_rpc.get_or_init(|| json_rpc(&self.body))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many bodies this thread has read for JSON-RPC fields (the work-counting tests read it).
+    static JSON_RPC_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `extractJsonRpcFields` over the body's template text (a binary body's base64 never starts with `{`).
+fn json_rpc(text: &str) -> JsonRpc {
+    #[cfg(test)]
+    JSON_RPC_READS.with(|n| n.set(n.get() + 1));
     if !text.trim().starts_with('{') {
-        return (None, None, None);
+        return JsonRpc::default();
     }
-    let Ok(Value::Object(root)) = crate::json::parse_lenient(text.as_bytes()) else { return (None, None, None) };
+    let Ok(Value::Object(root)) = crate::json::parse_lenient(text.as_bytes()) else { return JsonRpc::default() };
     if !(root.contains_key("jsonrpc") && root.contains_key("method")) {
-        return (None, None, None);
+        return JsonRpc::default();
     }
-    let (id, raw) = match root.get("id") {
+    let (id, raw_id) = match root.get("id") {
         Some(Value::String(s)) => (Some(s.clone()), Some(serde_json::to_string(s).unwrap_or_default())),
         Some(other) => (Some(other.to_string()), Some(other.to_string())),
         None => (None, Some("null".to_string())),
@@ -679,7 +699,7 @@ fn json_rpc(body: Option<&DecodedBody>) -> (Option<String>, Option<String>, Opti
         Value::Null => "null".to_string(),
         other => other.to_string(),
     });
-    (id, raw, method)
+    JsonRpc { id, raw_id, method }
 }
 
 impl JObject for RequestObject {
@@ -700,16 +720,16 @@ impl JObject for RequestObject {
             "getQueryStringParameters" => ok(JValue::Map(self.query.clone())),
             "getHeaders" => ok(self.headers_value.clone()),
             "getCookies" => ok(JValue::Map(self.cookies.clone())),
-            "getBody" | "getBodyAsString" => ok(JValue::str(self.body.as_str())),
+            "getBody" | "getBodyAsString" => ok(JValue::Str(self.body.clone())),
             "getSecure" => ok(opt_bool(self.secure)),
             "getClientCertificateChain" => ok(self.client_certificate_chain.clone()),
             "getNot" => ok(JValue::Null),
             "getLocalAddress" => ok(opt_str(&self.local_address)),
             "getRemoteAddress" => ok(opt_str(&self.remote_address)),
             "getKeepAlive" => ok(opt_bool(self.keep_alive)),
-            "getJsonRpcId" => ok(opt_str(&self.json_rpc_id)),
-            "getJsonRpcRawId" => ok(opt_str(&self.json_rpc_raw_id)),
-            "getJsonRpcMethod" => ok(opt_str(&self.json_rpc_method)),
+            "getJsonRpcId" => ok(opt_str(&self.json_rpc().id)),
+            "getJsonRpcRawId" => ok(opt_str(&self.json_rpc().raw_id)),
+            "getJsonRpcMethod" => ok(opt_str(&self.json_rpc().method)),
             "isNot" => ok(JValue::Bool(false)),
             "getId" => ok(opt_str(&self.id)),
             "getScheme" => ok(JValue::str(self.scheme())),
@@ -831,4 +851,58 @@ fn put_all_into_hash_map(entries: &[(String, String)]) -> JMap {
     let mut ordered: Vec<(usize, usize)> = entries.iter().enumerate().map(|(i, (k, _))| (bucket(k), i)).collect();
     ordered.sort();
     JMap::from_entries(MapKind::Linked, ordered.into_iter().map(|(_, i)| (JValue::str(entries[i].0.as_str()), JValue::str(entries[i].1.as_str()))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn json_request(body: &str) -> HttpRequest {
+        let mut request = HttpRequest { method: "POST".into(), path: "/tpl".into(), body: bytes::Bytes::copy_from_slice(body.as_bytes()), ..HttpRequest::default() };
+        request.headers.push(("content-type".into(), vec!["application/json".into()]));
+        request
+    }
+
+    fn get(object: &JValue, name: &str) -> JValue {
+        let JValue::Object(o) = object else { panic!("not an object") };
+        o.invoke(name, &[]).expect("a getter").expect("no exception").expect("a value")
+    }
+
+    /// The JSON-RPC fields are read from the body only when a template asks for one, once however often it asks, and
+    /// `getBody()` shares the one text rather than copying the body.
+    #[test]
+    fn body_is_read_for_json_rpc_only_when_asked_and_once() {
+        let reads = || JSON_RPC_READS.with(std::cell::Cell::get);
+        let request = json_request(r#"{"jsonrpc": "2.0", "method": "sum", "id": 7}"#);
+        let object = RequestObject::velocity_value(&request, &PathMatch::default());
+        let before = reads();
+        let (JValue::Str(a), JValue::Str(b)) = (get(&object, "getBody"), get(&object, "getBodyAsString")) else { panic!("not strings") };
+        assert!(Arc::ptr_eq(&a, &b), "every getBody() shares one text");
+        assert_eq!(reads(), before, "reading the body parses no JSON-RPC fields");
+        assert_eq!(get(&object, "getJsonRpcMethod").to_java_string(), "sum");
+        assert_eq!(get(&object, "getJsonRpcId").to_java_string(), "7");
+        assert_eq!(get(&object, "getJsonRpcRawId").to_java_string(), "7");
+        assert!(get(&object, "toString").to_java_string().contains("\"jsonRpcMethod\" : \"sum\""));
+        assert_eq!(reads(), before + 1, "the fields are read once");
+
+        let plain = RequestObject::velocity_value(&json_request(r#"{"a": 1}"#), &PathMatch::default());
+        assert!(matches!(get(&plain, "getJsonRpcId"), JValue::Null));
+        assert!(matches!(get(&RequestObject::value(&HttpRequest::default(), &PathMatch::default()), "getBody"), JValue::Str(s) if s.is_empty()));
+    }
+
+    /// A render over a JSON body logs its `generated output` entry without parsing the body into the request's logged
+    /// form, and the template, not reading the JSON-RPC fields, parses nothing for them.
+    #[test]
+    fn a_render_parses_the_body_for_nothing_it_does_not_read() {
+        let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+        assert!(state.info_enabled());
+        let template = super::super::Template::compile(&serde_json::json!({"templateType": "VELOCITY", "template": r#"{"statusCode": 200, "body": "$request.body.length()"}"#}));
+        let body = format!(r#"{{"items": [{}]}}"#, vec![r#"{"a": 1.5}"#; 1000].join(","));
+        let request = json_request(&body);
+        let (builds, reads) = (crate::recorded::LOGGED_BUILDS.with(std::cell::Cell::get), JSON_RPC_READS.with(std::cell::Cell::get));
+        let generated = super::super::execute(&state, &state.velocity_engines.response, &template, &request, &PathMatch::default(), None, super::super::Role::Response).unwrap_or_else(|_| panic!("not rendered"));
+        assert_eq!(generated["body"], serde_json::Value::String(body.len().to_string()));
+        assert_eq!(crate::recorded::LOGGED_BUILDS.with(std::cell::Cell::get), builds, "the request's logged form is built when the log is read");
+        assert_eq!(JSON_RPC_READS.with(std::cell::Cell::get), reads);
+    }
 }

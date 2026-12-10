@@ -16,7 +16,7 @@ pub fn body_text(request: &HttpRequest) -> Option<String> {
             let charset = MediaType::parse(request.first_header("content-type")).charset_or_default().map(str::to_string);
             String::from_utf8_lossy(&crate::canonical::encode(&s, charset.map(|c| format!("text/plain; charset={c}")).as_deref())).into_owned()
         }
-        other => other.template_string(),
+        other => other.into_template_string(),
     })
 }
 

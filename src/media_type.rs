@@ -696,10 +696,11 @@ impl DecodedBody {
         })
     }
 
-    /// `BodyDTO.toString(body)` (what templates see as `request.body`): the text, or base64 of binary bodies.
-    pub fn template_string(&self) -> String {
+    /// `BodyDTO.toString(body)` (what templates see as `request.body`): the text, or base64 of binary bodies, taking
+    /// the text rather than copying it.
+    pub fn into_template_string(self) -> String {
         match self {
-            DecodedBody::Json(s) | DecodedBody::Xml(s) | DecodedBody::String(s) => s.clone(),
+            DecodedBody::Json(s) | DecodedBody::Xml(s) | DecodedBody::String(s) => s,
             DecodedBody::Binary(b) => base64::engine::general_purpose::STANDARD.encode(b),
         }
     }
