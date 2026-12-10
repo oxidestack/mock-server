@@ -25,7 +25,7 @@ flowchart LR
 Both extensions can start a server for you, and by default start one that is not this server: their Docker command
 runs another image, and their no-Docker command downloads a Java bundle. Choose one of two ways instead:
 
-- **Let the extension run this image.** Set its **Docker image** setting to `quay.io/oxidestack/mock-server:9.2.0`
+- **Let the extension run this image.** Set its **Docker image** setting to `quay.io/oxidestack/mock-server:9.2.1`
   and use its *Start (Docker)* command. Docker must be installed.
 - **Start the server yourself** ([Running the server](running.md)), with the image or the binary, and set the
   extension's **Port** to the port it listens on, `1080` by default. The extension's other commands then act on it.
@@ -127,7 +127,7 @@ Settings, under **Settings > Extensions**:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `mockserver.dockerImage` | empty: the extension's own default image | the image *Start (Docker)* runs; set it to `quay.io/oxidestack/mock-server:9.2.0` |
+| `mockserver.dockerImage` | empty: the extension's own default image | the image *Start (Docker)* runs; set it to `quay.io/oxidestack/mock-server:9.2.1` |
 | `mockserver.containerName` | `mockserver-vscode` | the name of the container it starts |
 | `mockserver.port` | `1080` | the host port of the server: the one it starts, or the one you started |
 | `mockserver.traceUrlTemplate` | empty | a trace backend's URL with `{traceId}`, such as `http://localhost:16686/trace/{traceId}` |
@@ -147,6 +147,6 @@ shows whether the server answers, holds a **Port** field, and has a button for e
 | WASM | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* |
 | Advanced | *Run Contract Test*, *Chaos Experiment* |
 
-Settings, under **Settings > Tools**: **Docker image** (set it to `quay.io/oxidestack/mock-server:9.2.0`),
+Settings, under **Settings > Tools**: **Docker image** (set it to `quay.io/oxidestack/mock-server:9.2.1`),
 **Container name**, **Port** (`1080`, also editable in the tool window) and the **Binary bundle path** of the Java
 bundle, which this server does not use.

@@ -17,7 +17,7 @@
 
 ```sh
 docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
-  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/init/expectations.json quay.io/oxidestack/mock-server:9.2.0
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/init/expectations.json quay.io/oxidestack/mock-server:9.2.1
 ```
 
 ## 健康检查

@@ -23,7 +23,7 @@ Start the server with load generation turned on. Registering a scenario is alway
 `403 Forbidden` until `loadGenerationEnabled` is `true`:
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
 ```
 
 Give the inventory service its answer, so that the load has something to hit:

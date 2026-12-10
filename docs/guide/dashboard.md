@@ -30,7 +30,7 @@ Every image of the server carries the dashboard. Start one and open `http://loca
 browser:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 The `ui` command starts the server and opens the dashboard in the desktop's default browser; it prints the address
@@ -79,7 +79,7 @@ For a team's shared server at `mocks.corp.example`, add the private suffix the n
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_TRUSTED_HOST_SUFFIXES=corp.example \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 A public suffix (`com`, `co.uk`) is refused with a warning at start-up: anyone can register a name under it. Listing
@@ -773,7 +773,7 @@ reach the control plane can turn it off before making a change:
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_AUDIT_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 **Also record reads** (`controlPlaneAuditReads`, changeable while the server runs) records reads of the control plane

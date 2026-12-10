@@ -70,7 +70,7 @@ To measure a real agent instead, run it through the server with your own provide
 quick way to get a real session; it calls the provider, costs money and differs each time:
 
 ```sh nocheck
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1 --proxy-setup
 curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
 HTTPS_PROXY=http://localhost:1080 NODE_EXTRA_CA_CERTS=$PWD/mock-server-ca.pem \
   ANTHROPIC_API_KEY=... opencode run "Which files in this repository define HTTP handlers?"

@@ -80,7 +80,7 @@ spec:
     - name: checkout
       image: checkout:1.4.0
     - name: mock-server
-      image: quay.io/oxidestack/mock-server:9.2.0
+      image: quay.io/oxidestack/mock-server:9.2.1
       env:
         - name: MOCKSERVER_TRANSPARENT_PROXY_ENABLED
           value: "true"
@@ -131,7 +131,7 @@ It is configured by its environment:
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `MOCKSERVER_IMAGE` | none useful: always set it | the sidecar's image, `quay.io/oxidestack/mock-server:9.2.0` |
+| `MOCKSERVER_IMAGE` | none useful: always set it | the sidecar's image, `quay.io/oxidestack/mock-server:9.2.1` |
 | `IPTABLES_IMAGE` | `alpine:3.19` | the init container's image |
 | `MOCKSERVER_PORT` | `1080` | the sidecar's port, and the redirect target |
 | `REDIRECT_PORTS` | `80,443` | the ports redirected to the sidecar |

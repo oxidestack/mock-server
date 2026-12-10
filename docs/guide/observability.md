@@ -20,7 +20,7 @@ Start the server with [`metricsEnabled`](configuration.md#enable-metrics) and sc
 answers in Prometheus text format (and `404` while metrics are off):
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
 ```
 
 After a request for the inventory service's item 42, the request counters show it:
@@ -234,7 +234,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OTEL_METRICS_ENABLED=true \
   -e MOCKSERVER_OTEL_TRACES_ENABLED=true \
   -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 - [`otelEndpoint`](configuration.md#opentelemetry-metrics-genai-spans-and-trace-context) is the collector's base URL;

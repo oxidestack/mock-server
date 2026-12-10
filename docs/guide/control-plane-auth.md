@@ -50,7 +50,7 @@ docker run --rm -p 1080:1080 \
   -e 'MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers' \
   -e MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true \
   -e MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 The server takes Basic credentials over HTTPS only, which it serves on the same port as HTTP. Create an expectation
@@ -212,7 +212,7 @@ docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_ISSUER=https://login.example.com \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_AUDIENCE=mock-server \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_REQUIRED_SCOPES=mocks \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 A caller then sends `Authorization: Bearer <token>`. The server checks the token's signature, issuer, audience,

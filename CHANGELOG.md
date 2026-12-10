@@ -12,6 +12,46 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
+## [9.2.1] - 2026-12-10
+
+A patch release for large inputs: big OpenAPI specs, long request logs, many expectations and multi-megabyte bodies no longer
+run the server out of memory or time, and each such case is now faster than MockServer 9.2.0. It also brings our own dashboard.
+
+### Features
+
+- The dashboard is our own: every function of MockServer's dashboard, in English, Russian, Chinese and Spanish, following the system's light or dark theme by default, with views MockServer's lacks (Scenarios, gRPC, Async, Metrics, Cluster, SLO, Breakpoints, Chaos, Drift, Verify, Contract, Traffic, Trace, Performance, Audit, MCP Health, LLM Optimise, Library) and a mock form that edits every matcher and action. Its live feed and REST calls are unchanged. (dashboard, 60e4c1f)
+
+### Bug fixes
+
+- Importing a large OpenAPI spec no longer hangs the server: a spec is parsed once, not once per operation, and the dashboard no longer parses specs again on every update. (openapi, c4b51ee)
+- An expectation built from a very large OpenAPI spec, such as Stripe's, no longer crashes the server; a spec nested too deep is refused with an error instead of overflowing the stack. (openapi, ad1a8fa)
+- Importing a large OpenAPI spec with PUT /mockserver/openapi, or creating expectations that name one, no longer runs the server out of memory: the spec is held once for all of its expectations. (openapi, 90cd538)
+- A retrieve of active expectations too large to build in memory now answers 500 with the same advice MockServer gives, instead of the generic "unexpected error processing request" message. (control, 7ce59df)
+- The server is built with serde_json 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650; neither affected it. (deps, bc86a73)
+- An AsyncAPI import whose message payload refers to a schema that does not exist now reports it in MockServer's words. (asyncapi, 8413175)
+- With matchersFailFast set to false, the "didn't match" log entry lists every field of the expectation. A log cleared while INFO is enabled keeps its cleared entries' places until they are evicted, as MockServer does. (state, 3b75885)
+- The dashboard opens after a large OpenAPI import without running out of memory: its first frame after a 350-operation spec peaks at about 340 MiB instead of passing 4 GB. (dashboard, 29ae814)
+
+### Performance
+
+- Creating, updating and clearing tens of thousands of expectations is much faster: the cost of each change no longer grows with the number of expectations already stored. (state, 2a63aa2)
+- Open dashboards no longer cost CPU while nothing changes, and several dashboards with the same filter share the work of each update. (dashboard, cb7eb03)
+- The dashboard's first frame over a long request log is built from the entries it shows only: over 20,000 logged requests it no longer renders every entry of the log. (dashboard, 6e0075a)
+- A request that matches no expectation no longer re-validates a large body against an OpenAPI operation's schema for each log entry, and an OpenAPI matcher with many operations explains a miss faster. (matcher, 795ffd8)
+- A request that matches none of an OpenAPI matcher's operations is explained faster when its operations declare path parameters. (matcher, da7008e)
+- Starting with a large initialization JSON file whose expectations have no ids is several times faster. The ids generated for them differ from those of earlier versions; they stay stable across restarts. (config, 00b4f5b)
+- Retrieving tens of thousands of active expectations as JSON is several times faster and no longer holds a tree of each at once. (control, 51be60e)
+- The first listing of many active expectations uses every processor the server may use, and clearing or resetting many expectations does less work per expectation. (control, 8788cc5)
+- Clearing thousands of expectations by a filter, or resetting, takes less time. (control, 82222d9)
+- Validating recorded traffic against an OpenAPI spec, and validating requests and responses against one, no longer grows slower with the number of operations in the spec. (openapi, 461a600)
+- A response template over a large request body no longer parses the body for JSON-RPC fields it does not read or for its log entry as it renders. (templates, deda519)
+- A count verification that fails over a long request log answers faster. (control, f0d804a)
+- A verification that fails over a long request log answers faster: its console line quotes only the 100 most recent requests. (control, dcf3b01)
+- Generating a load scenario from a large OpenAPI spec takes much less memory, and a spec too large to write out in full no longer fails it. (openapi, 1f2faa8)
+- A request with a large body that misses an XPath, XML, XML Schema, JSON or JSONPath body matcher is answered several times faster, and an exact string body sent as text/plain is matched without a copy. (matcher, 0e3200f)
+
+[9.2.1]: https://github.com/oxidestack/mock-server/compare/v9.2.0...v9.2.1
+
 ## [9.2.0] - 2026-12-04
 
 The first release: a drop-in replacement for the MockServer 9.2.0 image, as Rust. Its

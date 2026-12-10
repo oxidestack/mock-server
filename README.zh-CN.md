@@ -25,7 +25,7 @@ MockServer 的 REST API，并接受其命令行、环境变量和属性，因此
 ## 快速开始
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 启动后，在另一个终端中：

@@ -27,7 +27,7 @@ MockServer всё ещё лучший выбор.
 ## Быстрый старт
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 В другом терминале, когда он запустится:

@@ -32,7 +32,7 @@ With the image, publish that port as UDP:
 ```sh
 docker run --rm -p 1080:1080 -p 5053:5053/udp \
   -e MOCKSERVER_DNS_ENABLED=true -e MOCKSERVER_DNS_PORT=5053 \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 From Java tests, set both on the `Configuration` the [Java launcher](../java-launcher.md) starts the server with:

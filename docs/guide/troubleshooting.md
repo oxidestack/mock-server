@@ -247,7 +247,7 @@ as a process.
 - **`UnsupportedOperationException: in-JVM: ...`** The method reads the internals of a server in the same JVM
   (`registerListener`, `setLogEventListener`, `getScheduler`, …), which a process does not have.
 - **Testcontainers refuses the image.** Declare it a substitute:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1").asCompatibleSubstituteFor("mockserver/mockserver")`.
 
 ## Still stuck
 

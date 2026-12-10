@@ -26,7 +26,7 @@ item 42.
 Set `http3Port` to a UDP port. With the image, publish that port as UDP beside the TCP port:
 
 ```sh
-docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 With the binary, set the same environment variable or pass the property on the command line; from Java, set

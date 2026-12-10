@@ -77,7 +77,7 @@ a 512 MiB container:
 docker run -d -p 1080:1080 --memory 512m \
   -e MOCKSERVER_MAX_LOG_ENTRIES=40000 \
   -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 What else lowers memory:

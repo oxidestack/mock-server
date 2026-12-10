@@ -48,7 +48,7 @@ class InventoryClientTest {
     // static: one container for every test of the class
     @Container
     static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"));
 
     static MockServerClient mockServer;
@@ -156,13 +156,13 @@ clears it.
 ```java
 @Container
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withReuse(true);
 ```
 
 For JavaScript, Python and every other language, the same holds for a server you start yourself and leave running:
-`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0`, once, and a reset before each test.
+`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1`, once, and a reset before each test.
 
 ## Run it without a container from Java
 
@@ -237,7 +237,7 @@ also lowers the bounds:
 
 ```java
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withCreateContainerCmdModifier(cmd ->
         cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));

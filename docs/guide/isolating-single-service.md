@@ -133,7 +133,7 @@ test can still mock a single call.
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_PASS='[{"pathPrefix": "/api/inventory/", "targetUri": "http://host.docker.internal:8080/api/inventory/"}, {"pathPrefix": "/", "targetUri": "https://shop-qa.example.com/"}]' \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 ## Mock some calls and pass the rest through

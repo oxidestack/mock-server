@@ -44,7 +44,7 @@ server take as well ([Configuration](configuration.md#proxy-remote-host)):
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_REMOTE_HOST=host.docker.internal -e MOCKSERVER_PROXY_REMOTE_PORT=8081 \
-  quay.io/oxidestack/mock-server:9.2.0
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
 Then make the code call `http://localhost:1080` where it called `http://localhost:8081`: change the base URL in its

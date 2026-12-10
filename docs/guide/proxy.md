@@ -28,7 +28,7 @@ many of an item are in stock (`GET /inventory/42`); here mock-server stands betw
 Start the server as in [Getting started](getting-started.md#start-the-server):
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 One port, `1080`, takes everything: requests to mock, requests to proxy, and the control-plane requests under
@@ -39,7 +39,7 @@ To follow the examples without a real inventory service, start a second server o
 and give it item 42:
 
 ```sh
-docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.0
+docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.1
 curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
   "httpRequest": { "method": "GET", "path": "/inventory/42" },
   "httpResponse": {

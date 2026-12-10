@@ -31,7 +31,7 @@ an answer of their own; a WASM rule recognises them.
 WASM rules are off by default. Start the server with `wasmEnabled` set to `true`:
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.2.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
 ```
 
 With the binary, set the same environment variable, or pass `-Dmockserver.wasmEnabled=true`. While it is off, every

@@ -587,7 +587,7 @@ not read. `RUST_LOG` filters the console by target, and
 ```bash nocheck
 mock-server run -p 1080 -l DEBUG
 mock-server run -p 1080 -Dmockserver.logLevel=DEBUG
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.1
 ```
 
 `-logLevel DEBUG` with `-serverPort 1080` works too. Each console line has a UTC timestamp, the level, a target and the
