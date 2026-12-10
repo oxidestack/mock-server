@@ -1,6 +1,16 @@
 # The smoke scenario through the mockserver-client gem 5.x, an OpenAPI-generated client with a different API from
 # 6.x on: reset, create an expectation, send a matching request, verify it, clear it, reset. Any mismatch raises and
 # the process exits 1.
+# The 5.x gem calls URI.encode, which Ruby 3.0 removed: restore it, so that the scenario measures the server and not
+# the gem's age.
+require 'uri'
+unless URI.respond_to?(:encode)
+  module URI
+    def self.encode(str)
+      DEFAULT_PARSER.escape(str)
+    end
+  end
+end
 require 'mockserver-client'
 require 'net/http'
 
