@@ -566,47 +566,37 @@ pub struct LoadRequests {
 /// `LoadScenarioFromOpenAPI.generate`: every operation as method + path, with the first request content type and an
 /// example body generated from its schema (`ExampleBuilder.fromSchema`, `Direction.REQUEST`, no configuration: realistic
 /// per the static store's `generateRealisticExampleValues`, `realistic`).
+///
+/// Read from the parsed model alone, as upstream reads it: the spec's fully resolved JSON form ([`crate::openapi::load`])
+/// is never written, nor kept in the parse cache, for a generation.
 pub fn load_requests(spec: &str, realistic: bool) -> Result<LoadRequests, String> {
-    let mut json = crate::openapi::load(spec)?;
-    crate::openapi::add_missing_operation_ids(&mut json);
     let model = crate::openapi::load_model(spec)?;
+    add_missing_operation_ids(&model);
     let definitions = model.get_components().and_then(|c| c.get_schemas());
-    let first_server = json.pointer("/servers/0/url").and_then(Value::as_str).filter(|u| !u.trim().is_empty()).map(str::to_string);
+    let first_server = model.get_servers().and_then(|s| s.to_vec().into_iter().next()).and_then(|s| s.get_url()).filter(|u| !u.trim().is_empty());
     let mut operations = Vec::new();
-    for (path, method, operation) in crate::openapi::all_operations(&json) {
+    for (path, method, operation) in crate::openapi::all_model_operations(&model) {
         let mut request = Map::new();
-        request.insert("method".into(), Value::String(method.clone()));
-        request.insert("path".into(), Value::String(path.clone()));
-        if let Some((content_type, media)) = operation.pointer("/requestBody/content").and_then(Value::as_object).and_then(|c| c.iter().next()) {
-            request.insert("headers".into(), json!({"Content-Type": [content_type]}));
-            if media.get("schema").is_some() {
-                let schema = model_request_schema(&model, &operation, content_type);
-                if let Some(generated) = schema.and_then(|s| examples::from_schema_with(&s, definitions.as_ref(), None, Direction::Request, realistic)) {
-                    match &generated.value {
-                        examples::Value::String(s) => {
-                            request.insert("body".into(), Value::String(s.clone()));
-                        }
-                        _ => {
-                            let body = examples::to_json(&generated);
-                            if !body.trim().is_empty() {
-                                let json_type = crate::media_type::MediaType::parse(Some(content_type)).is_json();
-                                request.insert("body".into(), if json_type { json_body(&body) } else { Value::String(body) });
-                            }
+        request.insert("method".into(), Value::String(method.to_string()));
+        request.insert("path".into(), Value::String(path));
+        if let Some((content_type, media)) = operation.get_request_body().and_then(|b| b.get_content()).and_then(|c| c.entries().into_iter().next()) {
+            request.insert("headers".into(), json!({"Content-Type": [&content_type]}));
+            if let Some(generated) = media.get_schema().and_then(|s| examples::from_schema_with(&s, definitions.as_ref(), None, Direction::Request, realistic)) {
+                match &generated.value {
+                    examples::Value::String(s) => {
+                        request.insert("body".into(), Value::String(s.clone()));
+                    }
+                    _ => {
+                        let body = examples::to_json(&generated);
+                        if !body.trim().is_empty() {
+                            let json_type = crate::media_type::MediaType::parse(Some(&content_type)).is_json();
+                            request.insert("body".into(), if json_type { json_body(&body) } else { Value::String(body) });
                         }
                     }
                 }
             }
         }
-        let operation_id = operation.get("operationId").and_then(Value::as_str).map(str::to_string);
-        operations.push(LoadOperation { request: Value::Object(request), operation_id });
+        operations.push(LoadOperation { request: Value::Object(request), operation_id: operation.get_operation_id() });
     }
     Ok(LoadRequests { operations, first_server })
-}
-
-/// The model schema of `operation`'s request body for `content_type`, found by operation id.
-fn model_request_schema(model: &OpenAPI, operation: &Value, content_type: &str) -> Option<Schema> {
-    add_missing_operation_ids(model);
-    let id = operation.get("operationId").and_then(Value::as_str)?;
-    let found = operations(model).into_iter().find(|o| o.get_operation_id().as_deref() == Some(id))?;
-    found.get_request_body()?.get_content()?.get(content_type)?.get_schema()
 }

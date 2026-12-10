@@ -535,6 +535,13 @@ impl ParseCache {
         entries.list.push(ParseCacheEntry { spec: spec.into(), inline_json_schema, expiry, cached });
     }
 
+    /// How many cached specs have [`load`]'s JSON form written.
+    #[cfg(test)]
+    fn json_forms(&self) -> usize {
+        let entries = self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        entries.list.iter().filter(|e| e.cached.json.get().is_some()).count()
+    }
+
     /// How many specs were parsed under this cache.
     pub fn parses(&self) -> usize {
         self.parses.load(std::sync::atomic::Ordering::Relaxed)
@@ -771,11 +778,6 @@ fn for_each_operation(openapi: &mut Value, section: &str, mut f: impl FnMut(&str
     }
 }
 
-/// `OpenAPISerialiser.retrieveOperations(openAPI, null)` flattened: full path, method, operation, in order.
-pub fn all_operations(openapi: &Value) -> Vec<(String, String, Value)> {
-    retrieve_operations(openapi, None, "").into_iter().flat_map(|(path, ops)| ops.into_iter().map(move |(m, o)| (path.clone(), m, o))).collect()
-}
-
 /// `OpenAPISerialiser.retrieveOperations`: full path → operations (sorted by method), paths then webhooks.
 fn retrieve_operations(openapi: &Value, operation_id: Option<&str>, prefix: &str) -> Vec<(String, Vec<(String, Value)>)> {
     let mut out: Vec<(String, Vec<(String, Value)>)> = Vec::new();
@@ -831,13 +833,71 @@ fn normalize_context_path_prefix(prefix: &str) -> String {
 fn first_valid_server_path(lists: &[Option<&Value>]) -> String {
     for list in lists.iter().flatten().filter_map(|l| l.as_array()) {
         let Some(server) = list.first() else { continue };
-        let path = return_path(&server_url_with_variables_expanded(server));
-        if !path.trim().is_empty() {
-            let path = if path.starts_with('/') { path } else { format!("/{path}") };
-            return path.strip_suffix('/').unwrap_or(&path).to_string();
+        if let Some(path) = server_path(&server_url_with_variables_expanded(server)) {
+            return path;
         }
     }
     String::new()
+}
+
+/// A server URL's path as `firstValidServerPath` takes it, `None` when blank.
+fn server_path(url: &str) -> Option<String> {
+    let path = return_path(url);
+    if path.trim().is_empty() {
+        return None;
+    }
+    let path = if path.starts_with('/') { path } else { format!("/{path}") };
+    Some(path.strip_suffix('/').unwrap_or(&path).to_string())
+}
+
+/// [`first_valid_server_path`] on the parsed model.
+fn first_valid_model_server_path(lists: &[Option<swagger_parser::java::JList<swagger_parser::models::Server>>]) -> String {
+    for list in lists.iter().flatten() {
+        let Some(server) = list.to_vec().into_iter().next() else { continue };
+        let mut url = server.get_url().unwrap_or_default();
+        for (name, variable) in server.get_variables().map(|v| v.entries()).unwrap_or_default() {
+            url = url.replace(&format!("{{{name}}}"), &variable.get_default().unwrap_or_default());
+        }
+        if let Some(path) = server_path(&url) {
+            return path;
+        }
+    }
+    String::new()
+}
+
+/// `OpenAPISerialiser.retrieveOperations(openAPI, null)` flattened: full path, method and operation, in order. Read
+/// from the parsed model, as upstream reads it, not from [`load`]'s JSON form, which writes every schema out in full
+/// wherever it is used (GitHub's spec is hundreds of megabytes as a tree). Webhooks count where that form writes them
+/// (OpenAPI 3.1).
+pub fn all_model_operations(openapi: &swagger_parser::models::OpenAPI) -> Vec<(String, &'static str, swagger_parser::models::Operation)> {
+    use swagger_parser::models::{Mapper, Operation, PathItem};
+    let mut out: Vec<(String, Vec<(&'static str, Operation)>)> = Vec::new();
+    let mut add = |path: String, operations: Vec<(&'static str, Operation)>| match out.iter_mut().find(|(p, _)| *p == path) {
+        Some((_, existing)) => existing.extend(operations),
+        None => out.push((path, operations)),
+    };
+    let sorted = |item: &PathItem| {
+        let mut operations = crate::openapi_expectations::map_operations(item);
+        operations.sort_by(|a, b| a.0.cmp(b.0));
+        operations
+    };
+    let servers = openapi.get_servers();
+    for (path, item) in openapi.get_paths().map(|p| p.entries()).unwrap_or_default() {
+        let item_servers = item.get_servers();
+        for (method, operation) in sorted(&item) {
+            let prefix = first_valid_model_server_path(&[operation.get_servers(), item_servers.clone(), servers.clone()]);
+            add(format!("{prefix}{path}"), vec![(method, operation)]);
+        }
+    }
+    if matches!(mapper_of(openapi), Mapper::Json31) {
+        for (name, item) in openapi.get_webhooks().map(|w| w.entries()).unwrap_or_default() {
+            let operations = sorted(&item);
+            if !operations.is_empty() {
+                add(format!("/webhook:{name}"), operations);
+            }
+        }
+    }
+    out.into_iter().flat_map(|(path, ops)| ops.into_iter().map(move |(m, o)| (path.clone(), m, o))).collect()
 }
 
 fn server_url_with_variables_expanded(server: &Value) -> String {
@@ -1315,6 +1375,43 @@ mod tests {
         state.openapi_parses.clear(&spec);
         logging_load_problems(&state, || load_model(&spec).unwrap());
         assert_eq!(state.openapi_parses.parses(), 2);
+    }
+
+    /// A load scenario generation reads the parsed model alone: it writes no JSON form of the spec (GitHub's is
+    /// hundreds of megabytes as a tree, and the cache kept it), and its operations, paths and ids are those the JSON
+    /// form's `retrieveOperations` gave, server prefixes, merged paths and webhooks included.
+    #[test]
+    fn load_generation_reads_the_model_alone() {
+        let prefixed = r#"{"openapi":"3.0.1","info":{"title":"t","version":"1"},
+            "servers":[{"url":"https://{host}/{base}/","variables":{"host":{"default":"api.example.com"},"base":{"default":"v1"}}}],
+            "paths":{
+              "/b":{"servers":[{"url":"/item"}],"post":{"requestBody":{"content":{"text/plain":{"schema":{"type":"string"}}}},"responses":{"200":{"description":"ok"}}},
+                    "get":{"operationId":"dup","servers":[{"url":"http://h:8080/op?x=1"}],"responses":{"200":{"description":"ok"}}}},
+              "/a":{"delete":{"operationId":"dup","responses":{"200":{"description":"ok"}}},"get":{"responses":{"200":{"description":"ok"}}}},
+              "/item/b":{"servers":[{"url":"/"}],"put":{"responses":{"200":{"description":"ok"}}}}
+            }}"#;
+        let webhooks = r#"{"openapi":"3.1.0","info":{"title":"w","version":"1"},
+            "paths":{"/p":{"get":{"responses":{"200":{"description":"ok"}}}}},
+            "webhooks":{"ping":{"post":{"operationId":"ping","responses":{"200":{"description":"ok"}}}},"empty":{}}}"#;
+        let petstore = petstore()["specUrlOrPayload"].as_str().unwrap().to_string();
+        for spec in [prefixed, webhooks, petstore.as_str()] {
+            let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+            let generated = logging_load_problems(&state, || crate::openapi_expectations::load_requests(spec, false).unwrap());
+            assert_eq!(state.openapi_parses.json_forms(), 0, "the generation wrote the spec's JSON form");
+            let mut json = logging_load_problems(&state, || load(spec).unwrap());
+            add_missing_operation_ids(&mut json);
+            let from_json: Vec<(String, String, Option<String>)> = retrieve_operations(&json, None, "")
+                .into_iter()
+                .flat_map(|(path, ops)| ops.into_iter().map(move |(m, o)| (path.clone(), m, o["operationId"].as_str().map(str::to_string))))
+                .collect();
+            let from_model: Vec<(String, String, Option<String>)> = generated
+                .operations
+                .iter()
+                .map(|o| (o.request["path"].as_str().unwrap().to_string(), o.request["method"].as_str().unwrap().to_string(), o.operation_id.clone()))
+                .collect();
+            assert_eq!(from_model, from_json);
+            assert_eq!(generated.first_server.as_deref(), json.pointer("/servers/0/url").and_then(Value::as_str));
+        }
     }
 
     #[test]

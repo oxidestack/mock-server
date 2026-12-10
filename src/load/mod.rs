@@ -1789,20 +1789,23 @@ fn step(request: Value, name: Option<String>, weight: Option<f64>) -> Step {
 
 /// `handleLoadScenarioGenerateFromOpenAPI` / `LoadScenarioFromOpenAPI.generate`.
 fn generate_from_openapi(state: &State, request: &HttpRequest) -> Reply {
-    let body = body_text(request);
+    // The body is borrowed and the spec moved out of the parsed request: an inline spec may be megabytes, and each
+    // copy of it would be held until the generation ends.
+    let body = request.body_json_or_xml_str();
     if body.trim().is_empty() {
         return error(400, "request body is required with a name and OpenAPI specUrlOrPayload");
     }
-    let Ok(root) = crate::json::parse_lenient_non_finite_as_text(body.as_bytes()) else {
+    let Ok(mut root) = crate::json::parse_lenient_non_finite_as_text(body.as_bytes()) else {
         return error(400, "failed to process generate-from-OpenAPI request: failed to parse the request body");
     };
+    drop(body);
     let Some(name) = root.get("name").and_then(|n| n.as_str().map(str::to_string)).filter(|n| !n.trim().is_empty()) else {
         return error(400, "'name' is required");
     };
-    let spec = match root.get("specUrlOrPayload") {
+    let spec = match root.as_object_mut().and_then(|o| o.remove("specUrlOrPayload")) {
         None | Some(Value::Null) => None,
-        Some(o @ Value::Object(_)) => Some(o.to_string()),
-        Some(v) => v.as_str().map(str::to_string).or_else(|| Some(v.to_string())),
+        Some(Value::String(s)) => Some(s),
+        Some(v) => Some(v.to_string()),
     };
     let Some(spec) = spec.filter(|s| !s.trim().is_empty()) else {
         return error(400, "'specUrlOrPayload' is required (inline OpenAPI spec, URL or file)");
