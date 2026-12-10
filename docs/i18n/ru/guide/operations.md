@@ -46,7 +46,9 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 `logLevel` (`MOCKSERVER_LOG_LEVEL`, `-l`, `-logLevel`) и `logLevelOverrides` определяют, какие события попадают в
 журнал, как у upstream. Консоль устроена по-своему, на Rust: строка выглядит так:
 `<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`. `RUST_LOG` фильтрует по цели, например
-`RUST_LOG=mock_server=info,mock_server::matching=off`. Файлы конфигурации журналирования не читаются. Журнал
+`RUST_LOG=mock_server=info,mock_server::matching=off`. Файлы конфигурации журналирования не читаются. Строка
+консоли приводит не больше первых 64 КиБ тела запроса и 128 КиБ ожидания и указывает их полную длину; журнал событий
+хранит их целиком. Журнал
 событий, который возвращает `PUT /mockserver/retrieve?type=logs`, — это журнал эталона, а не консоли.
 
 ## Метрики и панели

@@ -42,7 +42,8 @@ docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
 原生的：一行形如
 `<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`。`RUST_LOG` 按目标过滤，例如
 `RUST_LOG=mock_server=info,mock_server::matching=off`。日志配置文件不会被读取。`PUT /mockserver/retrieve?type=logs`
-返回的事件日志是基准的，而不是控制台的。
+返回的事件日志是基准的，而不是控制台的。控制台的一行最多引用请求体的前 64 KiB 和期望的前 128 KiB，
+并注明其完整长度；事件日志完整保留它们。
 
 ## 指标与仪表盘
 

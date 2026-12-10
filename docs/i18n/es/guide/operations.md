@@ -48,6 +48,8 @@ upstream. La consola es propia de Rust: una línea tiene este aspecto:
 `<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`. `RUST_LOG` filtra por destino, por
 ejemplo `RUST_LOG=mock_server=info,mock_server::matching=off`. Los archivos de configuración de registro no se
 leen. El registro de eventos que devuelve `PUT /mockserver/retrieve?type=logs` es el del oráculo, no el de la consola.
+Una línea de la consola cita como mucho los primeros 64 KiB del cuerpo de una petición y 128 KiB de una expectativa,
+seguidos de su longitud completa; el registro de eventos los conserva enteros.
 
 ## Métricas y paneles
 

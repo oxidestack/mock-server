@@ -183,6 +183,7 @@ struct Lazy<'a>(Text<'a>);
 impl std::fmt::Display for Lazy<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (mut message, mut scratch) = (String::new(), String::new());
+        let _console = OnConsole::enter();
         (self.0)(&mut message, &mut scratch);
         f.write_str(&message)
     }
@@ -987,10 +988,71 @@ impl Console {
     }
 }
 
+thread_local! {
+    /// Set while this thread writes a console line ([`format_line`], or a [`Lazy`] message for a `tracing` subscriber).
+    static ON_CONSOLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this thread is writing a console line: a request quoted there shows only the start of a large body
+/// ([`crate::recorded::console_block_into`]), while the event log's text of the same entry quotes it whole.
+pub(crate) fn writing_console_line() -> bool {
+    ON_CONSOLE.get()
+}
+
+/// The most of an argument block rendered ahead (an expectation's) that a console line quotes ([`push_block`]).
+pub(crate) const CONSOLE_BLOCK_SHOWN: usize = 2 * crate::recorded::CONSOLE_BODY_SHOWN;
+
+/// `block` (an argument block, [`crate::matcher::argument_block_into`]) appended to `out`; on a console line, one
+/// longer than [`CONSOLE_BLOCK_SHOWN`] bytes is cut there (back to a character's start) and followed by a note of its
+/// whole length. An expectation of a multi-megabyte string was copied whole onto each line about a request it
+/// matched or missed, then scanned and written out.
+pub(crate) fn push_block(out: &mut String, block: &str) {
+    if block.len() <= CONSOLE_BLOCK_SHOWN || !writing_console_line() {
+        return out.push_str(block);
+    }
+    let cut = block.floor_char_boundary(CONSOLE_BLOCK_SHOWN);
+    out.push_str(&block[..cut]);
+    shown_note(out, cut, block.len());
+}
+
+/// [`crate::matcher::argument_block_into`] of `text` (a because) appended to `out`, cut on a console line as
+/// [`push_block`] cuts a block: a string matcher's because quotes the expected and the found text whole.
+pub(crate) fn push_text_block(out: &mut String, text: &str) {
+    if text.len() <= CONSOLE_BLOCK_SHOWN || !writing_console_line() {
+        return crate::matcher::argument_block_into(out, 0, text);
+    }
+    let cut = text.floor_char_boundary(CONSOLE_BLOCK_SHOWN);
+    crate::matcher::argument_block_into(out, 0, &text[..cut]);
+    shown_note(out, cut, text.len());
+}
+
+/// What [`push_block`] writes after a cut block.
+#[cold]
+fn shown_note(out: &mut String, shown: usize, length: usize) {
+    use std::fmt::Write as _;
+    let _ = write!(out, "\n  ...\n\n  (the console shows the first {shown} bytes of its {length})\n");
+}
+
+/// [`ON_CONSOLE`] set for as long as it lives, then put back as it was (a line written inside another's message).
+struct OnConsole(bool);
+
+impl OnConsole {
+    fn enter() -> OnConsole {
+        OnConsole(ON_CONSOLE.replace(true))
+    }
+}
+
+impl Drop for OnConsole {
+    fn drop(&mut self) {
+        ON_CONSOLE.set(self.0);
+    }
+}
+
 /// One console line onto `out`, in `tracing-subscriber`'s plain-text format (`2026-10-12T14:01:00.123456Z  INFO
 /// mock_server::server: port=1080 started on port: 1080` and a line feed), with the control characters of the message
 /// escaped as that formatter escapes them; `scratch` is lent to `text`.
 fn format_line(out: &mut String, scratch: &mut String, now: std::time::SystemTime, level: Level, target: Target, port: Option<u16>, text: Text) {
+    let _console = OnConsole::enter();
     push_timestamp(out, now);
     out.push_str(match level {
         Level::Trace => " TRACE ",

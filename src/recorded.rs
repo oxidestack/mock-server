@@ -2803,6 +2803,29 @@ pub fn logged_block_into(out: &mut String, request: &HttpRequest) {
     out.push('\n');
 }
 
+/// The most bytes of a request's body a console line quotes ([`console_block_into`]).
+pub const CONSOLE_BODY_SHOWN: usize = 64 << 10;
+
+/// [`logged_block_into`] as a console line writes it: a body longer than [`CONSOLE_BODY_SHOWN`] bytes is shown by its
+/// first bytes (cut back to the start of a UTF-8 character), with a note of its whole length after the request. The
+/// console need not match the oracle's, and the event log still quotes the body whole: rendering a 4 MB body for each
+/// line about its request (decoded, escaped, indented, then written out) was nearly all of the request's time.
+pub fn console_block_into(out: &mut String, request: &HttpRequest) {
+    let length = request.body.len();
+    if length <= CONSOLE_BODY_SHOWN {
+        return logged_block_into(out, request);
+    }
+    let mut cut = CONSOLE_BODY_SHOWN;
+    while cut > CONSOLE_BODY_SHOWN - 3 && request.body[cut] & 0xC0 == 0x80 {
+        cut -= 1;
+    }
+    let mut shown = request.clone();
+    shown.body = request.body.slice(..cut);
+    logged_block_into(out, &shown);
+    use std::fmt::Write as _;
+    let _ = write!(out, "\n  (the console shows the first {cut} bytes of the body's {length})\n");
+}
+
 /// [`logged`] as `serde` writes it, field by field from the request, by a formatter that starts at the depth given.
 struct LoggedView<'a>(&'a HttpRequest, usize);
 

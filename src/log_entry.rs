@@ -41,6 +41,8 @@ struct KeptText {
 /// was made from (kept for its buffer).
 struct LastBlock {
     of: std::sync::Weak<JsonCell>,
+    /// The block is a console line's ([`crate::recorded::console_block_into`]).
+    console: bool,
     block: String,
     text: String,
 }
@@ -67,7 +69,7 @@ fn write_last_shown<T>(out: &mut String, items: &[T], mut write: impl FnMut(&mut
 
 thread_local! {
     static LAST_REQUEST_BLOCK: std::cell::RefCell<LastBlock> =
-        const { std::cell::RefCell::new(LastBlock { of: std::sync::Weak::new(), block: String::new(), text: String::new() }) };
+        const { std::cell::RefCell::new(LastBlock { of: std::sync::Weak::new(), console: false, block: String::new(), text: String::new() }) };
 }
 
 /// What a [`Json`] is rendered from when first read.
@@ -156,8 +158,10 @@ impl Json {
 
     /// The value's argument block at the top level of a message ([`crate::matcher::argument_block_into`] of
     /// [`Json::write_text`]), appended to `out`; `scratch` is lent to the rendering.
+    /// Written onto a console line, a request's block shows only the start of a large body
+    /// ([`crate::recorded::console_block_into`]).
     pub fn write_block(&self, out: &mut String, scratch: &mut String) {
-        if self.write_kept_block(out) {
+        if self.write_kept_block(out, crate::log::writing_console_line()) {
             return;
         }
         scratch.clear();
@@ -168,8 +172,9 @@ impl Json {
     /// The value's argument block at the top level of a message, appended to `out` when it is kept
     /// ([`Json::with_kept_text`]) or is a request's logged form, which every console line about the request quotes
     /// (`received request`, `matched expectation`, `returning response`, …): that block is rendered once and kept by
-    /// the thread for the lines that follow, not by the entry. `false`, and nothing written, otherwise.
-    fn write_kept_block(&self, out: &mut String) -> bool {
+    /// the thread for the lines that follow, not by the entry. `false`, and nothing written, otherwise. On a `console`
+    /// line a request's block is [`crate::recorded::console_block_into`]'s, kept apart from the full one.
+    fn write_kept_block(&self, out: &mut String, console: bool) -> bool {
         if let Some(kept) = &self.0.kept_text {
             out.push_str(kept.block.get_or_init(|| {
                 let mut text = String::new();
@@ -185,13 +190,15 @@ impl Json {
         }
         LAST_REQUEST_BLOCK.with(|last| {
             let Ok(mut last) = last.try_borrow_mut() else { return false };
-            let LastBlock { of, block, text } = &mut *last;
+            let LastBlock { of, console: of_console, block, text } = &mut *last;
             // the weak reference keeps the cell's allocation, so an equal address is always this value
-            if !std::ptr::eq(of.as_ptr(), std::sync::Arc::as_ptr(&self.0)) {
+            if !std::ptr::eq(of.as_ptr(), std::sync::Arc::as_ptr(&self.0)) || *of_console != console {
                 *of = std::sync::Arc::downgrade(&self.0);
+                *of_console = console;
                 text.clear();
                 block.clear();
                 match (self.0.value.get(), &self.0.source) {
+                    (_, Some(Source::Logged(request))) if console => crate::recorded::console_block_into(block, request),
                     (None, Some(Source::Logged(request))) => crate::recorded::logged_block_into(block, request),
                     _ => {
                         self.write_text(text);
@@ -733,10 +740,11 @@ impl Pending {
         self.write_text_for(out, scratch, false);
     }
 
-    /// [`Pending::write_text`], or with `console` the console's line of it: received requests quoted as
-    /// [`Json::write_received_console`] writes them.
-    fn write_text_for(&self, out: &mut String, scratch: &mut String, console: bool) {
-        let console = console && self.shapes.iter().any(|s| matches!(s, ArgText::Received));
+    /// [`Pending::write_text`], or for a console `line` the console's text of it: received requests quoted as
+    /// [`Json::write_received_console`] writes them, and a request's large body cut short
+    /// ([`crate::recorded::console_block_into`]).
+    fn write_text_for(&self, out: &mut String, scratch: &mut String, line: bool) {
+        let console = line && self.shapes.iter().any(|s| matches!(s, ArgText::Received));
         if let Some(text) = self.text.get().filter(|_| !console) {
             return out.push_str(text);
         }
@@ -746,7 +754,7 @@ impl Pending {
             None => {
                 let shape = self.shapes.get(i).unwrap_or(&ArgText::Json);
                 // a value many entries quote (a stored response) is written as the block it always makes
-                if matches!(shape, ArgText::Json) && self.arguments[i].write_kept_block(out) {
+                if matches!(shape, ArgText::Json) && self.arguments[i].write_kept_block(out, line) {
                     return;
                 }
                 scratch.clear();

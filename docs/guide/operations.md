@@ -93,7 +93,8 @@ the level, a target and the port:
 
 `RUST_LOG` filters by target, for example `RUST_LOG=mock_server=info,mock_server::matching=off`; logging configuration
 files are not read. The console is separate from the event log that `PUT /mockserver/retrieve?type=LOGS` returns and
-that verification reads ([Debugging](debugging.md)).
+that verification reads ([Debugging](debugging.md)). A console line quotes at most the first 64 KiB of a request body
+and 128 KiB of an expectation, followed by their full length; the event log keeps them whole.
 
 ## Metrics
 

@@ -2731,7 +2731,7 @@ fn log_evaluations_logged(
                 let text = |out: &mut String, scratch: &mut String| {
                     crate::matcher::format_log_message_blocks_into(out, 0, FORMAT, 2, |i, out| match i {
                         0 => shown.json.write_block(out, scratch),
-                        _ => out.push_str(logged_form.block()),
+                        _ => crate::log::push_block(out, logged_form.block()),
                     })
                 };
                 let shown = shown.clone();
@@ -2752,8 +2752,8 @@ fn log_evaluations_logged(
                 let text = |out: &mut String, scratch: &mut String| {
                     crate::matcher::format_log_message_blocks_into(out, 0, &format, arguments, |i, out| match i {
                         0 => shown.json.write_block(out, scratch),
-                        1 => out.push_str(logged_form.block()),
-                        _ => crate::matcher::argument_block_into(out, 0, &because),
+                        1 => crate::log::push_block(out, logged_form.block()),
+                        _ => crate::log::push_text_block(out, &because),
                     })
                 };
                 let (shown, active, because) = (shown.clone(), e.active, because.clone());
@@ -2836,7 +2836,7 @@ fn log_evaluations_logged(
             let weight = || crate::recorded::message_weight(*request_weight.get_or_init(|| crate::recorded::request_weight(subject)), logged_form.weight(), "");
             let text = |out: &mut String, scratch: &mut String| {
                 crate::matcher::format_log_message_blocks_into(out, 0, &format, 2, |i, out| match i {
-                    0 => out.push_str(logged_form.block()),
+                    0 => crate::log::push_block(out, logged_form.block()),
                     _ => shown.json.write_block(out, scratch),
                 })
             };

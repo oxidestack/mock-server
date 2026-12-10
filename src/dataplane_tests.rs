@@ -226,3 +226,75 @@ async fn a_large_xml_body_missing_its_matchers_is_evaluated_once() {
     assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("xpath match failed")), "{} lines", logs.len());
     assert!(logs.iter().any(|l| l.contains("didn't match") && l.contains("xml match failed")), "{} lines", logs.len());
 }
+
+/// What a `tracing` subscriber of a test writes, shared with the test.
+#[derive(Clone, Default)]
+struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A request with a multi-megabyte text body, matched and then missed by a string expectation of the whole text:
+/// its console lines quote the first [`crate::recorded::CONSOLE_BODY_SHOWN`] bytes of the body and its length, so the
+/// text written for them stays as long whatever the body's size, where each line wrote the whole body decoded,
+/// escaped and indented (scale rows `body-string-exact-5mb/match` and `/miss`); the event log quotes it whole.
+#[tokio::test(flavor = "current_thread")]
+async fn a_large_body_is_cut_short_on_the_console_lines_about_it() {
+    use serde_json::json;
+    let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
+    let text: String = (0..60_000).map(|i| format!("{{\"id\":{i},\"sku\":\"S-{i}\"}},")).collect();
+    let length = text.len();
+    assert!(length > 16 * crate::recorded::CONSOLE_BODY_SHOWN);
+    let definition = json!({"httpRequest": {"method": "POST", "path": "/big", "body": {"type": "STRING", "string": text}}, "httpResponse": {"statusCode": 200}});
+    state.store.upsert(vec![crate::control::compile_expectation(&state, definition.as_object().unwrap())]);
+    let post = |body: String| {
+        let mut request = crate::request::HttpRequest { method: "POST".into(), path: "/big".into(), body: bytes::Bytes::from(body), ..Default::default() };
+        request.headers.push(("Content-Type".to_string(), vec!["text/plain".to_string()]));
+        std::sync::Arc::new(request)
+    };
+    let status = |outcome: crate::handler::Outcome| match outcome {
+        crate::handler::Outcome::Respond(reply) => reply.status,
+        _ => panic!("a response"),
+    };
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_max_level(tracing::Level::TRACE).with_writer(move || writer.clone()).finish();
+    let console = {
+        let _default = tracing::subscriber::set_default(subscriber);
+        assert_eq!(status(super::handle(&state, post(text.clone())).await), 200);
+        assert_eq!(status(super::handle(&state, post(text.replacen("\"S-0\"", "\"S-X\"", 1))).await), 404);
+        String::from_utf8(captured.0.lock().unwrap().clone()).unwrap()
+    };
+    // each line quotes the request cut, and the expectation (its string the body) and a because quoting both cut too:
+    // at most three cut quotes a line, however long the body
+    let note = format!("(the console shows the first {} bytes of the body's {length})", crate::recorded::CONSOLE_BODY_SHOWN);
+    let lines: Vec<&str> = console.split("\n20").collect();
+    let about_request = ["received request", "returning response", "no expectation for"];
+    assert_eq!(lines.iter().filter(|l| about_request.iter().any(|what| l.contains(what))).count(), 4, "{} bytes", console.len());
+    assert!(lines.iter().any(|l| l.contains("matched expectation")) && lines.iter().any(|l| l.contains("didn't match")));
+    for line in &lines {
+        assert!(
+            line.len() < 3 * crate::log::CONSOLE_BLOCK_SHOWN,
+            "{} bytes, {} notes: {}\n...\n{}",
+            line.len(),
+            line.matches("the console shows").count(),
+            &line[..line.floor_char_boundary(300)],
+            &line[line.floor_char_boundary(line.len() - 1500.min(line.len()))..]
+        );
+        if about_request.iter().any(|what| line.contains(what)) {
+            assert_eq!(line.matches(&note).count(), 1, "{}", &line[..200]);
+        }
+    }
+    // the event log's entries quote the body whole
+    let logs: Vec<String> = state.log.messages(|_| true, |_| true).into_iter().map(|(_, line)| line).collect();
+    let whole = |what: &str| logs.iter().any(|l| l.contains(what) && l.contains("S-59999") && !l.contains("the console shows"));
+    assert!(about_request.iter().all(|what| whole(what)), "{} entries", logs.len());
+}
