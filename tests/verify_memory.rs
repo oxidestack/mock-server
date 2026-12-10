@@ -125,7 +125,7 @@ async fn a_failing_verification_holds_no_copy_of_the_logged_requests() {
     // each failure's two entries, which quote the logged requests without copying them: 20 MB per failure over these
     // 400 orders when its entry held their rendered JSON and text
     assert!(retained < VERIFICATIONS as isize * 16 * 1024, "{VERIFICATIONS} failing verifications retained {retained} bytes over {logged} logged body bytes");
-    // what one failure builds and lets go, its console line among it (which quotes every logged request)
+    // what one failure builds and lets go, its console line among it (which quotes the last 100 logged requests)
     assert!(peak < 4 * logged as isize, "failing verifications peaked at {peak} bytes over {logged} logged body bytes");
     server.shutdown().await;
 }

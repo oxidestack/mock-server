@@ -1235,4 +1235,23 @@ mod tests {
         assert!(message.contains("closest match diff"), "{message}");
         assert_eq!(evaluated, 1000);
     }
+
+    /// A failed verification's console line quotes only the most recent received requests; the event log's message
+    /// quotes every one.
+    #[test]
+    fn a_failure_console_line_quotes_only_the_last_received_requests() {
+        use crate::log_entry::CONSOLE_RECEIVED_SHOWN;
+        let total = CONSOLE_RECEIVED_SHOWN + 50;
+        let requests: Vec<_> = (0..total).map(|i| std::sync::Arc::new(HttpRequest { method: "GET".into(), path: format!("/r/{i}"), ..HttpRequest::default() })).collect();
+        let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::VerificationFailed, "request not found, but was:{}").args([crate::recorded::Arg::received(std::sync::Arc::new(requests))]);
+        let (mut console, mut scratch) = (String::new(), String::new());
+        entry.write_console_message(&mut console, &mut scratch);
+        assert_eq!(console.matches("\"path\"").count(), CONSOLE_RECEIVED_SHOWN, "{console}");
+        assert!(console.contains("(50 earlier requests not shown, the last 100 follow)"), "{console}");
+        assert!(!console.contains("\"/r/49\"") && console.contains("\"/r/50\"") && console.contains(&format!("\"/r/{}\"", total - 1)));
+        let mut message = String::new();
+        entry.write_message(&mut message, &mut scratch);
+        assert_eq!(message.matches("\"path\"").count(), total);
+        assert_eq!(message, entry.message_text());
+    }
 }

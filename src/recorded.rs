@@ -1103,7 +1103,7 @@ impl RequestLog {
         let redacted = self.redaction_fields().map(|f| entry.redacted(&f));
         let entry = redacted.as_ref().unwrap_or(entry);
         // the message is rendered onto the console's line, not kept on the entry
-        self.console(entry.level, entry.kind, &|out, scratch| entry.write_message(out, scratch), &|| entry.compact_text(), entry.portless);
+        self.console(entry.level, entry.kind, &|out, scratch| entry.write_console_message(out, scratch), &|| entry.compact_text(), entry.portless);
     }
 
     fn console(&self, level: Level, kind: Kind, text: crate::log::Text, compact: &dyn Fn() -> String, portless: bool) {

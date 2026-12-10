@@ -48,6 +48,23 @@ struct LastBlock {
 /// The most a [`LastBlock`] buffer keeps between lines.
 const LAST_BLOCK_KEPT: usize = 256 << 10;
 
+/// The most received requests a console line about a failed verification quotes ([`Json::write_received_console`]).
+pub const CONSOLE_RECEIVED_SHOWN: usize = 100;
+
+/// The last [`CONSOLE_RECEIVED_SHOWN`] of `items` (more than that) as a list, each written by `write`, after a note of how
+/// many earlier ones are left out.
+fn write_last_shown<T>(out: &mut String, items: &[T], mut write: impl FnMut(&mut String, &T)) {
+    let skipped = items.len() - CONSOLE_RECEIVED_SHOWN;
+    out.push_str(&format!("({skipped} earlier requests not shown, the last {CONSOLE_RECEIVED_SHOWN} follow) ["));
+    for (i, item) in items[skipped..].iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        write(out, item);
+    }
+    out.push(']');
+}
+
 thread_local! {
     static LAST_REQUEST_BLOCK: std::cell::RefCell<LastBlock> =
         const { std::cell::RefCell::new(LastBlock { of: std::sync::Weak::new(), block: String::new(), text: String::new() }) };
@@ -214,6 +231,23 @@ impl Json {
                 }
                 out.push(']');
             }
+        }
+    }
+
+    /// [`Json::write_received_text`] as the console prints it: at most [`CONSOLE_RECEIVED_SHOWN`] requests, the most
+    /// recent, after a note of how many earlier ones it leaves out. A failed verification quotes every recorded request,
+    /// and writing a whole event log onto one console line was nearly all of such a verification's time; the event log
+    /// (`retrieve?type=LOGS`, the dashboard) still quotes them all.
+    fn write_received_console(&self, out: &mut String) {
+        let pretty = |out: &mut String, r: &HttpRequest| crate::json::pretty_into(out, &crate::recorded::model_form(r));
+        match (self.0.value.get(), &self.0.source) {
+            (None, Some(Source::ModelForms(requests))) if requests.len() > CONSOLE_RECEIVED_SHOWN => {
+                write_last_shown(out, requests.as_slice(), |out, r| pretty(out, r));
+            }
+            (Some(Value::Array(requests)), _) if requests.len() > CONSOLE_RECEIVED_SHOWN => {
+                write_last_shown(out, requests.as_slice(), crate::recorded::log_value_into);
+            }
+            _ => self.write_received_text(out),
         }
     }
 
@@ -696,10 +730,17 @@ impl Pending {
     /// [`Pending::text`] appended to `out`, each argument rendered into `scratch` and copied from there: the text is
     /// not kept, so printing an entry leaves it as small as an entry nothing read.
     fn write_text(&self, out: &mut String, scratch: &mut String) {
-        if let Some(text) = self.text.get() {
+        self.write_text_for(out, scratch, false);
+    }
+
+    /// [`Pending::write_text`], or with `console` the console's line of it: received requests quoted as
+    /// [`Json::write_received_console`] writes them.
+    fn write_text_for(&self, out: &mut String, scratch: &mut String, console: bool) {
+        let console = console && self.shapes.iter().any(|s| matches!(s, ArgText::Received));
+        if let Some(text) = self.text.get().filter(|_| !console) {
             return out.push_str(text);
         }
-        let texts = self.texts.get();
+        let texts = self.texts.get().filter(|_| !console);
         crate::matcher::format_log_message_blocks_into(out, 0, &self.format, self.arguments.len(), |i, out| match texts {
             Some(texts) => crate::matcher::argument_block_into(out, 0, &texts[i]),
             None => {
@@ -709,7 +750,10 @@ impl Pending {
                     return;
                 }
                 scratch.clear();
-                shape.plain_into(&self.arguments[i], scratch);
+                match shape {
+                    ArgText::Received if console => self.arguments[i].write_received_console(scratch),
+                    _ => shape.plain_into(&self.arguments[i], scratch),
+                }
                 crate::matcher::argument_block_into(out, 0, scratch);
             }
         });
@@ -994,6 +1038,15 @@ impl LogEntry {
         match &self.text {
             MessageText::Own(text) => out.push_str(text),
             MessageText::Pending(pending) => pending.write_text(out, scratch),
+        }
+    }
+
+    /// [`LogEntry::write_message`] as the console prints it: a failed verification's received requests cut to the
+    /// last [`CONSOLE_RECEIVED_SHOWN`] ([`Json::write_received_console`]).
+    pub fn write_console_message(&self, out: &mut String, scratch: &mut String) {
+        match &self.text {
+            MessageText::Own(text) => out.push_str(text),
+            MessageText::Pending(pending) => pending.write_text_for(out, scratch, true),
         }
     }
 
