@@ -593,17 +593,31 @@ class Ws:
             raise OSError(f"handshake refused: {head.splitlines()[0]!r}")
         self.messages, self.sizes, self.times, self.first = 0, [], [], None
         self.lock, self.closed, self.last = threading.Lock(), False, None
+        self.stall, self.deadline, self.error = timeout, None, None
         self.t0 = time.monotonic()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 
+    def _recv(self):
+        """One read that cannot outlast the stall limit (no bytes for `stall` s) or the hard `deadline`."""
+        limit = self.stall
+        if self.deadline is not None:
+            limit = min(limit, self.deadline - time.monotonic())
+            if limit <= 0:
+                raise socket.timeout("deadline")
+        self.sock.settimeout(limit)
+        chunk = self.sock.recv(1 << 20)
+        if not chunk:
+            raise OSError("closed")
+        return chunk
+
     def _need(self, n):
-        while len(self.buf) < n:
-            chunk = self.sock.recv(1 << 20)
-            if not chunk:
-                raise OSError("closed")
-            self.buf += chunk
-        out, self.buf = self.buf[:n], self.buf[n:]
+        buf = self.buf if isinstance(self.buf, bytearray) else bytearray(self.buf)
+        self.buf = buf
+        while len(buf) < n:
+            buf += self._recv()
+        out = bytes(buf[:n])
+        del buf[:n]
         return out
 
     def _frame(self, opcode, payload):
@@ -620,7 +634,6 @@ class Ws:
     def _read(self):
         msg = bytearray()
         try:
-            self.sock.settimeout(None)
             while True:
                 b0, b1 = self._need(2)
                 n = b1 & 0x7F
@@ -647,8 +660,8 @@ class Ws:
                                 self.first = now - self.t0
                             self.last = bytes(msg)
                         msg = bytearray()
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as e:
+            self.error = str(e) or type(e).__name__
         self.closed = True
 
     def wait_messages(self, count, timeout):
@@ -661,6 +674,10 @@ class Ws:
         return self.messages >= count
 
     def close(self):
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)  # wakes a reader blocked in recv
+        except OSError:
+            pass
         try:
             self.sock.close()
         except OSError:
@@ -709,8 +726,13 @@ def dash_session(dashboards, seconds=10.0, load=None):
                 ws = Ws(port, timeout=timeout)
                 ws.send("{}")
                 socks.append(ws)
+            hard = t0 + timeout  # one budget for all the dashboards, not one each
             for ws in socks:
-                ws.wait_messages(1, timeout)
+                ws.deadline = hard + seconds + 5
+            stalled = sum(not ws.wait_messages(1, max(0.0, hard - time.monotonic())) for ws in socks)
+            if stalled:
+                return Answer("TIMEOUT", time.monotonic() - t0,
+                              error=f"{stalled} of {dashboards} dashboards got no first frame in {timeout:g}s")
             base = [ws.messages for ws in socks]
             t1 = time.monotonic()
             if load:

@@ -1,6 +1,10 @@
 import json
 import os
+import socket
+import struct
 import sys
+import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -50,6 +54,74 @@ class ExplainUnmatchedAfterLosses(unittest.TestCase):
         self.assertTrue(scale.compare("body", a, b).startswith("differs"))
         c = {"status": 200, "_body": self.answer(["/api/resource1/10"])}
         self.assertTrue(scale.compare("body", a, c, ["ring full"]).startswith("differs"))
+
+
+class StallingDashboard:
+    """A fake dashboard server: completes the handshake, then sends the head of a frame and goes silent."""
+
+    def __init__(self, whole_frames=0):
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]
+        self.whole, self.conns = whole_frames, []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                c, _ = self.srv.accept()
+            except OSError:
+                return
+            self.conns.append(c)
+            threading.Thread(target=self._serve, args=(c,), daemon=True).start()
+
+    def _serve(self, c):
+        try:
+            c.recv(4096)
+            c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+            for _ in range(self.whole):
+                c.sendall(b"\x81\x02{}")
+            c.sendall(b"\x81\x7f" + struct.pack("!Q", 89_000_000) + b"{" * 1000)  # the rest never comes
+        except OSError:
+            pass
+
+    def close(self):
+        self.srv.close()
+        for c in self.conns:
+            c.close()
+
+
+class StalledServer(unittest.TestCase):
+    def setUp(self):
+        self.fake = StallingDashboard()
+        self.addCleanup(self.fake.close)
+
+    def test_a_first_frame_that_stops_mid_frame_times_out(self):
+        t0 = time.monotonic()
+        a = scale.dash_first_frame(self.fake.port, 1.0)
+        self.assertEqual(a.status, "TIMEOUT")
+        self.assertLess(time.monotonic() - t0, 3)
+
+    def test_five_stalled_dashboards_share_one_budget(self):
+        t0 = time.monotonic()
+        a = scale.dash_session(5)(self.fake.port, 1.0)
+        self.assertEqual(a.status, "TIMEOUT")
+        self.assertIn("5 of 5", a.error)
+        self.assertLess(time.monotonic() - t0, 3)  # not 5 x 1 s
+
+    def test_a_whole_frame_still_counts_before_a_later_stall(self):
+        fake = StallingDashboard(whole_frames=1)
+        self.addCleanup(fake.close)
+        a = scale.dash_first_frame(fake.port, 2.0)
+        self.assertEqual(a.status, 200)
+
+    def test_a_reader_stalled_mid_frame_ends_by_itself(self):
+        ws = scale.Ws(self.fake.port, timeout=0.5)
+        self.addCleanup(ws.close)
+        ws.send("{}")
+        ws.reader.join(3)
+        self.assertFalse(ws.reader.is_alive())
+        self.assertTrue(ws.closed)
+        self.assertIn("timed out", ws.error)
 
 
 if __name__ == "__main__":
