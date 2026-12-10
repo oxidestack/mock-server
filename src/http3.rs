@@ -654,7 +654,7 @@ fn to_request(head: &http::Request<()>, body: Bytes, peer: &Peer) -> HttpRequest
     // (Basic throttles guesses per peer; upstream 29a26d650), whoever then serves it
     let remote_address = if crate::cors_origin::is_control_plane_path_candidate(&path) { crate::server::java_socket_address(peer.remote) } else { String::new() };
     HttpRequest {
-        method: head.method().as_str().to_string(),
+        method: head.method().as_str().into(),
         path: if path.is_empty() { "/".into() } else { path },
         query: query.as_deref().map(raw_query).unwrap_or_default(),
         raw_query: query.filter(|q| !q.is_empty()),

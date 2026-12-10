@@ -496,7 +496,7 @@ fn route_unscoped(state: &Arc<State>, request: &HttpRequest) -> Option<Reply> {
             // under `logLevel` WARN and above (`HttpState.reset`).
             if state.info_enabled() {
                 let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::Cleared, "resetting all expectations and request logs").default_request();
-                state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(HttpRequest { method: String::new(), ..HttpRequest::default() })));
+                state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(HttpRequest { method: Default::default(), ..HttpRequest::default() })));
             }
             Reply::api(200)
         }
@@ -3046,7 +3046,7 @@ fn pseudo_request(v: &Value) -> HttpRequest {
         _ => bytes::Bytes::new(),
     };
     HttpRequest {
-        method: s("method"),
+        method: s("method").into(),
         path: s("path"),
         query: map("queryStringParameters"),
         headers: map("headers").into(),

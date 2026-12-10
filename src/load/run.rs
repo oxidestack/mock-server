@@ -923,7 +923,7 @@ async fn fire(state: &Arc<State>, run: &Arc<Run>, step: &Step, index: usize, vu:
 fn record_load_request(state: &State, run: &Run, step: &Step, label: &str, rendered: &Value, response: Option<&client::Upstream>, error_kind: Option<&str>, latency_millis: i64) {
     let request = crate::forward::request_from_json(rendered);
     let route = step.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| crate::metrics::route_of(Some(&request.path)));
-    let method = if request.method.is_empty() { "unknown".to_string() } else { request.method.clone() };
+    let method = if request.method.is_empty() { "unknown".to_string() } else { request.method.to_string() };
     let status_class = match response.map(|r| r.status) {
         Some(s @ 100..=599) => format!("{}xx", s / 100),
         _ => "unknown".into(),

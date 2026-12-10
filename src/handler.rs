@@ -652,7 +652,7 @@ async fn serve_inline(state: &Arc<State>, mut request: Arc<HttpRequest>, metrics
     }
     let host = request.first_header("host").map(str::to_string);
     // the method a duration by route is labelled with (a startup choice), copied only for it
-    let method = (metrics && state.config.bool_startup_property("metricsRequestDurationRouteLabels", false)).then(|| request.method.clone());
+    let method = (metrics && state.config.bool_startup_property("metricsRequestDurationRouteLabels", false)).then(|| request.method.to_string());
     // `HttpRequestHandler.channelRead0`: every exchange's `Host` header grows the leaf's SAN set, not only
     // CONNECT/SOCKS targets (confirmed against the oracle: a plain HTTP request with an unseen `Host` shows up
     // on a later, unrelated TLS handshake). `Tls::add_subject_alternative_name` normalises/validates/caps it.

@@ -165,7 +165,7 @@ impl Request {
         let content_type = request.first_header("content-type");
         let body = received_body(&request.body, content_type);
         Request {
-            method: Some(request.method.clone()),
+            method: Some(request.method.to_string()),
             path: Some(request.path.clone()),
             secure: request.secure,
             socket: request.socket_address.as_deref().map(|(h, p, _)| (Some(h.clone()), Some(i64::from(*p)))),

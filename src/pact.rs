@@ -332,7 +332,7 @@ fn as_text(v: &Value) -> String {
 
 /// `buildHttpRequest`: the request an interaction describes.
 fn pact_request(node: &Value) -> crate::request::HttpRequest {
-    let mut request = crate::request::HttpRequest { method: node.get("method").map(as_text).unwrap_or_default(), path: node.get("path").map(as_text).unwrap_or_default(), ..Default::default() };
+    let mut request = crate::request::HttpRequest { method: node.get("method").map(as_text).unwrap_or_default().into(), path: node.get("path").map(as_text).unwrap_or_default(), ..Default::default() };
     let values = |v: &Value| match v {
         Value::Array(items) => items.iter().map(as_text).collect::<Vec<_>>(),
         other => vec![as_text(other)],

@@ -877,7 +877,7 @@ fn to_request(incoming: Incoming, conn: &Connection, secure: bool, max_body: Opt
         headers.push_merged("transfer-encoding", "chunked");
     }
     let mut request = HttpRequest {
-        method,
+        method: method.into(),
         path,
         query: query.as_deref().map(request::parse_target_query).unwrap_or_default(),
         raw_query: query,

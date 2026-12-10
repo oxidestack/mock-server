@@ -119,7 +119,7 @@ pub struct Envelope {
 impl Envelope {
     pub fn of(request: &HttpRequest) -> Envelope {
         Envelope {
-            method: Some(request.method.clone()),
+            method: Some(request.method.to_string()),
             path: Some(request.path.clone()),
             query: request.query.clone(),
             headers: request.headers.to_multimap(),

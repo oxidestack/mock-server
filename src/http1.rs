@@ -40,7 +40,7 @@ const MAX_CHUNK_LINE_BYTES: usize = 8192;
 const CHUNK_DELIMITER_BYTES: usize = 2;
 
 struct Head {
-    method: String,
+    method: crate::request::Method,
     target: String,
     http10: bool,
     /// Exactly HTTP/1.1 (Netty's `HttpVersion.HTTP_1_1`), which alone may carry a `Transfer-Encoding`.
@@ -1158,7 +1158,7 @@ fn parse_head(buf: &[u8]) -> Result<Option<(Head, usize)>, ()> {
                     map.append_wire(h.name, h.value);
                 }
                 let head = Head {
-                    method: req.method.unwrap_or("GET").to_string(),
+                    method: req.method.unwrap_or("GET").into(),
                     target: req.path.unwrap_or("/").to_string(),
                     http10: req.version == Some(0),
                     http11: req.version == Some(1),
@@ -1229,7 +1229,7 @@ fn netty_lines(raw: &[u8]) -> Head {
         return invalid(format!("invalid version format: {version}"));
     }
     let mut head = Head {
-        method,
+        method: method.into(),
         target,
         http10: version == "HTTP/1.0",
         http11: version == "HTTP/1.1",

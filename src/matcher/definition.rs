@@ -210,7 +210,7 @@ fn as_request(d: &Value) -> HttpRequest {
         None => Vec::new(),
     };
     HttpRequest {
-        method: d.get("method").and_then(Value::as_str).unwrap_or_default().to_string(),
+        method: d.get("method").and_then(Value::as_str).unwrap_or_default().into(),
         path: d.get("path").and_then(Value::as_str).unwrap_or_default().to_string(),
         headers: headers.into(),
         body: body.into(),

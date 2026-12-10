@@ -6,9 +6,161 @@ use bytes::Bytes;
 pub type MultiMap = Vec<(String, Vec<String>)>;
 pub use crate::headers::Headers;
 
+/// A request's method: one of the standard names held as a `&'static str` (nothing to allocate when the request is
+/// read, nothing to free when the event log lets it go), any other as a boxed string. Reads as a `str`.
+#[derive(Clone)]
+pub struct Method(MethodRepr);
+
+#[derive(Clone)]
+enum MethodRepr {
+    Static(&'static str),
+    Owned(Box<str>),
+}
+
+const STANDARD_METHODS: [&str; 9] = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRACE", "CONNECT"];
+
+impl Method {
+    pub fn as_str(&self) -> &str {
+        match &self.0 {
+            MethodRepr::Static(s) => s,
+            MethodRepr::Owned(s) => s,
+        }
+    }
+}
+
+impl Default for Method {
+    fn default() -> Method {
+        Method(MethodRepr::Static(""))
+    }
+}
+
+impl From<&str> for Method {
+    fn from(s: &str) -> Method {
+        match STANDARD_METHODS.iter().find(|m| **m == s) {
+            Some(m) => Method(MethodRepr::Static(m)),
+            None => Method(MethodRepr::Owned(s.into())),
+        }
+    }
+}
+
+impl From<String> for Method {
+    fn from(s: String) -> Method {
+        match STANDARD_METHODS.iter().find(|m| **m == s) {
+            Some(m) => Method(MethodRepr::Static(m)),
+            None => Method(MethodRepr::Owned(s.into_boxed_str())),
+        }
+    }
+}
+
+impl From<&String> for Method {
+    fn from(s: &String) -> Method {
+        Method::from(s.as_str())
+    }
+}
+
+impl From<Method> for String {
+    fn from(m: Method) -> String {
+        m.as_str().to_owned()
+    }
+}
+
+impl std::ops::Deref for Method {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for Method {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::borrow::Borrow<str> for Method {
+    fn borrow(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::fmt::Debug for Method {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl std::fmt::Display for Method {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl PartialEq for Method {
+    fn eq(&self, other: &Method) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for Method {}
+
+impl std::hash::Hash for Method {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state)
+    }
+}
+
+impl PartialEq<str> for Method {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for Method {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<String> for Method {
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl PartialEq<Method> for str {
+    fn eq(&self, other: &Method) -> bool {
+        self == other.as_str()
+    }
+}
+
+impl PartialEq<Method> for &str {
+    fn eq(&self, other: &Method) -> bool {
+        *self == other.as_str()
+    }
+}
+
+impl PartialEq<Method> for String {
+    fn eq(&self, other: &Method) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl From<Method> for serde_json::Value {
+    fn from(m: Method) -> serde_json::Value {
+        serde_json::Value::String(m.into())
+    }
+}
+
+impl serde::Serialize for Method {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct HttpRequest {
-    pub method: String,
+    /// Held without a heap string for a standard method ([`Method`]).
+    pub method: Method,
     /// Path as sent (not percent-decoded, matching the oracle), without the query string.
     pub path: String,
     /// `pathParameters`: empty on arrival; a data-plane match sets those the matched expectation extracted

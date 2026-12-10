@@ -589,7 +589,7 @@ impl RequestObject {
         };
         let body = DecodedBody::decode(&request.body, request.first_header("content-type"));
         RequestObject {
-            method: request.method.clone(),
+            method: request.method.to_string(),
             path: request.path.clone(),
             path_parameters: multi_map(MapKind::Hash, &path.parameters),
             path_groups: JList::array_list(path.groups.iter().map(|g| g.as_deref().map(JValue::str).unwrap_or(JValue::Null)).collect()),

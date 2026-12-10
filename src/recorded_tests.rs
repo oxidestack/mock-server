@@ -696,3 +696,110 @@ fn a_reset_frees_many_entries_off_the_callers_thread() {
     assert_eq!(reset(super::MANY_TO_FREE), 1);
     assert_eq!(reset(super::MANY_TO_FREE - 1), 0);
 }
+
+/// Counts the frees of the thread that runs a test, so that tests running side by side do not count each other's.
+mod counting {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    thread_local! {
+        static FREES: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub struct FreeCounting;
+
+    // SAFETY: every method forwards to the system allocator with the caller's arguments unchanged; the counter is a
+    // const-initialised thread-local `Cell` that never allocates.
+    unsafe impl GlobalAlloc for FreeCounting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: the caller's contract for `alloc`
+            unsafe { System.alloc(layout) }
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            // SAFETY: the caller's contract for `alloc_zeroed`
+            unsafe { System.alloc_zeroed(layout) }
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            // SAFETY: the caller's contract for `realloc`
+            unsafe { System.realloc(ptr, layout, new_size) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            let _ = FREES.try_with(|f| f.set(f.get() + 1));
+            // SAFETY: the caller's contract for `dealloc`
+            unsafe { System.dealloc(ptr, layout) }
+        }
+    }
+
+    /// The frees this thread made while `work` ran.
+    pub fn frees_during(work: impl FnOnce()) -> u64 {
+        let before = FREES.with(Cell::get);
+        work();
+        FREES.with(Cell::get) - before
+    }
+}
+
+#[global_allocator]
+static COUNTING: counting::FreeCounting = counting::FreeCounting;
+
+type Prepared = Vec<(Arc<HttpRequest>, crate::recorded::LoggedRequest, String)>;
+
+/// A request as the data plane retains it: what a keep-alive client's `GET` carries.
+fn retained(i: usize) -> Prepared {
+    // a connection's requests share these (`HttpRequest::local_address`), so they are no request's own allocation
+    let local: Arc<str> = "127.0.0.1:1080".into();
+    let remote: Arc<str> = "127.0.0.1:50000".into();
+    let certificates = Arc::new(Vec::new());
+    (0..i)
+        .map(|i| {
+            let mut r = served("/e0", &format!("00000000-0000-0000-0000-{i:012}"));
+            r.log_correlation_id = crate::request::new_correlation_id();
+            r.local_address = local.clone();
+            r.remote_address = remote.clone();
+            r.client_certificates = certificates.clone();
+            r.headers = crate::request::MultiMap::from([
+                ("Host".into(), vec!["localhost:1080".into()]),
+                ("User-Agent".into(), vec!["ApacheBench/2.3".into()]),
+                ("Accept".into(), vec!["*/*".into()]),
+            ])
+            .into();
+            let request = Arc::new(r);
+            let logged = crate::recorded::LoggedRequest::shared(request.clone());
+            (request, logged, format!("00000000-0000-0000-0000-{:012}", 1000 + i))
+        })
+        .collect()
+}
+
+/// What a full log frees for each entry it evicts: a served request is two entries (its arrival and its exchange),
+/// and the request they share goes with the second. The frees are counted as the difference between pushing into a
+/// full log and into one with room, which cancels what the push itself frees.
+#[test]
+fn an_evicted_served_request_frees_at_most_four_allocations_per_entry() {
+    const CAPACITY: usize = 8;
+    const PUSHES: usize = 32;
+    let response = Arc::new(json!({"statusCode": 200, "reasonPhrase": "OK", "body": "e0"}));
+    let action = Arc::new(json!({"statusCode": 200, "body": "e0"}));
+    let push = |log: &RequestLog, batch: Prepared| {
+        for (request, logged, id) in batch {
+            log.received_logged(&logged, &request);
+            let action = action.clone();
+            log.record_served(&logged, response.clone(), Some(id), Kind::ExpectationResponse, move |x, logged| served_entry(x, logged, &action), None);
+        }
+    };
+    let (full, roomy) = (RequestLog::new(CAPACITY), RequestLog::new(10_000));
+    // both warmed alike, so that the windows below allocate and free alike
+    push(&full, retained(CAPACITY));
+    push(&roomy, retained(CAPACITY));
+    let (for_full, for_roomy) = (retained(PUSHES), retained(PUSHES));
+    let evicting = counting::frees_during(|| push(&full, for_full));
+    let baseline = counting::frees_during(|| push(&roomy, for_roomy));
+    assert_eq!(full.size(), CAPACITY);
+    assert_eq!(full.evicted(), (2 * (PUSHES + CAPACITY) - CAPACITY) as u64);
+    let per_entry = (evicting - baseline) as f64 / (2 * PUSHES) as f64;
+    eprintln!("frees per evicted entry: {per_entry} (evicting {evicting}, baseline {baseline})");
+    // a few frees do not repeat per entry (the log's own storage settling), so the bound allows them once
+    const ONCE: u64 = 4;
+    assert!(evicting - baseline <= (4 * 2 * PUSHES) as u64 + ONCE, "an evicted entry frees {per_entry} allocations, at most 4 asked");
+}

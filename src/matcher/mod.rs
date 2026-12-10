@@ -898,7 +898,7 @@ impl RequestMatcher {
             // A schema-valued method records its schema report (`NottableSchemaString`).
             match m.schema() {
                 Some(schema) => multimap::schema_difference(schema, &schema.instance_text(&request.method), &schema.errors(&request.method)),
-                None => Difference::String { expected: m.value.clone(), found: request.method.clone() },
+                None => Difference::String { expected: m.value.clone(), found: request.method.to_string() },
             }
         })));
         stop!();

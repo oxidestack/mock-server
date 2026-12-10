@@ -711,7 +711,7 @@ fn expression(expression: &str, trigger: &HttpRequest, path: &PathMatch) -> Stri
         return path.parameters.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.first()).cloned().unwrap_or_default();
     }
     match expression {
-        "request.method" => trigger.method.clone(),
+        "request.method" => trigger.method.to_string(),
         "url" => {
             let scheme = if trigger.secure { "https" } else { "http" };
             match trigger.first_header("host").filter(|h| !h.is_empty()) {

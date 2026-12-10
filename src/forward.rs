@@ -447,7 +447,7 @@ impl Forward {
                     }
                     Err(failed) => return Err(failed),
                 };
-                let mut target = HttpRequest { method: String::new(), ..HttpRequest::default() };
+                let mut target = HttpRequest { method: request::Method::default(), ..HttpRequest::default() };
                 apply_request_override(&mut target, &generated);
                 let as_generated = target.clone();
                 // `HttpForwardTemplateActionHandler`: unless the template chose its own `Host`, a socket address
@@ -492,7 +492,7 @@ impl Forward {
                     }
                     None => return Ok(bad_gateway(request.clone())),
                 };
-                let mut target = HttpRequest { method: String::new(), ..HttpRequest::default() };
+                let mut target = HttpRequest { method: request::Method::default(), ..HttpRequest::default() };
                 apply_request_override(&mut target, &generated);
                 let (host, port, secure) = destination(&target, Some(&generated));
                 if let Some(refused) = refused_forward(state, "forward object callback action", request, &target, &generated, secure).await {
@@ -547,7 +547,7 @@ impl Forward {
                         return Ok(bad_gateway(request.clone()));
                     }
                 };
-                let mut target = HttpRequest { method: String::new(), ..HttpRequest::default() };
+                let mut target = HttpRequest { method: request::Method::default(), ..HttpRequest::default() };
                 apply_request_override(&mut target, &generated);
                 // The callback's `HttpRequest` keeps its headers in the order it added them.
                 if let Some(Value::Object(order)) = generated.get("headers") {
@@ -1567,7 +1567,7 @@ const EXPLORATORY_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::fr
 
 /// A request in input JSON form (`HttpRequestDTO`) as the model object it describes.
 pub fn request_from_json(v: &Value) -> HttpRequest {
-    let mut request = HttpRequest { method: String::new(), ..HttpRequest::default() };
+    let mut request = HttpRequest { method: request::Method::default(), ..HttpRequest::default() };
     apply_request_override(&mut request, v);
     request
 }
@@ -1723,7 +1723,7 @@ fn outbound(r: &HttpRequest) -> Outbound {
         target.insert(0, '/');
     }
     // `request.getMethod("GET")`: a request without a method (a template that set none) goes out as GET.
-    let method = if r.method.trim().is_empty() { "GET".to_string() } else { r.method.clone() };
+    let method = if r.method.trim().is_empty() { "GET".to_string() } else { r.method.to_string() };
     Outbound { method, target, headers, body, http2: false, may_stream: false, decoded_body }
 }
 
@@ -2535,7 +2535,7 @@ fn apply_merge_patch(target: Value, patch: &Value) -> Value {
 
 fn apply_request_override(r: &mut HttpRequest, o: &Value) {
     if let Some(m) = o.get("method").and_then(Value::as_str) {
-        r.method = m.to_string();
+        r.method = m.into();
     }
     if let Some(p) = o.get("path").and_then(Value::as_str) {
         r.path = p.to_string();

@@ -172,7 +172,7 @@ pub fn record(state: &State, request: &HttpRequest, forbidden: bool) {
     let outcome = if forbidden { "FORBIDDEN" } else { "AUTHORIZED" };
     let entry = Entry {
         epoch_time_ms: chrono::Utc::now().timestamp_millis(),
-        method: request.method.clone(),
+        method: request.method.to_string(),
         summary: summary(&request.method, &operation),
         operation,
         outcome,
@@ -197,7 +197,7 @@ pub fn record(state: &State, request: &HttpRequest, forbidden: bool) {
         let logged = crate::recorded::LogEntry::new(crate::log_entry::Kind::ServerConfiguration, "control-plane audit{}").args([argument]).default_request();
         let portless = logged.portless || crate::recorded::in_portless_scope();
         crate::log::log_entry(state, crate::recorded::Level::Info, logged.kind, &|out, scratch| logged.write_message(out, scratch), &|| logged.compact_text(), portless);
-        state.log.message_about(logged, crate::recorded::Subject::Request(std::sync::Arc::new(HttpRequest { method: String::new(), ..HttpRequest::default() })));
+        state.log.message_about(logged, crate::recorded::Subject::Request(std::sync::Arc::new(HttpRequest { method: Default::default(), ..HttpRequest::default() })));
     }
 }
 

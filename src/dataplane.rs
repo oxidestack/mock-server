@@ -1731,7 +1731,7 @@ fn llm_sent(forwarded: &crate::forward::Forwarded) -> LlmSent {
         _ => logged.first_header("host").map(str::to_string),
     };
     let Some((json, _)) = &forwarded.sent else {
-        return LlmSent { method: logged.method.clone(), path: logged.path.clone(), host: logged_host, body: logged.body.to_vec() };
+        return LlmSent { method: logged.method.to_string(), path: logged.path.clone(), host: logged_host, body: logged.body.to_vec() };
     };
     let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
     let header_host = match json.get("headers") {
@@ -1754,7 +1754,7 @@ fn llm_sent(forwarded: &crate::forward::Forwarded) -> LlmSent {
         _ => Vec::new(),
     };
     LlmSent {
-        method: json.get("method").and_then(text).unwrap_or_else(|| logged.method.clone()),
+        method: json.get("method").and_then(text).unwrap_or_else(|| logged.method.to_string()),
         path: json.get("path").and_then(text).unwrap_or_else(|| logged.path.clone()),
         host: host.or(logged_host),
         body,
