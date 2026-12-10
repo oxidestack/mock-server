@@ -153,9 +153,6 @@ impl Server {
         // `AsyncApiControlPlaneImpl.registerIfAvailable`, in the standalone jar, after the DNS and HTTP/3 listeners
         // started: an SLF4J `LOG.info` (no port, no type).
         crate::log::info_plain(&state, "AsyncAPI control-plane registered");
-        for (listener, accepted) in listeners {
-            tokio::spawn(accept_loop(state.clone(), listener, accepted));
-        }
         // `LifeCycle.logUpcomingDefaultChanges`, once per start (upstream: once per JVM, which runs one server)
         for warning in state.config.upcoming_default_change_warnings() {
             crate::log::warn_event(&state, LogEntry::new(Kind::ServerConfiguration, warning));
@@ -169,6 +166,14 @@ impl Server {
                 let entry = LogEntry::new(Kind::ServerConfiguration, setup.copy_paste_text());
                 if setup.using_default_ca { crate::log::warn_event(&state, entry.level(Level::Warn)) } else { crate::log::info_event(&state, entry) }
             }
+        }
+        // The listeners are bound but served only now, after the startup log above: a client polling `PUT
+        // /mockserver/status` takes the first 200 for "ready" and then clears the event log, so a startup entry
+        // logged after that answer lands in a log the client believes is empty (the proxy setup block, in the
+        // upstream suites' "nothing logged at WARN or above" assertions). A connection made before waits in the
+        // backlog.
+        for (listener, accepted) in listeners {
+            tokio::spawn(accept_loop(state.clone(), listener, accepted));
         }
         // `LifeCycle.startupWarmup`: one plain-HTTP `PUT /mockserver/status` to the first port. Upstream sends it from
         // a thread of its own, which has always answered before a client's first request reaches a fresh server; it is
