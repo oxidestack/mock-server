@@ -1777,6 +1777,11 @@ impl RequestLog {
         self.requests().into_iter().filter(|r| filter.is_none_or(|f| crate::matcher::as_received(|| f.matches(r, Mode::ControlPlane)))).collect()
     }
 
+    /// How many received requests match `filter`: [`RequestLog::matching_requests`]' length, keeping none of them.
+    pub fn count_matching(&self, filter: &RequestMatcher) -> usize {
+        self.requests().iter().filter(|r| crate::matcher::as_received(|| filter.matches(r, Mode::ControlPlane))).count()
+    }
+
     /// How many entries of `kind` (`EXPECTATION_RESPONSE` or `FORWARDED_REQUEST`) hold a request that matches
     /// `filter`: what a verification by disposition counts (`mockedRequestLogPredicate`,
     /// `forwardedRequestLogPredicate`).

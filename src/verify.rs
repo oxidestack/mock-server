@@ -24,6 +24,12 @@ thread_local! {
     static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many recorded requests the closest match diffs on this thread have evaluated.
+    pub(crate) static DIFFERENCES_EVALUATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn quiet() -> bool {
     QUIET.with(std::cell::Cell::get)
 }
@@ -153,8 +159,13 @@ fn entry(kind: recorded::Kind, format: impl Into<String>, correlation: &str, sub
 /// requests are kept, not rendered: the entry is retained, and their rendered forms were a copy of the event log per
 /// failed verification. A DNS or binary definition is quoted as it is.
 fn received_argument(all: &[recorded::Received]) -> recorded::Arg {
-    if all.iter().all(|r| r.http().is_some()) {
-        return recorded::Arg::received(quoted(http_only(all)));
+    received_argument_of(all, http_only(all))
+}
+
+/// [`received_argument`] given the HTTP requests among `all` (`http`, as [`http_only`] takes them).
+fn received_argument_of(all: &[recorded::Received], http: Vec<std::sync::Arc<HttpRequest>>) -> recorded::Arg {
+    if http.len() == all.len() {
+        return recorded::Arg::received(quoted(http));
     }
     let one = |r: &recorded::Received| match r {
         recorded::Received::Http(r) => recorded::model_form(r),
@@ -444,8 +455,21 @@ fn closest_match_diff_of(filter: &RequestMatcher, all: &[std::sync::Arc<HttpRequ
             break;
         }
     }
-    let closest = all.iter().map(|r| (r, filter.differences(r))).min_by_key(|(_, d)| d.len());
-    let Some((request, differences)) = closest.filter(|(_, d)| !d.is_empty()) else { return String::new() };
+    // The first request with the fewest differing fields; one that matched (none differ) has no diff, and no later
+    // request can beat it, so the scan stops there: a count verification failing on the count matched some.
+    let mut closest: Option<(&std::sync::Arc<HttpRequest>, Vec<_>)> = None;
+    for r in all {
+        #[cfg(test)]
+        DIFFERENCES_EVALUATED.with(|n| n.set(n.get() + 1));
+        let differences = filter.differences(r);
+        if differences.is_empty() {
+            return String::new();
+        }
+        if closest.as_ref().is_none_or(|(_, best)| differences.len() < best.len()) {
+            closest = Some((r, differences));
+        }
+    }
+    let Some((request, differences)) = closest else { return String::new() };
     let mut out = String::from("\n\nclosest match diff:\n");
     for (field, difference) in differences {
         out.push_str(&format!("  {field}:\n"));
@@ -582,7 +606,7 @@ fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, r
         (None, None) if is_dns_or_binary(filter_json) => {
             state.log.recorded_requests(false).iter().filter(|r| counts_received(filter_json, &filter, &r.request)).count() as i64 + remote_matches
         }
-        (None, None) => state.log.matching_requests(Some(&filter)).len() as i64 + remote_matches,
+        (None, None) => state.log.count_matching(&filter) as i64 + remote_matches,
     };
     if times.matches(matched) {
         if let Some((failure, loss)) = unprovable_after_eviction(state, &times, "Request") {
@@ -600,7 +624,8 @@ fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, r
     }
     // `retrieveAllRecordedRequests`: DNS and binary definitions too.
     let recorded_all = state.log.recorded_requests(by_id.is_some());
-    let received: Vec<recorded::Received> = recorded_all.iter().map(|r| r.request.clone()).collect();
+    let arrived = recorded_all.iter().filter(|r| r.millis > started).count();
+    let received: Vec<recorded::Received> = recorded_all.into_iter().map(|r| r.request).collect();
     let all = http_only(&received);
     // `verify` builds the failure message, closest match diff included (its regex timeouts too), before it logs.
     // Only for an HTTP request matcher (`verification.getHttpRequest() instanceof HttpRequest`): none for OpenAPI,
@@ -611,8 +636,7 @@ fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, r
         // The summary's evaluation is no `RECEIVED_REQUEST` entry's match: its TRACE differences are the collect-all
         // ones `verify_summary` notes.
         let matches = |m: &RequestMatcher, r: &HttpRequest| m.matches(r, crate::matcher::Mode::ControlPlane);
-        let count = recorded_all.iter().filter(|r| r.millis > started).count();
-        let arrivals = crate::verify_summary::Arrivals { count, waited: waited(v) };
+        let arrivals = crate::verify_summary::Arrivals { count: arrived, waited: waited(v) };
         // `countOtherDisposition`: the matching requests handled the other way.
         let other = disposition.map(|d| (d, state.log.handled(d.other().kind(), &filter)));
         crate::verify_summary::requests(&filter, &times.counts(matched), remote_matches, other, &received, &matches, arrivals)
@@ -620,7 +644,7 @@ fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, r
         String::new()
     };
     let format = times.mismatch_format("request", matched);
-    log(state, entry(Kind::VerificationFailed, format, correlation, Some(filter_json), true).args([recorded::Arg::from(filter_json), received_argument(&received)]), Some(filter_json));
+    log(state, entry(Kind::VerificationFailed, format, correlation, Some(filter_json), true).args([recorded::Arg::from(filter_json), received_argument_of(&received, all)]), Some(filter_json));
     let max = max_in_failure(v);
     let expected = json::pretty(&pretty_printed(filter_json));
     let mut message = if received.len() < max {
@@ -1166,4 +1190,49 @@ fn verify_response_sequence(state: &State, v: &Value, responses: &[Value], corre
         }
     }
     Outcome::Passed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DIFFERENCES_EVALUATED, Outcome, verify};
+    use crate::request::HttpRequest;
+    use crate::state::State;
+
+    fn state_with(hits: usize, misses: usize) -> std::sync::Arc<State> {
+        let state = State::new(crate::Config::for_tests(), Vec::new());
+        let request = |path: String| HttpRequest { method: "GET".into(), path, ..HttpRequest::default() };
+        for _ in 0..hits {
+            state.log.received(request("/hit".into()));
+        }
+        for i in 0..misses {
+            state.log.received(request(format!("/miss/{i}")));
+        }
+        state
+    }
+
+    fn failure(state: &State, body: &[u8]) -> (String, usize) {
+        DIFFERENCES_EVALUATED.with(|n| n.set(0));
+        let Outcome::Failed(message) = verify(state, body) else { panic!("the verification fails") };
+        (message, DIFFERENCES_EVALUATED.with(std::cell::Cell::get))
+    }
+
+    /// A count verification failing on the count matched some request, so its closest match diff, which is empty,
+    /// is settled at the first match: it evaluates none of the requests after it.
+    #[test]
+    fn a_failed_count_stops_its_closest_match_diff_at_the_first_match() {
+        let state = state_with(1, 1000);
+        let (message, evaluated) = failure(&state, br#"{"httpRequest":{"path":"/hit"},"times":{"atLeast":2,"atMost":2}}"#);
+        assert!(message.starts_with("Request not found exactly 2 times"), "{message}");
+        assert!(!message.contains("closest match diff"), "{message}");
+        assert_eq!(evaluated, 1);
+    }
+
+    /// With no request matching, every request is a candidate for the closest one.
+    #[test]
+    fn a_miss_evaluates_every_request_for_its_closest_match_diff() {
+        let state = state_with(0, 1000);
+        let (message, evaluated) = failure(&state, br#"{"httpRequest":{"path":"/hit"},"times":{"atLeast":1}}"#);
+        assert!(message.contains("closest match diff"), "{message}");
+        assert_eq!(evaluated, 1000);
+    }
 }
