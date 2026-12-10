@@ -1003,7 +1003,8 @@ def seed_spec_traffic(n):
         put(port, "/mockserver/expectation", [{"httpRequest": {"path": "/resource.*"}, "httpResponse": {
             "statusCode": 200, "headers": {"Content-Type": ["application/json"]},
             "body": json.dumps({"id": "0b7c9ea4-cf1b-4ac7-a7a1-6b1a4b8d9a10", "name": "alpha"})}}])
-        h2load(port, n=n, c=8, uris=[f"/resource{i % 87}/{i}" for i in range(n)])
+        # one connection: each server logs the requests in the order sent, and the report lists them in log order
+        h2load(port, n=n, c=1, uris=[f"/resource{i % 87}/{i}" for i in range(n)])
     return run
 
 
