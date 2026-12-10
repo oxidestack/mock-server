@@ -1,0 +1,84 @@
+#!/bin/sh
+# One cell of the client compatibility matrix: client $1 at version $2 runs its smoke scenario against this
+# project's image and, as the control, against MockServer's own image, each in a container of its own.
+#
+#   sh tools/clients/matrix.sh <client> <version>
+#
+# Clients: java, node, python, ruby, go, dotnet, php, rust (the language's MockServer client), and the Java
+# Testcontainers modules testcontainers-1x (`org.testcontainers:mockserver`, with client 9.2.0), testcontainers-2x
+# (`org.testcontainers:testcontainers-mockserver`, with client 9.2.0) and mockserver-testcontainers (MockServer's
+# own, with its own client). Each scenario is tools/clients/README.md's: reset, create an expectation, send a matching
+# request, verify it, clear it, reset.
+#
+# Environment: OURS_IMAGE (default mock-server-ci:<arch>); ORACLE_IMAGE (default the one oracle.env pins). Needs
+# Docker, curl and the client's toolchain. Prints `RESULT <client> <version> ours=<pass|fail> oracle=<pass|fail>`.
+# Exit 0: ours passed (the control's outcome is only reported: a client that MockServer's own image refuses is no
+# finding about this one); 1: ours failed; 2: usage.
+set -u
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+client=${1:?client} version=${2:?version}
+
+case "$(uname -m)" in
+aarch64 | arm64) arch=arm64 ;;
+*) arch=amd64 ;;
+esac
+OURS_IMAGE=${OURS_IMAGE:-mock-server-ci:$arch}
+if [ -z "${ORACLE_IMAGE:-}" ]; then
+	ORACLE_IMAGE=$(sed -n 's/^ORACLE_IMAGE=//p' "$ROOT/oracle.env")
+fi
+
+case "$client" in
+java) run="sh $ROOT/tools/clients/java/run.sh client $version" ;;
+testcontainers-1x) run="sh $ROOT/tools/clients/java/run.sh tc1 $version" ;;
+testcontainers-2x) run="sh $ROOT/tools/clients/java/run.sh tc2 $version" ;;
+mockserver-testcontainers) run="sh $ROOT/tools/clients/java/run.sh mstc $version" ;;
+node | python | ruby | go | dotnet | php | rust) run="sh $ROOT/tools/clients/$client/run.sh $version" ;;
+*)
+	echo "matrix.sh: unknown client $client" >&2
+	exit 2
+	;;
+esac
+
+names=""
+cleanup() {
+	for n in $names; do docker rm -f -v "$n" > /dev/null 2>&1; done
+	return 0
+}
+trap cleanup EXIT
+
+# Runs the scenario against image $2 as target $1; sets the variable `<target>_result`.
+attempt() {
+	target=$1 image=$2
+	name="clients-$target-$$"
+	names="$names $name"
+	if ! docker run -d --name "$name" -p 127.0.0.1::1080 "$image" > /dev/null; then
+		echo "== $target: the container did not start"
+		eval "${target}_result=fail"
+		return
+	fi
+	port=$(docker port "$name" 1080/tcp | sed -n '1s/.*://p')
+	i=0
+	until curl -sf -m 3 -X PUT "http://127.0.0.1:$port/mockserver/status" > /dev/null; do
+		i=$((i + 1))
+		if [ $i -gt 60 ]; then
+			echo "== $target: no answer from the server after 60 s"
+			docker logs "$name" 2>&1 | tail -20
+			eval "${target}_result=fail"
+			return
+		fi
+		sleep 1
+	done
+	echo "== $target ($image) on port $port"
+	if MS_HOST=127.0.0.1 MS_PORT=$port MS_IMAGE=$image $run; then
+		eval "${target}_result=pass"
+	else
+		eval "${target}_result=fail"
+	fi
+	docker rm -f -v "$name" > /dev/null 2>&1
+}
+
+ours_result=fail oracle_result=fail
+attempt ours "$OURS_IMAGE"
+attempt oracle "$ORACLE_IMAGE"
+echo "RESULT $client $version ours=$ours_result oracle=$oracle_result"
+[ "$ours_result" = pass ]

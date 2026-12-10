@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <!-- The client smoke scenario (tools/clients/README.md) for the Java client and the Testcontainers modules.
+         mvn -Dvariant=client|tc1|tc2|mstc -Dmockserver.version=<client version> compile exec:java -->
+    <groupId>io.github.oxidestack</groupId>
+    <artifactId>client-smoke-java</artifactId>
+    <version>0.0.0</version>
+
+    <properties>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <variant>client</variant>
+        <mockserver.version>9.2.0</mockserver.version>
+        <tc1.version>1.21.4</tc1.version>
+        <tc2.version>2.0.5</tc2.version>
+        <main>ClientMain</main>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources>
+                                <source>${project.basedir}/src/common</source>
+                                <source>${project.basedir}/src/${variant}</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>smoke.${main}</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- The Java client alone: the server is already running at MS_HOST:MS_PORT. -->
+        <profile>
+            <id>client</id>
+            <activation><property><name>variant</name><value>client</value></property></activation>
+            <dependencies>
+                <dependency>
+                    <groupId>org.mock-server</groupId>
+                    <artifactId>mockserver-client-java</artifactId>
+                    <version>${mockserver.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <!-- Testcontainers 1.x's module, `org.testcontainers:mockserver`, with the Java client. -->
+        <profile>
+            <id>tc1</id>
+            <activation><property><name>variant</name><value>tc1</value></property></activation>
+            <properties><main>Tc1Main</main></properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.mock-server</groupId>
+                    <artifactId>mockserver-client-java</artifactId>
+                    <version>${mockserver.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>org.testcontainers</groupId>
+                    <artifactId>mockserver</artifactId>
+                    <version>${tc1.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <!-- Testcontainers 2.x's module, `org.testcontainers:testcontainers-mockserver`, with the Java client. -->
+        <profile>
+            <id>tc2</id>
+            <activation><property><name>variant</name><value>tc2</value></property></activation>
+            <properties><main>Tc2Main</main></properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.mock-server</groupId>
+                    <artifactId>mockserver-client-java</artifactId>
+                    <version>${mockserver.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>org.testcontainers</groupId>
+                    <artifactId>testcontainers-mockserver</artifactId>
+                    <version>${tc2.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <!-- MockServer's own module, `org.mock-server:mockserver-testcontainers`; it brings the client. -->
+        <profile>
+            <id>mstc</id>
+            <activation><property><name>variant</name><value>mstc</value></property></activation>
+            <properties><main>MstcMain</main></properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.mock-server</groupId>
+                    <artifactId>mockserver-testcontainers</artifactId>
+                    <version>${mockserver.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>

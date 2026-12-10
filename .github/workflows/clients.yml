@@ -1,0 +1,164 @@
+# The client compatibility matrix (docs/guide/client-compatibility.md): each MockServer client library and each
+# Testcontainers module, at each version the matrix names, runs a small smoke scenario (tools/clients/README.md:
+# reset, create an expectation, send a matching request, verify it, clear it, reset) against this project's image, and,
+# as the control, against MockServer's own image that oracle.env pins. A cell that MockServer's image passes and ours
+# fails fails the job; a client that both refuse (the Java client checks the server's version) is reported, not failed.
+#
+# The image is built once, natively on amd64, from the chosen ref and handed to the jobs; every job runs on a
+# GitHub-hosted amd64 runner with the toolchains it ships. `report` collects the cells into the run's summary.
+#
+# A manual run (Actions → Clients → Run workflow, or `gh workflow run clients.yml`), and weekly once the repository is
+# public, for the client versions that appear in between.
+#
+# Every action is pinned by its full commit, its release in a comment; every checkout keeps no credential.
+
+name: Clients
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit, branch or tag to build and test (default the run's own)
+        type: string
+        default: ''
+  schedule:
+    - cron: '17 4 * * 1'
+
+# Nothing at the top: each job is granted what it uses, `contents: read` for actions/checkout.
+permissions: {}
+
+jobs:
+  image:
+    # Built once, as tools/ci/image-job.sh builds it, and handed to the cells.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      # The image's build stages outgrow the runner's free disk: drop the toolchains preinstalled for other
+      # languages, none of which the job uses.
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - run: git submodule update --init --depth 1 upstream/mockserver
+      - run: |
+          docker build --build-arg "MOCK_SERVER_GIT_HASH=$(git rev-parse --short=8 HEAD)" -t mock-server-ci:amd64 .
+          docker save mock-server-ci:amd64 | gzip -1 > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  cell:
+    name: ${{ matrix.client }} ${{ matrix.version }}
+    needs: [image]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # MockServer's Java client, 5.x to the latest
+          - {client: java, version: 5.15.0}
+          - {client: java, version: 9.1.0}
+          - {client: java, version: 9.2.0}
+          - {client: java, version: 9.4.1}
+          # The Testcontainers modules: Testcontainers' own 1.x and 2.x (with client 9.2.0), MockServer's
+          - {client: testcontainers-1x, version: 1.21.4}
+          - {client: testcontainers-2x, version: 2.0.5}
+          - {client: mockserver-testcontainers, version: 9.1.0}
+          - {client: mockserver-testcontainers, version: 9.2.0}
+          - {client: mockserver-testcontainers, version: 9.4.1}
+          # JavaScript/Node, `mockserver-client` on npm
+          - {client: node, version: 5.15.0}
+          - {client: node, version: 9.1.0}
+          - {client: node, version: 9.2.0}
+          - {client: node, version: 9.4.1}
+          # Python, `mockserver-client` on PyPI (5.16.0 is the 5.x line's last)
+          - {client: python, version: 5.16.0}
+          - {client: python, version: 9.1.0}
+          - {client: python, version: 9.2.0}
+          - {client: python, version: 9.4.1}
+          # Ruby, gem `mockserver-client` (5.3.0 is the generated 5.x client, with its own API)
+          - {client: ruby, version: 5.3.0}
+          - {client: ruby, version: 9.1.0}
+          - {client: ruby, version: 9.2.0}
+          - {client: ruby, version: 9.4.1}
+          # Go, .NET, PHP and Rust clients exist from 7.x on
+          - {client: go, version: 9.1.0}
+          - {client: go, version: 9.2.0}
+          - {client: go, version: 9.4.1}
+          - {client: dotnet, version: 9.1.0}
+          - {client: dotnet, version: 9.2.0}
+          - {client: dotnet, version: 9.4.1}
+          - {client: php, version: 9.1.0}
+          - {client: php, version: 9.2.0}
+          - {client: php, version: 9.4.1}
+          - {client: rust, version: 9.1.0}
+          - {client: rust, version: 9.2.0}
+          - {client: rust, version: 9.4.1}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: image
+      - run: |
+          gunzip -c image.tar.gz | docker load
+          rm image.tar.gz
+          . ./oracle.env
+          docker pull -q "$ORACLE_IMAGE"
+      # The Ruby gems with native extensions (ffi, ethon) build against these.
+      - if: ${{ matrix.client == 'ruby' }}
+        run: sudo apt-get install -y -qq --no-install-recommends ruby-dev build-essential libffi-dev libcurl4-openssl-dev > /dev/null
+      - name: Toolchains
+        run: |
+          # The Java modules need JDK 17 or later; the runner's default is 17, its 21 is the newer.
+          if [ -n "${JAVA_HOME_21_X64:-}" ]; then echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"; fi
+          node -v; python3 -V; ruby -v; go version; dotnet --version; php -v | head -1; cargo -V; composer -V; mvn -v | head -1
+      - name: Scenario
+        shell: bash
+        env:
+          CLIENT: ${{ matrix.client }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -o pipefail
+          mkdir -p results
+          rc=0
+          sh tools/clients/matrix.sh "$CLIENT" "$VERSION" 2>&1 | tee "results/$CLIENT-$VERSION.txt" || rc=$?
+          { echo "### $CLIENT $VERSION"; echo '```'; grep '^RESULT' "results/$CLIENT-$VERSION.txt" || echo 'no result'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: result-${{ matrix.client }}-${{ matrix.version }}
+          path: results/
+          if-no-files-found: ignore
+
+  report:
+    needs: [cell]
+    if: ${{ always() && needs.cell.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: result-*
+          path: results
+      - run: python3 tools/clients/report.py results | tee -a "$GITHUB_STEP_SUMMARY"
