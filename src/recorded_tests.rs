@@ -678,3 +678,21 @@ fn a_filtered_clear_below_info_removes_the_entries() {
     assert_eq!(paths(log.requests()), ["/a", "/c", "/d"]);
     assert_eq!(log.evicted(), 0);
 }
+
+/// A reset of a full log hands its old entries to the reaper thread rather than freeing them on the caller's (a third
+/// of a reset after 50000 expectations); a small log is freed in place. Either way nothing is left to read.
+#[test]
+fn a_reset_frees_many_entries_off_the_callers_thread() {
+    let reset = |entries: usize| {
+        let log = RequestLog::new(entries);
+        for _ in 0..entries {
+            log.received(request("/a"));
+        }
+        let before = crate::blocking::background_drops();
+        log.reset();
+        assert!(log.requests().is_empty());
+        crate::blocking::background_drops() - before
+    };
+    assert_eq!(reset(super::MANY_TO_FREE), 1);
+    assert_eq!(reset(super::MANY_TO_FREE - 1), 0);
+}

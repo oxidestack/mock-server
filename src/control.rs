@@ -461,6 +461,12 @@ fn route_unscoped(state: &Arc<State>, request: &HttpRequest) -> Option<Reply> {
             let removed = state.store.all();
             state.store.clear();
             log_removals(state, &removed, &uuid::Uuid::new_v4().to_string());
+            // the last holder of every expectation: tens of thousands are freed off the answer's path
+            if removed.len() >= 1024 {
+                crate::blocking::drop_in_background(removed);
+            } else {
+                drop(removed);
+            }
             state.scenarios().cancel_all_pending_transitions();
             crate::persistence::changed(state, None);
             state.crud.reset();

@@ -738,6 +738,9 @@ mod weight {
     }
 }
 
+/// From how many entries a reset frees the ring's old entries on the reaper thread ([`crate::blocking::drop_in_background`]).
+const MANY_TO_FREE: usize = 1024;
+
 /// An entry in the ring with its weight (0 while no byte budget is in force), so evicting it does not weigh it again
 /// under the lock.
 struct Slot {
@@ -2060,7 +2063,13 @@ impl RequestLog {
 
     /// `reset`: every entry goes, and past evictions are forgotten.
     pub fn reset(&self) {
-        self.locked().clear();
+        let gone = std::mem::take(&mut *self.locked());
+        // a full log's entries (and what they hold) are freed off the answer's path
+        if gone.len() >= MANY_TO_FREE {
+            crate::blocking::drop_in_background(gone);
+        } else {
+            drop(gone);
+        }
         self.bytes.store(0, std::sync::atomic::Ordering::Relaxed);
         self.evicted.store(0, std::sync::atomic::Ordering::Relaxed);
         self.byte_evicted.store(0, std::sync::atomic::Ordering::Relaxed);

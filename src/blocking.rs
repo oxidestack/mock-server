@@ -22,10 +22,53 @@ pub fn off_worker_when_large<R>(len: usize, f: impl FnOnce() -> R) -> R {
     if len >= LARGE_BODY { off_worker(f) } else { f() }
 }
 
+/// How many values a caller's [`drop_in_background`] handed to the reaper thread (this thread's calls).
+#[cfg(test)]
+pub fn background_drops() -> usize {
+    BACKGROUND_DROPS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+thread_local! {
+    static BACKGROUND_DROPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Frees `value` on one long-lived reaper thread rather than on the caller's: what a reset lets go of (tens of
+/// thousands of log entries and expectations) took a third of its answer's time to free. Inline when the thread
+/// cannot be started.
+pub fn drop_in_background<T: Send + 'static>(value: T) {
+    type Garbage = Box<dyn Send>;
+    static REAPER: std::sync::LazyLock<Option<std::sync::mpsc::Sender<Garbage>>> = std::sync::LazyLock::new(|| {
+        let (sender, receiver) = std::sync::mpsc::channel::<Garbage>();
+        std::thread::Builder::new().name("reaper".into()).spawn(move || receiver.into_iter().for_each(drop)).ok().map(|_| sender)
+    });
+    #[cfg(test)]
+    BACKGROUND_DROPS.with(|n| n.set(n.get() + 1));
+    if let Some(reaper) = REAPER.as_ref() {
+        // a send fails only when the reaper is gone, handing the value back to be dropped here
+        let _ = reaper.send(Box::new(value));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    /// A value handed over is dropped on the reaper thread, not the caller's.
+    #[test]
+    fn a_value_is_dropped_on_the_reaper_thread() {
+        struct Noted(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Noted {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        drop_in_background(Noted(sender));
+        let dropped_on = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_ne!(dropped_on, std::thread::current().id());
+    }
 
     /// On a one-worker runtime, a timer set before a large body's work fires on time while the work holds the thread;
     /// below the threshold the same work holds the worker and the timer waits for it.
