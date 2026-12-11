@@ -1,5 +1,9 @@
 # Verifying proxied requests
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/proxy-verification.md) · [中文](../i18n/zh/guide/proxy-verification.md) · [Español](../i18n/es/guide/proxy-verification.md)
+<!-- languages:end -->
+
 When mock-server proxies your code's requests, it records both sides of each exchange: what your code sent and what the
 real service answered. A test can therefore check more than its calls: that the service answered as it should, that a
 request really reached the service rather than an expectation, and that the calls came in the right order. This page

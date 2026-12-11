@@ -1,5 +1,9 @@
 # Getting started proxying
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/proxy.md) · [中文](../i18n/zh/guide/proxy.md) · [Español](../i18n/es/guide/proxy.md)
+<!-- languages:end -->
+
 mock-server can sit between your code and the real services it calls, as a proxy. Every request passes through to the
 real service, and the server records the request and the response that came back. You can then see what your code
 really sends, verify it in a test, and turn the recording into expectations that answer without the real service.

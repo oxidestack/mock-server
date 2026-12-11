@@ -1,5 +1,9 @@
 # Persisting expectations
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/persisting-expectations.md) · [中文](../i18n/zh/guide/persisting-expectations.md) · [Español](../i18n/es/guide/persisting-expectations.md)
+<!-- languages:end -->
+
 The server keeps its expectations in memory, so a restart starts it empty. That suits a test suite, which sets up what
 it needs each time. A server that runs for longer, as the shared mock of a development environment or a demo, should
 keep what people set up on it: then it writes its expectations to a file whenever they change, and reads them back

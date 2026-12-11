@@ -1,5 +1,9 @@
 # Responses
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/response-actions.md) · [中文](../i18n/zh/guide/response-actions.md) · [Español](../i18n/es/guide/response-actions.md)
+<!-- languages:end -->
+
 A response action, `httpResponse`, answers a matched request with a response you describe: its status, headers,
 cookies and body, how long it takes, and how the connection behaves while it is sent. This page covers each of those,
 then the actions that answer as a particular kind of service: an LLM provider, a WebSocket server, a GraphQL server

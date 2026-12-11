@@ -1,5 +1,9 @@
 # Record and replay
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/record-and-replay.md) · [中文](../i18n/zh/guide/record-and-replay.md) · [Español](../i18n/es/guide/record-and-replay.md)
+<!-- languages:end -->
+
 Record what a real service answers once, then let mock-server answer the same requests from the recording, with the
 service switched off. A replayed recording is fast, works offline, and gives the same answers on every run, whatever
 happens to the service or its data. Because the recording is a list of ordinary expectations, in JSON or as code for
