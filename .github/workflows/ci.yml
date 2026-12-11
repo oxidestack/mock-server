@@ -453,6 +453,21 @@ jobs:
       - run: mvn -B -q -Dmaven.repo.local=/tmp/m2 -f java-launcher/pom.xml dependency:list -DincludeScope=runtime -DoutputFile=/tmp/java-launcher-deps.txt
       - run: python3 tools/check-noncargo-licenses.py maven --list /tmp/java-launcher-deps.txt --repo /tmp/m2
 
+  lint-security-insights:
+    # security-insights.yml against the OpenSSF schema its header names (tools/lint/security-insights.sh); cue and the
+    # schema are fetched, pinned by sha256 in tools/lint/tools.txt.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    container: python:3.14.8-alpine@sha256:f6a589d43c42b9e7f7dc67a12d37132491f362859a5d750607710cc56da3bc72
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh tools/lint/security-insights.sh
+
   harvest-tests:
     # harvest.py's own tests: a re-harvest keeps what was added to a B file by hand. Standard library only.
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}

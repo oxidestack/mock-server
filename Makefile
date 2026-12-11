@@ -25,6 +25,16 @@ release-check: ## the release gate for the upgrade guide: its tests, then the Un
 	$(PY) -m unittest discover -s scripts
 	sh scripts/release-check.sh
 
+# The Security Insights gate (tools/lint/security-insights.sh): security-insights.yml against the OpenSSF schema its
+# header names, pinned in tools/lint/tools.txt. It runs in the python image CI uses, so the Mac needs only Docker.
+LINT_PY_IMAGE ?= python:3.14.8-alpine@sha256:f6a589d43c42b9e7f7dc67a12d37132491f362859a5d750607710cc56da3bc72
+.PHONY: lint lint-security-insights
+lint: lint-security-insights ## the lint gates
+
+lint-security-insights: ## security-insights.yml against the pinned OpenSSF schema (cue, in a container); SI_FILE=<file> checks another
+	docker run --rm --name mock-server-lint-si-$$$$ -v "$(CURDIR):/src" -w /src $(LINT_PY_IMAGE) \
+		sh tools/lint/security-insights.sh $(SI_FILE)
+
 # The publication gate (tools/public/public_check.py): no company's name, nothing of the author's environment, no
 # internal host, no local path and no reference to the private planning repository (a ticket, decision record or
 # research number, one of its paths) in a tracked file or an unpushed commit message. The denylist names the private things and so lives outside

@@ -70,7 +70,8 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
 Every pull request runs formatting, clippy with warnings as errors, every test of the repository (the unit tests, the
 scenarios, the ports of MockServer's tests, the Java and container suites above, the site build and the tools'
 tests), the licence gate (`make licenses`: `cargo deny` against the CNCF allowlist, and the files under
-`third_party/`) and the container image build. A test that needs Docker fails where Docker is missing rather than
+`third_party/`), `security-insights.yml` against the pinned OpenSSF schema (`make lint`) and the container image
+build. A test that needs Docker fails where Docker is missing rather than
 skipping (`MOCK_SERVER_REQUIRE_DOCKER=1`). A red check names the gate and why.
 
 The code is formatted by hand in the style of the file around it. Do not run `cargo fmt` over the repository: it
