@@ -1,5 +1,9 @@
 # Testcontainers
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/testcontainers.md) · [中文](../i18n/zh/guide/testcontainers.md) · [Español](../i18n/es/guide/testcontainers.md)
+<!-- languages:end -->
+
 [Testcontainers](https://testcontainers.com) lets a test run start its own container of mock-server and remove it
 afterwards, so the tests need nothing installed or running beforehand except Docker. Modules exist for Java,
 JavaScript, Python, Ruby, Go, .NET, Rust and PHP. Each starts the image you name, waits until the server is ready,

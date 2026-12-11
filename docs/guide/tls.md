@@ -1,5 +1,9 @@
 # HTTPS and TLS
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/tls.md) · [中文](../i18n/zh/guide/tls.md) · [Español](../i18n/es/guide/tls.md)
+<!-- languages:end -->
+
 mock-server speaks HTTPS on the same port as HTTP, so code that calls a service at an `https://` address can call the
 server instead. This page shows how to get your client to trust the server's certificate, how to require client
 certificates, how to answer each client by its certificate, and how the server talks TLS to the real services it

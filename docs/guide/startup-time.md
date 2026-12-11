@@ -1,5 +1,9 @@
 # Start-up time
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/startup-time.md) · [中文](../i18n/zh/guide/startup-time.md) · [Español](../i18n/es/guide/startup-time.md)
+<!-- languages:end -->
+
 How long mock-server takes to become ready, what it does before it answers, and how to time it on your own machine.
 For a test suite, how often you start it matters more than how long one start takes: [Fast tests](fast-tests.md)
 shows how to start it once per suite.

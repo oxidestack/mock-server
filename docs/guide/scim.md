@@ -1,5 +1,9 @@
 # Mock a SCIM service
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/scim.md) · [中文](../i18n/zh/guide/scim.md) · [Español](../i18n/es/guide/scim.md)
+<!-- languages:end -->
+
 SCIM 2.0 ([RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644)) is the API through which an identity provider or
 an HR system creates, updates and removes an application's users and groups. One request, `PUT /mockserver/scim`,
 gives mock-server that API: users and groups it stores in memory, created, read, listed, filtered, sorted, replaced,

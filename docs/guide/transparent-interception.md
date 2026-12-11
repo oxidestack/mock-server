@@ -1,5 +1,9 @@
 # Transparent interception
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/transparent-interception.md) · [中文](../i18n/zh/guide/transparent-interception.md) · [Español](../i18n/es/guide/transparent-interception.md)
+<!-- languages:end -->
+
 The ways to send an application's outgoing traffic through mock-server without changing the application: a proxy
 setting, a firewall rule on the host, a sidecar in the pod, a route in the cloud network, a DNS answer. Each recipe
 says what mock-server needs to be set to, and how it then finds where each connection was going. How it finds that is

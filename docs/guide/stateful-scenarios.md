@@ -1,5 +1,9 @@
 # Stateful scenarios
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/stateful-scenarios.md) · [中文](../i18n/zh/guide/stateful-scenarios.md) · [Español](../i18n/es/guide/stateful-scenarios.md)
+<!-- languages:end -->
+
 Some services answer the same request differently over time: an order is pending until it is paid, a payment
 provider fails twice and then succeeds, a job finishes a few seconds after it starts. This page shows how to make
 mock-server do the same, so that you can test code that polls, retries or follows a multi-step flow.
