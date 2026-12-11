@@ -25,7 +25,7 @@ sequenceDiagram
 ```
 
 示例围绕一个仓库展开。后台服务 `warehouse-sync` 用它为自己获取的令牌，从库存 API（`GET /inventory/42`）读取库存水平。
-Web 应用 `warehouse-web` 让员工登录，并代表他们行事。授权服务器和 API 都位于 [快速开始](../../../guide/getting-started.md) 中的服务器上，
+Web 应用 `warehouse-web` 让员工登录，并代表他们行事。授权服务器和 API 都位于 [快速开始](getting-started.md) 中的服务器上，
 地址是 `localhost:1080`；请把代码的令牌 URL 和 API 基础 URL 指向那里。
 
 ## 为服务获取令牌
@@ -865,7 +865,7 @@ curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=password&userna
 ```
 
 只是偶尔发生的失败，例如令牌端点先应答一次 `503` 然后恢复，可用 `times` 和 `priority` 来模拟，
-参见 [快速开始](../../../guide/getting-started.md) 中服务器如何挑选应答的部分。
+参见 [快速开始](getting-started.md) 中服务器如何挑选应答的部分。
 
 ## 提供 discovery、JWKS 和 userinfo
 

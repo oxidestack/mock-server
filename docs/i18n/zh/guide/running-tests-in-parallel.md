@@ -192,7 +192,7 @@ curl -s -b 'sessionId=5f0c2a8e-1b7d-4c39-9e2a-0d6b1f3c7a42' http://localhost:108
   日志最多保留 `maxLogEntries` 条；在大量并行流量下，最旧的先被丢弃，带上限的验证（`never`、`atMost`、`exactly`）随后会失败，因为无法证明
   （[验证请求](verification.md)）。对长时间、繁忙的运行，请调高这个上限。
 - **不带过滤条件的重置和清除**，它们会移除所有测试的期望和请求。
-- **时钟**（[时钟控制](clock-control.md)）、**场景**（[有状态场景](stateful-scenarios.md)）、[CRUD 资源](crud-data-store.md)以及[文件存储](../../../guide/file-storage.md)。
+- **时钟**（[时钟控制](clock-control.md)）、**场景**（[有状态场景](stateful-scenarios.md)）、[CRUD 资源](crud-data-store.md)以及[文件存储](file-storage.md)。
 - **宽泛的匹配器。** 没有命名空间的期望，或者只匹配 `path("/api")` 的期望，会回答所有测试的请求。请给每个测试的期望尽可能窄的匹配器。
 
 只是偶尔失败的验证，通常出于三个原因之一：被测代码在后台发送请求，测试验证得太早（给验证设置 `timeout`，见[验证请求](verification.md)）；

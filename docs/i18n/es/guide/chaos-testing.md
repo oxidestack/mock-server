@@ -14,7 +14,7 @@ conexiones TCP en bruto, ejecutar un experimento temporizado en varias etapas e 
 de nivel de servicio.
 
 Los ejemplos de esta página rompen un servicio de inventario al que el código bajo prueba llama como
-`GET /inventory/<sku>`, como en [Primeros pasos](../../../guide/getting-started.md); cada sección usa un artículo propio.
+`GET /inventory/<sku>`, como en [Primeros pasos](getting-started.md); cada sección usa un artículo propio.
 
 <!-- example-env: MOCKSERVER_SLO_TRACKING_ENABLED=true MOCKSERVER_METRICS_ENABLED=true -->
 

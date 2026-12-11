@@ -100,7 +100,7 @@ code --install-extension mockserver.mockserver
 | *Generate Expectations From OpenAPI Spec* | 从规范创建并加载期望 |
 | *Send Test Request* | 发送已打开的 `*.mockserver-request.json` 文件中描述的请求并显示响应 |
 | *View Request Log* | 在输出面板中显示服务器的日志 |
-| *Show Drift Report*, *Show Drift as Diagnostics* | 期望与真实服务之间的[偏差](../../../guide/drift-detection.md)，以报告形式或在文件上加标记 |
+| *Show Drift Report*, *Show Drift as Diagnostics* | 期望与真实服务之间的[偏差](drift-detection.md)，以报告形式或在文件上加标记 |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | 带有追踪 ID 的请求，以及该追踪在你的追踪后端中的视图 |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
 | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | 服务器上的 [WASM 规则](wasm-rules.md) |

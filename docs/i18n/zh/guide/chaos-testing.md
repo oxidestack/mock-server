@@ -9,7 +9,7 @@
 并且按真实服务出故障的方式来破坏：错误状态码、迟到的响应、被丢弃的连接、被截断或被弄乱的响应体、一点点渗出的响应体、限流、会自行恢复的中断。它还可以破坏整个主机、gRPC 服务和原始 TCP 连接，
 把一次定时实验分成若干阶段运行，并告诉你服务级别目标是否得到满足。
 
-本页的示例破坏一个库存服务，被测代码以 `GET /inventory/<sku>` 调用它，与[快速入门](../../../guide/getting-started.md)中相同；每一节使用各自的商品。
+本页的示例破坏一个库存服务，被测代码以 `GET /inventory/<sku>` 调用它，与[快速入门](getting-started.md)中相同；每一节使用各自的商品。
 
 <!-- example-env: MOCKSERVER_SLO_TRACKING_ENABLED=true MOCKSERVER_METRICS_ENABLED=true -->
 

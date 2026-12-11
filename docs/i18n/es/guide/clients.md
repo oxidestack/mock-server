@@ -26,7 +26,7 @@ envía una biblioteca también lo puede enviar `curl`, y la [Referencia de la AP
 bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](../../../guide/client-compatibility.md). La versión
 de las bibliotecas es `9.2.0`, la versión de la API REST que sirve este servidor.
 
-Los ejemplos siguen un escenario de [Primeros pasos](../../../guide/getting-started.md): el código bajo prueba lee el nivel de existencias
+Los ejemplos siguen un escenario de [Primeros pasos](getting-started.md): el código bajo prueba lee el nivel de existencias
 del artículo 42 de un servicio de inventario, `GET /inventory/42`, y la prueba simula ese servicio.
 
 ## Elige un cliente

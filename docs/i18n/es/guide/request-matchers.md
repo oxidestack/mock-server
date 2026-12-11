@@ -14,7 +14,7 @@ Todos los campos de un matcher deben casar para que la petición case; un campo 
 matcher selecciona las peticiones que se van a [verificar](verification.md), [recuperar](debugging.md) y
 [borrar](clearing-and-resetting.md).
 
-Los ejemplos simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): `GET /inventory/{sku}` devuelve el
+Los ejemplos simulan el servicio de inventario de [Primeros pasos](getting-started.md): `GET /inventory/{sku}` devuelve el
 nivel de stock de un artículo, opcionalmente para un almacén (`?warehouse=LON`).
 
 ## Casar una ruta con un parámetro

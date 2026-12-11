@@ -7,7 +7,7 @@
 
 Una expectativa es una regla que sigue el servidor: cuando llega una petición como esta, haz aquello. Esta página muestra
 cómo crear, limitar, ordenar, etiquetar y sustituir expectativas; las páginas a las que enlaza tienen en detalle todos
-los matchers de petición y todas las acciones. Lee primero [Primeros pasos](../../../guide/getting-started.md) si todavía no has
+los matchers de petición y todas las acciones. Lee primero [Primeros pasos](getting-started.md) si todavía no has
 ejecutado el servidor.
 
 ```mermaid
@@ -21,7 +21,7 @@ flowchart TD
     E --> I[id, namespace, metadata: cómo volver a encontrarla]
 ```
 
-Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): el código bajo
+Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](getting-started.md): el código bajo
 prueba pregunta con `GET /inventory/42` cuántas unidades del artículo 42 hay en existencias.
 
 ## Crear una expectativa
@@ -117,10 +117,10 @@ El resto de la expectativa es su **acción**, exactamente uno de estos campos:
 | --- | --- | --- |
 | Responder con una respuesta que describes | `httpResponse` | [Respuestas](response-actions.md) |
 | Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](response-templates.md) |
-| Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
-| Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
+| Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](forward-actions.md) |
+| Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](forward-actions.md) |
 | Dejar que decida el código de tu prueba o un plugin | `httpResponseObjectCallback`, `httpResponseClassCallback` y sus formas de reenvío | [Callbacks](callbacks.md) |
-| Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](../../../guide/error-actions.md) |
+| Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](error-actions.md) |
 | Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](response-actions.md) |
 | Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](response-actions.md) |
 | Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](stateful-scenarios.md) |
@@ -318,7 +318,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 Un fallo que debe ocurrir un número fijo de veces y luego parar es un límite `times` (como en
-[Primeros pasos](../../../guide/getting-started.md)) o una respuesta que
+[Primeros pasos](getting-started.md)) o una respuesta que
 [se recupera tras algunos fallos](response-actions.md). Los fallos inyectados en todo un servicio están en
 [Pruebas de caos](chaos-testing.md).
 
@@ -572,8 +572,8 @@ Los métodos de cliente que los fijan:
 | Para | Lee |
 | --- | --- |
 | coincidir con algo más que una ruta | [Matchers de petición](request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
-| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](response-actions.md), [Errores y conexiones cortadas](../../../guide/error-actions.md) |
-| pasar peticiones a un servicio real | [Reenvío de peticiones](../../../guide/forward-actions.md) |
+| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](response-actions.md), [Errores y conexiones cortadas](error-actions.md) |
+| pasar peticiones a un servicio real | [Reenvío de peticiones](forward-actions.md) |
 | averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](troubleshooting-matching.md) |
 | comprobar qué envió tu código | [Verificación](verification.md) |
 | cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](initializing-expectations.md), [OpenAPI y WSDL](openapi.md) |

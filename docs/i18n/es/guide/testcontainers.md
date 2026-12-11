@@ -244,7 +244,7 @@ Sin un módulo, arranca la imagen con el contenedor genérico de tu lenguaje y e
 
 Arrancar un contenedor tarda mucho más que reiniciar un servidor. Arranca uno al empezar la ejecución, compártelo entre
 las clases o archivos de prueba y reinícialo antes de cada prueba con el `reset()` del cliente
-([Compatibilidad de clientes](../../../guide/client-compatibility.md) muestra el patrón en cada lenguaje). [Pruebas rápidas](../../../guide/fast-tests.md)
+([Compatibilidad de clientes](../../../guide/client-compatibility.md) muestra el patrón en cada lenguaje). [Pruebas rápidas](fast-tests.md)
 añade la reutilización del contenedor entre ejecuciones y los límites de memoria.
 
 ## Fijar la versión de la imagen

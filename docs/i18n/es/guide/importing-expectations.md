@@ -17,7 +17,7 @@ flowchart TD
     R --> E[201 Created, con las expectativas almacenadas]
 ```
 
-Los ejemplos importan desde cada formato el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md). Cada uno escribe el archivo que importa, así que puedes pegarlo tal cual.
+Los ejemplos importan desde cada formato el servicio de inventario de [Primeros pasos](getting-started.md). Cada uno escribe el archivo que importa, así que puedes pegarlo tal cual.
 
 ## Importar tráfico grabado como HAR
 
@@ -260,7 +260,7 @@ La importación admite un stub, una exportación `{"mappings": [...]}` (`GET /__
 | `fixedDelayMilliseconds`, `delayDistribution` (`fixed`, `uniform`, `lognormal`) | un retardo, o una distribución de retardo; una lognormal conserva su mediana y su percentil 99 |
 | `chunkedDribbleDelay` | una respuesta fragmentada con una pausa entre fragmentos |
 | `transformers: ["response-template"]` | una plantilla Mustache, cuando solo usa referencias simples (abajo) |
-| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | la conexión cerrada sin respuesta; los mismos bytes y luego cerrada (solo cerrada, sobre HTTP/2); un reinicio TCP ([Crear expectativas](../../../guide/error-actions.md)) |
+| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | la conexión cerrada sin respuesta; los mismos bytes y luego cerrada (solo cerrada, sobre HTTP/2); un reinicio TCP ([Crear expectativas](error-actions.md)) |
 | `proxyBaseUrl` | un reenvío a ese host |
 | `postServeActions`, webhooks de `serveEventListeners` | [acciones posteriores](before-and-after-actions.md), con su retardo |
 | `scenarioName`, `requiredScenarioState`, `newScenarioState` | un [escenario](stateful-scenarios.md), que empieza en `Started` |
@@ -269,7 +269,7 @@ La importación admite un stub, una exportación `{"mappings": [...]}` (`GET /__
 - **Plantillas.** Un stub con `response-template` se convierte en una plantilla Mustache cuando cada `{{...}}` de su cuerpo y sus cabeceras es uno de `request.method`, `request.path`, `request.body`, `request.query.<name>`, `request.headers.<name>` (con `.[n]` para un valor posterior), `request.cookies.<name>`, `request.path.<name>` para un stub con `urlPathTemplate`, o `request.pathSegments.[n]` para una ruta exacta. Los helpers como `{{now}}`, `{{jsonPath ...}}` o `{{#if}}`, y las llaves triples, no se convierten: el cuerpo se sirve tal como está escrito, con una advertencia que enumera lo que hay que reescribir. Un valor de petición que termina en una barra invertida rompe la respuesta renderizada, y la importación lo advierte para cada plantilla que renderiza valores de la petición. Sin el transformador, `{{...}}` se sirve tal como está escrito, como lo sirve WireMock.
 - **Webhooks.** `{{originalRequest.method}}`, `{{originalRequest.headers.<name>}}`, `{{originalRequest.query.<name>}}` y `{{jsonPath originalRequest.body '$.a.b'}}` se convierten; cualquier otra referencia se envía tal como está escrita, con una advertencia.
 - **Archivos de cuerpo.** Pasa el directorio `__files` de WireMock, tal como está en la máquina que ejecuta el servidor: `PUT /mockserver/import?format=wiremock&filesDirectory=/wiremock/__files`. Un archivo ausente, o un nombre o enlace que lleva fuera del directorio, da una advertencia; sin `filesDirectory`, cada `bodyFileName` da una y el stub no tiene cuerpo. La importación puede servir cualquier archivo que el servidor pueda leer en ese directorio, así que protege el plano de control ([Autenticación del plano de control](control-plane-auth.md)) donde lleguen llamantes no confiables. Para responder a las peticiones `GET` y `HEAD` no comparadas desde `__files` como lo hace WireMock, arranca el servidor con `staticFilesDirectory` apuntando a él ([Configuración](configuration.md)).
-- **Advertido, no convertido:** los comparadores de cookie y `basicAuthCredentials`, `multipartPatterns`, el comparador de resultado de un objeto `matchesJsonPath`, los marcadores de `equalToXml`, el tope `maxValue` de la lognormal, los transformadores personalizados y `transformerParameters`, los listeners de eventos de servicio distintos de los webhooks, el `metadata` del stub y `persistent` (usa `persistExpectations`). Un transformador personalizado o un filtro de peticiones puede convertirse en una [extensión](../../../guide/extensions.md), que se aplica a todas las peticiones y no a stubs elegidos.
+- **Advertido, no convertido:** los comparadores de cookie y `basicAuthCredentials`, `multipartPatterns`, el comparador de resultado de un objeto `matchesJsonPath`, los marcadores de `equalToXml`, el tope `maxValue` de la lognormal, los transformadores personalizados y `transformerParameters`, los listeners de eventos de servicio distintos de los webhooks, el `metadata` del stub y `persistent` (usa `persistExpectations`). Un transformador personalizado o un filtro de peticiones puede convertirse en una [extensión](extensions.md), que se aplica a todas las peticiones y no a stubs elegidos.
 
 ### Mountebank
 

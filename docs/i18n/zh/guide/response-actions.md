@@ -8,7 +8,7 @@
 响应动作 `httpResponse` 用你所描述的响应来回答匹配的请求：它的状态、标头、cookie 和正文，它花多长时间，以及发送过程中连接的行为。本页逐一介绍这些，
 然后介绍以特定类型服务的身份作答的动作：LLM 提供商、WebSocket 服务器、GraphQL 服务器和 REST 资源。
 
-示例模拟的是[快速入门](../../../guide/getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存水平。
+示例模拟的是[快速入门](getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存水平。
 
 ## 描述响应
 
@@ -152,7 +152,7 @@ cookie 会变成 `Set-Cookie` 标头。除非你自己设置，JSON 正文的 `C
 }
 ```
 
-服务器还保留一个内存中的文件存储（`PUT /mockserver/files/store` 及其同类接口），测试和模板可以按名称读回；`FILE` 正文读取的是磁盘，而不是这个存储（[文件存储](../../../guide/file-storage.md)）。
+服务器还保留一个内存中的文件存储（`PUT /mockserver/files/store` 及其同类接口），测试和模板可以按名称读回；`FILE` 正文读取的是磁盘，而不是这个存储（[文件存储](file-storage.md)）。
 
 ### 尾部标头
 
@@ -353,7 +353,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 time curl -s http://localhost:1080/inventory/slow
 ```
 
-大于正文的 `Content-Length`（`contentLengthHeaderOverride`）会让客户端一直等待永远不会到来的字节，直到连接关闭。若要发送根本不是响应的内容，或重置连接，请使用[错误动作](../../../guide/error-actions.md)。
+大于正文的 `Content-Length`（`contentLengthHeaderOverride`）会让客户端一直等待永远不会到来的字节，直到连接关闭。若要发送根本不是响应的内容，或重置连接，请使用[错误动作](error-actions.md)。
 
 ## 根据请求构建响应
 

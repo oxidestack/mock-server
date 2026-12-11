@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/creating-expectations.md: 1175383a18f1 -->
 
 期望是服务器遵循的一条规则：当这样的请求到来时，做那件事。本页展示如何创建、限制、排序、标记和替换期望；它所链接的页面详细列出了所有请求匹配器和所有动作。
-如果你还没有运行过服务器，请先阅读[入门](../../../guide/getting-started.md)。
+如果你还没有运行过服务器，请先阅读[入门](getting-started.md)。
 
 ```mermaid
 flowchart TD
@@ -19,7 +19,7 @@ flowchart TD
     E --> I[id、namespace、metadata：如何再次找到它]
 ```
 
-本页的示例模拟[入门](../../../guide/getting-started.md)中的库存服务：被测代码通过 `GET /inventory/42` 询问商品 42 有多少库存。
+本页的示例模拟[入门](getting-started.md)中的库存服务：被测代码通过 `GET /inventory/42` 询问商品 42 有多少库存。
 
 ## 创建期望
 
@@ -108,10 +108,10 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 | --- | --- | --- |
 | 用你描述的响应作答 | `httpResponse` | [响应](response-actions.md) |
 | 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](response-templates.md) |
-| 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](../../../guide/forward-actions.md) |
-| 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](../../../guide/forward-actions.md) |
+| 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](forward-actions.md) |
+| 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](forward-actions.md) |
 | 让你的测试代码或插件来决定 | `httpResponseObjectCallback`、`httpResponseClassCallback`，以及它们的转发形式 | [回调](callbacks.md) |
-| 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](../../../guide/error-actions.md) |
+| 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](error-actions.md) |
 | 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](response-actions.md) |
 | 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](response-actions.md) |
 | 依次从一组响应中作答 | `httpResponses` | [有状态场景](stateful-scenarios.md) |
@@ -300,7 +300,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-需要发生固定次数然后停止的失败，用 `times` 限制（如[入门](../../../guide/getting-started.md)中那样），或用
+需要发生固定次数然后停止的失败，用 `times` 限制（如[入门](getting-started.md)中那样），或用
 [在若干次失败后恢复](response-actions.md)的响应。跨整个服务注入的故障见[混沌测试](chaos-testing.md)。
 
 ## 更改期望：按 id 更新
@@ -538,8 +538,8 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 | 想要 | 阅读 |
 | --- | --- |
 | 不只按路径匹配 | [请求匹配器](request-matchers.md)、[匹配请求正文](body-matchers.md) |
-| 塑造响应、让它变慢或把它断开 | [响应](response-actions.md)、[错误与断开的连接](../../../guide/error-actions.md) |
-| 把请求传给真实服务 | [转发请求](../../../guide/forward-actions.md) |
+| 塑造响应、让它变慢或把它断开 | [响应](response-actions.md)、[错误与断开的连接](error-actions.md) |
+| 把请求传给真实服务 | [转发请求](forward-actions.md) |
 | 找出某个请求为何没有匹配 | [排查匹配问题](troubleshooting-matching.md) |
 | 检查你的代码发送了什么 | [验证](verification.md) |
 | 从文件或 OpenAPI 规范加载期望 | [初始化期望](initializing-expectations.md)、[OpenAPI 和 WSDL](openapi.md) |

@@ -350,9 +350,9 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 
 - 每个期望、[有状态场景](stateful-scenarios.md)的场景状态和计时器，以及让你能够[按 id 验证](verification.md)已删除期望的、被记住的匹配器；
 - 每条已记录的请求、响应和日志条目；
-- [CRUD 资源](crud-data-store.md)和[文件存储](../../../guide/file-storage.md)；
+- [CRUD 资源](crud-data-store.md)和[文件存储](file-storage.md)；
 - 控制面为其他协议和工具所做的设置：被模拟的身份提供方（[OIDC](oidc-provider.md)、[SAML](saml.md)、[SCIM](scim.md)）、[WebAssembly 规则](wasm-rules.md)、
-  [混沌](chaos-testing.md)实验和[负载注入](load-injection.md)运行、[断点](interactive-breakpoints.md)、[漂移](../../../guide/drift-detection.md)报告、限流计数器和指标。
+  [混沌](chaos-testing.md)实验和[负载注入](load-injection.md)运行、[断点](interactive-breakpoints.md)、[漂移](drift-detection.md)报告、限流计数器和指标。
 
 它保留配置和[时钟](clock-control.md)：被冻结的时钟仍然保持冻结。启用[期望持久化](persisting-expectations.md)时，文件会被改写为不含这些内容。
 

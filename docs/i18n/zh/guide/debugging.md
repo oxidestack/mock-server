@@ -14,7 +14,7 @@
 
 ## 本页的示例
 
-示例沿用[快速入门](../../../guide/getting-started.md)中的库存服务：一个针对商品 42 的期望，以及两个请求，一个会被应答，一个不会。
+示例沿用[快速入门](getting-started.md)中的库存服务：一个针对商品 42 的期望，以及两个请求，一个会被应答，一个不会。
 
 ```bash status=201,200,404
 curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{
@@ -242,7 +242,7 @@ new MockServerClient("localhost", 1080)
 
 ## 检索已记录的期望
 
-服务器代理的每个请求，无论是通过[转发动作](../../../guide/forward-actions.md)还是作为代理，都会连同它得到的响应一起记录下来，
+服务器代理的每个请求，无论是通过[转发动作](forward-actions.md)还是作为代理，都会连同它得到的响应一起记录下来，
 并可以读回为以同样方式应答的期望：这是为真实系统构建模拟的快捷办法（[录制与回放](record-and-replay.md)）。
 它们按记录的顺序返回。
 
@@ -441,7 +441,7 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 ## 检索已记录的日志
 
 服务器记录它所采取的每一步：创建的期望，[匹配](request-matchers.md)或未匹配的请求，运行的动作
-（[响应](response-actions.md)、[转发](../../../guide/forward-actions.md)、回调、[错误](../../../guide/error-actions.md)），返回的响应，清除和重置。
+（[响应](response-actions.md)、[转发](forward-actions.md)、回调、[错误](error-actions.md)），返回的响应，清除和重置。
 代理时，`FORWARDED_REQUEST` 条目同时包含它发出的请求和得到的响应。
 
 <!-- tabs -->

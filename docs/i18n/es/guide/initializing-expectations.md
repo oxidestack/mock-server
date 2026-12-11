@@ -19,7 +19,7 @@ flowchart TD
 
 ## Cargar expectativas desde un archivo JSON
 
-Escribe las expectativas en un array JSON, exactamente como las enviarías a `PUT /mockserver/expectation`. Este archivo, `expectations/inventory.json`, simula el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
+Escribe las expectativas en un array JSON, exactamente como las enviarías a `PUT /mockserver/expectation`. Este archivo, `expectations/inventory.json`, simula el servicio de inventario de [Primeros pasos](getting-started.md):
 
 ```json
 [

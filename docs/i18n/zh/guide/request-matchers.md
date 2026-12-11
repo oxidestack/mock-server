@@ -10,7 +10,7 @@ matcher 的方式，以及 OpenAPI 操作。正文有单独的一页，[匹配�
 
 matcher 的每个字段都必须匹配，请求才算匹配；省略的字段匹配任何内容。同一个 matcher 也用来选择要[验证](verification.md)、[获取](debugging.md)和[清除](clearing-and-resetting.md)的请求。
 
-示例模拟的是[快速入门](../../../guide/getting-started.md)中的库存服务：`GET /inventory/{sku}` 返回某商品的库存水平，也可以限定为某一个仓库（`?warehouse=LON`）。
+示例模拟的是[快速入门](getting-started.md)中的库存服务：`GET /inventory/{sku}` 返回某商品的库存水平，也可以限定为某一个仓库（`?warehouse=LON`）。
 
 ## 匹配带参数的路径
 

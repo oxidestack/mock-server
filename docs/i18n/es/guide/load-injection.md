@@ -17,7 +17,7 @@ control dirige toda la prueba.
 | Inyección de carga (esta página) | ¿Cómo **envío** carga desde el servidor? |
 | [Rendimiento de la inyección de carga](load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
 
-Los ejemplos de esta página hacen una prueba de carga del servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
+Los ejemplos de esta página hacen una prueba de carga del servicio de inventario de [Primeros pasos](getting-started.md):
 su `GET /inventory/42` responde con el stock del artículo 42. Aquí mock-server también hace de servicio, así que los
 ejemplos funcionan en una sola máquina; en una prueba real los pasos nombran tu servicio
 ([Apunta los pasos a tu servicio](#apunta-los-pasos-a-tu-servicio)).

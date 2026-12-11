@@ -412,7 +412,7 @@ curl -i -X POST http://localhost:1080/inventory/42/photo -F 'caption=front view'
 | `fields` | `AST_` 模式使用的顶层字段名；缺省时从 `query` 读取 |
 | `schema` | GraphQL 模式（SDL 或内省结果）：服务器据此构建响应（[响应](response-actions.md)） |
 
-基于 WebSocket 的订阅见[响应](response-actions.md)；[GraphQL](../../../guide/graphql.md) 整体介绍 GraphQL 模拟。
+基于 WebSocket 的订阅见[响应](response-actions.md)；[GraphQL](graphql.md) 整体介绍 GraphQL 模拟。
 
 ## 组合与取反请求体匹配器
 

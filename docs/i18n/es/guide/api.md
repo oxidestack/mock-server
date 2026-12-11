@@ -105,9 +105,9 @@ Cada una tiene su página y sus rutas en el documento OpenAPI:
 | Brokers AsyncAPI | `/mockserver/asyncapi` | [AsyncAPI](asyncapi.md) |
 | Caos | `/mockserver/serviceChaos`, `/mockserver/tcpChaos`, `/mockserver/grpcChaos` | [Pruebas de caos](chaos-testing.md) |
 | Almacenes de datos CRUD | `/mockserver/crud` | [Almacén de datos CRUD](crud-data-store.md) |
-| Almacenamiento de archivos | `/mockserver/files/*` | [Almacenamiento de archivos](../../../guide/file-storage.md) |
+| Almacenamiento de archivos | `/mockserver/files/*` | [Almacenamiento de archivos](file-storage.md) |
 | Reloj | `/mockserver/clock` | [Control del reloj](clock-control.md) |
-| Deriva | `/mockserver/drift` | [Detección de deriva](../../../guide/drift-detection.md) |
+| Deriva | `/mockserver/drift` | [Detección de deriva](drift-detection.md) |
 | Escenarios | `/mockserver/scenario` | [Escenarios con estado](stateful-scenarios.md) |
 | MCP | `/mockserver/mcp` | [Configuración de MCP](mcp-setup.md) |
 

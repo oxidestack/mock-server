@@ -23,7 +23,7 @@ flowchart TD
 ## Загрузка ожиданий из JSON-файла
 
 Запишите ожидания в JSON-массив точно так, как отправили бы их в `PUT /mockserver/expectation`. Этот файл,
-`expectations/inventory.json`, мокает сервис остатков из раздела [Быстрый старт](../../../guide/getting-started.md):
+`expectations/inventory.json`, мокает сервис остатков из раздела [Быстрый старт](getting-started.md):
 
 ```json
 [

@@ -688,7 +688,7 @@ devuelve solo peticiones HTTP.
   diciéndolo; pon `failVerificationOnEvictedLog` en `false` para dejar que pase con lo que queda.
 - **Ver las peticiones.** Para mirar lo que se registró en lugar de hacer una aserción sobre ello, recupéralo:
   `PUT /mockserver/retrieve?type=REQUESTS` con un matcher de petición como cuerpo, o `retrieveRecordedRequests` en los
-  clientes ([Primeros pasos](../../../guide/getting-started.md), [Referencia de la API](api.md)).
+  clientes ([Primeros pasos](getting-started.md), [Referencia de la API](api.md)).
 
 ## Referencia
 

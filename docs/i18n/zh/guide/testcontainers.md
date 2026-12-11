@@ -237,7 +237,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 ## 整个运行共用一个容器
 
 启动容器比重置服务器要慢得多。在运行开始时启动一个，在各个测试类或文件之间共用，并在每个测试之前用客户端的 `reset()` 重置它
-（[客户端兼容性](../../../guide/client-compatibility.md)展示了每种语言中的做法）。[快速测试](../../../guide/fast-tests.md)补充了跨运行复用容器以及内存限制。
+（[客户端兼容性](../../../guide/client-compatibility.md)展示了每种语言中的做法）。[快速测试](fast-tests.md)补充了跨运行复用容器以及内存限制。
 
 ## 固定镜像版本
 

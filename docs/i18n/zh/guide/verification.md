@@ -601,7 +601,7 @@ mockServer.verifyAll(
 - **记录什么。** 服务器在数据平面上收到的每个请求都会进入它的事件日志，无论它后来怎样：由期望应答、被转发、由 [CRUD 资源](crud-data-store.md)应答，或返回 `404`。对控制平面（`/mockserver/…`）的请求不会被记录。请求是在处理期间、响应发出之前被记录的。
 - **验证能看到什么。** 自上次重置或清除日志（[清除与重置](clearing-and-resetting.md)）以来记录的请求，来自使用过该服务器的每一个测试。并行共用一个服务器的测试，靠各自请求所携带的内容来区分彼此的验证（[并行运行测试](running-tests-in-parallel.md)）。
 - **能回溯多远。** 日志最多保存 `maxLogEntries` 条记录，最旧的先被丢弃（[配置](configuration.md)）。一旦有记录被丢弃，带上限的验证（`never`、`atMost`、`exactly`）就无法被证明，因为被丢弃的请求可能匹配过，于是验证失败并说明这一点；把 `failVerificationOnEvictedLog` 设为 `false`，可以让它按剩下的内容通过。
-- **查看请求。** 若要查看记录的内容而不是对其断言，可以取回它：`PUT /mockserver/retrieve?type=REQUESTS`，以请求匹配器作为请求体，或在客户端中使用 `retrieveRecordedRequests`（[快速入门](../../../guide/getting-started.md)、[API 参考](api.md)）。
+- **查看请求。** 若要查看记录的内容而不是对其断言，可以取回它：`PUT /mockserver/retrieve?type=REQUESTS`，以请求匹配器作为请求体，或在客户端中使用 `retrieveRecordedRequests`（[快速入门](getting-started.md)、[API 参考](api.md)）。
 
 ## 参考
 

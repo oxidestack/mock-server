@@ -375,11 +375,11 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - все ожидания, состояния сценариев и таймеры [сценариев с состоянием](stateful-scenarios.md), а также запомненные
   матчеры, позволяющие [проверять по id](verification.md) уже удалённого ожидания;
 - все записанные запросы, ответы и записи журнала;
-- [CRUD-ресурсы](crud-data-store.md) и [файловое хранилище](../../../guide/file-storage.md);
+- [CRUD-ресурсы](crud-data-store.md) и [файловое хранилище](file-storage.md);
 - то, что control plane настроил для других протоколов и инструментов: мокированные провайдеры идентификации
   ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](scim.md)), [правила WebAssembly](wasm-rules.md), эксперименты
   [chaos](chaos-testing.md) и запуски [нагрузки](load-injection.md), [точки останова](interactive-breakpoints.md),
-  отчёты о [дрейфе](../../../guide/drift-detection.md), счётчики ограничения частоты и метрики.
+  отчёты о [дрейфе](drift-detection.md), счётчики ограничения частоты и метрики.
 
 Он сохраняет конфигурацию и [часы](clock-control.md): замороженные часы остаются замороженными. Если включено
 [сохранение ожиданий](persisting-expectations.md), файл перезаписывается без них.

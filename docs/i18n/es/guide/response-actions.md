@@ -10,7 +10,7 @@ cabeceras, cookies y cuerpo, cuánto tarda y cómo se comporta la conexión mien
 esos aspectos y luego las acciones que responden como un tipo concreto de servicio: un proveedor de LLM, un servidor
 WebSocket, un servidor GraphQL y un recurso REST.
 
-Los ejemplos simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): `GET /inventory/42` devuelve el nivel
+Los ejemplos simulan el servicio de inventario de [Primeros pasos](getting-started.md): `GET /inventory/42` devuelve el nivel
 de stock del artículo 42.
 
 ## Describir la respuesta
@@ -163,7 +163,7 @@ funciona en la respuesta de un callback y en el `responseOverride` de una respue
 
 El servidor también mantiene un almacén de archivos en memoria (`PUT /mockserver/files/store` y sus hermanos), que las
 pruebas y las plantillas leen por nombre; un cuerpo `FILE` lee el disco, no ese almacén
-([Almacenamiento de archivos](../../../guide/file-storage.md)).
+([Almacenamiento de archivos](file-storage.md)).
 
 ### Trailers
 
@@ -377,7 +377,7 @@ time curl -s http://localhost:1080/inventory/slow
 
 Un `Content-Length` mayor que el cuerpo (`contentLengthHeaderOverride`) deja al cliente esperando bytes que nunca llegan,
 hasta que la conexión se cierra. Para enviar algo que no es una respuesta en absoluto, o para restablecer la conexión, usa una
-[acción de error](../../../guide/error-actions.md).
+[acción de error](error-actions.md).
 
 ## Construir la respuesta a partir de la petición
 

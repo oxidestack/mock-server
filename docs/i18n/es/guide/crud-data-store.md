@@ -235,4 +235,4 @@ es `application/json`.
 
 - Registros que necesitan más que un almacén, como un pedido cuyo estado avanza con cada petición:
   [Escenarios con estado](stateful-scenarios.md).
-- Archivos de datos que la prueba sube al servidor: [Almacenamiento de archivos](../../../guide/file-storage.md).
+- Archivos de datos que la prueba sube al servidor: [Almacenamiento de archivos](file-storage.md).

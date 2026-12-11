@@ -20,7 +20,7 @@ flowchart TD
     F -->|某项设置似乎被忽略| C[diagnose_config]
 ```
 
-示例围绕一个库存服务展开，其模拟方式与[快速开始](../../../guide/getting-started.md)中相同：服务器用库存数量响应 `GET /inventory/42`。
+示例围绕一个库存服务展开，其模拟方式与[快速开始](getting-started.md)中相同：服务器用库存数量响应 `GET /inventory/42`。
 
 ```json expectation
 {

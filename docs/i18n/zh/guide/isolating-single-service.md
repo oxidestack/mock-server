@@ -113,7 +113,7 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 两者在服务器运行期间都可以应答任意多次。每个请求在途中都会被记录，因此仪表盘（`/mockserver/dashboard`）显示浏览器向哪个服务发送了什么，测试也可以验证它（[验证被代理的请求](proxy-verification.md)）。控制面保持在 `/mockserver/`，绝不会被转发。
 
-在创建规则之前，请像[快速开始](../../../guide/getting-started.md)中那样用镜像或二进制文件启动服务器：没有可以从 Node.js 脚本启动它的启动器。要路由更多服务，为每个路径前缀添加一条规则；要更换被调试的服务，清除它的规则（[清除与重置](clearing-and-resetting.md)）并添加另一条。
+在创建规则之前，请像[快速开始](getting-started.md)中那样用镜像或二进制文件启动服务器：没有可以从 Node.js 脚本启动它的启动器。要路由更多服务，为每个路径前缀添加一条规则；要更换被调试的服务，清除它的规则（[清除与重置](clearing-and-resetting.md)）并添加另一条。
 
 ### 配置中的路由
 

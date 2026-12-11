@@ -30,7 +30,7 @@ sequenceDiagram
 
 ## Запуск сервера и сервиса для проксирования
 
-Запустите сервер, как в [Начале работы](../../../guide/getting-started.md):
+Запустите сервер, как в [Начале работы](getting-started.md):
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

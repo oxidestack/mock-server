@@ -468,5 +468,5 @@ Rust; un `bool` en .NET y PHP. La [referencia de la API](api.md) lista todos los
 | Para | Lea |
 | --- | --- |
 | probar en su lugar contra un contrato OpenAPI | [Pruebas de contrato](contract-testing.md) |
-| ver cuándo un servicio real deja de coincidir con sus mocks | [Detección de deriva](../../../guide/drift-detection.md) |
+| ver cuándo un servicio real deja de coincidir con sus mocks | [Detección de deriva](drift-detection.md) |
 | cargar expectativas desde HAR, Postman y otros archivos | [Importar expectativas](importing-expectations.md) |

@@ -784,7 +784,7 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 Un cliente que se conecta recibe `101 Switching Protocols` con `sec-websocket-protocol: graphql-transport-ws`, el
 acuse de recibo, el cambio medio segundo después y un cierre. Igual que con SSE, `templateType` (`VELOCITY` o
 `MUSTACHE`) renderiza cada mensaje de texto como una plantilla contra la solicitud de actualización; los mensajes
-binarios se envían siempre tal cual. [GraphQL](../../../guide/graphql.md) trata de las suscripciones que responden solo a las
+binarios se envían siempre tal cual. [GraphQL](graphql.md) trata de las suscripciones que responden solo a las
 operaciones con las que coinciden.
 
 ## Adónde ir después

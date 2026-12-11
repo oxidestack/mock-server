@@ -279,6 +279,6 @@ jq -n --rawfile spec orders.yaml '{ spec: $spec }' |
 | 目的 | 阅读 |
 | --- | --- |
 | 导出、验证和导入 Pact 契约 | [Pact](pact.md) |
-| 找出真实服务在哪里偏离了你的模拟 | [漂移检测](../../../guide/drift-detection.md) |
+| 找出真实服务在哪里偏离了你的模拟 | [漂移检测](drift-detection.md) |
 | 根据 OpenAPI 规范模拟服务 | [OpenAPI 和 WSDL](openapi.md) |
 | 服务器的所有端点 | [API 参考](api.md) |

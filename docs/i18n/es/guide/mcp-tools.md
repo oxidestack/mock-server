@@ -7,7 +7,7 @@
 
 El endpoint MCP del servidor, `/mockserver/mcp` ([Configuración de MCP](mcp-setup.md)), ofrece 46 herramientas, 5 prompts, 5 recursos y un método de muestreo. Esta página es su referencia: qué hace cada herramienta, sus parámetros y un ejemplo de llamada con el resultado que da el servidor. Su asistente lee las mismas descripciones de `tools/list` y elige las herramientas por sí mismo; usted necesita esta página para saber qué pedir, para comprobar lo que hizo un asistente o para llamar a una herramienta desde un script.
 
-Los ejemplos siguen un servicio de inventario cuyas existencias simula el servidor, como en [Primeros pasos](../../../guide/getting-started.md). Los ids y las marcas de tiempo cambian de una ejecución a otra; los resultados a veces están abreviados, y se indica.
+Los ejemplos siguen un servicio de inventario cuyas existencias simula el servidor, como en [Primeros pasos](getting-started.md). Los ids y las marcas de tiempo cambian de una ejecución a otra; los resultados a veces están abreviados, y se indica.
 
 ## Llamar a una herramienta a mano
 

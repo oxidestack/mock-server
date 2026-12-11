@@ -210,7 +210,7 @@ dejarlo en paz o ponerse de acuerdo sobre ello:
   ([Verificar peticiones](verification.md)). Sube el límite en una ejecución larga y cargada.
 - **Reiniciar y limpiar sin filtro**, que eliminan las expectativas y las peticiones de todas las pruebas.
 - **El reloj** ([Control del reloj](clock-control.md)), los **escenarios** ([Escenarios con estado](stateful-scenarios.md)), los
-  [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md).
+  [recursos CRUD](crud-data-store.md) y el [almacén de archivos](file-storage.md).
 - **Matchers amplios.** Una expectativa sin espacio de nombres, o una que coincide solo con `path("/api")`, responde a las peticiones de todas las
   pruebas. Da a las expectativas de cada prueba los matchers más estrechos posibles.
 

@@ -29,7 +29,7 @@ sequenceDiagram
 Los ejemplos giran en torno a un almacén. Un servicio en segundo plano, `warehouse-sync`, lee los niveles de existencias
 de la API de inventario, `GET /inventory/42`, con un token que obtiene para sí mismo. Una aplicación web,
 `warehouse-web`, inicia la sesión del personal y actúa en su nombre. El servidor de autorización y la API viven ambos en
-el servidor de [Primeros pasos](../../../guide/getting-started.md), en `localhost:1080`; apunta allí la URL de tokens y la URL base de
+el servidor de [Primeros pasos](getting-started.md), en `localhost:1080`; apunta allí la URL de tokens y la URL base de
 la API del código.
 
 ## Obtener un token para un servicio
@@ -898,7 +898,7 @@ curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=password&userna
 ```
 
 Un fallo que ocurre solo a veces, como un endpoint de tokens que responde `503` una vez y luego se recupera, se prepara
-con `times` y `priority`, como en [Cómo elige el servidor una respuesta](../../../guide/getting-started.md).
+con `times` y `priority`, como en [Cómo elige el servidor una respuesta](getting-started.md).
 
 ## Servir discovery, JWKS y userinfo
 

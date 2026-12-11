@@ -100,7 +100,7 @@ Su panel lateral en la Activity Bar agrupa todos los comandos; un elemento de la
 | *Generate Expectations From OpenAPI Spec* | crea y carga expectativas a partir de una especificación |
 | *Send Test Request* | envía la petición descrita en el archivo `*.mockserver-request.json` abierto y muestra la respuesta |
 | *View Request Log* | muestra el registro del servidor en un panel de salida |
-| *Show Drift Report*, *Show Drift as Diagnostics* | la [deriva](../../../guide/drift-detection.md) entre las expectativas y el servicio real, como informe o como marcas en el archivo |
+| *Show Drift Report*, *Show Drift as Diagnostics* | la [deriva](drift-detection.md) entre las expectativas y el servicio real, como informe o como marcas en el archivo |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | las peticiones que llevan un ID de traza, y esa traza en tu backend de trazas |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
 | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [reglas WASM](wasm-rules.md) en el servidor |

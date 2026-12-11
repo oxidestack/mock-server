@@ -20,7 +20,7 @@ flowchart TD
     R --> E[201 Created с сохранёнными ожиданиями]
 ```
 
-Примеры импортируют сервис остатков из раздела [Быстрый старт](../../../guide/getting-started.md) из каждого формата. Каждый пример
+Примеры импортируют сервис остатков из раздела [Быстрый старт](getting-started.md) из каждого формата. Каждый пример
 записывает импортируемый файл, так что его можно вставить как есть.
 
 ## Импорт трафика, записанного как HAR
@@ -289,7 +289,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 | `fixedDelayMilliseconds`, `delayDistribution` (`fixed`, `uniform`, `lognormal`) | задержка или распределение задержки; логнормальное сохраняет медиану и 99-й процентиль |
 | `chunkedDribbleDelay` | ответ по частям с паузой между частями |
 | `transformers: ["response-template"]` | шаблон Mustache, если он использует только простые ссылки (ниже) |
-| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | соединение закрывается без ответа; те же байты, затем закрытие (только закрытие, по HTTP/2); сброс TCP ([Создание ожиданий](../../../guide/error-actions.md)) |
+| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | соединение закрывается без ответа; те же байты, затем закрытие (только закрытие, по HTTP/2); сброс TCP ([Создание ожиданий](error-actions.md)) |
 | `proxyBaseUrl` | перенаправление на этот хост |
 | `postServeActions`, веб-хуки `serveEventListeners` | [последействия](before-and-after-actions.md) с их задержкой |
 | `scenarioName`, `requiredScenarioState`, `newScenarioState` | [сценарий](stateful-scenarios.md), начинающийся в `Started` |
@@ -317,7 +317,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
   шаблон объекта `matchesJsonPath`, заполнители `equalToXml`, верхний предел `maxValue` логнормального распределения,
   собственные трансформеры и `transformerParameters`, слушатели событий обслуживания, кроме веб-хуков, `metadata`
   заглушки и `persistent` (используйте `persistExpectations`). Собственный трансформер или фильтр запросов может стать
-  [расширением](../../../guide/extensions.md), которое применяется ко всем запросам, а не к выбранным заглушкам.
+  [расширением](extensions.md), которое применяется ко всем запросам, а не к выбранным заглушкам.
 
 ### Mountebank
 

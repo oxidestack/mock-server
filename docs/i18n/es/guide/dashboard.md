@@ -27,7 +27,7 @@ sequenceDiagram
     B->>M: PUT /mockserver/expectation, /clear, /verify ...
 ```
 
-Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
+Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](getting-started.md):
 `GET /inventory/42` responde con el nivel de existencias del artículo 42.
 
 ## Abrir el panel
@@ -371,12 +371,12 @@ cambian el servidor. Cada uno se abre sobre la vista actual y la conserva.
 | Reloj del servidor | la hora que ven los mocks del servidor: **Congelar ahora**, **Adelantar** una cantidad de milisegundos a horas mientras está congelado, **Volver a la hora real** | [Control del reloj](clock-control.md) |
 | Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
 | Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
-| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](../../../guide/graphql.md) |
+| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](graphql.md) |
 | Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](pact.md) |
 | AsyncAPI | **Estado** del mock del broker, **Cargar una especificación**, **Mocks HTTP** a partir de los canales de una especificación, **Verificar mensajes** consumidos en un canal | [AsyncAPI](asyncapi.md) |
 | Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](oauth2.md), [SAML](saml.md), [SCIM](scim.md) |
 | Recurso CRUD | una colección REST en una ruta base que conserva lo que se le envía con POST, con elementos iniciales e ids numéricos o UUID | [Almacén de datos CRUD](crud-data-store.md) |
-| Almacén de archivos | archivos que los mocks leen y sirven: **Añadir un archivo** escribiéndolo o desde tu equipo, **Ver** y **Eliminar** | [Almacenamiento de archivos](../../../guide/file-storage.md) |
+| Almacén de archivos | archivos que los mocks leen y sirven: **Añadir un archivo** escribiéndolo o desde tu equipo, **Ver** y **Eliminar** | [Almacenamiento de archivos](file-storage.md) |
 | Diferencia entre dos peticiones | los campos en que dos peticiones difieren, dadas como JSON, con cabeceras que omitir | |
 | Comparar con una línea base | las expectativas añadidas, eliminadas y cambiadas entre un arreglo de línea base y un segundo arreglo; sin segundo conjunto, la línea base se compara con las peticiones que recibió el servidor | |
 
@@ -677,7 +677,7 @@ también respondería, compara las dos respuestas y registra cada diferencia. Un
 deriva (código de estado, un campo añadido, eliminado o cambiado de tipo, una cabecera añadida, eliminada o cambiada,
 tiempo de respuesta), el campo, los valores **Simulado** y **Real**, una gravedad (**incompatible**, **aviso** o
 **informativa**), una confianza y la hora. Filtra por expectativa, y **Editar esta expectativa en Mocks**; **Borrar…**
-vacía la lista tras confirmar. La lista se actualiza cada cinco segundos ([Detección de deriva](../../../guide/drift-detection.md)).
+vacía la lista tras confirmar. La lista se actualiza cada cinco segundos ([Detección de deriva](drift-detection.md)).
 
 ### Caos
 

@@ -423,5 +423,5 @@ curl -s http://localhost:1080/orders/8/invoice
 | 想要 | 阅读 |
 | --- | --- |
 | 改为对照 OpenAPI 契约测试 | [契约测试](contract-testing.md) |
-| 了解真实服务何时不再与你的模拟匹配 | [漂移检测](../../../guide/drift-detection.md) |
+| 了解真实服务何时不再与你的模拟匹配 | [漂移检测](drift-detection.md) |
 | 从 HAR、Postman 和其他文件加载期望 | [导入期望](importing-expectations.md) |

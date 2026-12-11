@@ -19,7 +19,7 @@ flowchart TD
 
 ## 从 JSON 文件加载期望
 
-把期望写成 JSON 数组，与发送给 `PUT /mockserver/expectation` 的内容完全一样。下面这个文件 `expectations/inventory.json` 模拟[快速开始](../../../guide/getting-started.md)中的库存服务：
+把期望写成 JSON 数组，与发送给 `PUT /mockserver/expectation` 的内容完全一样。下面这个文件 `expectations/inventory.json` 模拟[快速开始](getting-started.md)中的库存服务：
 
 ```json
 [

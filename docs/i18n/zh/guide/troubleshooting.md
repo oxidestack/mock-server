@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/troubleshooting.md: a46feeb320bd -->
 
-出了问题，但你还不知道哪一页能解释它。找到症状，做它指出的第一步，再按链接找到解决办法。示例使用[快速开始](../../../guide/getting-started.md)中的
+出了问题，但你还不知道哪一页能解释它。找到症状，做它指出的第一步，再按链接找到解决办法。示例使用[快速开始](getting-started.md)中的
 库存服务：在 `localhost:1080` 的服务器上有一个针对 `GET /inventory/42` 的期望。
 
 ## 找到症状

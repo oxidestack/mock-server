@@ -102,9 +102,9 @@ curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
 | AsyncAPI 代理 | `/mockserver/asyncapi` | [AsyncAPI](asyncapi.md) |
 | 混沌 | `/mockserver/serviceChaos`、`/mockserver/tcpChaos`、`/mockserver/grpcChaos` | [混沌测试](chaos-testing.md) |
 | CRUD 数据存储 | `/mockserver/crud` | [CRUD 数据存储](crud-data-store.md) |
-| 文件存储 | `/mockserver/files/*` | [文件存储](../../../guide/file-storage.md) |
+| 文件存储 | `/mockserver/files/*` | [文件存储](file-storage.md) |
 | 时钟 | `/mockserver/clock` | [时钟控制](clock-control.md) |
-| 漂移 | `/mockserver/drift` | [漂移检测](../../../guide/drift-detection.md) |
+| 漂移 | `/mockserver/drift` | [漂移检测](drift-detection.md) |
 | 场景 | `/mockserver/scenario` | [有状态场景](stateful-scenarios.md) |
 | MCP | `/mockserver/mcp` | [MCP 设置](mcp-setup.md) |
 

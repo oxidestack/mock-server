@@ -30,7 +30,7 @@ de inventario cuántas unidades de un artículo hay en stock (`GET /inventory/42
 
 ## Arrancar el servidor y un servicio al que hacer proxy
 
-Arranca el servidor como en [Primeros pasos](../../../guide/getting-started.md):
+Arranca el servidor como en [Primeros pasos](getting-started.md):
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

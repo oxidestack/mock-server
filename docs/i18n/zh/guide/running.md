@@ -62,7 +62,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 由测试运行自己启动和停止的服务器，不需要事先准备环境。有两种方式：在任何运行 Docker 的地方，通过 Testcontainers 使用容器；
 以及对 Java 测试套件，使用 Java 启动器，它把二进制文件作为进程启动，放在 JUnit 和 Spring 测试已在使用的 Java API 之后。
 
-无论哪种方式，整个测试套件启动一个服务器，并在测试之间重置它：重置只需几毫秒，新服务器要久得多（[快速测试](../../../guide/fast-tests.md)）。
+无论哪种方式，整个测试套件启动一个服务器，并在测试之间重置它：重置只需几毫秒，新服务器要久得多（[快速测试](fast-tests.md)）。
 
 ### Testcontainers
 
@@ -458,7 +458,7 @@ mock-server [subcommand] [options]
 | `--proxy-setup` | 把服务器设置成带有自己证书颁发机构的 TLS 拦截代理，并打印客户端所需的设置（[配置被测系统](configuring-sut.md)） | `proxySetup` |
 | `--print-config` | 打印生效的配置并退出（[见下](#查看生效的配置)） | |
 | `-D<key>=<value>` | 设置任意属性，`-Dmockserver.logLevel=WARN`；可重复 | 任意 |
-| `--extensions <classes>` | 指定 Java 扩展类，本服务器无法加载它们：指定任何一个都会使启动失败（[扩展](../../../guide/extensions.md)） | `extensions` |
+| `--extensions <classes>` | 指定 Java 扩展类，本服务器无法加载它们：指定任何一个都会使启动失败（[扩展](extensions.md)） | `extensions` |
 | `-h`、`--help` | 打印用法 | |
 
 每个属性都是 `mockserver.<name>`，也可以通过环境变量 `MOCKSERVER_<NAME>` 设置（[配置](configuration.md)）。

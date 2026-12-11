@@ -17,7 +17,7 @@ flowchart TD
     R --> E[201 Created，附带已存储的期望]
 ```
 
-这些示例从每种格式导入[快速开始](../../../guide/getting-started.md)中的库存服务。每个示例都会写出它所导入的文件，因此可以原样粘贴。
+这些示例从每种格式导入[快速开始](getting-started.md)中的库存服务。每个示例都会写出它所导入的文件，因此可以原样粘贴。
 
 ## 导入录制为 HAR 的流量
 
@@ -260,7 +260,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 | `fixedDelayMilliseconds`、`delayDistribution`（`fixed`、`uniform`、`lognormal`） | 延迟，或延迟分布；对数正态分布会保留其中位数和第 99 百分位数 |
 | `chunkedDribbleDelay` | 分块之间有停顿的分块响应 |
 | `transformers: ["response-template"]` | Mustache 模板，前提是它只使用简单引用（见下） |
-| `fault`：`EMPTY_RESPONSE`；`MALFORMED_RESPONSE_CHUNK`、`RANDOM_DATA_THEN_CLOSE`；`CONNECTION_RESET_BY_PEER` | 不作答直接关闭连接；同样的字节，然后关闭（在 HTTP/2 上只关闭）；TCP 重置（[创建期望](../../../guide/error-actions.md)） |
+| `fault`：`EMPTY_RESPONSE`；`MALFORMED_RESPONSE_CHUNK`、`RANDOM_DATA_THEN_CLOSE`；`CONNECTION_RESET_BY_PEER` | 不作答直接关闭连接；同样的字节，然后关闭（在 HTTP/2 上只关闭）；TCP 重置（[创建期望](error-actions.md)） |
 | `proxyBaseUrl` | 到该主机的转发 |
 | `postServeActions`、`serveEventListeners` 的 webhook | 带延迟的[后置动作](before-and-after-actions.md) |
 | `scenarioName`, `requiredScenarioState`, `newScenarioState` | [场景](stateful-scenarios.md)，从 `Started` 开始 |
@@ -269,7 +269,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 - **模板。** 当 `response-template` 桩的请求体和请求头中的每个 `{{...}}` 都是以下之一时，它会变成 Mustache 模板：`request.method`、`request.path`、`request.body`、`request.query.<name>`、`request.headers.<name>`（用 `.[n]` 取后面的值）、`request.cookies.<name>`、`urlPathTemplate` 桩的 `request.path.<name>`，或精确路径的 `request.pathSegments.[n]`。`{{now}}`、`{{jsonPath ...}}` 或 `{{#if}}` 这类辅助函数以及三重花括号不会被转换：请求体按原样提供，并附带一条列出需要改写内容的警告。以反斜杠结尾的请求值会破坏渲染出的响应，对每个会渲染请求值的模板，导入都会就此发出警告。没有该转换器时，`{{...}}` 按原样提供，WireMock 也是这样提供它的。
 - **Webhook。** `{{originalRequest.method}}`、`{{originalRequest.headers.<name>}}`、`{{originalRequest.query.<name>}}` 和 `{{jsonPath originalRequest.body '$.a.b'}}` 会被转换；任何其他引用按原样发送，并附带警告。
 - **请求体文件。** 传入 WireMock 的 `__files` 目录，路径按运行服务器的机器上的实际位置：`PUT /mockserver/import?format=wiremock&filesDirectory=/wiremock/__files`。文件缺失，或名称或链接指向目录之外，会产生警告；没有 `filesDirectory` 时，每个 `bodyFileName` 产生一条警告，桩也没有请求体。导入可以提供服务器在该目录中能读取的任何文件，因此在不受信任的调用方能到达的地方，请保护控制面（[控制面认证](control-plane-auth.md)）。要像 WireMock 那样用 `__files` 响应未匹配的 `GET` 和 `HEAD` 请求，请启动服务器并把 `staticFilesDirectory` 设为它（[配置](configuration.md)）。
-- **只警告、不转换：** cookie 和 `basicAuthCredentials` 匹配器、`multipartPatterns`、`matchesJsonPath` 对象的结果匹配器、`equalToXml` 占位符、对数正态分布的 `maxValue` 上限、自定义转换器和 `transformerParameters`、除 webhook 之外的服务事件监听器、桩的 `metadata`，以及 `persistent`（请使用 `persistExpectations`）。自定义转换器或请求过滤器可以变成[扩展](../../../guide/extensions.md)，它应用于每个请求，而不是选定的桩。
+- **只警告、不转换：** cookie 和 `basicAuthCredentials` 匹配器、`multipartPatterns`、`matchesJsonPath` 对象的结果匹配器、`equalToXml` 占位符、对数正态分布的 `maxValue` 上限、自定义转换器和 `transformerParameters`、除 webhook 之外的服务事件监听器、桩的 `metadata`，以及 `persistent`（请使用 `persistExpectations`）。自定义转换器或请求过滤器可以变成[扩展](extensions.md)，它应用于每个请求，而不是选定的桩。
 
 ### Mountebank
 

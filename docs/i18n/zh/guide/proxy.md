@@ -27,7 +27,7 @@ sequenceDiagram
 
 ## 启动服务器和要代理的服务
 
-按[快速入门](../../../guide/getting-started.md)的方式启动服务器：
+按[快速入门](getting-started.md)的方式启动服务器：
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

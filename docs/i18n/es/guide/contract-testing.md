@@ -293,6 +293,6 @@ proveedor y lo que se exporta.
 | Para | Lee |
 | --- | --- |
 | exportar, verificar e importar contratos Pact | [Pact](pact.md) |
-| encontrar dónde un servicio real se ha desviado de tus simulaciones | [Detección de desviaciones](../../../guide/drift-detection.md) |
+| encontrar dónde un servicio real se ha desviado de tus simulaciones | [Detección de desviaciones](drift-detection.md) |
 | simular un servicio a partir de su especificación OpenAPI | [OpenAPI y WSDL](openapi.md) |
 | todos los endpoints del servidor | [Referencia de la API](api.md) |

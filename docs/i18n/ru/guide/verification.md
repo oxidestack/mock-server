@@ -681,7 +681,7 @@ once())` или `verify(binaryRequest(bytes), never())`. Проверка по �
   этом; задайте `failVerificationOnEvictedLog` равным `false`, чтобы она проходила по тому, что осталось.
 - **Просмотр запросов.** Чтобы посмотреть, что записано, а не проверять утверждением, получите это:
   `PUT /mockserver/retrieve?type=REQUESTS` с сопоставителем запроса в качестве тела или `retrieveRecordedRequests` в
-  клиентах ([Начало работы](../../../guide/getting-started.md), [Справочник API](api.md)).
+  клиентах ([Начало работы](getting-started.md), [Справочник API](api.md)).
 
 ## Справка
 

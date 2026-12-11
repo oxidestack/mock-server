@@ -732,7 +732,7 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-连接上来的客户端会得到带有 `sec-websocket-protocol: graphql-transport-ws` 的 `101 Switching Protocols`、确认消息、半秒后的变更，以及一次关闭。与 SSE 一样，`templateType`（`VELOCITY` 或 `MUSTACHE`）会针对升级请求把每条文本消息作为模板渲染；二进制消息始终原样发送。只对其匹配的操作作答的订阅见 [GraphQL](../../../guide/graphql.md)。
+连接上来的客户端会得到带有 `sec-websocket-protocol: graphql-transport-ws` 的 `101 Switching Protocols`、确认消息、半秒后的变更，以及一次关闭。与 SSE 一样，`templateType`（`VELOCITY` 或 `MUSTACHE`）会针对升级请求把每条文本消息作为模板渲染；二进制消息始终原样发送。只对其匹配的操作作答的订阅见 [GraphQL](graphql.md)。
 
 ## 接下来读什么
 

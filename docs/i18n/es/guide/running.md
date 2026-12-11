@@ -70,7 +70,7 @@ contenedor, mediante Testcontainers, donde sea que funcione Docker; y, para suit
 binario como un proceso detrás de la API Java que ya usan las pruebas de JUnit y Spring.
 
 De cualquier forma, arranca un servidor para toda la suite y reinícialo entre pruebas: un reinicio tarda milisegundos, un servidor nuevo
-mucho más ([Pruebas rápidas](../../../guide/fast-tests.md)).
+mucho más ([Pruebas rápidas](fast-tests.md)).
 
 ### Testcontainers
 
@@ -507,7 +507,7 @@ mock-server [subcommand] [options]
 | `--proxy-setup` | configura el servidor como proxy que intercepta TLS con una autoridad certificadora propia, e imprime los ajustes que necesita un cliente ([Configurar el sistema bajo prueba](configuring-sut.md)) | `proxySetup` |
 | `--print-config` | imprime la configuración efectiva y termina ([más abajo](#ver-la-configuración-efectiva)) | |
 | `-D<key>=<value>` | fija cualquier propiedad, `-Dmockserver.logLevel=WARN`; repetible | cualquiera |
-| `--extensions <classes>` | nombra clases de extensión Java, que este servidor no puede cargar: el arranque falla cuando se nombra alguna ([Extensiones](../../../guide/extensions.md)) | `extensions` |
+| `--extensions <classes>` | nombra clases de extensión Java, que este servidor no puede cargar: el arranque falla cuando se nombra alguna ([Extensiones](extensions.md)) | `extensions` |
 | `-h`, `--help` | imprime el uso | |
 
 Cada propiedad es `mockserver.<name>`, que también fija su variable de entorno `MOCKSERVER_<NAME>`

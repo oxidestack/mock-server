@@ -26,7 +26,7 @@ flowchart TD
     F -->|una opción parece ignorada| C[diagnose_config]
 ```
 
-Los ejemplos siguen un servicio de inventario, simulado como en [Primeros pasos](../../../guide/getting-started.md): el servidor
+Los ejemplos siguen un servicio de inventario, simulado como en [Primeros pasos](getting-started.md): el servidor
 responde a `GET /inventory/42` con el nivel de existencias.
 
 ```json expectation

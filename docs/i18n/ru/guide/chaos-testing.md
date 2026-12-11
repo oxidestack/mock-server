@@ -14,7 +14,7 @@
 ваши цели уровня сервиса (SLO).
 
 Примеры на этой странице ломают сервис склада, который тестируемый код вызывает как `GET /inventory/<sku>`, как на
-странице [Быстрый старт](../../../guide/getting-started.md); в каждом разделе используется свой товар.
+странице [Быстрый старт](getting-started.md); в каждом разделе используется свой товар.
 
 <!-- example-env: MOCKSERVER_SLO_TRACKING_ENABLED=true MOCKSERVER_METRICS_ENABLED=true -->
 

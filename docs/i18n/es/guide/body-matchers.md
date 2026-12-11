@@ -444,7 +444,7 @@ la misma consulta escrita en varias líneas.
 | `fields` | Los nombres de los campos de nivel superior para los modos `AST_`; se leen de `query` si faltan |
 | `schema` | Un esquema GraphQL (SDL o resultado de introspección): el servidor construye la respuesta a partir de él ([Respuestas](response-actions.md)) |
 
-Las suscripciones por WebSocket están en [Respuestas](response-actions.md); [GraphQL](../../../guide/graphql.md) trata la simulación de
+Las suscripciones por WebSocket están en [Respuestas](response-actions.md); [GraphQL](graphql.md) trata la simulación de
 GraphQL en conjunto.
 
 ## Combinar y negar matchers de cuerpo

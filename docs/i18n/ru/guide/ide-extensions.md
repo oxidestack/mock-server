@@ -119,7 +119,7 @@ code --install-extension mockserver.mockserver
 | *Generate Expectations From OpenAPI Spec* | создаёт и загружает ожидания из спецификации |
 | *Send Test Request* | отправляет запрос, описанный в открытом файле `*.mockserver-request.json`, и показывает ответ |
 | *View Request Log* | показывает журнал сервера в панели вывода |
-| *Show Drift Report*, *Show Drift as Diagnostics* | [расхождение](../../../guide/drift-detection.md) между ожиданиями и настоящим сервисом, отчётом или пометками в файле |
+| *Show Drift Report*, *Show Drift as Diagnostics* | [расхождение](drift-detection.md) между ожиданиями и настоящим сервисом, отчётом или пометками в файле |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | запросы с идентификатором трассировки и эта трассировка в вашем бэкенде трассировки |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
 | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [правила WASM](wasm-rules.md) на сервере |

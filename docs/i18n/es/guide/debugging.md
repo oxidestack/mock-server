@@ -17,7 +17,7 @@ página muestra cómo leer cada uno desde una prueba o con `curl`, y cómo fijar
 
 ## Los ejemplos de esta página
 
-Los ejemplos siguen el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): una expectativa para el artículo
+Los ejemplos siguen el servicio de inventario de [Primeros pasos](getting-started.md): una expectativa para el artículo
 42 y dos peticiones, una que responde y otra que no.
 
 ```bash status=201,200,404
@@ -251,7 +251,7 @@ matcher)` y `retrieveRecordedExpectationsAsCode(...)`; el cliente Python
 
 ## Recuperar expectativas grabadas
 
-Toda petición que el servidor reenvía, mediante una [acción de reenvío](../../../guide/forward-actions.md) o como proxy, se graba con
+Toda petición que el servidor reenvía, mediante una [acción de reenvío](forward-actions.md) o como proxy, se graba con
 la respuesta que obtuvo, y puede leerse de nuevo como expectativas que responden igual: una forma rápida de construir
 simulaciones de un sistema real ([Grabar y reproducir](record-and-replay.md)). Se devuelven en el orden en que se
 grabaron.
@@ -456,8 +456,8 @@ fallo que el servidor no pudo clasificar: pon [`logLevel`](configuration.md) en 
 ## Recuperar el log grabado
 
 El servidor registra cada paso que da: expectativas creadas, peticiones [con coincidencia](request-matchers.md) o sin
-ella, acciones ejecutadas ([respuesta](response-actions.md), [reenvío](../../../guide/forward-actions.md), callback,
-[error](../../../guide/error-actions.md)), respuestas devueltas, limpiezas y reinicios. Cuando hace de proxy, la entrada
+ella, acciones ejecutadas ([respuesta](response-actions.md), [reenvío](forward-actions.md), callback,
+[error](error-actions.md)), respuestas devueltas, limpiezas y reinicios. Cuando hace de proxy, la entrada
 `FORWARDED_REQUEST` contiene tanto la petición que envió como la respuesta que obtuvo.
 
 <!-- tabs -->

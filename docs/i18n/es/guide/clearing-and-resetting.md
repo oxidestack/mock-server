@@ -380,11 +380,11 @@ Un reinicio, `PUT /mockserver/reset`, elimina:
 - todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](stateful-scenarios.md),
   y los criterios recordados que permiten [verificar por el id](verification.md) de una expectativa eliminada;
 - todas las peticiones, respuestas y entradas de registro;
-- los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
+- los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
   ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](scim.md)), las [reglas WebAssembly](wasm-rules.md), los
   experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](load-injection.md), los
-  [puntos de interrupción](interactive-breakpoints.md), los informes de [deriva](../../../guide/drift-detection.md), los contadores de
+  [puntos de interrupción](interactive-breakpoints.md), los informes de [deriva](drift-detection.md), los contadores de
   límite de frecuencia y las métricas.
 
 Deja la configuración y el [reloj](clock-control.md): un reloj congelado sigue congelado. Con las

@@ -441,7 +441,7 @@ curl -i -X POST http://localhost:1080/inventory/42/photo -F 'caption=front view'
 | `schema` | Схема GraphQL (SDL или результат интроспекции): сервер строит по ней ответ ([Ответы](response-actions.md)) |
 
 Подписки по WebSocket описаны в разделе [Ответы](response-actions.md); о моделировании GraphQL в целом рассказывает
-страница [GraphQL](../../../guide/graphql.md).
+страница [GraphQL](graphql.md).
 
 ## Объединение и отрицание сопоставителей тела
 
