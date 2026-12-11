@@ -26,7 +26,7 @@ flowchart LR
 ## Как это работает
 
 1. **Разверните mock-server** в кластере: как Deployment с Service, как контейнер в поде приложения или с Helm-чартом
-   этого проекта ([Kubernetes](kubernetes.md)).
+   этого проекта ([Kubernetes](../../../guide/kubernetes.md)).
 2. **Направьте трафик приложения через него**: укажите приложению Service mock-server, задайте его `HTTP_PROXY` и
    `HTTPS_PROXY` либо дайте sidecar фиксированный вышестоящий сервер через `proxyRemoteHost` и `proxyRemotePort`.
 3. **Создайте ожидания пересылки с профилем хаоса.** mock-server пересылает подошедшие им запросы настоящему сервису и
@@ -36,7 +36,7 @@ flowchart LR
    `false` он получает `404`.
 
 mock-server работает с HTTP-запросами. Если приложение вообще нельзя направить на него, трафик можно перенаправить на
-него иначе ([Прозрачный прокси](transparent-proxy.md)); ожидания остаются теми же.
+него иначе ([Прозрачный прокси](../../../guide/transparent-proxy.md)); ожидания остаются теми же.
 
 `chaos` ожидания применяется к его действиям пересылки: `httpForward`, шаблону пересылки, обратному вызову класса
 пересылки, `httpOverrideForwardedRequest` и пересылке с проверкой. К обратному вызову объекта пересылки и к запросам,
@@ -413,7 +413,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-Затем создайте ожидания пересылки клиентом, `curl` или [панелью](dashboard.md). В чарте нет sidecar: для третьего
+Затем создайте ожидания пересылки клиентом, `curl` или [панелью](../../../guide/dashboard.md). В чарте нет sidecar: для третьего
 шаблона добавьте контейнер в Deployment приложения, как показано выше.
 
 ## HTTPS
@@ -443,7 +443,7 @@ keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -sto
 ```
 
 Другие среды выполнения читают файл, названный в `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` (`requests` в Python) или
-`NODE_EXTRA_CA_CERTS` (Node.js). Остальное, включая взаимный TLS, описано в разделе [HTTPS и TLS](tls.md).
+`NODE_EXTRA_CA_CERTS` (Node.js). Остальное, включая взаимный TLS, описано в разделе [HTTPS и TLS](../../../guide/tls.md).
 
 mock-server ломает HTTP-запросы и ответы, а также TCP-соединения через [хаос уровня TCP](chaos-testing.md); пакеты
 других протоколов он не меняет.
@@ -463,6 +463,6 @@ mock-server ломает HTTP-запросы и ответы, а также TCP-
 | --- | --- |
 | выбирать и сочетать сбои: ошибки, задержки, обрывы, медленные тела, квоты, отказы | [Тестирование хаосом](chaos-testing.md) |
 | запустить эксперимент из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
-| перенаправить трафик на mock-server, не меняя приложение | [Прозрачный прокси](transparent-proxy.md) |
-| измерить время каждого запроса через тот же прокси | [Сетевая задержка](network-latency.md) |
-| поставить mock-server перед одним сервисом, чтобы отладить его | [Изоляция одного сервиса](isolating-single-service.md) |
+| перенаправить трафик на mock-server, не меняя приложение | [Прозрачный прокси](../../../guide/transparent-proxy.md) |
+| измерить время каждого запроса через тот же прокси | [Сетевая задержка](../../../guide/network-latency.md) |
+| поставить mock-server перед одним сервисом, чтобы отладить его | [Изоляция одного сервиса](../../../guide/isolating-single-service.md) |

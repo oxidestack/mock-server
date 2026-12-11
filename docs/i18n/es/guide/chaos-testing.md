@@ -437,7 +437,7 @@ caos** entre tu código y la dependencia. Aquí cada petición al servicio de in
 
 El código bajo prueba llama a mock-server y mock-server llama al servicio: apunta el código a él con su URL base, con su
 `HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](../../../guide/transparent-proxy.md).
-[Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
+[Proxy de caos en Kubernetes](chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
 [Aislar un único servicio](../../../guide/isolating-single-service.md) las configuraciones de proxy en general.
 
 Tres cosas introducen fallos en el tráfico reenviado:
@@ -1008,7 +1008,7 @@ mock_server_chaos_auto_halt_total > 0
 
 ## En un clúster
 
-Con estado replicado ([Despliegue centralizado](../../../guide/centralised-deployment.md)), los perfiles de host, de TCP y de gRPC están
+Con estado replicado ([Despliegue centralizado](centralised-deployment.md)), los perfiles de host, de TCP y de gRPC están
 en todos los nodos: registrados o eliminados en uno, se aplican o terminan en todos, y su tiempo de vida y un reinicio
 actúan sobre todos. Los experimentos guardados también se replican. Sin ello, cada nodo tiene los suyos.
 
@@ -1158,7 +1158,7 @@ La [Referencia de la API](api.md) tiene sus formas completas de petición y resp
 
 | Para | Lee |
 | --- | --- |
-| poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md) |
+| poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](chaos-kubernetes.md) |
 | ejecutar experimentos desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
 | enviar carga mientras actúan los fallos | [Inyección de carga](../../../guide/load-injection.md) |
 | redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](../../../guide/transparent-interception.md) |

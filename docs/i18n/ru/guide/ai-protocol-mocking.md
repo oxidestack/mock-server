@@ -546,7 +546,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inv
 Чтобы отвечать с id самого вызывающего, как должен JSON-RPC-сервер, отвечайте шаблоном ответа и
 `$!{request.jsonRpcRawId}`, как в примерах MCP и A2A выше. Чтобы сопоставлять по значению параметра, а не по его форме,
 используйте матчер `JSON_PATH`, `$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`. Все матчеры
-описаны на странице [Матчеры тела](../../../guide/body-matchers.md).
+описаны на странице [Матчеры тела](body-matchers.md).
 
 ## Потоки server-sent events
 
@@ -787,4 +787,4 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 | отвечать как провайдер LLM, включая потоки и вызовы инструментов | [Имитация ответов LLM](../../../guide/llm-response-mocking.md) |
 | поручить ассистенту создавать и проверять эти моки | [Инструменты MCP](../../../guide/mcp-tools.md) |
 | записать настоящий MCP-сервер или агента и воспроизвести его | [Инспекция трафика агента](ai-traffic-inspection.md) |
-| имитировать потоки gRPC или событийные API | [gRPC](../../../guide/grpc.md), [AsyncAPI](../../../guide/asyncapi.md) |
+| имитировать потоки gRPC или событийные API | [gRPC](../../../guide/grpc.md), [AsyncAPI](asyncapi.md) |

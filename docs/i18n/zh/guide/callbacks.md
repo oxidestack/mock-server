@@ -6,9 +6,9 @@
 <!-- translation of docs/guide/callbacks.md: 75e3b9cf7049 -->
 
 回调（callback）把匹配的请求交给代码，由代码决定响应：可以是测试中的一个函数，也可以是服务器加载的回调插件中的一个类。当固定响应、
-[模板](response-templates.md)或[场景](stateful-scenarios.md)都无法表达响应时使用它，例如响应需要依赖测试自己保存的状态。
+[模板](../../../guide/response-templates.md)或[场景](../../../guide/stateful-scenarios.md)都无法表达响应时使用它，例如响应需要依赖测试自己保存的状态。
 
-示例模拟 [快速入门](getting-started.md) 中的库存服务：`POST /inventory/42/reserve` 从库存中取走一件 42 号商品，库存数量由测试保存。
+示例模拟 [快速入门](../../../guide/getting-started.md) 中的库存服务：`POST /inventory/42/reserve` 从库存中取走一件 42 号商品，库存数量由测试保存。
 
 ## 由测试中的函数响应
 
@@ -150,7 +150,7 @@ mock_server.when(HttpRequest(path="/inventory/.*")).forward(to_v2, mark)
 
 <!-- /tabs -->
 
-JavaScript 客户端只接受请求函数。对于不需要代码的修改，[覆盖或修饰器](forward-actions.md)更简单，也不需要保持连接打开。
+JavaScript 客户端只接受请求函数。对于不需要代码的修改，[覆盖或修饰器](../../../guide/forward-actions.md)更简单，也不需要保持连接打开。
 
 ## 由回调插件响应
 
@@ -197,4 +197,4 @@ JSON。[回调插件](../../../callback-plugins.md)说明了如何编写和构�
 | `httpResponseClassCallback` | `{ "callbackClass": "..." }` | 回调插件的类 |
 | `httpForwardClassCallback` | `{ "callbackClass": "..." }` | 回调插件的类 |
 
-每个回调动作都接受 `delay`，可以是固定值，也可以是[按分布抽取](response-actions.md)。
+每个回调动作都接受 `delay`，可以是固定值，也可以是[按分布抽取](../../../guide/response-actions.md)。

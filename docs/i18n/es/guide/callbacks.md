@@ -6,11 +6,11 @@
 <!-- translation of docs/guide/callbacks.md: 75e3b9cf7049 -->
 
 Un callback entrega una petición coincidente a código, que decide la respuesta: una función de tu prueba o una clase de
-un plugin de callbacks que el servidor carga. Úsalo cuando ninguna respuesta fija, [plantilla](response-templates.md) o
-[escenario](stateful-scenarios.md) pueda expresar la respuesta, por ejemplo cuando necesita un estado que guarda tu
+un plugin de callbacks que el servidor carga. Úsalo cuando ninguna respuesta fija, [plantilla](../../../guide/response-templates.md) o
+[escenario](../../../guide/stateful-scenarios.md) pueda expresar la respuesta, por ejemplo cuando necesita un estado que guarda tu
 prueba.
 
-Los ejemplos simulan el servicio de inventario de [Primeros pasos](getting-started.md): `POST /inventory/42/reserve`
+Los ejemplos simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): `POST /inventory/42/reserve`
 saca una unidad del artículo 42 del stock, y la prueba guarda la cuenta del stock.
 
 ## Responder desde una función de tu prueba
@@ -161,7 +161,7 @@ mock_server.when(HttpRequest(path="/inventory/.*")).forward(to_v2, mark)
 <!-- /tabs -->
 
 El cliente de JavaScript acepta solo la función de petición. Para cambios que no necesitan código, una
-[sobrescritura o un modificador](forward-actions.md) es más sencillo y no requiere una
+[sobrescritura o un modificador](../../../guide/forward-actions.md) es más sencillo y no requiere una
 conexión abierta.
 
 ## Responder desde un plugin de callbacks
@@ -213,4 +213,4 @@ misma manera ([Lanzador de Java](../../../java-launcher.md)).
 | `httpResponseClassCallback` | `{ "callbackClass": "..." }` | una clase de un plugin de callbacks |
 | `httpForwardClassCallback` | `{ "callbackClass": "..." }` | una clase de un plugin de callbacks |
 
-Toda acción de callback admite un `delay`, fijo o [obtenido de una distribución](response-actions.md).
+Toda acción de callback admite un `delay`, fijo o [obtenido de una distribución](../../../guide/response-actions.md).

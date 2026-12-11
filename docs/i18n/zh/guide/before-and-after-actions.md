@@ -160,12 +160,12 @@ webhook 的字段可以包含**运行时表达式**，服务器在发送前会�
 | `{$request.body#/customer}` | JSON 请求体的某个字段，按 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) 取值 |
 
 它们会在 webhook 的路径、请求头的值和请求体中被解析。缺失的值变为空文本。解析为绝对 URL 的路径，如 `{$request.body#/callbackUrl}`，还会设置 webhook 的主机和协议，
-因此被测代码可以自己指定回调发往何处。这些就是 OpenAPI 回调的表达式（[OpenAPI](openapi.md)）。
+因此被测代码可以自己指定回调发往何处。这些就是 OpenAPI 回调的表达式（[OpenAPI](../../../guide/openapi.md)）。
 
 ### 用模板构建 webhook
 
 如果需要的不只是填入值，例如 JSON 请求体、条件或生成的值，可以把 webhook 写成 `httpRequestTemplate`：一个 Mustache 或 Velocity
-[响应模板](response-templates.md)，其输出就是整个请求，包括 `Host` 头。模板把触发请求作为 `request` 看到，并可使用所有辅助函数。收到一笔付款时，下面这个模板把它记入总账：
+[响应模板](../../../guide/response-templates.md)，其输出就是整个请求，包括 `Host` 头。模板把触发请求作为 `request` 看到，并可使用所有辅助函数。收到一笔付款时，下面这个模板把它记入总账：
 
 ```bash status=201
 curl -i -X PUT http://localhost:1080/mockserver/expectation --data-binary @- <<'EOF'
@@ -411,7 +411,7 @@ steps must contain exactly one step with responder=true, but none found`。规�
 
 | 目的 | 阅读 |
 | --- | --- |
-| 根据请求构建 webhook 或响应 | [响应模板](response-templates.md) |
-| 检查 webhook 是否送达目标 | [验证](verification.md) |
-| 根据 OpenAPI 规范回应回调 | [OpenAPI](openapi.md) |
-| 把请求转发给真实服务而不是自己应答 | [创建期望](creating-expectations.md) |
+| 根据请求构建 webhook 或响应 | [响应模板](../../../guide/response-templates.md) |
+| 检查 webhook 是否送达目标 | [验证](../../../guide/verification.md) |
+| 根据 OpenAPI 规范回应回调 | [OpenAPI](../../../guide/openapi.md) |
+| 把请求转发给真实服务而不是自己应答 | [创建期望](../../../guide/creating-expectations.md) |

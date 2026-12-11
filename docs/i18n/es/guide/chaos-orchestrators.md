@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/chaos-orchestrators.md: 4271090cccb0 -->
 
 Un experimento de caos rompe una dependencia a propósito y comprueba que tu aplicación lo soporta. Cuando mock-server
-está en el camino hacia esa dependencia ([Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md)), una llamada HTTP la rompe
+está en el camino hacia esa dependencia ([Proxy de caos en Kubernetes](chaos-kubernetes.md)), una llamada HTTP la rompe
 y otra la repara, así que cualquier herramienta capaz de enviar una petición HTTP o ejecutar un paso de shell puede
 llevar el experimento: Chaos Toolkit, AWS Fault Injection Service, Azure Chaos Studio, LitmusChaos, un pipeline de CI o
 un trabajo de cron. La herramienta es dueña de la cronología; mock-server aplica el fallo.
@@ -89,7 +89,7 @@ abajo lo fijan.
 
 ### Una llamada para todo un clúster
 
-Cuando mock-server se ejecuta como clúster con estado replicado ([Despliegue centralizado](../../../guide/centralised-deployment.md)),
+Cuando mock-server se ejecuta como clúster con estado replicado ([Despliegue centralizado](centralised-deployment.md)),
 un perfil registrado en cualquier nodo se aplica en todos, y eliminarlo, o que expire su tiempo de vida, lo elimina en
 todas partes. El orquestador llama a un solo nodo.
 

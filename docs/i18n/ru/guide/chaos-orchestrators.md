@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/chaos-orchestrators.md: 4271090cccb0 -->
 
 Эксперимент по хаос-тестированию намеренно ломает зависимость и проверяет, справляется ли с этим ваше приложение. Если
-mock-server стоит на пути к зависимости ([Chaos-прокси в Kubernetes](../../../guide/chaos-kubernetes.md)), один HTTP-вызов ломает её,
+mock-server стоит на пути к зависимости ([Chaos-прокси в Kubernetes](chaos-kubernetes.md)), один HTTP-вызов ломает её,
 а другой чинит, поэтому эксперимент может вести любой инструмент, умеющий отправить HTTP-запрос или выполнить шаг в
 оболочке: Chaos Toolkit, AWS Fault Injection Service, Azure Chaos Studio, LitmusChaos, конвейер CI или задание cron.
 Расписание ведёт инструмент; сбой применяет mock-server.
@@ -89,7 +89,7 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "pay
 
 ### Один вызов на кластер
 
-Когда mock-server работает кластером с реплицируемым состоянием ([Централизованное развёртывание](../../../guide/centralised-deployment.md)),
+Когда mock-server работает кластером с реплицируемым состоянием ([Централизованное развёртывание](centralised-deployment.md)),
 профиль, зарегистрированный на любом узле, действует на всех, а его удаление или истечение времени жизни убирает его
 везде. Оркестратор обращается к одному узлу.
 

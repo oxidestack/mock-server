@@ -391,7 +391,7 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 ```
 
 被测代码调用 mock-server，mock-server 调用服务：用基础 URL、`HTTP_PROXY` 或 `proxyRemoteHost` 把代码指向它，或者用[透明代理](../../../guide/transparent-proxy.md)重定向其流量。
-[Kubernetes 中的混沌代理](../../../guide/chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](../../../guide/isolating-single-service.md)则介绍代理的总体设置。
+[Kubernetes 中的混沌代理](chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](../../../guide/isolating-single-service.md)则介绍代理的总体设置。
 
 有三种方式把故障放入被转发的流量：
 
@@ -899,7 +899,7 @@ mock_server_chaos_auto_halt_total > 0
 
 ## 在集群中
 
-启用状态复制（[集中式部署](../../../guide/centralised-deployment.md)）后，主机配置、TCP 配置和 gRPC 配置在每个节点上都有：在一个节点上注册或删除，会在所有节点上生效或结束，它们的存活时间和重置也作用于所有节点。
+启用状态复制（[集中式部署](centralised-deployment.md)）后，主机配置、TCP 配置和 gRPC 配置在每个节点上都有：在一个节点上注册或删除，会在所有节点上生效或结束，它们的存活时间和重置也作用于所有节点。
 已保存的实验同样会被复制。没有复制时，每个节点各自独立。
 
 ## 如何选择故障
@@ -1044,7 +1044,7 @@ flowchart TD
 
 | 想要 | 阅读 |
 | --- | --- |
-| 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](../../../guide/chaos-kubernetes.md) |
+| 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](chaos-kubernetes.md) |
 | 从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
 | 在故障运行时发送负载 | [负载注入](../../../guide/load-injection.md) |
 | 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](../../../guide/transparent-interception.md) |

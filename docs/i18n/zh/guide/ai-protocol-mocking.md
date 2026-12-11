@@ -515,7 +515,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 5, "method": "inv
 curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inventory.reserve", "params": {"sku": "42"}}'
 ```
 
-若要像 JSON-RPC 服务器所必须的那样，用调用方自己的 id 作答，请使用响应模板和 `$!{request.jsonRpcRawId}`，就像上面的 MCP 和 A2A 示例那样。若要按参数的值而不是其形状来匹配，请使用 `JSON_PATH` 匹配器，`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`。所有匹配器见[请求体匹配器](../../../guide/body-matchers.md)。
+若要像 JSON-RPC 服务器所必须的那样，用调用方自己的 id 作答，请使用响应模板和 `$!{request.jsonRpcRawId}`，就像上面的 MCP 和 A2A 示例那样。若要按参数的值而不是其形状来匹配，请使用 `JSON_PATH` 匹配器，`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`。所有匹配器见[请求体匹配器](body-matchers.md)。
 
 ## 流式发送服务器发送事件
 
@@ -741,4 +741,4 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 以 LLM 提供商的身份作答，包括流和工具调用 | [LLM 响应模拟](../../../guide/llm-response-mocking.md) |
 | 让助手替你创建并检查这些模拟 | [MCP 工具](../../../guide/mcp-tools.md) |
 | 记录真实的 MCP 服务器或智能体并回放 | [检查智能体流量](ai-traffic-inspection.md) |
-| 模拟 gRPC 流或事件驱动的 API | [gRPC](../../../guide/grpc.md)、[AsyncAPI](../../../guide/asyncapi.md) |
+| 模拟 gRPC 流或事件驱动的 API | [gRPC](../../../guide/grpc.md)、[AsyncAPI](asyncapi.md) |

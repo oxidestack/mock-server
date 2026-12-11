@@ -26,7 +26,7 @@ flowchart LR
 ## Cómo funciona
 
 1. **Despliega mock-server** en el clúster: como un Deployment con un Service, como un contenedor en el pod de la
-   aplicación o con el chart de Helm de este proyecto ([Kubernetes](kubernetes.md)).
+   aplicación o con el chart de Helm de este proyecto ([Kubernetes](../../../guide/kubernetes.md)).
 2. **Haz pasar el tráfico de la aplicación por él**: apunta la aplicación a un Service de mock-server, fija sus
    `HTTP_PROXY` y `HTTPS_PROXY`, o dale a un sidecar un upstream fijo con `proxyRemoteHost` y `proxyRemotePort`.
 3. **Crea expectativas de reenvío con un perfil de caos.** mock-server reenvía al servicio real las peticiones con las
@@ -36,7 +36,7 @@ flowchart LR
    `404`.
 
 mock-server trabaja con peticiones HTTP. Cuando no se puede apuntar la aplicación a él en absoluto, el tráfico se puede
-redirigir hacia él ([Proxy transparente](transparent-proxy.md)); las expectativas siguen siendo las mismas.
+redirigir hacia él ([Proxy transparente](../../../guide/transparent-proxy.md)); las expectativas siguen siendo las mismas.
 
 El `chaos` de una expectativa se aplica a sus acciones de reenvío: `httpForward`, una plantilla de reenvío, un callback
 de clase de reenvío, `httpOverrideForwardedRequest` y un reenvío con validación. No se aplica a un callback de objeto de
@@ -414,7 +414,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-Después crea las expectativas de reenvío con un cliente, `curl` o el [panel](dashboard.md). El chart no tiene sidecar:
+Después crea las expectativas de reenvío con un cliente, `curl` o el [panel](../../../guide/dashboard.md). El chart no tiene sidecar:
 para el tercer patrón, añade el contenedor al Deployment de la aplicación como se muestra.
 
 ## HTTPS
@@ -443,7 +443,7 @@ keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -sto
 ```
 
 Otros entornos de ejecución leen un archivo nombrado por `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` (`requests` de Python) o
-`NODE_EXTRA_CA_CERTS` (Node.js). [HTTPS y TLS](tls.md) tiene el resto, TLS mutuo incluido.
+`NODE_EXTRA_CA_CERTS` (Node.js). [HTTPS y TLS](../../../guide/tls.md) tiene el resto, TLS mutuo incluido.
 
 mock-server rompe peticiones y respuestas HTTP, y conexiones TCP con el [caos en la capa TCP](chaos-testing.md); no
 cambia paquetes de otros protocolos.
@@ -464,6 +464,6 @@ con `PUT /mockserver/serviceChaos` ([Orquestadores de caos](chaos-orchestrators.
 | --- | --- |
 | elegir y combinar fallos: errores, latencia, caídas, cuerpos lentos, cuotas, interrupciones | [Pruebas de caos](chaos-testing.md) |
 | ejecutar un experimento desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
-| redirigir el tráfico a mock-server sin cambiar la aplicación | [Proxy transparente](transparent-proxy.md) |
-| medir los tiempos de cada petición a través del mismo proxy | [Latencia de red](network-latency.md) |
-| poner mock-server delante de un servicio para depurarlo | [Aislar un solo servicio](isolating-single-service.md) |
+| redirigir el tráfico a mock-server sin cambiar la aplicación | [Proxy transparente](../../../guide/transparent-proxy.md) |
+| medir los tiempos de cada petición a través del mismo proxy | [Latencia de red](../../../guide/network-latency.md) |
+| poner mock-server delante de un servicio para depurarlo | [Aislar un solo servicio](../../../guide/isolating-single-service.md) |

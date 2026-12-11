@@ -432,7 +432,7 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 
 Тестируемый код вызывает mock-server, а mock-server вызывает сервис: направьте код на него через базовый URL, через
 `HTTP_PROXY` или `proxyRemoteHost`, либо перенаправьте его трафик с помощью [Прозрачного прокси](../../../guide/transparent-proxy.md).
-[Chaos-прокси в Kubernetes](../../../guide/chaos-kubernetes.md) показывает варианты размещения в кластере, а
+[Chaos-прокси в Kubernetes](chaos-kubernetes.md) показывает варианты размещения в кластере, а
 [Изоляция одного сервиса](../../../guide/isolating-single-service.md) — схемы прокси в целом.
 
 Сбои в пересылаемый трафик вносят три механизма:
@@ -994,7 +994,7 @@ mock_server_chaos_auto_halt_total > 0
 
 ## В кластере
 
-При реплицируемом состоянии ([Централизованное развёртывание](../../../guide/centralised-deployment.md)) профили хостов, профили TCP и
+При реплицируемом состоянии ([Централизованное развёртывание](centralised-deployment.md)) профили хостов, профили TCP и
 профили gRPC есть на каждом узле: зарегистрированные или удалённые на одном, они начинают или перестают действовать на
 всех, а их время жизни и сброс действуют на всех. Сохранённые эксперименты тоже реплицируются. Без этого у каждого узла
 свои.
@@ -1145,7 +1145,7 @@ flowchart TD
 
 | Чтобы | Читайте |
 | --- | --- |
-| поставить mock-server между сервисами в кластере | [Chaos-прокси в Kubernetes](../../../guide/chaos-kubernetes.md) |
+| поставить mock-server между сервисами в кластере | [Chaos-прокси в Kubernetes](chaos-kubernetes.md) |
 | запускать эксперименты из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
 | давать нагрузку, пока действуют сбои | [Внедрение нагрузки](../../../guide/load-injection.md) |
 | перенаправить настоящий трафик на mock-server | [Прозрачный прокси](../../../guide/transparent-proxy.md), [Прозрачный перехват](../../../guide/transparent-interception.md) |

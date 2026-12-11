@@ -21,12 +21,12 @@ flowchart LR
 
 ## 工作原理
 
-1. **在集群中部署 mock-server**：作为带 Service 的 Deployment，作为应用 Pod 中的一个容器，或使用本项目的 Helm chart（[Kubernetes](kubernetes.md)）。
+1. **在集群中部署 mock-server**：作为带 Service 的 Deployment，作为应用 Pod 中的一个容器，或使用本项目的 Helm chart（[Kubernetes](../../../guide/kubernetes.md)）。
 2. **让应用的流量经过它**：让应用指向 mock-server 的 Service，设置应用的 `HTTP_PROXY` 和 `HTTPS_PROXY`，或者用 `proxyRemoteHost` 和 `proxyRemotePort` 给 sidecar 一个固定的上游。
 3. **创建带混沌配置的转发期望。** mock-server 把它们所匹配的请求转发给真实服务，并把配置应用于返回的内容。
 4. **其余一切直接通过。** 不匹配任何期望的请求，只要 `attemptToProxyIfNoMatchingExpectation` 为 `true`（默认值），就会原样转发给它所指明的主机。为 `false` 时，它得到 `404`。
 
-mock-server 处理 HTTP 请求。如果完全无法让应用指向它，也可以把流量重定向到它（[透明代理](transparent-proxy.md)）；期望保持不变。
+mock-server 处理 HTTP 请求。如果完全无法让应用指向它，也可以把流量重定向到它（[透明代理](../../../guide/transparent-proxy.md)）；期望保持不变。
 
 期望的 `chaos` 适用于它的转发动作：`httpForward`、转发模板、转发类回调、`httpOverrideForwardedRequest` 以及带验证的转发。它不适用于转发对象回调，也不适用于什么都不匹配的请求。
 同样的配置用在 `httpResponse` 上，则会破坏被模拟的响应。
@@ -391,7 +391,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-然后用客户端、`curl` 或[仪表盘](dashboard.md)创建转发期望。chart 没有 sidecar：对于第三种模式，请按上面所示把容器添加到应用的 Deployment 中。
+然后用客户端、`curl` 或[仪表盘](../../../guide/dashboard.md)创建转发期望。chart 没有 sidecar：对于第三种模式，请按上面所示把容器添加到应用的 Deployment 中。
 
 ## HTTPS
 
@@ -414,7 +414,7 @@ mock-server 以它为每个主机生成、并由它的证书颁发机构签名�
 keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -storepass changeit -noprompt
 ```
 
-其他运行时读取由 `SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`（Python 的 `requests`）或 `NODE_EXTRA_CA_CERTS`（Node.js）指定的文件。其余内容，包括双向 TLS，见 [HTTPS 和 TLS](tls.md)。
+其他运行时读取由 `SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`（Python 的 `requests`）或 `NODE_EXTRA_CA_CERTS`（Node.js）指定的文件。其余内容，包括双向 TLS，见 [HTTPS 和 TLS](../../../guide/tls.md)。
 
 mock-server 能破坏 HTTP 请求和响应，也能通过 [TCP 层混沌](chaos-testing.md)破坏 TCP 连接；它不会改动其他协议的数据包。
 
@@ -431,6 +431,6 @@ mock-server 能破坏 HTTP 请求和响应，也能通过 [TCP 层混沌](chaos-
 | --- | --- |
 | 选择并组合故障：错误、延迟、丢弃、慢响应体、配额、中断 | [混沌测试](chaos-testing.md) |
 | 通过 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
-| 不改动应用而把流量重定向到 mock-server | [透明代理](transparent-proxy.md) |
-| 通过同一个代理测量每个请求的耗时 | [网络延迟](network-latency.md) |
-| 把 mock-server 放在某个服务前面来调试它 | [隔离单个服务](isolating-single-service.md) |
+| 不改动应用而把流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md) |
+| 通过同一个代理测量每个请求的耗时 | [网络延迟](../../../guide/network-latency.md) |
+| 把 mock-server 放在某个服务前面来调试它 | [隔离单个服务](../../../guide/isolating-single-service.md) |

@@ -26,7 +26,7 @@ flowchart LR
 docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
-使用 Helm chart（[Kubernetes](kubernetes.md)）：
+使用 Helm chart（[Kubernetes](../../../guide/kubernetes.md)）：
 
 ```yaml
 replicaCount: 1
@@ -41,12 +41,12 @@ helm upgrade --install --namespace mock-server --create-namespace \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
-同时共用服务器的测试套件不能回答彼此的请求：请在每个期望的请求匹配器中放入本次运行的标识符（UUID），作为请求头或 cookie，或者给每个套件一个[命名空间](configuration.md)（[并行运行测试](running-tests-in-parallel.md)）。
+同时共用服务器的测试套件不能回答彼此的请求：请在每个期望的请求匹配器中放入本次运行的标识符（UUID），作为请求头或 cookie，或者给每个套件一个[命名空间](configuration.md)（[并行运行测试](../../../guide/running-tests-in-parallel.md)）。
 
 | | |
 | --- | --- |
 | 可用性 | 单点故障：重启期间，所有团队都要等待 |
-| 规模 | 一个服务器可以承受很高的请求速率（[性能](performance.md)），但只能通过集群来扩展 |
+| 规模 | 一个服务器可以承受很高的请求速率（[性能](../../../guide/performance.md)），但只能通过集群来扩展 |
 | 持久性 | 重启时期望会丢失，除非已[持久化](#方案-3仅靠持久化) |
 | 工作量 | 最少：一个进程，默认配置 |
 
@@ -227,7 +227,7 @@ curl -s http://localhost:1080/mockserver/cluster
 }
 ```
 
-集群中的服务器返回 `"clustered": true`，带有它的 `clusterName`，每个成员一个条目。开启指标后，仪表 `mock_server_cluster_members` 会携带成员数，供图表和告警使用（[可观测性](observability.md)）。
+集群中的服务器返回 `"clustered": true`，带有它的 `clusterName`，每个成员一个条目。开启指标后，仪表 `mock_server_cluster_members` 会携带成员数，供图表和告警使用（[可观测性](../../../guide/observability.md)）。
 
 ### 需要关注什么
 
@@ -261,7 +261,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
-一切仍然运行在一个服务器上，有方案 1 的单点故障，也无法横向扩展；写入过程中发生崩溃，可能使文件缺少最近的更改，直到下一次写入。详情见[持久化期望](persisting-expectations.md)。
+一切仍然运行在一个服务器上，有方案 1 的单点故障，也无法横向扩展；写入过程中发生崩溃，可能使文件缺少最近的更改，直到下一次写入。详情见[持久化期望](../../../guide/persisting-expectations.md)。
 
 ## 云 blob 存储
 
@@ -276,7 +276,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 
 这三种存储都内置于二进制文件中，只要 [`blobStoreModules`](configuration.md) 列出其中一种，它就可用；否则云端 `blobStoreType` 会使启动中止。`blobStoreKeyPrefix` 让多个部署可以共用一个存储桶。
 没有显式密钥时，S3 使用默认的 AWS 凭证链（环境、配置文件、实例角色或 IRSA 角色），GCS 使用应用默认凭据。全部属性见[云 blob 存储配置](configuration.md)，
-持久化和录制的期望如何存放见[持久化期望](persisting-expectations.md)。
+持久化和录制的期望如何存放见[持久化期望](../../../guide/persisting-expectations.md)。
 
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
@@ -300,4 +300,4 @@ docker run -d --rm -p 1080:1080 \
 | `Times` 限制是全局的 | 是 | 是，通过 compare-and-set | 是 |
 | 工作量最少 | 是 | 否 | 是 |
 
-[Kubernetes](kubernetes.md) 是 chart 的参考；[性能](performance.md)给出单个服务器的吞吐量。
+[Kubernetes](../../../guide/kubernetes.md) 是 chart 的参考；[性能](../../../guide/performance.md)给出单个服务器的吞吐量。

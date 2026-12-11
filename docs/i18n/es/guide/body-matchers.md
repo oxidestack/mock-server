@@ -8,7 +8,7 @@
 El `body` de un matcher de petición comprueba lo que lleva la petición: texto, JSON, XML, un formulario, una subida de
 archivo, datos binarios o una consulta GraphQL. Esta página muestra cada tipo de matcher de cuerpo y después cómo lee el
 servidor los cuerpos antes de compararlos. Los demás campos de un matcher están en
-[Matchers de petición](request-matchers.md).
+[Matchers de petición](../../../guide/request-matchers.md).
 
 Los ejemplos simulan un servicio de pedidos: el código bajo prueba hace un pedido del artículo 42 con `POST /orders` y un
 cuerpo JSON, `{"sku": "42", "qty": 2}`.
@@ -227,7 +227,7 @@ una línea de más de diez unidades, sea lo que sea que contengan además:
 
 Un matcher `JSON_PATH` o `XPATH` con un campo `dateTime` compara lo que selecciona la expresión como fecha y hora, con
 las comparaciones `before`, `after` y `equalToDateTime` y los campos opcionales de los
-[valores de fecha y hora](request-matchers.md). Este coincide con pedidos cuyo `deliverBy` está en el futuro:
+[valores de fecha y hora](../../../guide/request-matchers.md). Este coincide con pedidos cuyo `deliverBy` está en el futuro:
 
 ```json expectation
 {
@@ -353,7 +353,7 @@ demás clientes envían el texto ellos mismos.
 ## Coincidir con un formulario o una subida de archivo
 
 Un matcher `PARAMETERS` lee un cuerpo `application/x-www-form-urlencoded` como campos y los compara igual que los
-[parámetros de consulta](request-matchers.md): se permiten campos que no nombra, y los valores admiten las mismas
+[parámetros de consulta](../../../guide/request-matchers.md): se permiten campos que no nombra, y los valores admiten las mismas
 formas.
 
 ```json expectation
@@ -442,9 +442,9 @@ la misma consulta escrita en varias líneas.
 | `variablesSchema` | Un JSON Schema que deben cumplir las `variables` de la petición |
 | `selectionSetMatchType` | `NORMALISED_STRING` (por defecto): toda la consulta, normalizada. `AST_EXACT`: el mismo tipo de operación, nombre y conjunto de campos de nivel superior, sean cuales sean sus argumentos y subcampos. `AST_SUBSET`: los campos de nivel superior del matcher están entre los de la petición |
 | `fields` | Los nombres de los campos de nivel superior para los modos `AST_`; se leen de `query` si faltan |
-| `schema` | Un esquema GraphQL (SDL o resultado de introspección): el servidor construye la respuesta a partir de él ([Respuestas](response-actions.md)) |
+| `schema` | Un esquema GraphQL (SDL o resultado de introspección): el servidor construye la respuesta a partir de él ([Respuestas](../../../guide/response-actions.md)) |
 
-Las suscripciones por WebSocket están en [Respuestas](response-actions.md); [GraphQL](graphql.md) trata la simulación de
+Las suscripciones por WebSocket están en [Respuestas](../../../guide/response-actions.md); [GraphQL](../../../guide/graphql.md) trata la simulación de
 GraphQL en conjunto.
 
 ## Combinar y negar matchers de cuerpo
@@ -482,7 +482,7 @@ propio `not`:
 ```
 
 Para que una petición coincida cuando encaje cualquiera de varios cuerpos, combina matchers de petición completos con
-[`anyOf`](request-matchers.md).
+[`anyOf`](../../../guide/request-matchers.md).
 
 ## Cómo lee el servidor un cuerpo
 
@@ -490,7 +490,7 @@ Para que una petición coincida cuando encaje cualquiera de varios cuerpos, comb
 cuerpo sin `Content-Type` se guarda exactamente como se envió, de modo que se reenvía y se proxya byte a byte. Si sus
 bytes son UTF-8 válido, se lee como texto y todos los matchers de texto funcionan con él. Si no, es binario: un matcher
 `BINARY` compara sus bytes, los matchers de texto lo ven decodificado como UTF-8, y la petición registrada, el panel, las
-[plantillas de respuesta](response-templates.md), los callbacks y las reglas WASM lo muestran en base64. Para que un
+[plantillas de respuesta](../../../guide/response-templates.md), los callbacks y las reglas WASM lo muestran en base64. Para que un
 cuerpo así se lea como texto en otro juego de caracteres, envía un `Content-Type` con un `charset`, como
 `text/plain; charset=ISO-8859-1`.
 

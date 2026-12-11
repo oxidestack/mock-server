@@ -411,7 +411,7 @@ curl -i http://localhost:1080/mockserver/asyncapi
 ```
 
 Un mensaje registrado lleva también `key` (Kafka) y `headers` cuando los tiene. Desde Java, `asyncApiStatus()` devuelve el
-mismo documento como cadena. El [panel](dashboard.md) lo muestra como la vista **Async**.
+mismo documento como cadena. El [panel](../../../guide/dashboard.md) lo muestra como la vista **Async**.
 
 ## Servir ejemplos de canales por HTTP
 
@@ -623,7 +623,7 @@ que incrustar en un proceso de prueba.
 
 | Para | Lee |
 | --- | --- |
-| simular las API HTTP junto a los brokers | [OpenAPI y WSDL](openapi.md), [GraphQL](graphql.md) |
-| arrancar el servidor y un broker en cada ejecución de pruebas | [Testcontainers](testcontainers.md) |
+| simular las API HTTP junto a los brokers | [OpenAPI y WSDL](../../../guide/openapi.md), [GraphQL](../../../guide/graphql.md) |
+| arrancar el servidor y un broker en cada ejecución de pruebas | [Testcontainers](../../../guide/testcontainers.md) |
 | fijar los valores por defecto de los brokers y el límite de mensajes registrados al arrancar | [Configuración de la mensajería asíncrona](configuration.md) |
-| ver en vivo la especificación y los mensajes registrados | [Panel](dashboard.md) |
+| ver en vivo la especificación y los mensajes registrados | [Panel](../../../guide/dashboard.md) |

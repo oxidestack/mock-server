@@ -550,7 +550,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inv
 Para responder con el id del propio llamante, como debe hacer un servidor JSON-RPC, responda con una plantilla de
 respuesta y `$!{request.jsonRpcRawId}`, como en los ejemplos de MCP y A2A anteriores. Para coincidir con el valor de un
 parámetro en lugar de con su forma, use un matcher `JSON_PATH`,
-`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`. [Matchers de cuerpo](../../../guide/body-matchers.md) los tiene
+`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`. [Matchers de cuerpo](body-matchers.md) los tiene
 todos.
 
 ## Transmitir server-sent events
@@ -794,4 +794,4 @@ operaciones con las que coinciden.
 | responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
 | dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | registrar un servidor MCP o un agente reales y reproducirlo | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
-| simular flujos gRPC o API orientadas a eventos | [gRPC](../../../guide/grpc.md), [AsyncAPI](../../../guide/asyncapi.md) |
+| simular flujos gRPC o API orientadas a eventos | [gRPC](../../../guide/grpc.md), [AsyncAPI](asyncapi.md) |
