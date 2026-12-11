@@ -63,6 +63,8 @@ printf '%s' 'Cv0DCg9pbnZlbnRvcnkucHJvdG8SDGludmVudG9yeS52MSIgCgxTdG9ja1JlcXVlc3Q
 
 <!-- tabs -->
 
+**Java**
+
 ```java
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -157,6 +159,8 @@ curl -s -X PUT http://localhost:1080/mockserver/grpc/services
 сообщения-ответа:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpRequest.request;
@@ -257,6 +261,8 @@ grpcurl -plaintext -d '{"sku": "42"}' localhost:1080 inventory.v1.InventoryServi
 `grpc-message`. Сервер переносит оба в трейлер. Этот пример отвечает `NOT_FOUND` для товара, которого нет на складе:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 mockServer
@@ -361,6 +367,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 задержка, и статус, которым завершить. Этот пример отправляет остаток товара 42 сразу и ещё раз через 200 миллисекунд:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -498,6 +506,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 подсчёта по шаблону:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.GrpcBidiResponse.grpcBidiResponse;
@@ -693,6 +703,8 @@ AAAAAAYKAjQyEAOAAAAAEGdycGMtc3RhdHVzOiAwDQo=
 кадрирует запрос, отправляет его по HTTP/2 и декодирует ответ:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpForward.forward;

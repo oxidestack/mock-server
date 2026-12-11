@@ -58,6 +58,8 @@ printf '%s' 'Cv0DCg9pbnZlbnRvcnkucHJvdG8SDGludmVudG9yeS52MSIgCgxTdG9ja1JlcXVlc3Q
 
 <!-- tabs -->
 
+**Java**
+
 ```java
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -147,6 +149,8 @@ gRPC 调用以 `POST` 的形式到达 `/<package>.<Service>/<Method>`，其消�
 `inStock`）。按路径和请求体匹配，并以响应消息的 JSON 作答：
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpRequest.request;
@@ -240,6 +244,8 @@ grpcurl -plaintext -d '{"sku": "42"}' localhost:1080 inventory.v1.InventoryServi
 把 gRPC 状态设为响应头：`grpc-status` 填数字，或 `grpc-status-name` 填名称，另可加 `grpc-message`。服务器会把两者都移到 trailer 中。下面的例子对仓库里没有的商品返回 `NOT_FOUND`：
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 mockServer
@@ -335,6 +341,8 @@ gRPC 状态码，备查：`OK` 0、`CANCELLED` 1、`UNKNOWN` 2、`INVALID_ARGUME
 对于服务端流方法，用 `grpcStreamResponse` 作答：按顺序给出消息，每条可带可选的延迟，以及结束时的状态。下面的例子立即发送商品 42 的库存，200 毫秒后再发送一次：
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -465,6 +473,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 `Reconcile` 接收盘点，对商品 42 的每次盘点，用模板从盘点中取值，回复它现在记录的库存：
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.GrpcBidiResponse.grpcBidiResponse;
@@ -647,6 +657,8 @@ Connect 协议（`application/connect+proto`，connectrpc 使用）是另一种�
 带转发的期望会把 gRPC 调用发给真实服务器，并返回其响应；作为[代理](proxy.md)运行的服务器对没有期望匹配的调用也是如此。服务器重新为请求分帧，通过 HTTP/2 发送，并解码响应：
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpForward.forward;

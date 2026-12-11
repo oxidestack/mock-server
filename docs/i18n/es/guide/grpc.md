@@ -59,6 +59,8 @@ Después entrega el conjunto de descriptores al servidor de una de tres maneras.
 
 <!-- tabs -->
 
+**Java**
+
 ```java
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -146,6 +148,8 @@ curl -s -X PUT http://localhost:1080/mockserver/grpc/services
 Una llamada gRPC llega como un `POST` a `/<package>.<Service>/<Method>`, y su mensaje se convierte en un cuerpo JSON, con los nombres de campo de la correspondencia JSON de proto (`in_stock` pasa a ser `inStock`). Compara por la ruta y el cuerpo, y responde con el JSON del mensaje de respuesta:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpRequest.request;
@@ -238,6 +242,8 @@ Una expectativa coincidente que responde `OK` sin cuerpo recibe un mensaje const
 Establece el estado gRPC como cabecera de la respuesta: `grpc-status` con el número, o `grpc-status-name` con el nombre, y opcionalmente `grpc-message`. El servidor mueve ambas al trailer. Este ejemplo responde `NOT_FOUND` para un artículo que el almacén no tiene:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 mockServer
@@ -332,6 +338,8 @@ Los códigos de estado gRPC, como referencia: `OK` 0, `CANCELLED` 1, `UNKNOWN` 2
 Para un método con streaming del servidor, responde con una `grpcStreamResponse`: los mensajes en orden, cada uno con un retardo opcional, y el estado con el que terminar. Este envía el stock del artículo 42 ahora y otra vez 200 milisegundos después:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -457,6 +465,8 @@ Una `grpcBidiResponse` responde a medida que llegan los mensajes, sin esperar a 
 `Reconcile` recibe recuentos y responde a cada recuento del artículo 42 con el stock que ahora registra, tomado del recuento mediante una plantilla:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.GrpcBidiResponse.grpcBidiResponse;
@@ -633,6 +643,8 @@ El protocolo Connect (`application/connect+proto`, usado por connectrpc) tiene u
 Una expectativa que reenvía envía una llamada gRPC a un servidor real y devuelve su respuesta; también lo hace un servidor que actúa como [proxy](proxy.md) para las llamadas que ninguna expectativa compara. El servidor vuelve a enmarcar la petición, la envía por HTTP/2 y decodifica la respuesta:
 
 <!-- tabs -->
+
+**Java**
 
 ```java
 import static org.mockserver.model.HttpForward.forward;
