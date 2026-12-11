@@ -26,9 +26,9 @@ while :; do
 	mvn -B -q "$@" compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java > "$work/mvn.log" 2>&1 || rc=$?
 	cat "$work/mvn.log"
 	[ $rc -eq 0 ] && exit 0
-	if [ $attempt -lt 3 ] && grep -q "No plugin found\|Could not transfer\|Could not resolve\|Connection reset" "$work/mvn.log"; then
+	if [ $attempt -lt 5 ] && grep -q "No plugin found\|Could not transfer\|Could not resolve\|Connection reset" "$work/mvn.log"; then
 		attempt=$((attempt + 1))
-		sleep 5
+		sleep $((attempt * 20))
 		continue
 	fi
 	exit $rc
