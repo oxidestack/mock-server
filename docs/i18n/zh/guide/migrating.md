@@ -80,7 +80,7 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 
 在 Testcontainers 中，给模块指定这个镜像，并用 `asCompatibleSubstituteFor("mockserver/mockserver")` 将其声明为替代品
 （[Testcontainers](testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
-（[Helm 与 Kubernetes](kubernetes.md)）。客户端库无需改动（[客户端](clients.md)、[客户端兼容性](../../../guide/client-compatibility.md)）。
+（[Helm 与 Kubernetes](kubernetes.md)）。客户端库无需改动（[客户端](clients.md)、[客户端兼容性](client-compatibility.md)）。
 
 镜像有两点不同：
 

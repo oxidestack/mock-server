@@ -16,7 +16,7 @@ Estas comprobaciones se ejecutan en cada cambio de este repositorio, contra el s
 | Cliente Java de MockServer, `org.mock-server:mockserver-client-java` | 9.2.0 | la suite de conformidad en Java de este proyecto (expectativas, coincidencia, acciones, verificación, borrado, inicialización), con cada aserción hecha también contra la imagen de MockServer 9.2.0, mediante el módulo de Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | la imagen, en amd64 y arm64 |
 | Módulo de Testcontainers de MockServer, `org.mock-server:mockserver-testcontainers` | 9.2.0 | las pruebas de integración del propio módulo, sin modificar, con esta imagen en lugar de la de MockServer | la imagen, en amd64 y arm64 |
 | Cliente Java de MockServer, mediante las propias suites de pruebas de MockServer | 9.2.0 | las pruebas de integración de caja negra de MockServer 9.2.0, sin modificar | el binario |
-| La regla JUnit 4, la extensión JUnit 5, el listener de pruebas de Spring y el starter de Spring Boot de MockServer | 9.2.0 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](../../../guide/running.md#the-java-launcher) en lugar de `mockserver-netty` | el binario |
+| La regla JUnit 4, la extensión JUnit 5, el listener de pruebas de Spring y el starter de Spring Boot de MockServer | 9.2.0 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](running.md) en lugar de `mockserver-netty` | el binario |
 
 La API bajo los clientes se ajusta directamente a la de MockServer: cada compilación reproduce escenarios grabados contra la imagen de MockServer 9.2.0, fijada por digest, y compara las respuestas de este servidor con las grabadas. Un cliente en cualquier lenguaje que envíe esas peticiones recibe esas respuestas.
 
@@ -60,11 +60,11 @@ flowchart TD
 
 ## Versiones
 
-Un cliente de la versión 9.2.0 coincide con el servidor: la versión que nombra la de este servidor. El cliente Java rechaza cualquier otra versión mayor y menor ([versiones de cliente](#versiones-de-cliente)); los demás clientes no lo comprueban. Las integraciones de pruebas Java necesitan Java 17 y el espacio de nombres `jakarta`, es decir, Spring Boot 3 o posterior ([versiones de Spring Boot](../../../guide/running.md#spring-boot-versions)). Dónde conseguir cada cliente está en [Clientes](../../../guide/clients.md).
+Un cliente de la versión 9.2.0 coincide con el servidor: la versión que nombra la de este servidor. El cliente Java rechaza cualquier otra versión mayor y menor ([versiones de cliente](#versiones-de-cliente)); los demás clientes no lo comprueban. Las integraciones de pruebas Java necesitan Java 17 y el espacio de nombres `jakarta`, es decir, Spring Boot 3 o posterior ([versiones de Spring Boot](running.md)). Dónde conseguir cada cliente está en [Clientes](clients.md).
 
 ## Un servidor limpio para cada prueba
 
-El patrón es el mismo en todos los lenguajes: un servidor para toda la ejecución y un reinicio antes de cada prueba, de modo que las expectativas de una prueba nunca respondan a las peticiones de otra y sus peticiones no cuenten en las verificaciones de otra. Cada ejemplo de abajo prueba un cliente de inventario: configura `GET /inventory/42`, ejecuta el código bajo prueba y verifica la llamada. El servidor está en `localhost:1080` ([Ejecutar el servidor](../../../guide/running.md) lo arranca).
+El patrón es el mismo en todos los lenguajes: un servidor para toda la ejecución y un reinicio antes de cada prueba, de modo que las expectativas de una prueba nunca respondan a las peticiones de otra y sus peticiones no cuenten en las verificaciones de otra. Cada ejemplo de abajo prueba un cliente de inventario: configura `GET /inventory/42`, ejecuta el código bajo prueba y verifica la llamada. El servidor está en `localhost:1080` ([Ejecutar el servidor](running.md) lo arranca).
 
 <!-- tabs -->
 
@@ -77,7 +77,7 @@ El patrón es el mismo en todos los lenguajes: un servidor para toda la ejecuci�
 A client of version 9.2.0 matches the server: the release this server's version names. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
-([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).
+([Spring Boot versions](running.md)). Where to get each client is on [Clients](clients.md).
 
 ## A clean server for every test
 
@@ -115,7 +115,7 @@ class InventoryClientTest {
 }
 ```
 
-La extensión JUnit 5 arranca el servidor y lo reinicia antes de cada prueba ([extensión JUnit 5](../../../guide/running.md#running-via-a-junit-5-test-extension)); con Testcontainers, llame en su lugar a `mockServer.reset()` en un método `@BeforeEach`.
+La extensión JUnit 5 arranca el servidor y lo reinicia antes de cada prueba ([extensión JUnit 5](running.md)); con Testcontainers, llame en su lugar a `mockServer.reset()` en un método `@BeforeEach`.
 
 **JavaScript**
 
@@ -291,7 +291,7 @@ fn reads_the_stock_level() {
 }
 ```
 
-El cliente Rust no tiene fixture propia: reinicie al comienzo de cada prueba. Con un contenedor por prueba, `testcontainers_mockserver::client(&container)` del módulo de Testcontainers da un cliente apuntado a él ([Testcontainers](../../../guide/testcontainers.md#rust)).
+El cliente Rust no tiene fixture propia: reinicie al comienzo de cada prueba. Con un contenedor por prueba, `testcontainers_mockserver::client(&container)` del módulo de Testcontainers da un cliente apuntado a él ([Testcontainers](testcontainers.md)).
 
 **PHP**
 

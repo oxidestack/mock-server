@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 库不会增加服务器所没有的功能：每个调用都是对控制面的一次请求，所以库发送的任何内容，`curl` 也都能发送，[API 参考](api.md)对此都有记载。
-哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](../../../guide/client-compatibility.md)。这些库的版本是 `9.2.0`，即本服务器所提供的 REST API 的版本。
+哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](client-compatibility.md)。这些库的版本是 `9.2.0`，即本服务器所提供的 REST API 的版本。
 
 示例沿用[快速入门](getting-started.md)中的同一个场景：被测代码从库存服务读取商品 42 的库存量，即 `GET /inventory/42`，测试则模拟这个服务。
 

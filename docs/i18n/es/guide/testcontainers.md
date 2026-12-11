@@ -244,7 +244,7 @@ Sin un módulo, arranca la imagen con el contenedor genérico de tu lenguaje y e
 
 Arrancar un contenedor tarda mucho más que reiniciar un servidor. Arranca uno al empezar la ejecución, compártelo entre
 las clases o archivos de prueba y reinícialo antes de cada prueba con el `reset()` del cliente
-([Compatibilidad de clientes](../../../guide/client-compatibility.md) muestra el patrón en cada lenguaje). [Pruebas rápidas](fast-tests.md)
+([Compatibilidad de clientes](client-compatibility.md) muestra el patrón en cada lenguaje). [Pruebas rápidas](fast-tests.md)
 añade la reutilización del contenedor entre ejecuciones y los límites de memoria.
 
 ## Fijar la versión de la imagen
@@ -297,7 +297,7 @@ de estado responde con cualquier nivel de registro.
 | [PHP](#php) | `mock-server/mockserver-testcontainers` (Packagist) | `composer require --dev mock-server/mockserver-testcontainers` | PHP 8.1 |
 
 Cada módulo trae consigo también la biblioteca cliente de ese lenguaje. De ellos, las pruebas de integración propias del
-módulo Java se ejecutan contra esta imagen en la CI de este proyecto ([Compatibilidad de clientes](../../../guide/client-compatibility.md)).
+módulo Java se ejecutan contra esta imagen en la CI de este proyecto ([Compatibilidad de clientes](client-compatibility.md)).
 
 ### Java
 

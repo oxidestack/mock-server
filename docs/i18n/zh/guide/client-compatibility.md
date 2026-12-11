@@ -16,7 +16,7 @@ mock-server 回答 MockServer 客户端库所使用的 REST API，因此测试�
 | MockServer 的 Java 客户端，`org.mock-server:mockserver-client-java` | 9.2.0 | 本项目的 Java 一致性测试套件（期望、匹配、动作、验证、清除、初始化），每条断言也在 MockServer 9.2.0 的镜像上执行，通过 Testcontainers 模块 `org.testcontainers:testcontainers-mockserver` 2.0.5 | 镜像，amd64 与 arm64 |
 | MockServer 的 Testcontainers 模块，`org.mock-server:mockserver-testcontainers` | 9.2.0 | 该模块自带的集成测试，不作修改，用本镜像代替 MockServer 的镜像 | 镜像，amd64 与 arm64 |
 | MockServer 的 Java 客户端，通过 MockServer 自带的测试套件 | 9.2.0 | MockServer 9.2.0 的黑盒集成测试，不作修改 | 二进制文件 |
-| MockServer 的 JUnit 4 rule、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.2.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](../../../guide/running.md#the-java-launcher)代替 `mockserver-netty` | 二进制文件 |
+| MockServer 的 JUnit 4 rule、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.2.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](running.md)代替 `mockserver-netty` | 二进制文件 |
 
 API 本身直接与 MockServer 对齐：每次构建都会重放在 MockServer 9.2.0 镜像（按摘要固定）上录制的场景，并将本服务器的回答与录制的回答比较。任何语言的客户端只要发出这些请求，就会得到这些回答。
 
@@ -60,11 +60,11 @@ flowchart TD
 
 ## 版本
 
-9.2.0 版本的客户端与服务器匹配：这是本服务器版本所指向的发布。Java 客户端会拒绝任何其他主版本和次版本（[客户端版本](#客户端版本)）；其他客户端不检查。Java 测试集成需要 Java 17 和 `jakarta` 命名空间，也就是 Spring Boot 3 或更高版本（[Spring Boot 版本](../../../guide/running.md#spring-boot-versions)）。各客户端的获取方式见[客户端](../../../guide/clients.md)。
+9.2.0 版本的客户端与服务器匹配：这是本服务器版本所指向的发布。Java 客户端会拒绝任何其他主版本和次版本（[客户端版本](#客户端版本)）；其他客户端不检查。Java 测试集成需要 Java 17 和 `jakarta` 命名空间，也就是 Spring Boot 3 或更高版本（[Spring Boot 版本](running.md)）。各客户端的获取方式见[客户端](clients.md)。
 
 ## 每个测试一个干净的服务器
 
-各语言的模式相同：整个运行使用一个服务器，每个测试之前重置，这样一个测试的期望不会回答另一个测试的请求，它的请求也不会计入另一个测试的验证。下面的每个示例都测试一个库存客户端：设置 `GET /inventory/42`，运行被测代码，并验证该调用。服务器位于 `localhost:1080`（[运行服务器](../../../guide/running.md)说明如何启动）。
+各语言的模式相同：整个运行使用一个服务器，每个测试之前重置，这样一个测试的期望不会回答另一个测试的请求，它的请求也不会计入另一个测试的验证。下面的每个示例都测试一个库存客户端：设置 `GET /inventory/42`，运行被测代码，并验证该调用。服务器位于 `localhost:1080`（[运行服务器](running.md)说明如何启动）。
 
 <!-- tabs -->
 
@@ -77,7 +77,7 @@ flowchart TD
 A client of version 9.2.0 matches the server: the release this server's version names. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
-([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).
+([Spring Boot versions](running.md)). Where to get each client is on [Clients](clients.md).
 
 ## A clean server for every test
 
@@ -115,7 +115,7 @@ class InventoryClientTest {
 }
 ```
 
-JUnit 5 扩展会启动服务器并在每个测试前重置它（[JUnit 5 扩展](../../../guide/running.md#running-via-a-junit-5-test-extension)）；使用 Testcontainers 时，改为在 `@BeforeEach` 方法中调用 `mockServer.reset()`。
+JUnit 5 扩展会启动服务器并在每个测试前重置它（[JUnit 5 扩展](running.md)）；使用 Testcontainers 时，改为在 `@BeforeEach` 方法中调用 `mockServer.reset()`。
 
 **JavaScript**
 
@@ -291,7 +291,7 @@ fn reads_the_stock_level() {
 }
 ```
 
-Rust 客户端没有自己的夹具：在每个测试开始时重置。如果每个测试一个容器，Testcontainers 模块的 `testcontainers_mockserver::client(&container)` 会给出指向它的客户端（[Testcontainers](../../../guide/testcontainers.md#rust)）。
+Rust 客户端没有自己的夹具：在每个测试开始时重置。如果每个测试一个容器，Testcontainers 模块的 `testcontainers_mockserver::client(&container)` 会给出指向它的客户端（[Testcontainers](testcontainers.md)）。
 
 **PHP**
 

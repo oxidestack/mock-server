@@ -23,7 +23,7 @@ flowchart LR
 
 Una biblioteca no añade nada que el servidor no haga: cada llamada es una petición al plano de control, así que todo lo que
 envía una biblioteca también lo puede enviar `curl`, y la [Referencia de la API](api.md) lo documenta. Qué versiones de las
-bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](../../../guide/client-compatibility.md). La versión
+bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](client-compatibility.md). La versión
 de las bibliotecas es `9.2.0`, la versión de la API REST que sirve este servidor.
 
 Los ejemplos siguen un escenario de [Primeros pasos](getting-started.md): el código bajo prueba lee el nivel de existencias

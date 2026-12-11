@@ -237,7 +237,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 ## 整个运行共用一个容器
 
 启动容器比重置服务器要慢得多。在运行开始时启动一个，在各个测试类或文件之间共用，并在每个测试之前用客户端的 `reset()` 重置它
-（[客户端兼容性](../../../guide/client-compatibility.md)展示了每种语言中的做法）。[快速测试](fast-tests.md)补充了跨运行复用容器以及内存限制。
+（[客户端兼容性](client-compatibility.md)展示了每种语言中的做法）。[快速测试](fast-tests.md)补充了跨运行复用容器以及内存限制。
 
 ## 固定镜像版本
 
@@ -282,7 +282,7 @@ new GenericContainer<>("quay.io/oxidestack/mock-server:9.2.1")
 | [Rust](#rust) | `testcontainers-mockserver`（crates.io） | `cargo add --dev testcontainers-mockserver testcontainers --features testcontainers/blocking` | Rust 1.70、testcontainers 0.23 |
 | [PHP](#php) | `mock-server/mockserver-testcontainers`（Packagist） | `composer require --dev mock-server/mockserver-testcontainers` | PHP 8.1 |
 
-每个模块还会带上该语言的客户端库。其中，Java 模块自己的集成测试在本项目的 CI 中针对这个镜像运行（[客户端兼容性](../../../guide/client-compatibility.md)）。
+每个模块还会带上该语言的客户端库。其中，Java 模块自己的集成测试在本项目的 CI 中针对这个镜像运行（[客户端兼容性](client-compatibility.md)）。
 
 ### Java
 

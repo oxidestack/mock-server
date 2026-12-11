@@ -19,7 +19,7 @@ mock-server отвечает на REST API, на котором говорят �
 | Java-клиент MockServer, `org.mock-server:mockserver-client-java` | 9.2.0 | Java-набор проверок соответствия этого проекта (ожидания, сопоставление, действия, верификация, очистка, инициализация), каждое утверждение проверяется и на образе MockServer 9.2.0, через модуль Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | образ, на amd64 и arm64 |
 | Модуль Testcontainers MockServer, `org.mock-server:mockserver-testcontainers` | 9.2.0 | собственные интеграционные тесты модуля без изменений, с этим образом вместо образа MockServer | образ, на amd64 и arm64 |
 | Java-клиент MockServer, через собственные тестовые наборы MockServer | 9.2.0 | интеграционные тесты «чёрного ящика» MockServer 9.2.0 без изменений | бинарный файл |
-| JUnit 4 rule, расширение JUnit 5, Spring test listener и стартер Spring Boot MockServer | 9.2.0 | собственные тесты этих модулей без изменений, с [Java-лаунчером](../../../guide/running.md#the-java-launcher) вместо `mockserver-netty` | бинарный файл |
+| JUnit 4 rule, расширение JUnit 5, Spring test listener и стартер Spring Boot MockServer | 9.2.0 | собственные тесты этих модулей без изменений, с [Java-лаунчером](running.md) вместо `mockserver-netty` | бинарный файл |
 
 API под клиентами сверяется с MockServer напрямую: каждая сборка воспроизводит сценарии, записанные на образе
 MockServer 9.2.0, закреплённом по дайджесту, и сравнивает ответы этого сервера с записанными. Клиент на любом языке,
@@ -84,15 +84,15 @@ flowchart TD
 Клиент версии 9.2.0 соответствует серверу: это выпуск, который называет версия этого сервера. Java-клиент отказывается
 работать с любой другой мажорной и минорной версией ([версии клиентов](#версии-клиентов)); остальные клиенты версию не
 проверяют. Java-интеграциям для тестов нужны Java 17 и пространство имён `jakarta`, то есть Spring Boot 3 или новее
-([версии Spring Boot](../../../guide/running.md#spring-boot-versions)). Где взять каждый клиент, сказано на странице
-[Клиенты](../../../guide/clients.md).
+([версии Spring Boot](running.md)). Где взять каждый клиент, сказано на странице
+[Клиенты](clients.md).
 
 ## Чистый сервер для каждого теста
 
 Во всех языках схема одна: один сервер на весь прогон и сброс перед каждым тестом, чтобы ожидания одного теста никогда
 не отвечали на запросы другого, а его запросы не попадали в проверки другого. Каждый пример ниже тестирует клиент
 склада: настраивает `GET /inventory/42`, запускает проверяемый код и проверяет вызов. Сервер на `localhost:1080`
-([Запуск сервера](../../../guide/running.md) запускает его).
+([Запуск сервера](running.md) запускает его).
 
 <!-- tabs -->
 
@@ -105,7 +105,7 @@ flowchart TD
 A client of version 9.2.0 matches the server: the release this server's version names. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
-([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).
+([Spring Boot versions](running.md)). Where to get each client is on [Clients](clients.md).
 
 ## A clean server for every test
 
@@ -144,7 +144,7 @@ class InventoryClientTest {
 ```
 
 Расширение JUnit 5 запускает сервер и сбрасывает его перед каждым тестом
-([расширение JUnit 5](../../../guide/running.md#running-via-a-junit-5-test-extension)); с Testcontainers вместо этого
+([расширение JUnit 5](running.md)); с Testcontainers вместо этого
 вызывайте `mockServer.reset()` в методе `@BeforeEach`.
 
 **JavaScript**
@@ -330,7 +330,7 @@ fn reads_the_stock_level() {
 
 У клиента Rust нет собственной фикстуры: сбрасывайте сервер в начале каждого теста. Если на каждый тест свой контейнер,
 функция модуля Testcontainers `testcontainers_mockserver::client(&container)` даёт клиент, указывающий на него
-([Testcontainers](../../../guide/testcontainers.md#rust)).
+([Testcontainers](testcontainers.md)).
 
 **PHP**
 

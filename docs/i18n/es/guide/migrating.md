@@ -87,7 +87,7 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 En Testcontainers, dale al módulo esta imagen y decláralo sustituto con
 `asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). Con Helm, usa el chart de
 este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](kubernetes.md)). Las bibliotecas cliente no
-necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](../../../guide/client-compatibility.md)).
+necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](client-compatibility.md)).
 
 Dos cosas de la imagen son distintas:
 
