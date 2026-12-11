@@ -90,12 +90,15 @@ jobs:
           export MOCK_SERVER_DUMP="$PWD/scenario-actuals"
           mkdir -p "$MOCK_SERVER_DUMP"
           cargo test --locked --workspace --no-fail-fast
+      # docs/coverage.md is what conformance/coverage.py generates from this run's harvested-case tally.
+      - run: python3 conformance/coverage.py --check
       - if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: test-diagnostics
           path: |
             scenario-actuals/
+            target/coverage.generated.md
             target/upstream-scenario-diffs.txt
             target/upstream-scenario-results.tsv
           retention-days: 7
