@@ -154,11 +154,6 @@ ignore = [
     { id = "RUSTSEC-2026-0099", reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (our verifier is rustls 0.23 on webpki 0.103)" },
     { id = "RUSTSEC-2026-0104", reason = "rustls-webpki 0.102.8 via rumqttc only: no CRL is parsed by it, or anywhere" },
     { id = "RUSTSEC-2026-0382", reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (our verifier is rustls 0.23 on webpki 0.103)" },
-    # rsa 0.9.10 (Marvin: timing of the crate's private-key operations). No 0.9 fix; 0.10 is a breaking release. We
-    # never decrypt or sign with it: it generates keys of unusual sizes (src/keys.rs:21, src/templates/jwt.rs:20),
-    # reads and writes PKCS#1/PKCS#8 (src/tls/mod.rs:822-874) and lends its BigUint to the JDK-compatible signer
-    # (src/keys.rs JdkRsaKey); signatures are made by ring and aws-lc-rs.
-    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9: no fixed 0.9 release; its private-key operations (decrypt, sign) are never called, only key generation, PKCS#1/PKCS#8 encoding and BigUint" },
     # crypto-bigint 0.5.5 under elliptic-curve 0.13 (p256, p384, p521). The fix is crypto-bigint 0.7.6, which only the
     # breaking p256/p384/p521 0.14 line uses. The keys these curves hold are a mock identity provider's signing keys
     # (src/keys.rs EcKey: generated per run or given by the test), and k8s-webhook's P-521 share is a one-connection

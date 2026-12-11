@@ -822,7 +822,7 @@ fn generate_authority() -> Result<(String, String), String> {
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use rsa::pkcs8::DecodePrivateKey;
     let pkcs8 = crate::keys::rsa_pkcs8(2048)?;
-    let key = rsa::RsaPrivateKey::from_pkcs8_der(&pkcs8).map_err(|e| e.to_string())?;
+    let key = rsa::PrivateKey::from_pkcs8_der(&pkcs8).map_err(|e| e.to_string())?;
     let pair = KeyPair::from_pkcs8_der_and_sign_algo(&PrivatePkcs8KeyDer::from(pkcs8), &rcgen::PKCS_RSA_SHA256).map_err(|e| e.to_string())?;
     let mut params = CertificateParams::default();
     let mut dn = DistinguishedName::new();
@@ -856,14 +856,14 @@ fn pkcs8_pem(key_pem: &str) -> String {
     use rsa::pkcs8::EncodePrivateKey;
     // an RSASSA-PSS key (PKCS#8 under id-RSASSA-PSS), or one under the OAEP or X.500 RSA OID that BouncyCastle reads
     // as RSA too, signs as the RSA key it carries
-    let pss = || -> Option<rsa::RsaPrivateKey> {
+    let pss = || -> Option<rsa::PrivateKey> {
         let block = x509_parser::pem::Pem::iter_from_buffer(key_pem.as_bytes()).next()?.ok()?;
         let (sequence, _) = cert_string::tlv(&block.contents)?;
         let parts = cert_string::items(sequence.content)?;
         let id = cert_string::oid(cert_string::items(parts.get(1)?.content)?.first()?.content)?;
         let aliased = matches!(id.as_str(), "1.2.840.113549.1.1.10" | key_string::RSA_OAEP | key_string::RSA_X500);
         (block.label == "PRIVATE KEY" && aliased).then_some(())?;
-        rsa::RsaPrivateKey::from_pkcs1_der(parts.get(2)?.content).ok()
+        rsa::PrivateKey::from_pkcs1_der(parts.get(2)?.content).ok()
     };
     if let Some(key) = pss() && let Ok(pem) = key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF) {
         return pem.to_string();
@@ -871,7 +871,7 @@ fn pkcs8_pem(key_pem: &str) -> String {
     if !key_pem.contains("BEGIN RSA PRIVATE KEY") {
         return key_pem.to_string();
     }
-    rsa::RsaPrivateKey::from_pkcs1_pem(key_pem)
+    rsa::PrivateKey::from_pkcs1_pem(key_pem)
         .ok()
         .and_then(|k| k.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF).ok())
         .map(|p| p.to_string())

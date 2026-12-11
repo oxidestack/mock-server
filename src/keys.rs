@@ -18,7 +18,7 @@ pub fn rsa_pkcs8(bits: usize) -> Result<Vec<u8>, String> {
         4096 => KeySize::Rsa4096,
         _ => {
             use rsa::pkcs8::EncodePrivateKey;
-            let key = rsa::RsaPrivateKey::new(&mut rand_core::OsRng, bits).map_err(|e| e.to_string())?;
+            let key = rsa::PrivateKey::new(&mut getrandom::SysRng, bits).map_err(|e| e.to_string())?;
             return Ok(key.to_pkcs8_der().map_err(|e| e.to_string())?.as_bytes().to_vec());
         }
     };
@@ -323,8 +323,8 @@ impl Signer {
             return k.crt_key.then(|| (k.n.to_bytes_be(), k.e.to_bytes_be()));
         }
         let Signer::Rsa(k) = self else { return None };
-        let key = rsa::RsaPublicKey::from_pkcs1_der(ring::signature::KeyPair::public_key(k).as_ref()).ok()?;
-        Some((key.n().to_bytes_be(), key.e().to_bytes_be()))
+        let key = rsa::PublicKey::from_pkcs1_der(ring::signature::KeyPair::public_key(k).as_ref()).ok()?;
+        Some((key.n().to_be_bytes_trimmed_vartime().to_vec(), key.e().to_be_bytes_trimmed_vartime().to_vec()))
     }
 
     /// The public half of the key pair.
@@ -565,11 +565,11 @@ impl PublicKey {
 /// signed by CRT and checked against `e` (`RSA private key operation failed` when the components are inconsistent);
 /// any other is `c^d mod n`, unchecked.
 pub struct JdkRsaKey {
-    n: rsa::BigUint,
-    e: rsa::BigUint,
-    d: rsa::BigUint,
+    n: num_bigint::BigUint,
+    e: num_bigint::BigUint,
+    d: num_bigint::BigUint,
     /// `[p, q, dp, dq, qi]`
-    crt: Option<[rsa::BigUint; 5]>,
+    crt: Option<[num_bigint::BigUint; 5]>,
     /// BouncyCastle's key factory makes an `RSAPrivateCrtKey` (its coefficient is not 0), whose public key
     /// `OidcKeyProvider` derives
     crt_key: bool,
@@ -577,15 +577,15 @@ pub struct JdkRsaKey {
 
 impl JdkRsaKey {
     pub fn new(n: &[u8], e: &[u8], d: &[u8], crt: Option<&[Vec<u8>]>) -> JdkRsaKey {
-        let big = |b: &[u8]| rsa::BigUint::from_bytes_be(b);
-        let crt = crt.map(|parts| [0, 1, 2, 3, 4].map(|i| big(&parts[i]))).filter(|parts| parts.iter().all(|v| *v != rsa::BigUint::from(0u8)));
+        let big = |b: &[u8]| num_bigint::BigUint::from_bytes_be(b);
+        let crt = crt.map(|parts| [0, 1, 2, 3, 4].map(|i| big(&parts[i]))).filter(|parts| parts.iter().all(|v| *v != num_bigint::BigUint::from(0u8)));
         JdkRsaKey { n: big(n), e: big(e), d: big(d), crt, crt_key: true }
     }
 
     /// The key BouncyCastle's RSA key factory makes of an `RSAPrivateKey`'s nine INTEGERs (version, n, e, d, p, q,
     /// dp, dq, qi), validated by the caller (`jca`): an `RSAPrivateCrtKey` unless the coefficient is 0.
     fn from_integers(ints: &[Vec<u8>]) -> JdkRsaKey {
-        let coefficient_zero = rsa::BigUint::from_bytes_be(&ints[8]) == rsa::BigUint::from(0u8);
+        let coefficient_zero = num_bigint::BigUint::from_bytes_be(&ints[8]) == num_bigint::BigUint::from(0u8);
         let mut key = JdkRsaKey::new(&ints[1], &ints[2], &ints[3], Some(&ints[4..9]));
         key.crt_key = !coefficient_zero;
         key
@@ -593,7 +593,7 @@ impl JdkRsaKey {
 
     /// The modulus' length in bits.
     pub fn modulus_bits(&self) -> usize {
-        self.n.bits()
+        self.n.bits() as usize
     }
 
     /// nimbus' `RSASSASigner` (a modulus of at least 2048 bits) over [`JdkRsaKey::rsassa`].
@@ -601,7 +601,7 @@ impl JdkRsaKey {
         if !algorithm.is_rsa() {
             return Err(JdkRsaFailure::NotRsa);
         }
-        if self.n.bits() < 2048 {
+        if (self.n.bits() as usize) < 2048 {
             return Err(JdkRsaFailure::KeySize);
         }
         self.rsassa(algorithm, input)
@@ -609,7 +609,7 @@ impl JdkRsaKey {
 
     /// The JDK's PKCS#1 v1.5 signature (`SHAnnnwithRSA`); where it throws, which check failed.
     pub fn rsassa(&self, algorithm: Algorithm, input: &[u8]) -> Result<Vec<u8>, JdkRsaFailure> {
-        use rsa::BigUint;
+        use num_bigint::BigUint;
         if !algorithm.is_rsa() {
             return Err(JdkRsaFailure::NotRsa);
         }
@@ -618,7 +618,7 @@ impl JdkRsaKey {
             Hash::Sha384 => &[0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30],
             Hash::Sha512 => &[0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40],
         };
-        let k = self.n.bits().div_ceil(8);
+        let k = (self.n.bits() as usize).div_ceil(8);
         let t = [prefix, &algorithm.hash().digest(input)].concat();
         if k < t.len() + 11 {
             return Err(JdkRsaFailure::TooShort);
@@ -1210,28 +1210,30 @@ mod tests {
     fn jdk_rsa_keys_sign_by_crt_and_check_it() {
         use rsa::pkcs8::DecodePrivateKey;
         use rsa::traits::{PrivateKeyParts, PublicKeyParts};
-        let key = rsa::RsaPrivateKey::from_pkcs8_der(&rsa_pkcs8(2048).unwrap()).unwrap();
-        let bytes = |v: &rsa::BigUint| v.to_bytes_be();
-        let (p, q) = (&key.primes()[0], &key.primes()[1]);
-        let one = rsa::BigUint::from(1u8);
-        let dp = key.d() % (p - &one);
-        let dq = key.d() % (q - &one);
-        let qi = q.modpow(&(p - rsa::BigUint::from(2u8)), p);
+        let key = rsa::PrivateKey::from_pkcs8_der(&rsa_pkcs8(2048).unwrap()).unwrap();
+        let big = |v: &rsa::BoxedUint| num_bigint::BigUint::from_bytes_be(&v.to_be_bytes());
+        let bytes = |v: &num_bigint::BigUint| v.to_bytes_be();
+        let (p, q) = (&big(&key.primes()[0]), &big(&key.primes()[1]));
+        let (n, e, d) = (big(key.n()), big(key.e()), big(key.d()));
+        let one = num_bigint::BigUint::from(1u8);
+        let dp = &d % (p - &one);
+        let dq = &d % (q - &one);
+        let qi = q.modpow(&(p - num_bigint::BigUint::from(2u8)), p);
         let crt = vec![bytes(p), bytes(q), bytes(&dp), bytes(&dq), bytes(&qi)];
-        let public = PublicKey::rsa(&bytes(key.n()), &bytes(key.e()));
+        let public = PublicKey::rsa(&bytes(&n), &bytes(&e));
         for parts in [Some(crt.as_slice()), None] {
-            let signer = JdkRsaKey::new(&bytes(key.n()), &bytes(key.e()), &bytes(key.d()), parts);
+            let signer = JdkRsaKey::new(&bytes(&n), &bytes(&e), &bytes(&d), parts);
             let signature = signer.sign(Algorithm::Rs384, b"input").expect("signs");
             assert!(public.verify(Algorithm::Rs384, b"input", &signature));
             assert_eq!(signer.sign(Algorithm::Es256, b"input"), Err(JdkRsaFailure::NotRsa));
         }
         // a dp that is not d mod (p - 1): the CRT result fails the JDK's check
         let mut wrong = crt.clone();
-        wrong[2] = bytes(&(dp + rsa::BigUint::from(2u8)));
-        assert_eq!(JdkRsaKey::new(&bytes(key.n()), &bytes(key.e()), &bytes(key.d()), Some(&wrong)).sign(Algorithm::Rs256, b"input"), Err(JdkRsaFailure::CrtCheck));
+        wrong[2] = bytes(&(dp + num_bigint::BigUint::from(2u8)));
+        assert_eq!(JdkRsaKey::new(&bytes(&n), &bytes(&e), &bytes(&d), Some(&wrong)).sign(Algorithm::Rs256, b"input"), Err(JdkRsaFailure::CrtCheck));
         // a zero component makes it a non-CRT key, signed with d
         wrong[2] = vec![0];
-        assert!(JdkRsaKey::new(&bytes(key.n()), &bytes(key.e()), &bytes(key.d()), Some(&wrong)).sign(Algorithm::Rs256, b"input").is_ok());
+        assert!(JdkRsaKey::new(&bytes(&n), &bytes(&e), &bytes(&d), Some(&wrong)).sign(Algorithm::Rs256, b"input").is_ok());
     }
 
     #[test]

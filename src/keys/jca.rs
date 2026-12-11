@@ -118,14 +118,14 @@ fn gcd(a: &BigInt, b: &BigInt) -> BigInt {
     BigInt::from(a)
 }
 
-/// A Miller-Rabin probable-prime test (`Primes.enhancedMRProbablePrimeTest` finds no witness), on `rsa`'s big
-/// integers, which the dev profile optimises (an 8192-bit modulus).
+/// A Miller-Rabin probable-prime test (`Primes.enhancedMRProbablePrimeTest` finds no witness), on `num-bigint`,
+/// which the dev profile optimises (an 8192-bit modulus).
 pub(super) fn probably_prime(n: &BigUint) -> bool {
-    use rsa::BigUint as Big;
+    use num_bigint::BigUint as Big;
     if !n.bit(0) {
         return *n == BigUint::from(2u8);
     }
-    let n = Big::from_bytes_be(&n.to_bytes_be());
+    let n = n.clone();
     let (one, two) = (Big::from(1u8), Big::from(2u8));
     if n < Big::from(4u8) {
         return n >= two;

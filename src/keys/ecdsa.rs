@@ -4,7 +4,7 @@
 //! coordinates: one scalar multiplication per signature.
 
 use num_bigint::BigInt;
-use rsa::BigUint;
+use num_bigint::BigUint;
 
 use super::bc::{self, Asn1};
 
@@ -69,7 +69,7 @@ impl EcDomainKey {
         // the order as unsigned octets, as the key factories' callers have always read it
         let Some(Asn1::Integer(n)) = domain.get(4) else { return Ok(None) };
         key.n = BigUint::from_bytes_be(n);
-        if key.n.bits() < 2 {
+        if (key.n.bits() as usize) < 2 {
             return Ok(None);
         }
         key.g = key.decode_point(&base, h.as_ref())?;
@@ -344,7 +344,7 @@ impl EcDomainKey {
                 !f.trace(&f.add(&f.mul(x, &l), y))
             }
             // `referenceMultiply(P, 0)` is the point at infinity
-            _ if self.n.bits() == 0 => true,
+            _ if (self.n.bits() as usize) == 0 => true,
             _ => {
                 // On a binary field the x-only ladder (one inversion) rather than affine double-and-add (one per
                 // step): c2pnb176v1's cofactor 0xff6e took 0.7 s of an unoptimised build per key read, past the
@@ -363,7 +363,7 @@ impl EcDomainKey {
     /// the XML-DSig form `DOMSignatureMethod` writes: `r || s`, each of the order's length in bytes.
     pub fn sign_prehash(&self, digest: &[u8]) -> Option<Vec<u8>> {
         let n = &self.n;
-        let n_bits = n.bits();
+        let n_bits = n.bits() as usize;
         if n_bits < 2 {
             return None;
         }
@@ -416,7 +416,7 @@ impl EcDomainKey {
             (mul(x, &z3).xor(&mul(&u, &v)), z3)
         };
         let bytes = k.to_bytes_be();
-        let bits = k.bits();
+        let bits = k.bits() as usize;
         if bits == 0 {
             return None;
         }
@@ -507,14 +507,14 @@ impl EcDomainKey {
     #[cfg(test)]
     fn verify_prehash(&self, digest: &[u8], signature: &[u8]) -> bool {
         let n = &self.n;
-        let len = n.bits().div_ceil(8);
+        let len = (n.bits() as usize).div_ceil(8);
         if signature.len() != 2 * len {
             return false;
         }
         let (r, s) = (BigUint::from_bytes_be(&signature[..len]), BigUint::from_bytes_be(&signature[len..]));
         let mut e = BigUint::from_bytes_be(digest);
-        if digest.len() * 8 > n.bits() {
-            e >>= digest.len() * 8 - n.bits();
+        if digest.len() * 8 > (n.bits() as usize) {
+            e >>= digest.len() * 8 - (n.bits() as usize);
         }
         let w = s.modpow(&(n - BigUint::from(2u8)), n);
         let (u1, u2) = ((&e * &w) % n, (&r * &w) % n);
@@ -658,7 +658,7 @@ impl Field {
     /// An element's length in bytes.
     fn len(&self) -> usize {
         match self {
-            Field::Prime(p) => p.bits().div_ceil(8),
+            Field::Prime(p) => (p.bits() as usize).div_ceil(8),
             Field::Binary { m, .. } => m.div_ceil(8),
         }
     }
@@ -699,7 +699,7 @@ impl Field {
         match self {
             Field::Prime(p) if x >= p => Err("x value invalid for Fp field element".into()),
             Field::Prime(_) => Ok(Element::Prime(x.clone())),
-            Field::Binary { m, .. } if x.bits() > *m => Err("x value invalid in F2m field element".into()),
+            Field::Binary { m, .. } if (x.bits() as usize) > *m => Err("x value invalid in F2m field element".into()),
             Field::Binary { m, .. } => Ok(Element::Binary(Poly::from_bytes_be(&x.to_bytes_be(), *m + 1))),
         }
     }
@@ -976,7 +976,7 @@ mod tests {
         for (oid, _) in super::super::curves::NAMED_DOMAINS {
             let key = EcDomainKey::named(oid, &[0x12, 0x34, 0x56, 0x78, 0x9a]).expect("named curve");
             let signature = key.sign_prehash(&digest(32)).expect("signs");
-            assert_eq!(signature.len(), 2 * key.n.bits().div_ceil(8), "{oid:02x?}");
+            assert_eq!(signature.len(), 2 * (key.n.bits() as usize).div_ceil(8), "{oid:02x?}");
         }
     }
 

@@ -17,10 +17,10 @@ struct Key {
 static KEY: LazyLock<Key> = LazyLock::new(|| {
     use rsa::pkcs8::EncodePrivateKey;
     use rsa::traits::PublicKeyParts;
-    let private = rsa::RsaPrivateKey::new(&mut rand_core::OsRng, 2048).expect("RSA key generation");
+    let private = rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("RSA key generation");
     let der = private.to_pkcs8_der().expect("PKCS#8 encoding");
     let pair = ring::signature::RsaKeyPair::from_pkcs8(der.as_bytes()).expect("ring accepts its own PKCS#8");
-    Key { id: uuid::Uuid::new_v4().to_string(), pair, n: private.n().to_bytes_be(), e: private.e().to_bytes_be() }
+    Key { id: uuid::Uuid::new_v4().to_string(), pair, n: private.n().to_be_bytes_trimmed_vartime().to_vec(), e: private.e().to_be_bytes_trimmed_vartime().to_vec() }
 });
 
 fn b64url(bytes: &[u8]) -> String {

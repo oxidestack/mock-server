@@ -352,7 +352,7 @@ fn jwk_curve(o: &Map<String, Value>) -> Result<String, String> {
 
 /// `ECChecks.isPointOnCurve`: `y² = x³ + ax + b (mod p)` over the curve's parameters, without range checks.
 fn on_curve(name: &str, x: &[u8], y: &[u8]) -> bool {
-    use rsa::BigUint;
+    use num_bigint::BigUint;
     let hex = |s: &str| BigUint::parse_bytes(s.as_bytes(), 16).expect("curve constant");
     let (p, a, b) = match name {
         "P-256" => (
