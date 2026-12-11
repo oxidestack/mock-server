@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dashboard.md) · [Русский](../../ru/guide/dashboard.md) · [中文](../../zh/guide/dashboard.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/dashboard.md: 8c6a8f570286 -->
+<!-- translation of docs/guide/dashboard.md: df13bd014909 -->
 
 El panel es una página web que el servidor sirve en `/mockserver/dashboard`. Muestra, a medida que ocurren, las
 expectativas que tiene el servidor, las peticiones que recibe, qué respondió y por qué, y te permite hacer casi todo lo
@@ -150,6 +150,8 @@ en el botón de cerrar, para cerrarla. El log y los paneles de peticiones listan
 las nuevas al final; las expectativas conservan el orden en que las prueba el servidor. Arrastra las barras entre los
 paneles, o enfoca una y usa las teclas de flecha, para cambiar su tamaño; el navegador recuerda los tamaños. Una
 ventana estrecha muestra una sola columna.
+
+![La vista Live con cuatro paneles (mensajes del registro, expectativas activas, peticiones recibidas y peticiones reenviadas por proxy) tras las dos peticiones de ejemplo](../../../../site/src/assets/dashboard/es/dashboard.png)
 
 Mientras no hay datos, un panel dice cómo conseguirlos: el panel de Solicitudes recibidas muestra un comando `curl -x`
 que envía una petición a través del servidor como proxy, y **Copiar el ejemplo** lo copia.
@@ -390,11 +392,15 @@ Debajo, **Más** enlaza con las vistas que los mosaicos no nombran, y **Document
 idioma del panel. Cuando el servidor ya tiene expectativas o peticiones grabadas, un aviso dice cuántas, con **Abrir la
 vista en vivo**; el panel nunca abandona esta vista por sí solo.
 
+![La vista Get Started: seis mosaicos, cada uno con un botón que lleva a la vista de una tarea](../../../../site/src/assets/dashboard/es/get-started.png)
+
 ### Mocks
 
 Crea y edita expectativas. Las existentes se listan a la izquierda bajo **Mocks existentes**, con búsqueda por ruta o
 id, con **Nuevo** para empezar de cero; elige una para editarla en el sitio. Sobre el editor hay tres pestañas:
 **Crear**, **Importar** y **Escenarios**, que es la vista [Escenarios](#escenarios).
+
+![La vista Mocks: la lista de mocks existentes a la izquierda y el formulario Create con una revisión generada a la derecha](../../../../site/src/assets/dashboard/es/composer.png)
 
 El formulario **Rápido** pide un método, una ruta, un estado, un tipo de contenido y un cuerpo, y escribe un mock HTTP.
 El formulario **Avanzado** muestra la expectativa entera, y cambia a él cuando editas una existente. Un campo para el
@@ -492,6 +498,8 @@ ambos, el servidor avanza por sí mismo cuando termina el retraso, y una cuenta 
 transición** mueve el escenario de inmediato, como lo haría una petición que coincidiera. Ambos preguntan antes. La
 lista se actualiza cada cinco segundos.
 
+![La vista Scenarios, con las máquinas de estados por las que avanzan las expectativas ligadas a escenarios](../../../../site/src/assets/dashboard/es/scenarios.png)
+
 ### gRPC
 
 Lista los servicios gRPC que describen los descriptores cargados: cada método con sus tipos de mensaje de entrada y
@@ -499,6 +507,8 @@ salida y su clase (unario, streaming del servidor, streaming del cliente, stream
 salud del servicio. **Subir un conjunto de descriptores** añade servicios; también lo hace la pestaña **Descriptores
 gRPC** de la [Biblioteca](#biblioteca), `PUT /mockserver/grpc/descriptors`, o un directorio fijado al arrancar
 ([gRPC](grpc.md)). La vista se actualiza cada cinco segundos.
+
+![La vista gRPC, con los servicios que describen los descriptores cargados](../../../../site/src/assets/dashboard/es/grpc.png)
 
 ### Asíncrono
 
@@ -511,6 +521,8 @@ suscriptores**, con canal, clave, carga útil, si es válido según el esquema y
 o en `PUT /mockserver/asyncapi`; los mensajes aparecen cuando los consumidores están activados en la configuración del
 broker y se publican mensajes.
 
+![La vista Async, con el estado del mock del broker AsyncAPI](../../../../site/src/assets/dashboard/es/async.png)
+
 ### Tráfico
 
 Toda petición HTTP capturada, simulada o reenviada, en una lista a la izquierda, y la seleccionada completa a la
@@ -521,6 +533,8 @@ filas. La vista tiene su propio chip **Siguiendo**, un cuadro de búsqueda (`sta
 `/regex/`), el **Filtro de peticiones**, y una fila de chips de **Hosts** que fijan la búsqueda a un host. Un chip **N
 sin coincidencia** abre la explicación de las peticiones recientes sin coincidencia, y una petición con un `404` tiene
 los botones de [Averiguar por qué una petición no coincidió](#averiguar-por-qué-una-petición-no-coincidió).
+
+![La vista Traffic, con las peticiones registradas y una de ellas abierta](../../../../site/src/assets/dashboard/es/traffic.png)
 
 La casilla de cada fila la marca. Con filas marcadas, una barra ofrece **Comparar las dos** (exactamente dos), **Añadir
 al grupo de comparación**, **Borrar N del log** y **Desmarcar todo**. Borrar elimina la petición del log del servidor
@@ -617,11 +631,15 @@ Mermaid para **Copiar**. **Filtrar trazas** acepta un escenario, sesión o host.
 ejecuciones una al lado de la otra, **Paso a paso** en el navegador (dónde se separan, llamadas a herramientas
 añadidas o eliminadas, el cambio de tokens y coste) o como la **Diferencia de prompts en el servidor**.
 
+![La vista Trace con las pestañas Traces y Compare, vacía hasta que llega tráfico de LLM](../../../../site/src/assets/dashboard/es/sessions.png)
+
 ### Métricas
 
 Muestra las métricas del servidor, con `metricsEnabled` activado; sin él, la vista lo dice, nombra la propiedad y su
 variable de entorno, y **Activar métricas** las activa hasta que el servidor se reinicia
 ([Observabilidad](observability.md)). La vista las lee cada pocos segundos y muestra:
+
+![La vista Metrics, con las métricas del servidor](../../../../site/src/assets/dashboard/es/metrics.png)
 
 - **Peticiones recibidas**, **Coincidentes**, **Sin coincidencia**, **Reenviadas** y **Rendimiento**, y la latencia
   **p50**, **p95** y **p99**, estimadas a partir del histograma de duración de las peticiones. Dos gráficos,
@@ -649,10 +667,14 @@ que un error tipográfico nunca pasa. Un fallo muestra el informe del servidor; 
 para los clientes Java, Node.js, Python, Go, C#, Ruby y Rust, JSON y `curl`. Un botón **Verificar esta solicitud** en
 otras partes del panel rellena este formulario.
 
+![La vista Verify, para verificar peticiones registradas sin código de prueba](../../../../site/src/assets/dashboard/es/verification.png)
+
 ### Contrato
 
 Comprueba un servicio o tráfico grabado frente a un documento OpenAPI, dado como una URL, una ruta de archivo en el
 servidor, el propio documento como YAML o JSON, o un archivo de tu equipo ([Pruebas de contrato](contract-testing.md)):
+
+![La vista Contract, para comprobar un servicio o el tráfico registrado frente a un documento OpenAPI](../../../../site/src/assets/dashboard/es/contract.png)
 
 - **Un servicio en marcha**: la **URL base del servicio** y opcionalmente un **ID de operación**; **Probar el servicio**
   envía una petición de ejemplo por cada operación y comprueba el estado, las cabeceras y el cuerpo de cada respuesta
@@ -670,6 +692,8 @@ objetivos, cada uno un **Indicador** (latencia p50, p95 o p99, o la tasa de erro
 **Umbral**. **Verificar** muestra un **Veredicto** (**Cumple**, **Fallo** o **No concluyente**) y, para cada objetivo,
 lo observado.
 
+![La vista SLO, para comprobar objetivos de nivel de servicio con una muestra de peticiones reenviadas](../../../../site/src/assets/dashboard/es/slo.png)
+
 ### Deriva
 
 Lista dónde un mock ya no coincide con el servicio real: cuando el servidor reenvía una petición que una expectativa
@@ -679,10 +703,14 @@ tiempo de respuesta), el campo, los valores **Simulado** y **Real**, una graveda
 **informativa**), una confianza y la hora. Filtra por expectativa, y **Editar esta expectativa en Mocks**; **Borrar…**
 vacía la lista tras confirmar. La lista se actualiza cada cinco segundos ([Detección de deriva](drift-detection.md)).
 
+![La vista Drift, con la lista de puntos en los que un mock ya no coincide con el servicio real](../../../../site/src/assets/dashboard/es/drift.png)
+
 ### Caos
 
 Fallos para las peticiones que el servidor reenvía a un host, de modo que una dependencia falle o se ralentice durante
 un tiempo ([Pruebas de caos](chaos-testing.md)). La vista lee el servidor cada cuatro segundos. De arriba abajo:
+
+![La vista Chaos, para inyectar fallos en las peticiones reenviadas a un host](../../../../site/src/assets/dashboard/es/chaos.png)
 
 - **Caos rápido**: un host de destino, **Errores 500**, **Latencia +3 s** o **Reinicios de conexión**, y la proporción
   de peticiones afectadas, **Activado** o **Desactivadas**.
@@ -740,6 +768,8 @@ Construye, ejecuta y vigila escenarios de carga que el servidor envía a un dest
 una vez que `loadGenerationEnabled` está activado. Hasta entonces la vista dice **La generación de carga está
 desactivada**, y **Activar la generación de carga** la activa hasta que el servidor se reinicia.
 
+![La vista Performance, para construir, ejecutar y observar escenarios de carga](../../../../site/src/assets/dashboard/es/performance.png)
+
 **Escenarios registrados** los lista con su estado, peticiones enviadas y fallidas, p95 y veredicto, con **Empezar**,
 **Detener**, **Editar** y **Eliminar** para cada uno e **Iniciar N seleccionados** para varios. Debajo, tres pestañas:
 
@@ -781,6 +811,8 @@ sobredimensionados, la misma llamada dos veces seguidas, salidas largas. **Copia
 **Descargar el informe** guarda el JSON completo. Una nota avisa cuando llegó tráfico nuevo desde que se hizo el
 informe; **Actualizar** lo lee de nuevo. Los costes se estiman a partir de precios de lista.
 
+![La vista LLM Optimise, con los cambios que reducirían el coste y la latencia del LLM, ordenados](../../../../site/src/assets/dashboard/es/optimise.png)
+
 ### Estado de MCP
 
 Cómo van los servidores MCP a los que llaman tus herramientas con proxy, a partir de los intercambios JSON-RPC del
@@ -789,10 +821,14 @@ errores JSON-RPC y llamadas fallidas), la latencia mediana, p95 y la más lenta,
 p95 supera el umbral se marca como lento, uno con llamadas fallidas se marca como con errores
 ([Herramientas MCP](mcp-tools.md)).
 
+![La vista MCP Health, con una fila por servidor MCP y sus cifras de llamadas y errores](../../../../site/src/assets/dashboard/es/mcp-health.png)
+
 ### Puntos de interrupción
 
 Pausa peticiones, respuestas y tramas de flujo mientras pasan por el servidor, para examinarlas y decidir qué ocurre a
 continuación ([Puntos de interrupción interactivos](interactive-breakpoints.md)). Tres pestañas:
+
+![La vista Breakpoints, para pausar peticiones, respuestas y tramas de flujo](../../../../site/src/assets/dashboard/es/breakpoints.png)
 
 - **Condiciones (N)**: qué pausar (**Método**, **Ruta (expresión regular)**, **Cabeceras**, **Parámetros de consulta**,
   **Cookies**, un rango de estado de **Estado mínimo** a **Estado máximo** que se comprueba cuando la respuesta está
@@ -820,6 +856,8 @@ resultado. Contiene los cambios en las expectativas, la configuración y el esta
 que envía tu código, y nunca cabeceras ni cuerpos. Un cuadro de búsqueda filtra todas las columnas. La vista no se
 actualiza por sí sola: **Actualizar** obtiene las entradas más recientes.
 
+![La vista Audit, el registro de auditoría del plano de control, con lo más reciente primero](../../../../site/src/assets/dashboard/es/audit.png)
+
 El registro está desactivado salvo que el servidor arranque con él activado, y la vista no puede activarlo ni
 desactivarlo, para que nadie que pueda llegar al plano de control pueda desactivarlo antes de hacer un cambio:
 
@@ -835,6 +873,8 @@ también las lecturas del plano de control; una lectura que se rechazó siempre 
 ### Biblioteca
 
 Mueve expectativas y tráfico hacia dentro y fuera del servidor, en cinco pestañas.
+
+![La vista Library, con pestañas para llevar expectativas y tráfico dentro y fuera del servidor](../../../../site/src/assets/dashboard/es/library.png)
 
 **Importar** es el formulario de [importación](#importar) de la vista Mocks.
 
@@ -894,6 +934,8 @@ Los nodos que comparten el estado de este servidor: **Este nodo**, el **Coordina
 rol, con el local marcado. Un servidor solo dice **Servidor único**, y nombra el ajuste que comparte expectativas y logs
 con otros nodos; con un backend de estado compartido, se muestran todos los miembros ([Persistir
 expectativas](persisting-expectations.md)). La vista se actualiza cada cinco segundos.
+
+![La vista Cluster, con los nodos que comparten el estado del servidor](../../../../site/src/assets/dashboard/es/cluster.png)
 
 ## Adónde ir después
 
