@@ -1,5 +1,9 @@
 # Mocking DNS
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/dns.md) · [中文](../i18n/zh/guide/dns.md) · [Español](../i18n/es/guide/dns.md)
+<!-- languages:end -->
+
 mock-server can answer DNS queries on a UDP port, from expectations you create and verify with the same API as HTTP
 ones. Use it when the code under test resolves names itself: to point a hostname at a test double, to serve the MX or
 SRV records a client looks up, or to make a lookup fail and see what the code does.

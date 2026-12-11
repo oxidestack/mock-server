@@ -1,5 +1,9 @@
 # Logging and debugging
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/debugging.md) · [中文](../i18n/zh/guide/debugging.md) · [Español](../i18n/es/guide/debugging.md)
+<!-- languages:end -->
+
 When a test does not get the answer it expects, the server can tell you what it holds and what it saw: the
 expectations it has, the requests it received and what it answered, its log, its counters and its configuration. This
 page shows how to read each of them from a test or with `curl`, and how to set the log level.

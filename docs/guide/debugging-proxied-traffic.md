@@ -1,5 +1,9 @@
 # Debugging proxied traffic
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/debugging-proxied-traffic.md) · [中文](../i18n/zh/guide/debugging-proxied-traffic.md) · [Español](../i18n/es/guide/debugging-proxied-traffic.md)
+<!-- languages:end -->
+
 A proxy that records everything is the quickest way to see what a system really does on the wire: which calls your
 code makes, in what order, with which headers and bodies, and what the services answer. This page shows how to read
 that traffic, live in the dashboard or exported through the API, and how to use it to answer the usual questions. It

@@ -1,5 +1,9 @@
 # Dashboard
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/dashboard.md) · [中文](../i18n/zh/guide/dashboard.md) · [Español](../i18n/es/guide/dashboard.md)
+<!-- languages:end -->
+
 The dashboard is a web page the server serves at `/mockserver/dashboard`. It shows, as they happen, the expectations
 the server holds, the requests it receives, what it answered and why, and it lets you do most of what the REST API
 does with a form instead of a `curl` command: create a mock, verify a request, inject a fault, run a load test. Open it
