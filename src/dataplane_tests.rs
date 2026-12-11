@@ -264,6 +264,7 @@ async fn a_large_body_is_cut_short_on_the_console_lines_about_it() {
         crate::handler::Outcome::Respond(reply) => reply.status,
         _ => panic!("a response"),
     };
+    crate::log::pin_tracing_interest();
     let captured = Captured::default();
     let writer = captured.clone();
     let subscriber = tracing_subscriber::fmt().with_ansi(false).with_max_level(tracing::Level::TRACE).with_writer(move || writer.clone()).finish();

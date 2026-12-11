@@ -1271,6 +1271,18 @@ pub(crate) fn console_line(line: &str) {
     event(Level::Info, Target::Cluster, None, line);
 }
 
+/// Test support: call before a test installs a scoped `tracing` subscriber (`set_default` / `with_default`).
+///
+/// `tracing-core` answers a callsite's first registration from the registering thread's own subscriber while the
+/// process holds a single dispatcher. A sibling test thread without a subscriber that hits an event first caches
+/// "never" for that callsite, and the scoped subscriber of the test never sees it. A second, permanent dispatcher
+/// keeps `tracing-core` consulting every dispatcher, so each thread's own subscriber decides for itself.
+#[cfg(test)]
+pub(crate) fn pin_tracing_interest() {
+    static PINNED: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    PINNED.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+}
+
 #[cfg(test)]
 mod tests {
     use super::console_filter;
@@ -1326,6 +1338,7 @@ mod tests {
         ];
         for (level, target, port) in [(L::Info, Target::Server, Some(1080)), (L::Warn, Target::Matching, None), (L::Error, Target::General, Some(1)), (L::Debug, Target::Cluster, None), (L::Trace, Target::RequestLifecycle, Some(65535))] {
             for message in messages {
+                super::pin_tracing_interest();
                 let sink = Sink::default();
                 let writer = sink.clone();
                 let subscriber = tracing_subscriber::fmt().with_ansi(false).with_max_level(tracing::Level::TRACE).with_writer(move || writer.clone()).finish();
