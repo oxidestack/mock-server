@@ -1081,6 +1081,12 @@ impl RequestLog {
         let _ = self.console_gate.set(gate);
     }
 
+    /// Whether an entry of `kind` at `level` would be kept in the ring or printed on the console: with neither, building
+    /// it (its because text, its rendered views) is work nobody reads.
+    pub fn keeps_or_prints(&self, level: Level, kind: Kind) -> bool {
+        self.capacity.load(std::sync::atomic::Ordering::Relaxed) != 0 || self.console_wanted(level, kind)
+    }
+
     /// Whether an entry of `level` and `kind` can reach the console: a hook is installed, the kind is one the console
     /// shows and the gate (when installed) lets it through.
     fn console_wanted(&self, level: Level, kind: Kind) -> bool {

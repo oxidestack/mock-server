@@ -183,7 +183,11 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     // The scan's regex timeouts are logged from the evaluated expectations' re-evaluation (`log_evaluated`), or
     // as they are when INFO is off.
     // the evaluations are listed only for the INFO entries that log them
-    let traced = state.info_enabled();
+    // and only when the ring keeps them or the console prints them
+    let traced = state.info_enabled() && {
+        use crate::recorded::{Kind, Level};
+        state.log.keeps_or_prints(Level::Info, Kind::ExpectationNotMatched) || state.log.keeps_or_prints(Level::Info, Kind::ExpectationMatched)
+    };
     // The scan and the log entries below evaluate the same large body against the same schemas: what they work out
     // is kept until the entries are written.
     let memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
@@ -2496,11 +2500,12 @@ fn log_commit_warning(state: &State, e: &crate::store::Evaluated) {
 /// that address from being reused by a new expectation while the entry exists.
 fn logged_expectation(e: &crate::store::Evaluated) -> std::rc::Rc<LoggedExpectation> {
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
     // the snapshot's `times` follow from its remaining count alone, which keys the printed form
     type Cached = (std::sync::Weak<crate::store::Expectation>, i64, std::rc::Rc<LoggedExpectation>);
     thread_local! {
-        static LOGGED: RefCell<HashMap<usize, Cached>> = RefCell::new(HashMap::new());
+        // keyed by addresses of the server's own expectations, which no client chooses
+        static LOGGED: RefCell<FxHashMap<usize, Cached>> = RefCell::new(FxHashMap::default());
     }
     const REMEMBERED: usize = 256;
     let key = Arc::as_ptr(&e.expectation) as usize;
@@ -2596,13 +2601,35 @@ fn log_evaluations_logged(
     // expectations outside it are evaluated (and logged) after it, in match order, at most
     // `CLOSEST_MATCH_MAX_EVALUATIONS` of them; the rest are counted as not checked.
     let mut walk = ClosestWalk::default();
+    let debug = crate::log::debug_enabled(state);
     // The expectations the walk goes through, which its entries name by place.
     let mut walked = None;
     if let Some(namespace) = unmatched {
         let scanned: std::collections::HashSet<*const crate::store::Expectation> = evaluated.iter().map(|e| Arc::as_ptr(&e.expectation)).collect();
         let admissible = walked.insert(state.store.admissible(namespace));
-        walk.extra.reserve(admissible.len().saturating_sub(scanned.len()).min(CLOSEST_MATCH_MAX_EVALUATIONS));
-        for (at, (e, path_misses)) in admissible.iter_with_path_misses(&request.path).enumerate() {
+        let len = admissible.len();
+        // Each expectation its literal path rules out draws one entry from the budget below, so once as many are listed
+        // as the budget has entries left, the rest of them only count as withheld: they are neither listed nor visited
+        // (a DEBUG log writes a note for each, so lists them all, as does a walk the cap cuts short). Not when the scan
+        // met any itself: few expectations are not narrowed by the index, so it met them all, and the loop below
+        // counts those.
+        let mut plain_left = if debug || len > CLOSEST_MATCH_MAX_EVALUATIONS || !scanned.is_empty() { None } else { budget.entries_left() };
+        walk.extra.reserve(len.saturating_sub(scanned.len()).min(CLOSEST_MATCH_MAX_EVALUATIONS).min(plain_left.map_or(usize::MAX, |left| left + 16)));
+        let misses = admissible.path_misses(&request.path);
+        let mut at = 0;
+        while at < len {
+            if plain_left == Some(0) {
+                let next = misses.next_kept(at);
+                if next > at {
+                    walk.checked += next - at;
+                    budget.withhold(next - at);
+                    at = next;
+                    continue;
+                }
+            }
+            let (e, path_misses) = (admissible.get(at), misses.misses(at));
+            let place = at;
+            at += 1;
             if !scanned.is_empty() && scanned.contains(&Arc::as_ptr(e)) {
                 walk.checked += 1;
                 continue;
@@ -2614,7 +2641,10 @@ fn log_evaluations_logged(
             walk.checked += 1;
             // One its literal path fails is not evaluated: it cannot match and meets no regex timeout.
             if path_misses {
-                walk.extra.push(Walked { at: at as u32, matched: false, plain: true, timeouts: NO_TIMEOUTS });
+                walk.extra.push(Walked { at: place as u32, matched: false, plain: true, timeouts: NO_TIMEOUTS });
+                if let Some(left) = &mut plain_left {
+                    *left = left.saturating_sub(1);
+                }
                 continue;
             }
             // Its regex timeouts are met again, from the cache, by the logging below; past the budget they are kept
@@ -2626,10 +2656,9 @@ fn log_evaluations_logged(
                 walk.timeouts.push(timeouts);
                 (walk.timeouts.len() - 1) as u32
             };
-            walk.extra.push(Walked { at: at as u32, matched, plain: false, timeouts: kept });
+            walk.extra.push(Walked { at: place as u32, matched, plain: false, timeouts: kept });
         }
     }
-    let debug = crate::log::debug_enabled(state);
     for i in 0..evaluated.len() + walk.extra.len() {
         // A walk entry takes no snapshot: the few entries the budget admits read the expectation when they are logged.
         let made;
@@ -2807,7 +2836,10 @@ fn log_evaluations_logged(
         evaluated.iter().map(|e| Arc::as_ptr(&e.expectation)).chain(walked).collect()
     });
     let (live_closest, timeouts) = crate::matcher::regex_timeouts(millis, || {
-        closest_match(candidates.iter_with_path_misses(&request.path).filter(|(e, _)| checked.as_ref().is_none_or(|c| c.contains(&Arc::as_ptr(e)))), request, |_| records)
+        match &checked {
+            None => closest_among(&candidates, request, |_| records),
+            Some(c) => closest_match(candidates.iter_with_path_misses(&request.path).filter(|(e, _)| c.contains(&Arc::as_ptr(e))), request, |_| records),
+        }
     });
     // Under `detailedMatchFailures=false` the hint's scan records what an OpenAPI matcher's own contexts record, so it
     // differs from this one; otherwise the two are the same evaluation (unless this one stopped at the cap).
@@ -2977,6 +3009,16 @@ impl NotMatchedLogBudget {
                 false
             }
         }
+    }
+
+    /// How many more entries may be written; `None` when there is no limit.
+    fn entries_left(&self) -> Option<usize> {
+        self.left.map(|left| left as usize)
+    }
+
+    /// Counts `n` entries as withheld, as `n` calls of [`NotMatchedLogBudget::admit`] on a used-up budget would.
+    fn withhold(&mut self, n: usize) {
+        self.withheld += n as u64;
     }
 
     /// Whether no more entries may be written ([`NotMatchedLogBudget::admit`] would withhold the next one).
@@ -4008,8 +4050,12 @@ fn closest_match_traced(
 ) -> (Option<Closest>, Vec<crate::matcher::MatchNote>) {
     let notes = if debug { candidates.iter().flat_map(|e| e.matcher.match_notes(request, true, trace)).collect() } else { Vec::new() };
     let records = |e: &crate::store::Expectation| detailed_match_failures || !e.matcher.is_openapi();
-    // `closest_match` over the candidates, skipping in one scan of the path index the run of them a closest one with
-    // at most one difference makes it pass over
+    (closest_among(candidates, request, records), notes)
+}
+
+/// [`closest_match`] over all of `candidates`, skipping in one scan of the path index the run of them a closest one
+/// with at most one difference makes it pass over.
+fn closest_among(candidates: &crate::store::Candidates, request: &HttpRequest, records: impl Fn(&crate::store::Expectation) -> bool) -> Option<Closest> {
     let misses = candidates.path_misses(&request.path);
     let mut closest: Option<Closest> = None;
     let mut i = 0;
@@ -4023,7 +4069,7 @@ fn closest_match_traced(
         consider(&mut closest, candidates.get(i), misses.misses(i), request, &records);
         i += 1;
     }
-    (closest, notes)
+    closest
 }
 
 /// The unmatched expectation with the fewest differing fields: strictly-fewer wins, in match order.
