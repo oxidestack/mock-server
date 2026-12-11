@@ -8,6 +8,27 @@ use super::string::StringMatcher;
 use crate::canonical;
 use crate::request::{self, HttpRequest};
 
+/// A copy of `v` with every object and array in a block of its exact size. A tree parsed from text, or cloned from one,
+/// has each object's room for four entries (about 310 bytes for one), which a matcher that keeps the tree for its whole
+/// life should not carry: the `json` benchmark row's body `{"order":{"id":"e1"}}` held two such objects per expectation.
+fn tight(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => {
+            let mut copy = Map::with_capacity(o.len());
+            for (k, v) in o {
+                copy.insert(k.clone(), tight(v));
+            }
+            Value::Object(copy)
+        }
+        Value::Array(a) => {
+            let mut items = Vec::with_capacity(a.len());
+            items.extend(a.iter().map(tight));
+            Value::Array(items)
+        }
+        other => other.clone(),
+    }
+}
+
 #[derive(Debug)]
 enum Kind {
     String(String),
@@ -95,14 +116,14 @@ impl BodyMatcher {
         let positive = |kind| BodyMatcher { kind, not: false, optional: false, exact_case };
         let o = match v {
             Value::String(s) => return positive(Kind::String(s.clone())),
-            Value::Array(_) => return positive(Kind::Json { expected: v.clone(), strict: false, written: None, numeric: false }),
+            Value::Array(_) => return positive(Kind::Json { expected: tight(v), strict: false, written: None, numeric: false }),
             Value::Object(o) => o,
             // A bare scalar JSON body; one given as a string is a number holding its text (`canonical::body`).
             Value::Number(_) | Value::Bool(_) => return positive(Kind::Json { expected: json_scalar(v), strict: false, written: None, numeric: false }),
             _ => return positive(Kind::Unsupported),
         };
         let Some(kind) = canonical::body_type(o) else {
-            return positive(Kind::Json { expected: v.clone(), strict: false, written: None, numeric: false });
+            return positive(Kind::Json { expected: tight(v), strict: false, written: None, numeric: false });
         };
         let not = o.get("not").and_then(Value::as_bool).unwrap_or(false);
         let text = |key: &str| canonical::field(o, key).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -111,7 +132,7 @@ impl BodyMatcher {
             "STRING" => Kind::String(text("string")),
             "REGEX" => Kind::Regex(StringMatcher::fixed_value(&text("regex"))),
             "JSON" => Kind::Json {
-                expected: json_scalar(&canonical::json_payload(canonical::field(o, "json").unwrap_or(&Value::Null))),
+                expected: tight(&json_scalar(&canonical::json_payload(canonical::field(o, "json").unwrap_or(&Value::Null)))),
                 strict: o.get("matchType").and_then(Value::as_str) == Some("STRICT"),
                 written: None,
                 numeric: o.get("matchNumbersAsStrings").and_then(Value::as_bool).unwrap_or(false),

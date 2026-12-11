@@ -422,9 +422,9 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                     };
                 }
                 Action::Forward(forward) => served!(forward_action(&m, forward, &mut log).await),
-                Action::ResponseTemplate { template, delay } => served!(template_action(&m, template, delay.as_ref(), &mut log).await),
-                Action::ResponseCallback { client_id, delay } => served!(callback_action(&m, client_id, delay.as_ref(), &mut log).await),
-                Action::ResponseClassCallback { class, delay } => served!(class_callback_action(&m, class, delay.as_ref(), &mut log).await),
+                Action::ResponseTemplate { template, delay } => served!(template_action(&m, template, delay.as_deref(), &mut log).await),
+                Action::ResponseCallback { client_id, delay } => served!(callback_action(&m, client_id, delay.as_deref(), &mut log).await),
+                Action::ResponseClassCallback { class, delay } => served!(class_callback_action(&m, class, delay.as_deref(), &mut log).await),
                 Action::NonHttp(kind) => {
                     // `HttpActionHandler` BINARY_RESPONSE / DNS_RESPONSE: an HTTP request must still be answered.
                     let body = format!("the matched expectation's {kind} action cannot answer an HTTP request");

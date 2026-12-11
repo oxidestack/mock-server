@@ -103,12 +103,12 @@ enum Kind {
     Numeric { op: Op, operand: f64 },
     /// `accept:<type>/<subtype>` (`AcceptHeaderMatcher`): the actual value is an `Accept` header that must make the
     /// media type acceptable; `None` when the media type does not parse (never matches).
-    Accept(Option<(String, String)>),
+    Accept(Option<Box<(String, String)>>),
     Schema(Box<Schema>),
     /// A date-time comparison (`NottableDateTimeString`); `None` when its options do not compile, which the
     /// expectation's deserialisation already refused.
     /// The second field is the value as `NottableStringSerializer.writeDateTime` writes it.
-    DateTime(Option<Box<crate::templates::dates::comparison::DateTimeComparison>>, Value),
+    DateTime(Option<Box<crate::templates::dates::comparison::DateTimeComparison>>, Box<Value>),
 }
 
 /// Which `RegexStringMatcher` comparison a matcher makes, which decides the line a failure records.
@@ -269,7 +269,7 @@ impl StringMatcher {
                 Err(_) => (String::new(), None),
             };
             let written = crate::model::NString::from_json(v).map_or_else(|| v.clone(), |n| n.to_json());
-            return StringMatcher { value, not, optional: false, kind: Kind::DateTime(comparison, written), reverse: false };
+            return StringMatcher { value, not, optional: false, kind: Kind::DateTime(comparison, Box::new(written)), reverse: false };
         }
         match v {
             Value::Object(o) if o.contains_key("schema") => {
@@ -361,7 +361,7 @@ impl StringMatcher {
             return Kind::Numeric { op, operand };
         }
         if let Some(directive) = accept_directive(s) {
-            return Kind::Accept(media_type(directive));
+            return Kind::Accept(media_type(directive).map(Box::new));
         }
         Self::kind_of_pattern(s)
     }
@@ -448,7 +448,7 @@ impl StringMatcher {
     /// A date-time matcher as `NottableStringSerializer` writes it (the object form).
     pub fn date_time_json(&self) -> Option<&Value> {
         match &self.kind {
-            Kind::DateTime(_, written) => Some(written),
+            Kind::DateTime(_, written) => Some(&**written),
             _ => None,
         }
     }

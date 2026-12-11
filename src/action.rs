@@ -18,7 +18,7 @@ pub enum Action {
     /// `httpError`: write `response_bytes` verbatim (if any), then close when `drop_connection`; with neither,
     /// nothing is written and the connection is left open, as upstream does.
     /// `streamError` resets the request's HTTP/2 stream with that code instead (a dropped connection over HTTP/1.1).
-    Error { delay: Option<Delay>, drop_connection: bool, reset_connection: bool, response_bytes: Option<Bytes>, stream_error: Option<u32> },
+    Error { delay: Option<Box<Delay>>, drop_connection: bool, reset_connection: bool, response_bytes: Option<Bytes>, stream_error: Option<u32> },
     /// `httpSseResponse`: events streamed one by one, each after its delay.
     Sse(Box<Sse>),
     /// `httpLlmResponse` (OpenAI chat completions).
@@ -26,11 +26,11 @@ pub enum Action {
     /// `httpForward` / `httpOverrideForwardedRequest`.
     Forward(Box<crate::forward::Forward>),
     /// `httpResponseTemplate`: render the response from the request.
-    ResponseTemplate { template: crate::templates::Template, delay: Option<Delay> },
+    ResponseTemplate { template: crate::templates::Template, delay: Option<Box<Delay>> },
     /// `httpResponseObjectCallback`: ask a WebSocket client for the response.
-    ResponseCallback { client_id: String, delay: Option<Delay> },
+    ResponseCallback { client_id: String, delay: Option<Box<Delay>> },
     /// `httpResponseClassCallback`: a callback class returns the response.
-    ResponseClassCallback { class: String, delay: Option<Delay> },
+    ResponseClassCallback { class: String, delay: Option<Box<Delay>> },
     /// `httpResponses` with `responseMode`: one of several responses per match.
     Responses(Box<Responses>),
     /// `httpWebSocketResponse`: the upgrade is completed and a scripted session served (`crate::ws_mock`).
@@ -50,7 +50,7 @@ pub enum Action {
 #[derive(Debug, Clone)]
 pub struct Respond {
     pub reply: Reply,
-    pub delay: Option<Delay>,
+    pub delay: Option<Box<Delay>>,
     /// A `FILE` body, read (and rendered) when the response is written.
     pub file: Option<FileBody>,
     /// The body `generateFromSchema` produced, which the served response carries as a JSON string body.
@@ -560,7 +560,7 @@ pub struct Sse {
     pub status: u32,
     pub headers: Vec<(String, String)>,
     pub events: Vec<SseEvent>,
-    pub delay: Option<Delay>,
+    pub delay: Option<Box<Delay>>,
     pub template: Option<crate::templates::Engine>,
     pub close_connection: Option<bool>,
     /// How each event is framed (`StreamingFormat`): SSE, or for an LLM stream NDJSON or the AWS event stream.
@@ -573,7 +573,7 @@ pub struct SseEvent {
     pub data: Option<String>,
     pub id: Option<String>,
     pub retry: Option<i64>,
-    pub delay: Option<Delay>,
+    pub delay: Option<Box<Delay>>,
 }
 
 impl Sse {
@@ -638,7 +638,8 @@ impl SseEvent {
     }
 }
 
-pub fn delay(v: &Value) -> Option<Delay> {
+/// Boxed: a `Delay` is 240 bytes, and almost no action has one, while every stored action would carry its room.
+pub fn delay(v: &Value) -> Option<Box<Delay>> {
     let template = match (v.get("template").and_then(Value::as_str), v.get("templateType").and_then(Value::as_str)) {
         (Some(t), Some(kind)) => Some(crate::templates::Template { engine: crate::templates::Engine::parse(Some(kind)), source: t.to_string(), file: None, parameters: None }),
         _ => None,
@@ -648,7 +649,7 @@ pub fn delay(v: &Value) -> Option<Delay> {
     if template.is_none() && distribution.is_none() && fixed_delay(v).is_none() {
         return None;
     }
-    Some(Delay { fixed, template, distribution })
+    Some(Box::new(Delay { fixed, template, distribution }))
 }
 
 fn fixed_delay(v: &Value) -> Option<Duration> {
@@ -740,7 +741,7 @@ pub fn respond(v: &Value) -> Respond {
         reply.keep_alive_override = flag("keepAliveOverride");
         reply.close_socket = flag("closeSocket");
         reply.close_delay = options.get("closeSocketDelay").and_then(delay).map(|d| d.fixed);
-        reply.chunk_delay = options.get("chunkDelay").and_then(delay).map(Box::new);
+        reply.chunk_delay = options.get("chunkDelay").and_then(delay);
         reply.chunk_size = options.get("chunkSize").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| n as usize);
     }
     let file = o

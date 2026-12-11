@@ -63,7 +63,7 @@ pub struct Expectation {
     /// `httpRequest.respondBeforeBody` is `true`: read from `input` once, when the expectation is built.
     early: bool,
     /// [`crate::canonical::empty_response_body`] of the `httpResponse` as given, worked out when first served.
-    empty_response_body: std::sync::OnceLock<Option<Value>>,
+    empty_response_body: std::sync::OnceLock<Option<Box<Value>>>,
     /// The canonical `httpResponse`, shared with the log entries of the requests it serves; made when first served.
     served_response: std::sync::OnceLock<Option<Arc<Value>>>,
     /// [`crate::recorded::served_line_response`] of it: how a `returning response` entry quotes it, when its JSON
@@ -492,7 +492,7 @@ impl Expectation {
     /// The body a `returning response` entry prints for its `httpResponse` (as given) whose echo leaves an empty body
     /// out ([`crate::canonical::empty_response_body`]); it depends on the expectation alone, so it is worked out once.
     pub fn empty_response_body(&self) -> Option<&Value> {
-        self.empty_response_body.get_or_init(|| self.marked_input().get("httpResponse").and_then(crate::canonical::empty_response_body)).as_ref()
+        self.empty_response_body.get_or_init(|| self.marked_input().get("httpResponse").and_then(crate::canonical::empty_response_body).map(Box::new)).as_deref()
     }
 
     /// `matchesByPercentage`: `percentage` of matches are served (all when absent or 100, none at 0).
@@ -2519,5 +2519,18 @@ mod tests {
         assert_eq!(ids(store), ["e", "c", "d"]);
         assert!(store.get("b").is_none());
         assert!(store.definition("b").is_none(), "an evicted id is forgotten");
+    }
+
+    /// A stored expectation is its struct, its compiled matcher and its action, and 1,000 of them are a store: the
+    /// types that make up the struct stay small (they were 1,464, 768 and 632 bytes). Box what is rare.
+    #[test]
+    fn a_stored_expectation_stays_small() {
+        use std::mem::size_of;
+        let (expectation, matcher, action, respond) =
+            (size_of::<Expectation>(), size_of::<crate::matcher::RequestMatcher>(), size_of::<crate::action::Action>(), size_of::<crate::action::Respond>());
+        assert!(expectation <= 960, "Expectation is {expectation} bytes");
+        assert!(matcher <= 560, "RequestMatcher is {matcher} bytes");
+        assert!(action <= 128, "Action is {action} bytes");
+        assert!(respond <= 416, "Respond is {respond} bytes");
     }
 }

@@ -164,17 +164,17 @@ pub struct RequestMatcher {
     keep_alive: Option<bool>,
     secure: Option<bool>,
     /// `protocol`: `HTTP_1_1` or `HTTP_2`, compared exactly (`ExactStringMatcher`).
-    protocol: Option<String>,
+    protocol: Option<Box<str>>,
     /// `clientCertificate`: criteria on the leaf of the request's TLS client certificate chain.
     client_certificate: Option<Box<client_cert::ClientCertificateMatcher>>,
     /// `clientIp`: an IP address or CIDR range the request's peer address must (or, negated, must not) fall in.
-    client_ip: Option<client_ip::ClientIpMatcher>,
+    client_ip: Option<Box<client_ip::ClientIpMatcher>>,
     /// `jwt`: criteria on the decoded JSON Web Token in a request header.
     jwt: Option<Box<jwt::JwtMatcher>>,
     /// A matcher kind this server does not evaluate here (binary, DNS): never matches.
     unsupported: bool,
     /// An OpenAPI matcher: one alternative per operation (and body content type), or why the spec failed to load.
-    openapi: Option<Result<Vec<RequestMatcher>, String>>,
+    openapi: Option<Box<Result<Vec<RequestMatcher>, String>>>,
     /// Each OpenAPI alternative's log description and request matcher as its log lines print it.
     operations: Vec<(String, Value)>,
     /// A compound request definition (`if`/`then`/`else`, or `anyOf`); every other field is then unset.
@@ -364,7 +364,7 @@ enum LogAs<'a> {
 #[derive(Debug)]
 struct PathMatcher {
     matcher: StringMatcher,
-    template: Option<PathTemplate>,
+    template: Option<Box<PathTemplate>>,
     /// `matchExactCase` (see [`with_exact_case`]): the data plane matches the path case-sensitively.
     exact_case: bool,
 }
@@ -397,7 +397,7 @@ impl RequestMatcher {
         let o = v.as_object().unwrap_or(&empty);
         let unsupported = ["binaryData", "dnsName"].iter().any(|k| o.contains_key(*k));
         let mut operations = Vec::new();
-        let openapi = o.contains_key("specUrlOrPayload").then(|| {
+        let openapi = o.contains_key("specUrlOrPayload").then(|| Box::new({
             crate::openapi::described_request_matchers(o).map(|alternatives| {
                 alternatives
                     .into_iter()
@@ -415,7 +415,7 @@ impl RequestMatcher {
                     })
                     .collect()
             })
-        });
+        }));
         let conditional = canonical::is_conditional_request(&v).then(|| {
             if canonical::is_any_of_request(&v) {
                 let branches = input.get("anyOf").or_else(|| o.get("anyOf")).and_then(Value::as_array);
@@ -438,10 +438,10 @@ impl RequestMatcher {
             body: o.get("body").map(|b| BodyMatcher::compile(b).in_order_of(input.get("body"))),
             keep_alive: o.get("keepAlive").and_then(Value::as_bool),
             secure: o.get("secure").and_then(Value::as_bool),
-            protocol: o.get("protocol").and_then(Value::as_str).map(str::to_string),
+            protocol: o.get("protocol").and_then(Value::as_str).map(Box::from),
             client_certificate: o.get("clientCertificate").and_then(client_cert::ClientCertificateMatcher::compile).map(Box::new),
             jwt: o.get("jwt").and_then(jwt::JwtMatcher::compile).map(Box::new),
-            client_ip: o.get("clientIp").and_then(|c| client_ip::ClientIpMatcher::compile(c).ok()),
+            client_ip: o.get("clientIp").and_then(|c| client_ip::ClientIpMatcher::compile(c).ok().map(Box::new)),
             unsupported,
             openapi,
             operations,
@@ -492,7 +492,7 @@ impl RequestMatcher {
 
     /// Why an OpenAPI matcher's spec could not be loaded (the oracle rejects such an expectation with 400).
     pub fn load_error(&self) -> Option<&str> {
-        match &self.openapi {
+        match self.openapi.as_deref() {
             Some(Err(e)) => Some(e),
             _ => None,
         }
@@ -531,7 +531,7 @@ impl RequestMatcher {
     }
 
     pub(crate) fn alternatives(&self) -> Option<&[RequestMatcher]> {
-        match &self.openapi {
+        match self.openapi.as_deref() {
             Some(Ok(a)) => Some(a),
             Some(Err(_)) => Some(&[]),
             None => None,
@@ -1688,7 +1688,7 @@ impl PathMatcher {
         let value = plain.value.clone();
         let matcher = if value.contains('{') { StringMatcher::from_text(&normalise_path_template(&value)) } else { plain };
         let template = PathTemplate { parts: template_parts(&value).map(|part| path_variable_name(part).map(str::to_string)).collect(), value };
-        PathMatcher { matcher, template: Some(template), exact_case: exact_case() }
+        PathMatcher { matcher, template: Some(Box::new(template)), exact_case: exact_case() }
     }
 
     /// The regex match alone.

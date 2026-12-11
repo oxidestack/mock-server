@@ -16,7 +16,7 @@ use crate::{action, canonical};
 
 #[derive(Debug)]
 pub enum Forward {
-    To { target: Target, delay: Option<action::Delay> },
+    To { target: Target, delay: Option<Box<action::Delay>> },
     Override {
         request_override: Option<Value>,
         request_modifier: Option<Value>,
@@ -24,24 +24,24 @@ pub enum Forward {
         response_modifier: Option<Value>,
         /// `responseTemplate`: renders the response from the request and the upstream's (overridden) response.
         response_template: Option<Template>,
-        delay: Option<action::Delay>,
+        delay: Option<Box<action::Delay>>,
     },
     /// `httpForwardTemplate`: the request to send is rendered from the received one.
-    Template { template: Template, response_override: Option<Value>, response_modifier: Option<Value>, delay: Option<action::Delay> },
+    Template { template: Template, response_override: Option<Value>, response_modifier: Option<Value>, delay: Option<Box<action::Delay>> },
     /// `httpForwardObjectCallback`: a WebSocket client returns the request to send and, with `responseCallback`,
     /// the response to return for it (`HttpForwardObjectCallbackActionHandler`).
-    Callback { client_id: String, response_callback: bool, delay: Option<action::Delay> },
+    Callback { client_id: String, response_callback: bool, delay: Option<Box<action::Delay>> },
     /// `httpForwardClassCallback`: a callback class returns the request to send and, when it implements
     /// `ExpectationForwardAndResponseCallback`, the response to return (`HttpForwardClassCallbackActionHandler`).
-    ClassCallback { class: String, delay: Option<action::Delay> },
+    ClassCallback { class: String, delay: Option<Box<action::Delay>> },
     /// `httpForwardWithFallback` (`HttpForwardWithFallbackActionHandler`): forwarded as `httpForward` is, but an
     /// upstream answering one of `status_codes` (5xx when empty) or failing (when `on_timeout`) is answered with
     /// `fallback` (its input JSON) instead.
-    WithFallback { target: Target, fallback: Value, status_codes: Vec<i64>, on_timeout: bool, delay: Option<action::Delay> },
+    WithFallback { target: Target, fallback: Value, status_codes: Vec<i64>, on_timeout: bool, delay: Option<Box<action::Delay>> },
     /// `httpForwardValidateAction` (`HttpForwardValidateActionHandler`): the request is checked against the OpenAPI
     /// spec before it goes to `host:port`, and the upstream's response after; `strict` answers a failure with 400
     /// (request) or 502 (response) instead of only logging it.
-    Validate { spec: String, target: Target, validate_request: bool, validate_response: bool, strict: bool, delay: Option<action::Delay> },
+    Validate { spec: String, target: Target, validate_request: bool, validate_response: bool, strict: bool, delay: Option<Box<action::Delay>> },
 }
 
 /// Where an `HttpForward` (or `httpForwardValidateAction`) sends the request: its host (none when not given), port
@@ -380,7 +380,7 @@ impl Forward {
             | Forward::Callback { delay, .. }
             | Forward::ClassCallback { delay, .. }
             | Forward::WithFallback { delay, .. }
-            | Forward::Validate { delay, .. } => delay.as_ref(),
+            | Forward::Validate { delay, .. } => delay.as_deref(),
         }
     }
 

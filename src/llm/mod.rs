@@ -166,7 +166,7 @@ impl Llm {
             .into_iter()
             .zip(delays)
             .map(|(mut e, delay)| {
-                e.delay = delay.map(|d| crate::action::Delay { fixed: d, template: None, distribution: None });
+                e.delay = delay.map(|d| Box::new(crate::action::Delay { fixed: d, template: None, distribution: None }));
                 e
             })
             .collect();
@@ -299,7 +299,7 @@ impl Llm {
             .into_iter()
             .zip(delays)
             .map(|(mut e, delay)| {
-                e.delay = delay.map(|d| crate::action::Delay { fixed: d, template: None, distribution: None });
+                e.delay = delay.map(|d| Box::new(crate::action::Delay { fixed: d, template: None, distribution: None }));
                 e
             })
             .collect();
