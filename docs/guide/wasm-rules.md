@@ -1,5 +1,9 @@
 # WASM rules
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/wasm-rules.md) · [中文](../i18n/zh/guide/wasm-rules.md) · [Español](../i18n/es/guide/wasm-rules.md)
+<!-- languages:end -->
+
 A WASM rule is a WebAssembly module you upload to mock-server and name in a request matcher. The server runs it
 against each request the matcher sees, and the module decides whether the request matches; it can also change the
 response the expectation answers with. Use one when the condition is code rather than a pattern: a sum over the items

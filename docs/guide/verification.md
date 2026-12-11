@@ -1,5 +1,9 @@
 # Verifying requests
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/verification.md) · [中文](../i18n/zh/guide/verification.md) · [Español](../i18n/es/guide/verification.md)
+<!-- languages:end -->
+
 A test that mocks a service usually needs to know what the code under test sent it: that it charged the card once,
 never asked for a refund, reserved the stock before it took the payment. The server records every request it
 receives, and a **verification** asks whether the recorded requests include the ones you expect, as often as you

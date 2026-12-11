@@ -1,5 +1,9 @@
 # Transparent proxy
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/transparent-proxy.md) · [中文](../i18n/zh/guide/transparent-proxy.md) · [Español](../i18n/es/guide/transparent-proxy.md)
+<!-- languages:end -->
+
 In transparent proxy mode, mock-server receives connections that were redirected to it on their way somewhere else,
 by a firewall rule, a load balancer or a DNS answer, and works out where each was going. It answers the requests an
 expectation matches, and forwards the others to that original destination. The application needs no proxy setting
