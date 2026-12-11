@@ -27,23 +27,20 @@ control = MockServer::ControlApi.new
 expectation_api = MockServer::ExpectationApi.new
 verify_api = MockServer::VerifyApi.new
 
+# The 5.x gem's models are empty (the generator found no properties), so the calls take the JSON as hashes.
 control.reset_put
-expectation_api.expectation_put(
-  MockServer::Expectation.new(
-    http_request: MockServer::HttpRequest.new(method: 'GET', path: '/smoke/ruby'),
-    http_response: MockServer::HttpResponse.new(status_code: 200, body: 'world')
-  )
-)
+expectation_api.expectation_put({
+  httpRequest: { method: 'GET', path: '/smoke/ruby' },
+  httpResponse: { statusCode: 200, body: 'world' }
+})
 status, body = get(host, port, '/smoke/ruby')
 raise "matching request: #{status} #{body.inspect}" unless status == 200 && body == 'world'
 
-verify_api.verify_put(
-  MockServer::Verification.new(
-    http_request: MockServer::HttpRequest.new(method: 'GET', path: '/smoke/ruby'),
-    times: MockServer::VerificationTimes.new(at_least: 1, at_most: 1)
-  )
-)
-control.clear_put(MockServer::HttpRequest.new(path: '/smoke/ruby'))
+verify_api.verify_put({
+  httpRequest: { method: 'GET', path: '/smoke/ruby' },
+  times: { atLeast: 1, atMost: 1 }
+})
+control.clear_put({ path: '/smoke/ruby' })
 status, body = get(host, port, '/smoke/ruby')
 raise "cleared expectation: #{status}" if status == 200 && body == 'world'
 
