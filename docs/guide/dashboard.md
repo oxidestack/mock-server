@@ -146,6 +146,8 @@ The log and the request panels list the oldest entry first and add new ones at t
 order the server tries them in. Drag the bars between the panels, or focus one and use the arrow keys, to resize them;
 the browser remembers the sizes. A narrow window shows one column.
 
+![The Live view with four panels (log messages, active expectations, received requests and proxied requests) after the two example requests](../../site/src/assets/dashboard/en/dashboard.png)
+
 With no data yet, a panel says how to get some: the Received requests panel shows a `curl -x` command that sends a
 request through the server as a proxy, and **Copy the example** copies it.
 
@@ -369,11 +371,15 @@ the report**) open their views. Below them, **More** links to the views the tile
 to this documentation in the dashboard's language. When the server already has expectations or recorded requests, a
 banner says how many, with **Open the live view**; the dashboard never leaves this view by itself.
 
+![The Get Started view: six tiles, each with a button into the view for one job](../../site/src/assets/dashboard/en/get-started.png)
+
 ### Mocks
 
 Creates and edits expectations. The existing ones are listed on the left under **Existing mocks**, searchable by path
 or id, with **New** to start afresh; pick one to edit it in place. Three tabs sit above the editor: **Create**,
 **Import**, and **Scenarios**, which is the [Scenarios](#scenarios) view.
+
+![The Mocks view: the list of existing mocks on the left and the Create form with a generated review on the right](../../site/src/assets/dashboard/en/composer.png)
 
 The **Quick** form asks for a method, a path, a status, a content type and a body, and writes an HTTP mock. The
 **Advanced** form shows the whole expectation, and switches to it when you edit an existing one. A field the form has
@@ -465,12 +471,16 @@ the state** takes a state, and optionally a delay and a **Next state**: with bot
 the delay is over, and a countdown shows it. **Trigger a transition** moves the scenario at once, as a matching request
 would. Both ask first. The list refreshes every five seconds.
 
+![The Scenarios view, with the state machines that scenario-bound expectations step through](../../site/src/assets/dashboard/en/scenarios.png)
+
 ### gRPC
 
 Lists the gRPC services the loaded descriptors describe: each method with its input and output message types and its
 kind (unary, server streaming, client streaming, bidirectional streaming), and the service's health status. **Upload a
 descriptor set** adds services; so does the [Library](#library)'s **gRPC descriptors** tab, `PUT
 /mockserver/grpc/descriptors`, or a directory set at start-up ([gRPC](grpc.md)). The view refreshes every five seconds.
+
+![The gRPC view, with the services the loaded descriptors describe](../../site/src/assets/dashboard/en/grpc.png)
 
 ### Async
 
@@ -482,6 +492,8 @@ payload, whether it is valid against the schema, and the time, filtered by a box
 other AsyncAPI jobs are in the [Tools menu](#tools-menu), or `PUT /mockserver/asyncapi`; messages appear once consumers
 are on in the broker configuration and messages are published.
 
+![The Async view, with the state of the AsyncAPI broker mock](../../site/src/assets/dashboard/en/async.png)
+
 ### Traffic
 
 Every captured HTTP request, mocked or forwarded, in a list on the left, and the selected one in full on the right; drag
@@ -491,6 +503,8 @@ the status, and the time it took. The arrow keys move between rows. The view has
 box (`status:5xx`, `host:`, `kind:`, `model:`, `/regex/`), the **Request filter**, and a row of **Hosts** chips that pin
 the search to one host. An **N unmatched** chip opens the explanation of recent unmatched requests, and a request with a
 `404` has the buttons of [Find out why a request did not match](#find-out-why-a-request-did-not-match).
+
+![The Traffic view, with the recorded requests and one of them opened](../../site/src/assets/dashboard/en/traffic.png)
 
 The check box on each row marks it. With rows checked, a bar offers **Compare the two** (exactly two), **Keep for
 comparing**, **Clear N from the log**, and **Uncheck all**. Clearing removes the request from the server's log by its
@@ -581,11 +595,15 @@ the server to explain the run and draws it, with the Mermaid source to **Copy**.
 session or host. The **Compare** tab sets two runs side by side, **Step by step** in the browser (where they part ways,
 tool calls added or removed, the token and cost change) or as the **Prompt diff on the server**.
 
+![The Trace view with the Traces and Compare tabs, empty until LLM traffic arrives](../../site/src/assets/dashboard/en/sessions.png)
+
 ### Metrics
 
 Shows the server's metrics, with `metricsEnabled` on; without it, the view says so, names the property and its
 environment variable, and **Turn metrics on** switches them on until the server restarts
 ([Observability](observability.md)). The view reads them every few seconds and shows:
+
+![The Metrics view, showing the server's metrics](../../site/src/assets/dashboard/en/metrics.png)
 
 - **Requests received**, **Matched**, **Not matched**, **Forwarded** and **Throughput**, and the latency **p50**,
   **p95** and **p99**, estimated from the request duration histogram. Two charts, **Requests per reading** and
@@ -611,10 +629,14 @@ anything. **Response** optionally also requires the response the server sent to 
 never passes. A failure shows the server's report; **As code** shows the verification for the Java, Node.js, Python, Go,
 C#, Ruby and Rust clients, JSON and `curl`. A **Verify this request** button elsewhere in the dashboard fills this form.
 
+![The Verify view, for verifying recorded requests without test code](../../site/src/assets/dashboard/en/verification.png)
+
 ### Contract
 
 Checks a service or recorded traffic against an OpenAPI document, given as a URL, a file path on the server, the
 document itself as YAML or JSON, or a file from your computer ([Contract testing](contract-testing.md)):
+
+![The Contract view, for checking a service or recorded traffic against an OpenAPI document](../../site/src/assets/dashboard/en/contract.png)
 
 - **A live service**: the **Base URL of the service** and optionally one **Operation ID**; **Test the service** sends an
   example request for each operation and checks the status, headers and body of every response against the document.
@@ -630,6 +652,8 @@ optionally some **Upstream hosts**, and one or more objectives, each an **Indica
 error rate), a **Comparison** and a **Threshold**. **Verify** shows a **Verdict** (**Pass**, **Fail** or
 **Inconclusive**) and, for each objective, what was observed.
 
+![The SLO view, for checking service-level objectives against sampled forwarded requests](../../site/src/assets/dashboard/en/slo.png)
+
 ### Drift
 
 Lists where a mock no longer matches the real service: when the server forwards a request that an expectation would
@@ -639,10 +663,14 @@ the **Stub** and **Upstream** values, a severity (**breaking**, **warning** or *
 time. Filter by expectation, and **Edit this expectation in Mocks**; **Clear…** empties the list after you confirm. The
 list refreshes every five seconds ([Drift detection](drift-detection.md)).
 
+![The Drift view, listing where a mock no longer matches the real service](../../site/src/assets/dashboard/en/drift.png)
+
 ### Chaos
 
 Faults for the requests the server forwards to a host, so that a dependency fails or slows down for a while
 ([Chaos testing](chaos-testing.md)). The view reads the server every four seconds. From top to bottom:
+
+![The Chaos view, for injecting faults into requests forwarded to a host](../../site/src/assets/dashboard/en/chaos.png)
 
 - **Quick chaos**: a target host, **500 errors**, **+3 s latency** or **Connection resets**, and the share of requests
   affected, **On** or **Off**.
@@ -699,6 +727,8 @@ Builds, runs and watches load scenarios that the server sends to a target ([Load
 `loadGenerationEnabled` is on. Until then the view says **Load generation is off**, and **Switch load generation on**
 turns it on until the server restarts.
 
+![The Performance view, for building, running and watching load scenarios](../../site/src/assets/dashboard/en/performance.png)
+
 **Registered scenarios** lists them with their state, sent and failed requests, p95 and verdict, with **Start**,
 **Stop**, **Edit** and **Delete** for each and **Start N selected** for several. Under it three tabs:
 
@@ -735,6 +765,8 @@ context in every turn, tool lookups that could be fixed answers, oversized tool 
 long outputs. **Copy the brief** copies them as Markdown; **Download the report** saves the full JSON. A note says when
 new traffic arrived since the report was made; **Refresh** reads it again. Costs are estimated from list prices.
 
+![The LLM Optimise view, ranking changes that would cut LLM cost and latency](../../site/src/assets/dashboard/en/optimise.png)
+
 ### MCP Health
 
 How the MCP servers your proxied tools call are doing, from the JSON-RPC exchanges in the live feed: one row per server
@@ -742,10 +774,14 @@ How the MCP servers your proxied tools call are doing, from the JSON-RPC exchang
 slowest latency, and the slowest method. A server whose p95 is over the threshold is marked slow, one with failed calls
 is marked as having errors ([MCP tools](mcp-tools.md)).
 
+![The MCP Health view, with one row per MCP server and its call and error figures](../../site/src/assets/dashboard/en/mcp-health.png)
+
 ### Breakpoints
 
 Pauses requests, responses and stream frames while they pass through the server, to look at them and decide what
 happens next ([Interactive breakpoints](interactive-breakpoints.md)). Three tabs:
+
+![The Breakpoints view, for pausing requests, responses and stream frames](../../site/src/assets/dashboard/en/breakpoints.png)
 
 - **Matchers (N)**: what to pause (**Method**, **Path (regular expression)**, **Headers**, **Query parameters**,
   **Cookies**, a status range **Min status** to **Max status** checked when the response is ready, and **Skip first**)
@@ -771,6 +807,8 @@ summary, the source address, the principal and how it was established, and the o
 expectations, the configuration and the server's state, never the requests your code sends, and never headers or
 bodies. A search box filters every column. The view does not refresh by itself: **Refresh** fetches the newest entries.
 
+![The Audit view, the control plane's audit trail, newest first](../../site/src/assets/dashboard/en/audit.png)
+
 The trail is off unless the server starts with it on, and the view cannot turn it on or off, so that nobody who can
 reach the control plane can turn it off before making a change:
 
@@ -786,6 +824,8 @@ too; a read that was refused is always recorded.
 ### Library
 
 Moves expectations and traffic in and out of the server, in five tabs.
+
+![The Library view, with tabs to move expectations and traffic in and out of the server](../../site/src/assets/dashboard/en/library.png)
 
 **Import** is the [import](#import) form of the Mocks view.
 
@@ -843,6 +883,8 @@ The nodes that share this server's state: **This node**, the **Coordinator**, an
 role, the local one marked. A server on its own says **Single server**, and names the setting that shares expectations
 and logs with other nodes; with a shared state backend, every member shows ([Persisting
 expectations](persisting-expectations.md)). The view refreshes every five seconds.
+
+![The Cluster view, with the nodes that share the server's state](../../site/src/assets/dashboard/en/cluster.png)
 
 ## Where to go next
 
