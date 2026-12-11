@@ -21,7 +21,7 @@ flowchart LR
 
 ## 工作原理
 
-1. **在集群中部署 mock-server**：作为带 Service 的 Deployment，作为应用 Pod 中的一个容器，或使用本项目的 Helm chart（[Kubernetes](../../../guide/kubernetes.md)）。
+1. **在集群中部署 mock-server**：作为带 Service 的 Deployment，作为应用 Pod 中的一个容器，或使用本项目的 Helm chart（[Kubernetes](kubernetes.md)）。
 2. **让应用的流量经过它**：让应用指向 mock-server 的 Service，设置应用的 `HTTP_PROXY` 和 `HTTPS_PROXY`，或者用 `proxyRemoteHost` 和 `proxyRemotePort` 给 sidecar 一个固定的上游。
 3. **创建带混沌配置的转发期望。** mock-server 把它们所匹配的请求转发给真实服务，并把配置应用于返回的内容。
 4. **其余一切直接通过。** 不匹配任何期望的请求，只要 `attemptToProxyIfNoMatchingExpectation` 为 `true`（默认值），就会原样转发给它所指明的主机。为 `false` 时，它得到 `404`。

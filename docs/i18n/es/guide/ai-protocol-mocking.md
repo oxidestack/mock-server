@@ -11,7 +11,7 @@ el servidor hace de la otra parte de cada uno de estos protocolos: un servidor M
 define, un agente A2A con las habilidades y respuestas que elija, un flujo de eventos al ritmo que establezca. Esta
 página trata de simular los servidores a los que se conecta *su* aplicación; el propio endpoint MCP del servidor, que
 permite a un asistente manejarlo, es [Configuración de MCP](mcp-setup.md), y simular los propios proveedores de modelos
-es [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md).
+es [Simulación de respuestas de LLM](llm-response-mocking.md).
 
 ```mermaid
 flowchart TD
@@ -791,7 +791,7 @@ operaciones con las que coinciden.
 
 | Para | Lea |
 | --- | --- |
-| responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
+| responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](llm-response-mocking.md) |
 | dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | registrar un servidor MCP o un agente reales y reproducirlo | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
 | simular flujos gRPC o API orientadas a eventos | [gRPC](grpc.md), [AsyncAPI](asyncapi.md) |

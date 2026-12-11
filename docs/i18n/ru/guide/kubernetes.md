@@ -257,7 +257,7 @@ app:
     storageClass: efs-sc
 ```
 
-[Сохранение ожиданий](persisting-expectations.md) объясняет, как работает кластеризация.
+[Сохранение ожиданий](../../../guide/persisting-expectations.md) объясняет, как работает кластеризация.
 
 ## Один CA для всех реплик
 
@@ -274,7 +274,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 ```
 
 `app.dynamicCertificateDir.enabled` даёт CA, который создаёт сервер, и его сертификатам каталог с правом записи, так
-как корневая файловая система только для чтения. Сами сертификаты описаны в разделе [TLS](tls.md).
+как корневая файловая система только для чтения. Сами сертификаты описаны в разделе [TLS](../../../guide/tls.md).
 
 ## Безопасность и доступность
 
@@ -282,7 +282,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | --- | --- | --- |
 | `networkPolicy` | выкл. | допускает только названные вами узлы и может ограничивать исходящий трафик; по умолчанию выключена, потому что сервер пересылает туда, куда указывают его ожидания |
 | `podDisruptionBudget` | вкл., `maxUnavailable: 1` | ограничивает добровольные прерывания |
-| `serviceMonitor` | выкл. | ServiceMonitor для оператора Prometheus ([Наблюдаемость](observability.md)) |
+| `serviceMonitor` | выкл. | ServiceMonitor для оператора Prometheus ([Наблюдаемость](../../../guide/observability.md)) |
 | `strategy` | плавное обновление | стратегия обновления Deployment |
 | `topologySpreadConstraints` | нет | как поды распределяются по узлам и зонам |
 | `nameOverride`, `fullnameOverride` | нет | имена объектов чарта |
@@ -290,7 +290,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 Admission webhook, который внедрял бы прокси-сайдкар в другие поды, в чарт не входит: `sidecar.enabled` и
 `webhook.enabled` отклоняются, так как его образ пока не опубликован. Его исходный код — `k8s-webhook/`, сборка —
 `make webhook-image`; как запустить сервер рядом с приложением без него, показано в разделе
-[Прозрачный прокси](transparent-proxy.md).
+[Прозрачный прокси](../../../guide/transparent-proxy.md).
 
 ## Доступ к серверу
 

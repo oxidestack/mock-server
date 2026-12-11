@@ -41,7 +41,7 @@ Claude Code, Cursor, Windsurf, Cline, Continue и OpenCode подключают�
 
 | Чтобы | Читайте |
 | --- | --- |
-| отвечать как OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama и другие провайдеры | [Имитация ответов LLM](../../../guide/llm-response-mocking.md) |
+| отвечать как OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama и другие провайдеры | [Имитация ответов LLM](llm-response-mocking.md) |
 | быть MCP-сервером или A2A-агентом, к которому подключается ваше приложение | [Имитация MCP и A2A](ai-protocol-mocking.md) |
 
 ## Наблюдение и измерение агента

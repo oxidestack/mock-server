@@ -284,7 +284,7 @@ jitter(0.1))` с фабриками из `org.mockserver.client.Llm`; в дру�
 ## Сценарий диалога
 
 Агент обращается к модели несколько раз, и каждый вызов должен получать следующий ответ. Две вещи решают, какое ожидание
-отвечает на вызов: **предикаты разговора**, которые смотрят на сообщения в запросе, и [сценарий](stateful-scenarios.md),
+отвечает на вызов: **предикаты разговора**, которые смотрят на сообщения в запросе, и [сценарий](../../../guide/stateful-scenarios.md),
 который сдвигается после каждого хода. Начните с пустого сервера, чтобы ожидания выше не отвечали первыми:
 
 ```bash
@@ -618,7 +618,7 @@ llmFailover()
 последнем `message_delta`. Когда сервер проксирует настоящий трафик, он читает эти числа из ответов провайдера, а его
 телеметрия сообщает их как `mockserver.gen_ai.usage.cached_input_tokens`,
 `mockserver.gen_ai.usage.cache_creation_tokens` и `mockserver.gen_ai.usage.reasoning_tokens`
-([Наблюдаемость](observability.md)).
+([Наблюдаемость](../../../guide/observability.md)).
 
 ## Имитация голосовой сессии реального времени
 
@@ -719,7 +719,7 @@ AI21 Jamba с их токенами и стоимость для перечис�
 Java из `org.mockserver.client.Llm` и `LlmMockBuilder`, в JavaScript из `mockserver-client/llm` с `mockWithLLM`, в Python
 из `mockserver` с `apply_to`. В Java `httpLlmResponse` можно отправить и обычным способом:
 `.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`. Для ИИ-ассистентов то же делают инструменты MCP
-`mock_llm_completion` и `create_llm_conversation` ([Инструменты MCP](mcp-tools.md)).
+`mock_llm_completion` и `create_llm_conversation` ([Инструменты MCP](../../../guide/mcp-tools.md)).
 
 ## Что дальше
 
@@ -727,5 +727,5 @@ Java из `org.mockserver.client.Llm` и `LlmMockBuilder`, в JavaScript из `m
 | --- | --- |
 | проксировать и изучать настоящий LLM-трафик агента | [Инспекция трафика агента](ai-traffic-inspection.md) |
 | получить краткий отчёт об оптимизации по захваченному LLM-трафику | [Оптимизация агента](ai-optimisation.md) |
-| следить за токенами и стоимостью LLM в метриках и трассировках | [Наблюдаемость](observability.md) |
-| перенести сценарии из теста | [Сценарии с состоянием](stateful-scenarios.md) |
+| следить за токенами и стоимостью LLM в метриках и трассировках | [Наблюдаемость](../../../guide/observability.md) |
+| перенести сценарии из теста | [Сценарии с состоянием](../../../guide/stateful-scenarios.md) |

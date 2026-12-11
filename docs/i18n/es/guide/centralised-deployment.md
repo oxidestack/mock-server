@@ -30,7 +30,7 @@ flowchart LR
 docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
-Con el chart de Helm ([Kubernetes](../../../guide/kubernetes.md)):
+Con el chart de Helm ([Kubernetes](kubernetes.md)):
 
 ```yaml
 replicaCount: 1
@@ -343,5 +343,5 @@ docker run -d --rm -p 1080:1080 \
 | Los límites de `Times` son globales | sí | sí, por compare-and-set | sí |
 | Menor esfuerzo | sí | no | sí |
 
-[Kubernetes](../../../guide/kubernetes.md) es la referencia del chart; [Rendimiento](../../../guide/performance.md) tiene el rendimiento de un solo
+[Kubernetes](kubernetes.md) es la referencia del chart; [Rendimiento](../../../guide/performance.md) tiene el rendimiento de un solo
 servidor.

@@ -26,7 +26,7 @@ flowchart LR
 docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
-使用 Helm chart（[Kubernetes](../../../guide/kubernetes.md)）：
+使用 Helm chart（[Kubernetes](kubernetes.md)）：
 
 ```yaml
 replicaCount: 1
@@ -300,4 +300,4 @@ docker run -d --rm -p 1080:1080 \
 | `Times` 限制是全局的 | 是 | 是，通过 compare-and-set | 是 |
 | 工作量最少 | 是 | 否 | 是 |
 
-[Kubernetes](../../../guide/kubernetes.md) 是 chart 的参考；[性能](../../../guide/performance.md)给出单个服务器的吞吐量。
+[Kubernetes](kubernetes.md) 是 chart 的参考；[性能](../../../guide/performance.md)给出单个服务器的吞吐量。

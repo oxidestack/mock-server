@@ -13,7 +13,7 @@ mock-server 不仅能应对负载，也能发送负载。**负载场景**指明�
 | --- | --- |
 | [性能](../../../guide/performance.md) | 一个实例作为模拟服务能**承受**多大流量？ |
 | 负载注入（本页） | 如何从服务器**发送**负载？ |
-| [负载注入性能](../../../guide/load-injection-performance.md) | 服务器能**发送**多大负载，如何扩展？ |
+| [负载注入性能](load-injection-performance.md) | 服务器能**发送**多大负载，如何扩展？ |
 
 本页的示例对[快速开始](../../../guide/getting-started.md)中的库存服务做负载测试：它的 `GET
 /inventory/42` 返回商品 42 的库存。这里由 mock-server 兼任该服务，所以示例在一台机器上即可运行；
@@ -241,7 +241,7 @@ JMeter 这类专用负载工具。
 | 负载运行时加入延迟、错误和中断 | 支持，同一服务器上的[混沌测试](chaos-testing.md) | 另备一个故障注入器 |
 | 针对延迟和错误预算给出通过或失败的结论 | 支持：阈值、`verifySLO`、JUnit 报告 | 内置，或用脚本实现 |
 | 压测器的指标与服务自身的指标并排查看 | 通过 Prometheus 和 OpenTelemetry 提供 `mock_server_load_*` | 需要自行搭建指标管道 |
-| 多个压测器 | 一起启动多个实例（[负载注入性能](../../../guide/load-injection-performance.md)） | 集群模式，或同样的做法 |
+| 多个压测器 | 一起启动多个实例（[负载注入性能](load-injection-performance.md)） | 集群模式，或同样的做法 |
 
 ## 让步骤指向你的服务
 
@@ -851,7 +851,7 @@ sum by (reason) (rate(mock_server_load_throttled_total[1m]))
 ## 安全上限
 
 负载生成是有界的，使场景不会压垮发送它的服务器及其机器。请求超过上限的场景会被拒绝，返回 `400` 和指明该上限的消息；发送方面的上限会拦下请求，
-并将其计为丢弃和被限流。请有意识地提高上限，并且只在不做其他事情的实例上提高（[负载注入性能](../../../guide/load-injection-performance.md)）。
+并将其计为丢弃和被限流。请有意识地提高上限，并且只在不做其他事情的实例上提高（[负载注入性能](load-injection-performance.md)）。
 
 | 上限 | 属性 | 默认值 | 生效时机 |
 | --- | --- | --- | --- |

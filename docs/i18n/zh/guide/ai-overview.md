@@ -35,7 +35,7 @@ Claude Code、Cursor、Windsurf、Cline、Continue 和 OpenCode 连接到端点 
 
 | 想要 | 阅读 |
 | --- | --- |
-| 以 OpenAI、Anthropic、Gemini、Bedrock、Azure OpenAI、Ollama 等提供商的身份作答 | [LLM 响应模拟](../../../guide/llm-response-mocking.md) |
+| 以 OpenAI、Anthropic、Gemini、Bedrock、Azure OpenAI、Ollama 等提供商的身份作答 | [LLM 响应模拟](llm-response-mocking.md) |
 | 充当你的应用所连接的 MCP 服务器或 A2A 智能体 | [MCP 与 A2A 模拟](ai-protocol-mocking.md) |
 
 ## 观察并度量智能体

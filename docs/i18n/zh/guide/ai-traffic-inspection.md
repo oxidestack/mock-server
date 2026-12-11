@@ -82,7 +82,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 有两种接入方式：
 
 - **通过代理。** 在智能体的环境中设置 `HTTPS_PROXY` 和 CA。对任何智能体都适用，无需修改代码，调用仍会到达真实的提供商，因此你记录的是真实流量。
-- **通过基础 URL。** 在 SDK 允许设置基础 URL 的地方，把它指向 `http://localhost:1080`。对服务器使用普通 HTTP，不需要 CA。服务器代替提供商作答：从模拟中应答（[LLM 响应模拟](../../../guide/llm-response-mocking.md)），或通过转发期望转发给提供商。
+- **通过基础 URL。** 在 SDK 允许设置基础 URL 的地方，把它指向 `http://localhost:1080`。对服务器使用普通 HTTP，不需要 CA。服务器代替提供商作答：从模拟中应答（[LLM 响应模拟](llm-response-mocking.md)），或通过转发期望转发给提供商。
 
 ### Claude Code 和 OpenCode
 

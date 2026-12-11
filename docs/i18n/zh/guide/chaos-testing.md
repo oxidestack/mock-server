@@ -548,7 +548,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'
 
 ## 破坏 LLM 提供方
 
-被模拟的 LLM 响应（`httpLlmResponse`，[LLM 响应模拟](../../../guide/llm-response-mocking.md)）有自己的、了解流式传输的混沌配置：带 `Retry-After` 的提供方错误、流在中途被截断、损坏的事件，以及配额。
+被模拟的 LLM 响应（`httpLlmResponse`，[LLM 响应模拟](llm-response-mocking.md)）有自己的、了解流式传输的混沌配置：带 `Retry-After` 的提供方错误、流在中途被截断、损坏的事件，以及配额。
 下面这个被模拟的聊天补全 30% 的时候以 `529` 失败，在发送一半事件后截断它的流，包含一个损坏的事件，并允许每分钟 100 次调用：
 
 ```json expectation

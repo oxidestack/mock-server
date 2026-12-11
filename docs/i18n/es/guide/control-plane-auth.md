@@ -405,7 +405,7 @@ respuesta](../../../guide/response-templates.md)).
 una vez activada la autenticación el recolector necesita credenciales como cualquier otro llamante. Con la autenticación
 desactivada, cualquiera que pueda llegar al puerto puede leer sus etiquetas: los hosts a los que reenvía el servidor
 (`upstream_host`, solo el host, como máximo 500 valores distintos, el resto como `_other`) y, con la [simulación de respuestas
-de LLM](../../../guide/llm-response-mocking.md), el proveedor y el modelo de las series de tokens y coste. Para mantenerlo cerrado, déjalo
+de LLM](llm-response-mocking.md), el proveedor y el modelo de las series de tokens y coste. Para mantenerlo cerrado, déjalo
 desactivado, admite solo a tu recolector en la red (una regla de cortafuegos, una `NetworkPolicy` de Kubernetes), o envía en
 su lugar las métricas con OpenTelemetry (`otelMetricsEnabled`) o escritura remota de Prometheus
 (`prometheusRemoteWriteEnabled`), que no necesitan endpoint ([Observabilidad](../../../guide/observability.md)).

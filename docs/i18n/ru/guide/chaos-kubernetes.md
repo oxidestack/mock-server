@@ -26,7 +26,7 @@ flowchart LR
 ## Как это работает
 
 1. **Разверните mock-server** в кластере: как Deployment с Service, как контейнер в поде приложения или с Helm-чартом
-   этого проекта ([Kubernetes](../../../guide/kubernetes.md)).
+   этого проекта ([Kubernetes](kubernetes.md)).
 2. **Направьте трафик приложения через него**: укажите приложению Service mock-server, задайте его `HTTP_PROXY` и
    `HTTPS_PROXY` либо дайте sidecar фиксированный вышестоящий сервер через `proxyRemoteHost` и `proxyRemotePort`.
 3. **Создайте ожидания пересылки с профилем хаоса.** mock-server пересылает подошедшие им запросы настоящему сервису и

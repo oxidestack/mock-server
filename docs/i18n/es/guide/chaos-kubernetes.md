@@ -26,7 +26,7 @@ flowchart LR
 ## Cómo funciona
 
 1. **Despliega mock-server** en el clúster: como un Deployment con un Service, como un contenedor en el pod de la
-   aplicación o con el chart de Helm de este proyecto ([Kubernetes](../../../guide/kubernetes.md)).
+   aplicación o con el chart de Helm de este proyecto ([Kubernetes](kubernetes.md)).
 2. **Haz pasar el tráfico de la aplicación por él**: apunta la aplicación a un Service de mock-server, fija sus
    `HTTP_PROXY` y `HTTPS_PROXY`, o dale a un sidecar un upstream fijo con `proxyRemoteHost` y `proxyRemotePort`.
 3. **Crea expectativas de reenvío con un perfil de caos.** mock-server reenvía al servicio real las peticiones con las

@@ -622,7 +622,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'
 
 ## Romper un proveedor de LLM
 
-Una respuesta de LLM simulada (`httpLlmResponse`, [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)) admite un
+Una respuesta de LLM simulada (`httpLlmResponse`, [Simulación de respuestas de LLM](llm-response-mocking.md)) admite un
 perfil de caos propio que conoce el streaming: errores del proveedor con `Retry-After`, un flujo cortado a medias, un
 evento malformado y una cuota. Este chat completion simulado falla el 30 % de las veces con `529`, corta su flujo tras la
 mitad de sus eventos, incluye un evento roto y permite 100 llamadas por minuto:

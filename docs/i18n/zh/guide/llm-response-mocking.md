@@ -261,7 +261,7 @@ completion 上的 `toolCalls` 使模型调用工具。工具调用的 `id` 是�
 
 ## 编排一段对话
 
-智能体会多次调用模型，每次调用都应得到下一个回答。有两样东西决定由哪个期望应答一次调用：**对话谓词**，它查看请求中的消息；以及[场景](stateful-scenarios.md)，
+智能体会多次调用模型，每次调用都应得到下一个回答。有两样东西决定由哪个期望应答一次调用：**对话谓词**，它查看请求中的消息；以及[场景](../../../guide/stateful-scenarios.md)，
 它在每一轮之后前进。从空的服务器开始，这样上面的期望就不会先作答：
 
 ```bash
@@ -571,7 +571,7 @@ llmFailover()
 省略的计数在应答中也被省略，但 `OPENAI_RESPONSES` 总是带有 `input_tokens_details` 和 `output_tokens_details`，`ANTHROPIC` 和 Bedrock InvokeModel
 总是带有缓存计数和 `cache_creation` 明细（为 `0`）、`service_tier`，对 Anthropic 还有 `inference_geo`。流式的 Anthropic 应答会在其最后的
 `message_delta` 中重复输入和缓存计数。当服务器代理真实流量时，它会从提供方的应答中读取这些计数，其遥测把它们报告为
-`mockserver.gen_ai.usage.cached_input_tokens`、`mockserver.gen_ai.usage.cache_creation_tokens` 和 `mockserver.gen_ai.usage.reasoning_tokens`（[可观测性](observability.md)）。
+`mockserver.gen_ai.usage.cached_input_tokens`、`mockserver.gen_ai.usage.cache_creation_tokens` 和 `mockserver.gen_ai.usage.reasoning_tokens`（[可观测性](../../../guide/observability.md)）。
 
 ## 模拟实时语音会话
 
@@ -653,7 +653,7 @@ Mistral 和 AI21 Jamba 及其 token，以及上述 Gemini 和 Llama 模型的成
 
 客户端用 `llmMock(path)`（一个应答）、`conversation()`（多轮）和 `llmFailover()`（先失败后成功）来构建它们：Java 中来自 `org.mockserver.client.Llm` 和 `LlmMockBuilder`，
 JavaScript 中来自 `mockserver-client/llm` 的 `mockWithLLM`，Python 中来自 `mockserver` 的 `apply_to`。在 Java 中，`httpLlmResponse` 也可以按常规方式发送：
-`.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`。对 AI 助手，MCP 工具 `mock_llm_completion` 和 `create_llm_conversation` 做同样的事（[MCP 工具](mcp-tools.md)）。
+`.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`。对 AI 助手，MCP 工具 `mock_llm_completion` 和 `create_llm_conversation` 做同样的事（[MCP 工具](../../../guide/mcp-tools.md)）。
 
 ## 下一步
 
@@ -661,5 +661,5 @@ JavaScript 中来自 `mockserver-client/llm` 的 `mockWithLLM`，Python 中来�
 | --- | --- |
 | 代理并检查智能体的真实 LLM 流量 | [检查智能体流量](ai-traffic-inspection.md) |
 | 根据捕获的 LLM 流量获得优化简报 | [智能体优化](ai-optimisation.md) |
-| 在指标和追踪中跟踪 LLM 的 token 和成本 | [可观测性](observability.md) |
-| 把场景从你的测试中迁出 | [有状态场景](stateful-scenarios.md) |
+| 在指标和追踪中跟踪 LLM 的 token 和成本 | [可观测性](../../../guide/observability.md) |
+| 把场景从你的测试中迁出 | [有状态场景](../../../guide/stateful-scenarios.md) |

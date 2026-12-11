@@ -331,7 +331,7 @@ Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户�
 ### 保护指标抓取端点
 
 除非开启 `metricsEnabled`，否则 `/mockserver/metrics` 是关闭的；开启后它属于控制面，一旦开启认证，抓取器就像其他调用方一样需要凭据。认证关闭时，任何能访问该端口的人都能读取其标签：
-服务器转发到的主机（`upstream_host`，仅主机，最多 500 个不同的值，其余记为 `_other`），以及在使用 [LLM 响应模拟](../../../guide/llm-response-mocking.md)时，令牌和成本序列的提供方与模型。
+服务器转发到的主机（`upstream_host`，仅主机，最多 500 个不同的值，其余记为 `_other`），以及在使用 [LLM 响应模拟](llm-response-mocking.md)时，令牌和成本序列的提供方与模型。
 要保持关闭，可以不启用它，在网络层面只放行你的抓取器（防火墙规则、Kubernetes `NetworkPolicy`），或者改用 OpenTelemetry（`otelMetricsEnabled`）或 Prometheus 远程写入（`prometheusRemoteWriteEnabled`）主动推送指标，它们不需要端点（[可观测性](../../../guide/observability.md)）。
 
 ```bash status=404

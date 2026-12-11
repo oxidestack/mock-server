@@ -99,7 +99,7 @@ Hay dos formas de entrar:
   cambiar código, y las llamadas siguen llegando al proveedor real, de modo que registra tráfico real.
 - **Por la URL base.** Donde el SDK permita fijar su URL base, apúntela a `http://localhost:1080`. HTTP simple hacia el
   servidor, sin necesidad de CA. El servidor responde en lugar del proveedor: desde mocks
-  ([Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)), o reenviando al proveedor con una expectativa de
+  ([Simulación de respuestas de LLM](llm-response-mocking.md)), o reenviando al proveedor con una expectativa de
   reenvío.
 
 ### Claude Code y OpenCode

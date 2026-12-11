@@ -15,7 +15,7 @@ control dirige toda la prueba.
 | --- | --- |
 | [Rendimiento](../../../guide/performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
 | Inyección de carga (esta página) | ¿Cómo **envío** carga desde el servidor? |
-| [Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
+| [Rendimiento de la inyección de carga](load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
 
 Los ejemplos de esta página hacen una prueba de carga del servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
 su `GET /inventory/42` responde con el stock del artículo 42. Aquí mock-server también hace de servicio, así que los
@@ -249,7 +249,7 @@ mock-server no envía, o una gran flota coordinada de inyectores.
 | añadir latencia, errores y caídas mientras corre la carga | sí, el [caos](chaos-testing.md) en el mismo servidor | un inyector de fallos aparte |
 | un veredicto de superado o fallido sobre los presupuestos de latencia y errores | sí: umbrales, `verifySLO`, un informe JUnit | integrado, o con scripts |
 | las métricas del inyector junto a las del servicio | `mock_server_load_*` por Prometheus y OpenTelemetry | una cadena de métricas que montar |
-| muchos inyectores | varias instancias iniciadas a la vez ([Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md)) | un modo en clúster, o el mismo patrón |
+| muchos inyectores | varias instancias iniciadas a la vez ([Rendimiento de la inyección de carga](load-injection-performance.md)) | un modo en clúster, o el mismo patrón |
 
 ## Apunta los pasos a tu servicio
 
@@ -919,7 +919,7 @@ del servidor se recibe y se registra como cualquier otra.
 La generación de carga está acotada, para que un escenario no pueda sobrecargar el servidor que lo envía ni su máquina.
 Un escenario que pide más que un límite se rechaza con `400` y un mensaje que nombra el límite; los límites de envío
 retienen peticiones y las cuentan como descartadas y limitadas. Sube un límite a propósito, en una instancia que no
-haga nada más ([Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md)).
+haga nada más ([Rendimiento de la inyección de carga](load-injection-performance.md)).
 
 | Límite | Propiedad | Por defecto | Cuándo se aplica |
 | --- | --- | --- | --- |

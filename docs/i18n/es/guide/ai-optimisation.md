@@ -36,7 +36,7 @@ Cuentan dos tipos de tráfico, y se pueden mezclar:
 - **Llamadas reales**, reenviadas o enviadas por proxy al proveedor. Encamine el agente por el servidor como muestra
   [Inspección del tráfico de agentes](ai-traffic-inspection.md): como proxy HTTPS, o con la URL base del agente
   apuntando al servidor.
-- **Llamadas simuladas**, respondidas por una expectativa de LLM ([Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)).
+- **Llamadas simuladas**, respondidas por una expectativa de LLM ([Simulación de respuestas de LLM](llm-response-mocking.md)).
   Útiles para probar el informe o para medir una conversación que usted haya escrito.
 
 El servidor reconoce una llamada a un modelo por la ruta de la API del proveedor, sea cual sea el host. Aquí tres

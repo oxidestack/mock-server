@@ -29,7 +29,7 @@ flowchart LR
 docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
-С Helm-чартом ([Kubernetes](../../../guide/kubernetes.md)):
+С Helm-чартом ([Kubernetes](kubernetes.md)):
 
 ```yaml
 replicaCount: 1
@@ -339,5 +339,5 @@ docker run -d --rm -p 1080:1080 \
 | Ограничения `Times` глобальны | да | да, через compare-and-set | да |
 | Наименьшие трудозатраты | да | нет | да |
 
-[Kubernetes](../../../guide/kubernetes.md) — справочник по чарту; в разделе [Производительность](../../../guide/performance.md) приведена пропускная
+[Kubernetes](kubernetes.md) — справочник по чарту; в разделе [Производительность](../../../guide/performance.md) приведена пропускная
 способность одного сервера.

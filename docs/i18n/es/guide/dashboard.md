@@ -406,7 +406,7 @@ muestra**), y puedes quitar uno. **Tipo** elige lo que crea el formulario Avanza
 | **HTTP** | cualquier respuesta HTTP, reenvío u otra acción |
 | **gRPC** | un método gRPC, elegido entre los servicios que conoce el servidor: el matcher es `POST` en la ruta del método, y un cuerpo JSON se convierte en el mensaje de respuesta; **Subir un conjunto de descriptores** añade servicios ([gRPC](grpc.md)) |
 | **DNS** | una respuesta DNS: el nombre, el tipo y la clase de registro, el código de respuesta, y los registros de respuesta, autoridad y adicionales, uno por línea ([DNS](dns.md)) |
-| **Conversación LLM** | una conversación guionizada de varios turnos con un proveedor de LLM ([Simulación de respuestas LLM](../../../guide/llm-response-mocking.md)) |
+| **Conversación LLM** | una conversación guionizada de varios turnos con un proveedor de LLM ([Simulación de respuestas LLM](llm-response-mocking.md)) |
 | **Herramientas MCP** | lista los mocks que responden con una respuesta como herramientas ofrecidas a clientes MCP, para elegir y editar ([Herramientas MCP](../../../guide/mcp-tools.md)) |
 
 **Importar en su lugar…** cambia a la pestaña [Importar](#importar).

@@ -41,7 +41,7 @@ y hace de la otra parte en los protocolos de agentes.
 
 | Para | Lea |
 | --- | --- |
-| responder como OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama y otros proveedores | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
+| responder como OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama y otros proveedores | [Simulación de respuestas de LLM](llm-response-mocking.md) |
 | ser el servidor MCP o el agente A2A al que se conecta su aplicación | [Simulación de MCP y A2A](ai-protocol-mocking.md) |
 
 ## Observar y medir un agente

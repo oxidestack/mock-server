@@ -257,7 +257,7 @@ app:
     storageClass: efs-sc
 ```
 
-[Persistir expectativas](persisting-expectations.md) explica cómo funciona el clustering.
+[Persistir expectativas](../../../guide/persisting-expectations.md) explica cómo funciona el clustering.
 
 ## Una CA para todas las réplicas
 
@@ -274,7 +274,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 ```
 
 `app.dynamicCertificateDir.enabled` da a una CA que crea el servidor, y a sus certificados, un directorio escribible, ya
-que el sistema de archivos raíz es de solo lectura. [TLS](tls.md) trata los certificados en sí.
+que el sistema de archivos raíz es de solo lectura. [TLS](../../../guide/tls.md) trata los certificados en sí.
 
 ## Seguridad y disponibilidad
 
@@ -282,14 +282,14 @@ que el sistema de archivos raíz es de solo lectura. [TLS](tls.md) trata los cer
 | --- | --- | --- |
 | `networkPolicy` | desactivado | admite solo a los pares que nombres, y puede restringir la salida; desactivado por defecto porque el servidor reenvía adonde dicen sus expectativas |
 | `podDisruptionBudget` | activado, `maxUnavailable: 1` | limita las interrupciones voluntarias |
-| `serviceMonitor` | desactivado | un ServiceMonitor para el operador de Prometheus ([Observabilidad](observability.md)) |
+| `serviceMonitor` | desactivado | un ServiceMonitor para el operador de Prometheus ([Observabilidad](../../../guide/observability.md)) |
 | `strategy` | actualización progresiva | la estrategia de actualización del Deployment |
 | `topologySpreadConstraints` | ninguno | cómo se reparten los pods entre nodos y zonas |
 | `nameOverride`, `fullnameOverride` | ninguno | los nombres de los objetos del chart |
 
 El webhook de admisión que inyectaría un sidecar proxy en otros pods no forma parte del chart: `sidecar.enabled` y
 `webhook.enabled` se rechazan, porque su imagen aún no está publicada. Su código fuente está en `k8s-webhook/`, y se
-construye con `make webhook-image`; [Proxy transparente](transparent-proxy.md) muestra cómo ejecutar el servidor junto a
+construye con `make webhook-image`; [Proxy transparente](../../../guide/transparent-proxy.md) muestra cómo ejecutar el servidor junto a
 una aplicación sin él.
 
 ## Llegar al servidor

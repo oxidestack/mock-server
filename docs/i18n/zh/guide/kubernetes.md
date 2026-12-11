@@ -233,7 +233,7 @@ app:
     storageClass: efs-sc
 ```
 
-[持久化期望](persisting-expectations.md)说明了集群如何工作。
+[持久化期望](../../../guide/persisting-expectations.md)说明了集群如何工作。
 
 ## 所有副本共用一个 CA
 
@@ -248,7 +248,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem
 ```
 
-`app.dynamicCertificateDir.enabled` 给服务器自己创建的 CA 及其证书提供一个可写目录，因为根文件系统是只读的。证书本身见 [TLS](tls.md)。
+`app.dynamicCertificateDir.enabled` 给服务器自己创建的 CA 及其证书提供一个可写目录，因为根文件系统是只读的。证书本身见 [TLS](../../../guide/tls.md)。
 
 ## 安全与可用性
 
@@ -256,13 +256,13 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | --- | --- | --- |
 | `networkPolicy` | 关 | 只允许你指定的对端，并可限制出站流量；默认关闭，因为服务器会按其期望所指转发到任何地方 |
 | `podDisruptionBudget` | 开，`maxUnavailable: 1` | 限制自愿中断 |
-| `serviceMonitor` | 关 | 用于 Prometheus operator 的 ServiceMonitor（[可观测性](observability.md)） |
+| `serviceMonitor` | 关 | 用于 Prometheus operator 的 ServiceMonitor（[可观测性](../../../guide/observability.md)） |
 | `strategy` | 滚动更新 | Deployment 的更新策略 |
 | `topologySpreadConstraints` | 无 | Pod 如何分布在节点和可用区上 |
 | `nameOverride`、`fullnameOverride` | 无 | chart 对象的名称 |
 
 会向其他 Pod 注入代理 sidecar 的准入 webhook 不属于该 chart：`sidecar.enabled` 和 `webhook.enabled` 被拒绝，因为其镜像尚未发布。
-它的源码在 `k8s-webhook/`，由 `make webhook-image` 构建；[透明代理](transparent-proxy.md)说明了如何在没有它的情况下让服务器与应用并排运行。
+它的源码在 `k8s-webhook/`，由 `make webhook-image` 构建；[透明代理](../../../guide/transparent-proxy.md)说明了如何在没有它的情况下让服务器与应用并排运行。
 
 ## 访问服务器
 

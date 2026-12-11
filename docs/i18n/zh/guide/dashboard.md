@@ -342,7 +342,7 @@ curl -i http://localhost:1080/inventory/7
 | **HTTP** | 任何 HTTP 响应、转发或其他动作 |
 | **gRPC** | 一个 gRPC 方法，从服务器已知的服务中选择：匹配器是该方法路径上的 `POST`，JSON 请求体成为回复消息；**上传描述符集** 添加服务（[gRPC](grpc.md)） |
 | **DNS** | 一个 DNS 应答：名称、记录类型和类、响应码，以及应答、权威和附加记录，每行一条（[DNS](dns.md)） |
-| **LLM 对话** | 与某个 LLM 提供者进行的多轮脚本化对话（[LLM 响应模拟](../../../guide/llm-response-mocking.md)） |
+| **LLM 对话** | 与某个 LLM 提供者进行的多轮脚本化对话（[LLM 响应模拟](llm-response-mocking.md)） |
 | **MCP 工具** | 把以响应应答的模拟列为提供给 MCP 客户端的工具，可供选取和编辑（[MCP 工具](../../../guide/mcp-tools.md)） |
 
 **改为导入…** 切换到[导入](#导入)标签页。
