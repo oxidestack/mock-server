@@ -1,5 +1,9 @@
 # Load injection
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/load-injection.md) · [中文](../i18n/zh/guide/load-injection.md) · [Español](../i18n/es/guide/load-injection.md)
+<!-- languages:end -->
+
 mock-server can send load as well as answer it. A **load scenario** names the requests to send and how many virtual
 users or iterations a second to send them with; the server runs it, measures every response, and tells you whether
 your latency and error budgets held. The same server can mock the dependencies of the service under test and add

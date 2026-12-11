@@ -1,5 +1,9 @@
 # MCP setup
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/mcp-setup.md) · [中文](../i18n/zh/guide/mcp-setup.md) · [Español](../i18n/es/guide/mcp-setup.md)
+<!-- languages:end -->
+
 Every running mock-server serves a Model Context Protocol (MCP) endpoint at `/mockserver/mcp`, on the same port as
 the mocks. Connect your AI coding assistant to it once, and the assistant can create expectations, verify requests and
 explain failures when you ask it to, with the server's own tools. This page connects an assistant and checks that it
