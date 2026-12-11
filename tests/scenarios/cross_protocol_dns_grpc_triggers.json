@@ -1,0 +1,25 @@
+{
+ "properties": {
+  "dnsEnabled": "true",
+  "dnsPort": "18554"
+ },
+ "steps": [
+  {
+   "note": "DNS_QUERY and GRPC_REQUEST registrations are accepted; a DNS expectation and an HTTP one carry them",
+   "method": "PUT", "path": "/mockserver/expectation",
+   "body": [
+    {"httpRequest": {"dnsName": "xp.example.com", "dnsType": "A"},
+     "dnsResponse": {"answerRecords": [{"name": "xp.example.com", "type": "A", "value": "10.0.0.7", "ttl": 60}]},
+     "crossProtocolScenarios": [{"trigger": "DNS_QUERY", "scenarioName": "XpDns", "targetState": "Queried"}]},
+    {"httpRequest": {"method": "POST", "path": "/xp.Service/Call"},
+     "httpResponse": {"statusCode": 200, "headers": {"content-type": ["application/grpc"], "grpc-status": ["0"]}, "body": {"type": "BINARY", "base64Bytes": "AAAAAAA="}},
+     "crossProtocolScenarios": [{"trigger": "GRPC_REQUEST", "scenarioName": "XpGrpc", "targetState": "Called"}, {"trigger": "HTTP_REQUEST", "scenarioName": "XpHttp", "targetState": "Seen"}]}
+   ]
+  },
+  {"note": "a DNS query the expectation answers", "udp": "AQEBAAABAAAAAAAAAnhwB2V4YW1wbGUDY29tAAABAAE="},
+  {"note": "a gRPC call it answers", "method": "POST", "path": "/xp.Service/Call", "headers": {"content-type": "application/grpc", "te": "trailers"}, "trailers": true, "h2": true, "bodyBase64": "AAAAAAA="},
+  {"note": "only the HTTP_REQUEST registration moved its scenario", "method": "GET", "path": "/mockserver/scenario/XpDns"},
+  {"method": "GET", "path": "/mockserver/scenario/XpGrpc"},
+  {"method": "GET", "path": "/mockserver/scenario/XpHttp"}
+ ]
+}

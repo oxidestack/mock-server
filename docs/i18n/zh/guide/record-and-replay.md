@@ -86,6 +86,8 @@ curl -s -X PUT http://localhost:1080/mockserver/recordings/promote
 curl -s -X PUT http://localhost:1080/mockserver/recordings/promote -d '{ "path": "/inventory/.*" }'
 ```
 
+录制为 JSON 的请求体会按服务器看到的紧凑文本保存（`{"a":1}`），并按该文本匹配：用相同 JSON 但空白不同（`{ "a": 1 }`）重放的请求会得到 404。
+
 现在服务可以撤掉了。商品 42 来自录制内容：
 
 ```bash

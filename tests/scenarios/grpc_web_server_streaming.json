@@ -1,0 +1,52 @@
+{
+ "properties": {
+  "grpcBidiStreamingEnabled": "true"
+ },
+ "steps": [
+  {"note": "upload greeting descriptor", "method": "PUT", "path": "/mockserver/grpc/descriptors", "bodyFile": "grpc/greeting.dsc"},
+  {
+   "note": "a server-streaming expectation with a status message",
+   "method": "PUT", "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {"path": "/com.example.grpc.GreetingService/ListGreetings"},
+    "grpcStreamResponse": {
+     "statusName": "OK",
+     "messages": [{"json": "{\"greeting\": \"one\"}"}, {"json": "{\"greeting\": \"two\"}"}]
+    }
+   }
+  },
+  {"note": "gRPC-Web over HTTP/1.1", "method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web"}, "binaryBody": true, "trailers": true, "bodyBase64": "AAAAAAA="},
+  {"note": "gRPC-Web over HTTP/2", "method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web+proto", "te": "trailers"}, "binaryBody": true, "h2": true, "trailers": true, "bodyBase64": "AAAAAAA="},
+  {"note": "gRPC-Web text over HTTP/1.1", "method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web-text"}, "binaryBody": true, "trailers": true, "body": "AAAAAAA="},
+  {"note": "gRPC-Web text over HTTP/2", "method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web-text+proto", "te": "trailers"}, "binaryBody": true, "h2": true, "trailers": true, "body": "AAAAAAA="},
+  {
+   "note": "a stream that ends with an error status",
+   "method": "PUT", "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {"path": "/com.example.grpc.GreetingService/ListGreetings"},
+    "grpcStreamResponse": {
+     "statusName": "NOT_FOUND", "statusMessage": "no more",
+     "messages": [{"json": "{\"greeting\": \"one\"}"}]
+    }
+   }
+  },
+  {"method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web"}, "binaryBody": true, "trailers": true, "bodyBase64": "AAAAAAA="},
+  {"method": "POST", "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {"content-type": "application/grpc-web-text"}, "binaryBody": true, "trailers": true, "body": "AAAAAAA="},
+  {"note": "a bidirectional method over gRPC-Web", "method": "PUT", "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {"path": "/com.example.grpc.GreetingService/Chat"},
+    "grpcBidiResponse": {"messages": [{"json": "{\"greeting\": \"Welcome!\"}"}], "statusName": "OK"}
+   }
+  },
+  {"method": "POST", "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {"content-type": "application/grpc-web"}, "binaryBody": true, "trailers": true, "bodyBase64": "AAAAAAcKBUFsaWNl"},
+  {"method": "POST", "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {"content-type": "application/grpc-web-text"}, "binaryBody": true, "trailers": true, "body": "AAAAAAcKBUFsaWNl"}
+ ]
+}

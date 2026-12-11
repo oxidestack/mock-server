@@ -686,9 +686,10 @@ AAAAAAYKAjQyEAOAAAAAEGdycGMtc3RhdHVzOiAwDQo=
 ```
 
 Decoded, that is the `StockLevel` message, `sku` `42` and `inStock` `3`, then the trailer frame `grpc-status: 0`. The
-health check, reflection and gRPC [chaos](chaos-testing.md) work over gRPC-Web too. Server-streaming answers over
-gRPC-Web are not yet complete: the messages arrive, but with no trailer frame, and not base64-encoded for the `-text`
-content types; test streams over gRPC.
+health check, reflection and gRPC [chaos](chaos-testing.md) work over gRPC-Web too. A server-streaming answer is
+the exception: it is written as a plain gRPC stream (`content-type: application/grpc`, the message
+frames as they are, the status in HTTP trailers), with no trailer frame and no base64 for the `-text` content types,
+whichever gRPC-Web type the request had. A browser cannot read it, so test streams over gRPC.
 
 The Connect protocol (`application/connect+proto`, used by connectrpc) is a different framing, and the server does not
 serve it.

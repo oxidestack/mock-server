@@ -543,7 +543,7 @@ curl -s http://localhost:1080/mockserver/scenario/Order1001
 | --- | --- | --- |
 | `HTTP_REQUEST` | 此期望应答的请求 | 请求的路径 |
 | `WEBSOCKET_CONNECT` | 服务器接受的 WebSocket 连接，无论是模拟的还是转发的 WebSocket | 连接的路径 |
-| `DNS_QUERY`、`GRPC_REQUEST` | 被接受并保存，但永远不会触发：场景不会移动 | — |
+| `DNS_QUERY`、`GRPC_REQUEST` | 被接受并保存，但永远不会触发（只有上面两种事件会被触发）：场景不会移动 | — |
 
 当事件的标识符包含 `matchPattern` 时场景移动；没有模式时，每个这样的事件都会让场景移动。一个事件会移动所有为它注册的场景，无论来自哪个期望。注册会一直保留到服务器重置，
 即使它的期望已被清除。在 Java 中，`withCrossProtocolScenario(...)` 添加一个条目，`CrossProtocolScenario.onHttpPath("/warehouse", "Order1001", "Shipped")` 构建它。

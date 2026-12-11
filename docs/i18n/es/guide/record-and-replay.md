@@ -99,6 +99,8 @@ omitir un paso, y envía un matcher de petición como cuerpo para promover solo 
 curl -s -X PUT http://localhost:1080/mockserver/recordings/promote -d '{ "path": "/inventory/.*" }'
 ```
 
+Un cuerpo de petición grabado como JSON se guarda como el texto compacto que vio el servidor (`{"a":1}`), y se compara como ese texto: una petición repetida con el mismo JSON y otros espacios (`{ "a": 1 }`) recibe 404.
+
 Ahora el servicio puede irse. El artículo 42 viene de la grabación:
 
 ```bash

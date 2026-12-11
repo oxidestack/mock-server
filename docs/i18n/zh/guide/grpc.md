@@ -648,7 +648,7 @@ AAAAAAYKAjQyEAOAAAAAEGdycGMtc3RhdHVzOiAwDQo=
 ```
 
 解码后，那是 `StockLevel` 消息，`sku` 为 `42`，`inStock` 为 `3`，然后是 trailer 帧 `grpc-status: 0`。健康检查、反射和 gRPC [混沌](chaos-testing.md)在 gRPC-Web 上同样可用。
-gRPC-Web 上的服务端流响应尚不完整：消息会到达，但没有 trailer 帧，对 `-text` 内容类型也没有 base64 编码；请通过 gRPC 测试流。
+服务端流响应是例外：无论请求用的是哪种 gRPC-Web 类型，它都按普通 gRPC 流写出（`content-type: application/grpc`，消息帧原样输出，状态放在 HTTP trailer 中），没有 trailer 帧，`-text` 内容类型也不做 base64 编码。浏览器无法读取它，所以请通过 gRPC 测试流。
 
 Connect 协议（`application/connect+proto`，connectrpc 使用）是另一种分帧方式，服务器不提供它。
 

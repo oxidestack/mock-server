@@ -96,6 +96,9 @@ leave a step out, and send a request matcher as the body to promote only part of
 curl -s -X PUT http://localhost:1080/mockserver/recordings/promote -d '{ "path": "/inventory/.*" }'
 ```
 
+A request body recorded as JSON is stored as the compact text the server saw (`{"a":1}`), and
+matched as that text: a replayed request with the same JSON in other spacing (`{ "a": 1 }`) gets 404.
+
 The service can go now. Item 42 comes from the recording:
 
 ```bash

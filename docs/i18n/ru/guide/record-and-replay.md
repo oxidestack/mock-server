@@ -96,6 +96,9 @@ curl -s -X PUT http://localhost:1080/mockserver/recordings/promote
 curl -s -X PUT http://localhost:1080/mockserver/recordings/promote -d '{ "path": "/inventory/.*" }'
 ```
 
+Тело запроса, записанное как JSON, сохраняется как компактный текст, который увидел сервер (`{"a":1}`),
+и сопоставляется как этот текст: повторный запрос с тем же JSON, но с другими пробелами (`{ "a": 1 }`), получит 404.
+
 Теперь сервис можно убрать. Товар 42 приходит из записи:
 
 ```bash

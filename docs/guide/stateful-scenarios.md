@@ -565,7 +565,7 @@ under test drives separately, such as a warehouse that ships order `1001` when i
 | --- | --- | --- |
 | `HTTP_REQUEST` | a request this expectation answers | the request's path |
 | `WEBSOCKET_CONNECT` | a WebSocket connection the server accepts, on a mocked or a forwarded WebSocket | the connection's path |
-| `DNS_QUERY`, `GRPC_REQUEST` | accepted and stored, never raised: the scenario does not move | — |
+| `DNS_QUERY`, `GRPC_REQUEST` | accepted and stored, never raised (only the two events above are raised): the scenario does not move | — |
 
 The scenario moves when the event's identifier contains `matchPattern`, or on every such event when there is no
 pattern. One event moves every scenario registered for it, from any expectation. A registration stays until the

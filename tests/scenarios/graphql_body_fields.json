@@ -1,0 +1,14 @@
+{
+ "steps": [
+  {"note": "a GraphQL matcher with `fields` at the top: a JSON array is not a List to the deserializer, so it is read as a MULTIPART body", "method": "PUT", "path": "/mockserver/expectation",
+   "body": {"httpRequest": {"path": "/g", "body": {"type": "GRAPHQL", "query": "{ a }", "fields": ["a", "b"]}}, "httpResponse": {"statusCode": 200, "body": "top"}}},
+  {"method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"},
+  {"note": "the query it carried is no longer compared", "method": "POST", "path": "/g", "headers": {"content-type": "application/json"}, "body": "{\"query\": \"{ a }\"}"},
+  {"method": "PUT", "path": "/mockserver/reset"},
+  {"note": "the same inside a graphQL object: the fields are dropped, the rest stays a GraphQL matcher", "method": "PUT", "path": "/mockserver/expectation",
+   "body": {"httpRequest": {"path": "/g", "body": {"graphQL": {"query": "{ a }", "fields": ["a", "b"]}}}, "httpResponse": {"statusCode": 200, "body": "nested"}}},
+  {"method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"},
+  {"method": "POST", "path": "/g", "headers": {"content-type": "application/json"}, "body": "{\"query\": \"{ a }\"}"},
+  {"method": "POST", "path": "/g", "headers": {"content-type": "application/json"}, "body": "{\"query\": \"{ b }\"}"}
+ ]
+}

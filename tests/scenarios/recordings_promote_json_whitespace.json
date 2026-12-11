@@ -1,0 +1,14 @@
+{
+ "steps": [
+  {"note": "a backend and a one-shot forward to it", "method": "PUT", "path": "/mockserver/expectation",
+   "body": [
+    {"httpRequest": {"path": "/backend/orders"}, "httpResponse": {"statusCode": 200, "body": "backend"}},
+    {"httpRequest": {"path": "/api/orders"}, "times": {"remainingTimes": 1},
+     "httpOverrideForwardedRequest": {"httpRequest": {"path": "/backend/orders", "headers": {"Host": ["localhost:{{port}}"]}}}}
+   ]},
+  {"note": "a JSON request body with its own whitespace", "method": "POST", "path": "/api/orders", "headers": {"Content-Type": "application/json"}, "body": "{ \"a\" : 1, \"b\":[1,  2] }"},
+  {"note": "promote stores the recorded JSON body as a compact string", "method": "PUT", "path": "/mockserver/recordings/promote?consolidate=false", "mask": ["content-length: [0-9]+"]},
+  {"note": "the compact body matches", "method": "POST", "path": "/api/orders", "headers": {"Content-Type": "application/json"}, "body": "{\"a\":1,\"b\":[1,2]}", "mask": [{"regex": "(?<=x-mockserver-response-time-ms: )[0-9]+", "replace": "0", "reason": "the recorded forward's own timing, replayed in the promoted answer"}]},
+  {"note": "the same JSON with other whitespace does not", "method": "POST", "path": "/api/orders", "headers": {"Content-Type": "application/json"}, "body": "{ \"a\": 1, \"b\": [1, 2] }"}
+ ]
+}

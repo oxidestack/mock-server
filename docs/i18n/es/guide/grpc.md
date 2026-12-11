@@ -634,7 +634,7 @@ curl -s -X POST http://localhost:1080/inventory.v1.InventoryService/GetStock \
 AAAAAAYKAjQyEAOAAAAAEGdycGMtc3RhdHVzOiAwDQo=
 ```
 
-Decodificado, es el mensaje `StockLevel`, con `sku` `42` e `inStock` `3`, y luego el marco de trailer `grpc-status: 0`. La comprobación de estado, la reflexión y el [caos](chaos-testing.md) de gRPC funcionan también sobre gRPC-Web. Las respuestas con streaming del servidor sobre gRPC-Web todavía no están completas: los mensajes llegan, pero sin marco de trailer y sin codificar en base64 para los tipos de contenido `-text`; prueba los streams sobre gRPC.
+Decodificado, es el mensaje `StockLevel`, con `sku` `42` e `inStock` `3`, y luego el marco de trailer `grpc-status: 0`. La comprobación de estado, la reflexión y el [caos](chaos-testing.md) de gRPC funcionan también sobre gRPC-Web. Una respuesta con streaming del servidor es la excepción: se escribe como un stream gRPC normal (`content-type: application/grpc`, los marcos de mensaje tal cual, el estado en trailers HTTP), sin marco de trailer y sin base64 para los tipos de contenido `-text`, sea cual sea el tipo gRPC-Web de la petición. Un navegador no puede leerla, así que prueba los streams sobre gRPC.
 
 El protocolo Connect (`application/connect+proto`, usado por connectrpc) tiene un enmarcado distinto, y el servidor no lo atiende.
 

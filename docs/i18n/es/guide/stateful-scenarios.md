@@ -568,7 +568,7 @@ prueba maneja por separado, como un almacén que envía el pedido `1001` cuando 
 | --- | --- | --- |
 | `HTTP_REQUEST` | una petición que esta expectativa responde | la ruta de la petición |
 | `WEBSOCKET_CONNECT` | una conexión WebSocket que el servidor acepta, en un WebSocket simulado o reenviado | la ruta de la conexión |
-| `DNS_QUERY`, `GRPC_REQUEST` | se aceptan y se guardan, pero nunca se disparan: el escenario no se mueve | — |
+| `DNS_QUERY`, `GRPC_REQUEST` | se aceptan y se guardan, pero nunca se disparan (solo se disparan los dos eventos anteriores): el escenario no se mueve | — |
 
 El escenario se mueve cuando el identificador del evento contiene `matchPattern`, o con todo evento de ese tipo cuando no
 hay patrón. Un evento mueve todos los escenarios registrados para él, desde cualquier expectativa. Un registro permanece
