@@ -207,6 +207,8 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 }'
 ```
 
+<!-- /tabs -->
+
 成立的验证回答 `202 Accepted`，客户端正常返回。失败的验证回答 `406 Not Acceptable`，客户端以同样的消息失败。再来询问商品 7，代码从未请求过它：
 
 ```bash status=406
