@@ -1676,20 +1676,43 @@ pub fn format_log_message_into(out: &mut String, indent: usize, message: &str, a
 /// caller printing the same argument in many messages works out once.
 pub fn format_log_message_blocks_into(out: &mut String, indent: usize, message: &str, arguments: usize, mut block: impl FnMut(usize, &mut String)) {
     // `String.split` drops trailing empty parts: the parts of the message without its trailing `{}`s.
-    let mut parts = message.trim_end_matches("{}").split("{}").enumerate().peekable();
-    while let Some((i, part)) = parts.next() {
+    let mut rest = message;
+    while let Some(head) = rest.strip_suffix("{}") {
+        rest = head;
+    }
+    let mut i = 0;
+    loop {
+        let (part, next) = match find_braces(rest) {
+            Some(at) => (&rest[..at], Some(&rest[at + 2..])),
+            None => (rest, None),
+        };
         out.push_str(INDENTS[indent]);
         out.push_str(part);
         if i < arguments {
             block(i, out);
         }
-        if let Some((_, next)) = parts.peek() {
-            out.push('\n');
-            if !next.starts_with(' ') {
-                out.push(' ');
-            }
+        let Some(next) = next else { break };
+        out.push('\n');
+        if !next.starts_with(' ') {
+            out.push(' ');
         }
+        rest = next;
+        i += 1;
     }
+}
+
+/// The place of the first `{}` in `text`: a byte scan, where `str::find` sets up a two-way searcher for each message.
+fn find_braces(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(at) = bytes[from..].iter().position(|&b| b == b'{') {
+        let at = from + at;
+        if bytes.get(at + 1) == Some(&b'}') {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
 }
 
 const INDENTS: [&str; 5] = ["", "  ", "    ", "      ", "        "];
@@ -1875,6 +1898,30 @@ mod tests {
 
     fn get(path: &str) -> HttpRequest {
         HttpRequest { method: "GET".into(), path: path.into(), ..HttpRequest::default() }
+    }
+
+    /// `format_log_message` splits the message at `{}` as `String.split` does: trailing empty parts dropped, a `{`
+    /// or `}` alone left in the text.
+    #[test]
+    fn log_messages_split_at_braces_as_split_does() {
+        for message in ["", "{}", "a", "a{}", "a{}{}", "{}a", "a{}b{}c{}", "a{b}c{}", "{{}", "a{}}b", "a{} b{}", "{}{}x{}{}"] {
+            let (mut want, mut got) = (String::new(), String::new());
+            let mut parts = message.trim_end_matches("{}").split("{}").enumerate().peekable();
+            while let Some((i, part)) = parts.next() {
+                want.push_str(part);
+                if i < 2 {
+                    want.push_str(&format!("<{i}>"));
+                }
+                if let Some((_, next)) = parts.peek() {
+                    want.push('\n');
+                    if !next.starts_with(' ') {
+                        want.push(' ');
+                    }
+                }
+            }
+            super::format_log_message_blocks_into(&mut got, 0, message, 2, |i, out| out.push_str(&format!("<{i}>")));
+            assert_eq!(got, want, "{message:?}");
+        }
     }
 
     /// `RegexStringMatcher`'s data-plane `would match`: the request's value read as a regex, only where
