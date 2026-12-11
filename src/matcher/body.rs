@@ -3,31 +3,11 @@
 use base64::Engine;
 use serde_json::{Map, Value};
 
+use super::compact_json::{Compact, Entries, Items, Node, View};
 use super::multimap::MultiMapMatcher;
 use super::string::StringMatcher;
 use crate::canonical;
 use crate::request::{self, HttpRequest};
-
-/// A copy of `v` with every object and array in a block of its exact size. A tree parsed from text, or cloned from one,
-/// has each object's room for four entries (about 310 bytes for one), which a matcher that keeps the tree for its whole
-/// life should not carry: the `json` benchmark row's body `{"order":{"id":"e1"}}` held two such objects per expectation.
-fn tight(v: &Value) -> Value {
-    match v {
-        Value::Object(o) => {
-            let mut copy = Map::with_capacity(o.len());
-            for (k, v) in o {
-                copy.insert(k.clone(), tight(v));
-            }
-            Value::Object(copy)
-        }
-        Value::Array(a) => {
-            let mut items = Vec::with_capacity(a.len());
-            items.extend(a.iter().map(tight));
-            Value::Array(items)
-        }
-        other => other.clone(),
-    }
-}
 
 #[derive(Debug)]
 enum Kind {
@@ -37,7 +17,7 @@ enum Kind {
     /// `written`: the expectation's JSON as a string, which `JsonStringMatcher` quotes as written; a
     /// JSON value is quoted pretty-printed.
     /// `numeric`: `matchNumbersAsStrings`, which `JsonStringMatcher` turns into JSONUnit's `withTolerance(ZERO)`.
-    Json { expected: Value, strict: bool, written: Option<String>, numeric: bool },
+    Json { expected: Compact, strict: bool, written: Option<String>, numeric: bool },
     /// With its `parameterStyles`, applied to a form body before it is validated, and the schema as differences
     /// quote it.
     JsonSchema(Option<Box<jsonschema::Validator>>, Vec<(String, String)>, Value),
@@ -116,14 +96,14 @@ impl BodyMatcher {
         let positive = |kind| BodyMatcher { kind, not: false, optional: false, exact_case };
         let o = match v {
             Value::String(s) => return positive(Kind::String(s.clone())),
-            Value::Array(_) => return positive(Kind::Json { expected: tight(v), strict: false, written: None, numeric: false }),
+            Value::Array(_) => return positive(Kind::Json { expected: Compact::new(v), strict: false, written: None, numeric: false }),
             Value::Object(o) => o,
             // A bare scalar JSON body; one given as a string is a number holding its text (`canonical::body`).
-            Value::Number(_) | Value::Bool(_) => return positive(Kind::Json { expected: json_scalar(v), strict: false, written: None, numeric: false }),
+            Value::Number(_) | Value::Bool(_) => return positive(Kind::Json { expected: Compact::new(&json_scalar(v)), strict: false, written: None, numeric: false }),
             _ => return positive(Kind::Unsupported),
         };
         let Some(kind) = canonical::body_type(o) else {
-            return positive(Kind::Json { expected: tight(v), strict: false, written: None, numeric: false });
+            return positive(Kind::Json { expected: Compact::new(v), strict: false, written: None, numeric: false });
         };
         let not = o.get("not").and_then(Value::as_bool).unwrap_or(false);
         let text = |key: &str| canonical::field(o, key).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -132,7 +112,7 @@ impl BodyMatcher {
             "STRING" => Kind::String(text("string")),
             "REGEX" => Kind::Regex(StringMatcher::fixed_value(&text("regex"))),
             "JSON" => Kind::Json {
-                expected: tight(&json_scalar(&canonical::json_payload(canonical::field(o, "json").unwrap_or(&Value::Null)))),
+                expected: Compact::new(&json_scalar(&canonical::json_payload(canonical::field(o, "json").unwrap_or(&Value::Null)))),
                 strict: o.get("matchType").and_then(Value::as_str) == Some("STRICT"),
                 written: None,
                 numeric: o.get("matchNumbersAsStrings").and_then(Value::as_bool).unwrap_or(false),
@@ -385,7 +365,7 @@ impl BodyMatcher {
                 })
             }
             // `JsonStringMatcher` given no body fails on the body itself (`matched.equals`) before comparing.
-            Kind::Json { expected, written, .. } if request.body.is_empty() => super::Difference::Text(json_exception(&json_text(expected, written), None)),
+            Kind::Json { expected, written, .. } if request.body.is_empty() => super::Difference::Text(json_exception(&json_text(expected.root(), written), None)),
             // `BodyMatching.bodyMatches` hands it the body `convertToJson` makes (an XML or form body as JSON).
             Kind::Json { expected, strict, written, numeric } => super::Difference::Text(match json_compared(expected, *strict, written, *numeric, request) {
                 Ok(mut texts) => texts.swap_remove(0),
@@ -590,7 +570,7 @@ impl BodyMatcher {
             // The body `convertToJson` makes: an XML or form body as JSON, an XML one that does not parse as received.
             let found = json_matched(request, &[]).unwrap_or_else(|| request.body_str().into_owned());
             let found = (!request.body.is_empty()).then_some(&*found);
-            let expected = json_text(expected, written);
+            let expected = json_text(expected.root(), written);
             return vec![
                 json_exception(&expected, found),
                 super::format_log_message(1, "json match failed expected:{}found:{}", &[&expected, found.unwrap_or("null")]),
@@ -757,8 +737,8 @@ impl BodyMatcher {
                 // an array that matched may still have read an infinite number, which a body seldom holds
                 body.value.as_ref().is_some_and(|actual| {
                     with_numeric_tolerance(*numeric, || {
-                        json_matches(expected, actual, *strict)
-                            && (*strict || !holds_array(expected) || !body.holds_infinite() || json_unit_similar(expected, actual, false).unwrap_or(false))
+                        json_matches(expected.root(), actual, *strict)
+                            && (*strict || !expected.root().holds_array() || !body.holds_infinite() || json_unit_similar(expected.root(), actual, false).unwrap_or(false))
                     })
                 })
             }
@@ -843,9 +823,9 @@ fn json_exception(expected: &str, found: Option<&str>) -> String {
 /// What `JsonStringMatcher` records for a body it compared with `expected`: `json match failed`, with JSONUnit's
 /// differences; first the exception when the comparison read an infinite number ([`Infinite`]). `Err` with the
 /// exception's text for a body it could not read. The body is not empty.
-fn json_compared(expected: &Value, strict: bool, written: &Option<String>, numeric: bool, request: &HttpRequest) -> Result<Vec<String>, String> {
+fn json_compared(expected: &Compact, strict: bool, written: &Option<String>, numeric: bool, request: &HttpRequest) -> Result<Vec<String>, String> {
     let found = json_matched(request, &[]).unwrap_or_else(|| request.body_str().into_owned());
-    let expected_text = json_text(expected, written);
+    let expected_text = json_text(expected.root(), written);
     // The body as received, read (leniently, as `JsonStringMatcher` reads it) when it was matched; an XML or form body
     // as the JSON `convertToJson` printed.
     let parsed = json_body_once(request);
@@ -861,7 +841,7 @@ fn json_compared(expected: &Value, strict: bool, written: &Option<String>, numer
             Err(_) => return Err(json_exception(&expected_text, Some(&found))),
         },
     };
-    let (differences, read) = with_numeric_tolerance(numeric, || json_unit_differences(expected, actual, strict));
+    let (differences, read) = with_numeric_tolerance(numeric, || json_unit_differences(expected.root(), actual, strict));
     let mut texts = Vec::with_capacity(2);
     if read.is_err() {
         texts.push(super::format_log_message(
@@ -890,8 +870,8 @@ fn json_scalar(v: &Value) -> Value {
 
 /// `JsonStringMatcher.matcher` as its differences quote it: the expectation's JSON as written when it was a string,
 /// pretty-printed when it was a JSON value.
-fn json_text(expected: &Value, written: &Option<String>) -> String {
-    written.clone().unwrap_or_else(|| crate::json::pretty(expected))
+fn json_text(expected: Node, written: &Option<String>) -> String {
+    written.clone().unwrap_or_else(|| crate::json::pretty(&expected.to_value()))
 }
 
 /// `JsonSchemaBodyDecoder.convertToJson` as the text JSON matchers quote: an XML body as the pretty JSON of its
@@ -2372,7 +2352,7 @@ const PLACEHOLDER: &str = "${json-unit.";
 /// turn; arrays element by element (`STRICT`) or through `ComparisonMatrix` (ignoring order). A missing element has
 /// no actual path, so it reads `missing element at "null"`. With `Err` when the comparison read an infinite number
 /// ([`Infinite`]), the differences heard before it.
-fn json_unit_differences(expected: &Value, actual: &Value, strict: bool) -> (Vec<String>, Result<(), Infinite>) {
+fn json_unit_differences(expected: Node, actual: &Value, strict: bool) -> (Vec<String>, Result<(), Infinite>) {
     let mut out = Vec::new();
     let read = json_unit_compare(expected, actual, "", strict, &mut out);
     (out, read)
@@ -2392,15 +2372,6 @@ const INFINITE_EXCEPTION: &str = "java.lang.NumberFormatException: Infinite or N
 /// fraction of over 300 characters can overflow, so no other is parsed.
 fn infinite(text: &str) -> bool {
     (text.contains(['e', 'E']) || (text.len() > 300 && text.contains('.'))) && text.parse::<f64>().is_ok_and(f64::is_infinite)
-}
-
-/// Whether `v` is or holds an array.
-fn holds_array(v: &Value) -> bool {
-    match v {
-        Value::Array(_) => true,
-        Value::Object(o) => o.values().any(holds_array),
-        _ => false,
-    }
 }
 
 /// Whether a number anywhere in `v` is [`infinite`].
@@ -2452,49 +2423,61 @@ fn json_unit_extra(out: &mut Vec<String>, path: &str, actual: &Value) -> Result<
     Ok(())
 }
 
-fn json_unit_different(out: &mut Vec<String>, path: &str, expected: &Value, actual: &Value) -> Result<(), Infinite> {
-    let expected = json_unit_quoted(expected)?;
+fn json_unit_different(out: &mut Vec<String>, path: &str, expected: Node, actual: &Value) -> Result<(), Infinite> {
+    let expected = json_unit_quoted(&expected.to_value())?;
     out.push(format!("wrong value at \"{path}\", expected: {expected} but was: {}", json_unit_quoted(actual)?));
     Ok(())
 }
 
 /// The object keys `Diff.compareObjectNodes` reports missing: an expected key absent from the actual object, unless
 /// its value is `${json-unit.ignore-element}` or `${json-unit.missing-or-null}`.
-fn json_unit_missing_keys<'a>(e: &'a Map<String, Value>, a: &Map<String, Value>) -> impl Iterator<Item = &'a String> {
-    let skipped = |v: &Value| matches!(v.as_str(), Some("${json-unit.ignore-element}" | "${json-unit.missing-or-null}"));
-    e.iter().filter(move |(k, v)| !a.contains_key(*k) && !skipped(v)).map(|(k, _)| k)
+fn json_unit_missing_keys<'a>(e: Entries<'a>, a: &Map<String, Value>) -> impl Iterator<Item = &'a str> {
+    let skipped = |v: Node| matches!(v.as_str(), Some("${json-unit.ignore-element}" | "${json-unit.missing-or-null}"));
+    e.iter().filter(move |(k, v)| !a.contains_key(*k) && !skipped(*v)).map(|(k, _)| k)
+}
+
+/// The expected object's entries whose key the actual object holds, in key order.
+fn json_unit_common<'a>(e: Entries<'a>, a: &Map<String, Value>) -> Vec<(&'a str, Node<'a>)> {
+    let mut common: Vec<(&str, Node)> = e.iter().filter(|(k, _)| a.contains_key(*k)).collect();
+    common.sort_by_key(|(k, _)| *k);
+    common
+}
+
+/// The actual object's keys the expected object lacks. A scan for few keys, a set for many.
+fn json_unit_extra_keys<'a>(e: Entries<'_>, a: &'a Map<String, Value>) -> Vec<&'a String> {
+    if e.len() <= 16 {
+        return a.keys().filter(|k| !e.contains_key(k)).collect();
+    }
+    let keys: std::collections::HashSet<&str> = e.iter().map(|(k, _)| k).collect();
+    a.keys().filter(|k| !keys.contains(k.as_str())).collect()
 }
 
 /// `Diff.compareNodes`, reporting only what the difference listener hears.
-fn json_unit_compare(expected: &Value, actual: &Value, path: &str, strict: bool, out: &mut Vec<String>) -> Result<(), Infinite> {
-    if let Value::String(s) = expected && let Some(placeholder) = s.strip_prefix(PLACEHOLDER) {
+fn json_unit_compare(expected: Node, actual: &Value, path: &str, strict: bool, out: &mut Vec<String>) -> Result<(), Infinite> {
+    let view = expected.view();
+    if let View::String(s) = view && let Some(placeholder) = s.strip_prefix(PLACEHOLDER) {
         let ok = if placeholder == "missing-or-null}" { actual.is_null() } else { placeholder_matches(placeholder, actual) };
         return if ok { Ok(()) } else { json_unit_different(out, path, expected, actual) };
     }
-    if std::mem::discriminant(expected) != std::mem::discriminant(actual) {
-        return json_unit_different(out, path, expected, actual);
-    }
-    match (expected, actual) {
-        (Value::Object(e), Value::Object(a)) => {
-            let mut missing: Vec<&String> = json_unit_missing_keys(e, a).collect();
+    match (view, actual) {
+        (View::Object(e), Value::Object(a)) => {
+            let mut missing: Vec<&str> = json_unit_missing_keys(e, a).collect();
             missing.sort();
             missing.iter().for_each(|_| json_unit_missing(out));
-            let mut extra: Vec<&String> = if strict { a.keys().filter(|k| !e.contains_key(*k)).collect() } else { Vec::new() };
+            let mut extra: Vec<&String> = if strict { json_unit_extra_keys(e, a) } else { Vec::new() };
             extra.sort();
             for k in &extra {
                 json_unit_extra(out, &json_unit_field(path, k), &a[*k])?;
             }
             // `Diff.normalize` quotes both objects whole in the keys' difference
-            if (!missing.is_empty() || !extra.is_empty()) && (holds_infinite(expected) || holds_infinite(actual)) {
+            if (!missing.is_empty() || !extra.is_empty()) && (expected.any_number(infinite) || holds_infinite(actual)) {
                 return Err(Infinite);
             }
-            let mut common: Vec<&String> = e.keys().filter(|k| a.contains_key(*k)).collect();
-            common.sort();
-            for k in common {
-                json_unit_compare(&e[k], &a[k], &json_unit_field(path, k), strict, out)?;
+            for (k, ev) in json_unit_common(e, a) {
+                json_unit_compare(ev, &a[k], &json_unit_field(path, k), strict, out)?;
             }
         }
-        (Value::Array(e), Value::Array(a)) if strict => {
+        (View::Array(e), Value::Array(a)) if strict => {
             (a.len()..e.len()).for_each(|_| json_unit_missing(out));
             for (i, v) in a.iter().enumerate().skip(e.len()) {
                 json_unit_extra(out, &format!("{path}[{i}]"), v)?;
@@ -2503,28 +2486,27 @@ fn json_unit_compare(expected: &Value, actual: &Value, path: &str, strict: bool,
                 json_unit_compare(ev, av, &format!("{path}[{i}]"), strict, out)?;
             }
         }
-        (Value::Array(e), Value::Array(a)) => {
+        (View::Array(e), Value::Array(a)) => {
             let matrix = ComparisonMatrix::new(e, a)?.compare();
             let (missing, extra) = (matrix.missing(), matrix.extra);
             if e.len() == a.len() && missing.len() == 1 && extra.len() == 1 {
-                json_unit_compare(&e[missing[0]], &a[extra[0]], &format!("{path}[{}]", extra[0]), strict, out)?;
+                json_unit_compare(e.get(missing[0]), &a[extra[0]], &format!("{path}[{}]", extra[0]), strict, out)?;
             } else {
                 missing.iter().for_each(|_| json_unit_missing(out));
             }
         }
-        (Value::Number(e), Value::Number(a)) => {
-            if infinite(a.as_str()) || infinite(e.as_str()) {
+        (View::Number(e), Value::Number(a)) => {
+            if infinite(a.as_str()) || infinite(e) {
                 return Err(Infinite);
             }
-            if !numbers_match(e.as_str(), a.as_str()) {
+            if !numbers_match(e, a.as_str()) {
                 json_unit_different(out, path, expected, actual)?;
             }
         }
-        _ => {
-            if expected != actual {
-                json_unit_different(out, path, expected, actual)?;
-            }
-        }
+        (View::Null, Value::Null) => {}
+        (View::Bool(e), Value::Bool(a)) if e == *a => {}
+        (View::String(e), Value::String(a)) if e == a => {}
+        _ => json_unit_different(out, path, expected, actual)?,
     }
     Ok(())
 }
@@ -2532,26 +2514,25 @@ fn json_unit_compare(expected: &Value, actual: &Value, path: &str, strict: bool,
 /// JSONUnit's `Diff.similar` under `FAIL_FAST` with a listener that reads nothing, as `ComparisonMatrix` pairs array
 /// elements: it stops at the first difference, so it reads an infinite number only where it compares one, or quotes
 /// an object holding one for a keys' difference, before. [`json_matches`] for values holding none.
-fn json_unit_similar(expected: &Value, actual: &Value, strict: bool) -> Result<bool, Infinite> {
-    if (!holds_infinite(expected) && !holds_infinite(actual)) || matches!(expected, Value::String(s) if s.starts_with(PLACEHOLDER)) {
+fn json_unit_similar(expected: Node, actual: &Value, strict: bool) -> Result<bool, Infinite> {
+    let view = expected.view();
+    if (!expected.any_number(infinite) && !holds_infinite(actual)) || matches!(view, View::String(s) if s.starts_with(PLACEHOLDER)) {
         return Ok(json_matches(expected, actual, strict));
     }
-    match (expected, actual) {
-        (Value::Object(e), Value::Object(a)) => {
+    match (view, actual) {
+        (View::Object(e), Value::Object(a)) => {
             // the keys' difference quotes both objects, and one holds an infinite number
             if json_unit_missing_keys(e, a).next().is_some() || (strict && a.keys().any(|k| !e.contains_key(k))) {
                 return Err(Infinite);
             }
-            let mut common: Vec<&String> = e.keys().filter(|k| a.contains_key(*k)).collect();
-            common.sort();
-            for k in common {
-                if !json_unit_similar(&e[k], &a[k], strict)? {
+            for (k, ev) in json_unit_common(e, a) {
+                if !json_unit_similar(ev, &a[k], strict)? {
                     return Ok(false);
                 }
             }
             Ok(true)
         }
-        (Value::Array(e), Value::Array(a)) if strict => {
+        (View::Array(e), Value::Array(a)) if strict => {
             if e.len() != a.len() {
                 return Ok(false);
             }
@@ -2562,9 +2543,9 @@ fn json_unit_similar(expected: &Value, actual: &Value, strict: bool) -> Result<b
             }
             Ok(true)
         }
-        (Value::Array(e), Value::Array(a)) => Ok(e.len() <= a.len() && ComparisonMatrix::new(e, a)?.compare().missing().is_empty()),
+        (View::Array(e), Value::Array(a)) => Ok(e.len() <= a.len() && ComparisonMatrix::new(e, a)?.compare().missing().is_empty()),
         // one of the two is infinite
-        (Value::Number(_), Value::Number(_)) => Err(Infinite),
+        (View::Number(_), Value::Number(_)) => Err(Infinite),
         _ => Ok(false),
     }
 }
@@ -2584,7 +2565,7 @@ struct ComparisonMatrix {
 
 impl ComparisonMatrix {
     /// Every actual element compared with every expected one (`generateEqualElements`) before any is paired.
-    fn new(expected: &[Value], actual: &[Value]) -> Result<ComparisonMatrix, Infinite> {
+    fn new(expected: Items, actual: &[Value]) -> Result<ComparisonMatrix, Infinite> {
         let mut equal = Vec::with_capacity(actual.len());
         for a in actual {
             let mut equal_to = Vec::new();
@@ -2666,21 +2647,22 @@ impl ComparisonMatrix {
     }
 }
 
-fn json_matches(expected: &Value, actual: &Value, strict: bool) -> bool {
-    if let Value::String(s) = expected && let Some(placeholder) = s.strip_prefix(PLACEHOLDER) {
-        return placeholder_matches(placeholder, actual);
-    }
-    match (expected, actual) {
-        (Value::Object(e), Value::Object(a)) => object_matches(e, a, strict),
-        (Value::Array(e), Value::Array(a)) => {
+fn json_matches(expected: Node, actual: &Value, strict: bool) -> bool {
+    match (expected.view(), actual) {
+        (View::String(s), _) if s.starts_with(PLACEHOLDER) => placeholder_matches(&s[PLACEHOLDER.len()..], actual),
+        (View::Object(e), Value::Object(a)) => object_matches(e, a, strict),
+        (View::Array(e), Value::Array(a)) => {
             if strict {
                 e.len() == a.len() && e.iter().zip(a).all(|(e, a)| json_matches(e, a, true))
             } else {
                 array_contains_all(e, a)
             }
         }
-        (Value::Number(e), Value::Number(a)) => numbers_match(e.as_str(), a.as_str()),
-        _ => expected == actual,
+        (View::Number(e), Value::Number(a)) => numbers_match(e, a.as_str()),
+        (View::Null, Value::Null) => true,
+        (View::Bool(e), Value::Bool(a)) => e == *a,
+        (View::String(e), Value::String(a)) => e == a,
+        _ => false,
     }
 }
 
@@ -2752,7 +2734,7 @@ fn numbers_match(expected: &str, actual: &str) -> bool {
     }
 }
 
-fn object_matches(e: &Map<String, Value>, a: &Map<String, Value>, strict: bool) -> bool {
+fn object_matches(e: Entries, a: &Map<String, Value>, strict: bool) -> bool {
     if strict && e.len() != a.len() {
         return false;
     }
@@ -2763,14 +2745,14 @@ fn object_matches(e: &Map<String, Value>, a: &Map<String, Value>, strict: bool) 
 }
 
 /// Each expected item must match a distinct actual item, in any order.
-fn array_contains_all(expected: &[Value], actual: &[Value]) -> bool {
+fn array_contains_all(expected: Items, actual: &[Value]) -> bool {
     let mut used = vec![false; actual.len()];
-    fn assign(i: usize, expected: &[Value], actual: &[Value], used: &mut [bool]) -> bool {
+    fn assign(i: usize, expected: Items, actual: &[Value], used: &mut [bool]) -> bool {
         if i == expected.len() {
             return true;
         }
         for j in 0..actual.len() {
-            if !used[j] && json_matches(&expected[i], &actual[j], false) {
+            if !used[j] && json_matches(expected.get(i), &actual[j], false) {
                 used[j] = true;
                 if assign(i + 1, expected, actual, used) {
                     return true;
