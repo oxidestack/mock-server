@@ -175,7 +175,7 @@ histogram_quantile(0.95, rate(mock_server_request_duration_by_method_seconds_buc
 rate(mock_server_slow_requests_total[5m])
 ```
 
-[Observabilidad](../../../guide/observability.md) enumera todas las métricas y cómo recogerlas.
+[Observabilidad](observability.md) enumera todas las métricas y cómo recogerlas.
 
 ## En Kubernetes
 

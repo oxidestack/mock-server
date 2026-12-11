@@ -311,8 +311,8 @@ curl -i http://localhost:1080/inventory/7
 | Server clock | 服务器的模拟所看到的时间：**立即冻结**，冻结时按若干毫秒到小时 **拨快**，**恢复实时** | [时钟控制](clock-control.md) |
 | Explain unmatched requests | 最近没有任何期望应答的请求，附有最接近的期望和可应用的修复 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
 | Matcher playground | 在示例请求上试用请求匹配器：把匹配器写成 JSON，或 **取自某个模拟**，以及 **根据匹配器填写示例** | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
-| Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](../../../guide/openapi.md)、[GraphQL](../../../guide/graphql.md) |
-| Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](../../../guide/pact.md) |
+| Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](openapi.md)、[GraphQL](../../../guide/graphql.md) |
+| Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](pact.md) |
 | AsyncAPI | 代理模拟的 **状态**，**加载规范**，从规范的通道生成 **HTTP 模拟**，**验证消息** 在通道上消费的消息 | [AsyncAPI](asyncapi.md) |
 | 模拟 OIDC provider、模拟 SAML provider、模拟 SCIM provider | 三者共用一个对话框：身份提供者的端点及其路径和令牌，故意破坏它的 **故障** 部分（过期或被篡改的令牌和断言、错误的签发者或受众），以及 **创建提供方** | [OAuth 2](oauth2.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md) |
 | CRUD resource | 基础路径上的一个 REST 集合，保存发给它的内容，带初始条目以及计数或 UUID 形式的 id | [CRUD 数据存储](crud-data-store.md) |
@@ -512,7 +512,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 ### 指标
 
 显示服务器的指标，需要 `metricsEnabled` 开启；未开启时，视图会这样说明，指出该属性及其环境变量，**开启指标** 会将其开启，直到服务器重启
-（[可观测性](../../../guide/observability.md)）。该视图每隔几秒读取一次，并显示：
+（[可观测性](observability.md)）。该视图每隔几秒读取一次，并显示：
 
 - **已接收请求**、**已匹配**、**未匹配**、**已转发** 和 **吞吐量**，以及从请求耗时直方图估算出的延迟 **p50**、**p95** 和 **p99**。
   两张图，**每次读取间的请求数** 和 **p95 延迟**，在有两次读数后出现。

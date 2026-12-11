@@ -162,7 +162,7 @@ histogram_quantile(0.95, rate(mock_server_request_duration_by_method_seconds_buc
 rate(mock_server_slow_requests_total[5m])
 ```
 
-[可观测性](../../../guide/observability.md) 列出了全部指标以及如何抓取它们。
+[可观测性](observability.md) 列出了全部指标以及如何抓取它们。
 
 ## 在 Kubernetes 中
 

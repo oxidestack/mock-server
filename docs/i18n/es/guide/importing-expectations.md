@@ -208,7 +208,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 | `type`, `number`, `integer`, `decimal`, `boolean` | cualquier valor que no esté vacío |
 | cualquier otra, o ninguna | con el ejemplo del contrato, exactamente |
 
-`PUT /mockserver/pact/import` solo acepta Pact; `PUT /mockserver/import?format=pact` hace lo mismo. La llamada de los clientes es `pactImport(json)` en Java y JavaScript, `pact_import(json)` en Python. Lo inverso, un contrato hecho a partir de expectativas, está en [Pact](../../../guide/pact.md).
+`PUT /mockserver/pact/import` solo acepta Pact; `PUT /mockserver/import?format=pact` hace lo mismo. La llamada de los clientes es `pactImport(json)` en Java y JavaScript, `pact_import(json)` en Python. Lo inverso, un contrato hecho a partir de expectativas, está en [Pact](pact.md).
 
 ## Migrar una suite desde WireMock, Mountebank o Mockoon
 
@@ -363,5 +363,5 @@ El enmascarado se aplica a todos los formatos, incluidas las grabaciones.
 | --- | --- |
 | cargar las expectativas importadas en cada arranque | [Inicializar expectativas](initializing-expectations.md), con la respuesta de `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` guardada en un archivo |
 | grabar en su lugar el tráfico de un servicio real a través del servidor | [Grabar y reproducir](../../../guide/record-and-replay.md) |
-| crear expectativas a partir de una especificación OpenAPI | [OpenAPI](../../../guide/openapi.md) |
+| crear expectativas a partir de una especificación OpenAPI | [OpenAPI](openapi.md) |
 | migrar una suite de pruebas, no solo sus stubs | [Migrar desde MockServer](migrating.md) |

@@ -11,7 +11,7 @@ mock-server 不仅能应对负载，也能发送负载。**负载场景**指明�
 
 | 页面 | 回答的问题 |
 | --- | --- |
-| [性能](../../../guide/performance.md) | 一个实例作为模拟服务能**承受**多大流量？ |
+| [性能](performance.md) | 一个实例作为模拟服务能**承受**多大流量？ |
 | 负载注入（本页） | 如何从服务器**发送**负载？ |
 | [负载注入性能](load-injection-performance.md) | 服务器能**发送**多大负载，如何扩展？ |
 
@@ -681,7 +681,7 @@ curl -s -X PUT http://localhost:1080/mockserver/verifySLO -d '{
 ### 由 OpenAPI 规范生成
 
 `PUT /mockserver/loadScenario/generateFromOpenAPI` 为规范的每个操作生成一个步骤；对带请求体的操作，附带示例请求体及其 `Content-Type`，
-与 [OpenAPI 与 WSDL](../../../guide/openapi.md) 据此生成期望的方式相同。
+与 [OpenAPI 与 WSDL](openapi.md) 据此生成期望的方式相同。
 
 | 字段 | 必填 | 含义 |
 | --- | --- | --- |
@@ -775,7 +775,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/generateFromRecordi
 | Prometheus | `metricsEnabled=true` | `GET /mockserver/metrics`，指标关闭时返回 `404` |
 | OpenTelemetry | `otelEndpoint`（收集器，`http://collector:4318`）和 `otelMetricsEnabled=true` | 每隔 `otelMetricsExportIntervalSeconds`（默认 60）推送到任意 OTLP 后端 |
 
-把它们与服务自己的指标并排绘图，这样就能分辨延迟或错误的尖峰来自压测器还是服务。两个通道的配置见[可观测性](../../../guide/observability.md)。
+把它们与服务自己的指标并排绘图，这样就能分辨延迟或错误的尖峰来自压测器还是服务。两个通道的配置见[可观测性](observability.md)。
 
 ```bash
 curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_requests_total'

@@ -289,8 +289,8 @@ jq -n --rawfile spec orders.yaml \
   | curl -i -X PUT http://localhost:1080/mockserver/verify --data-binary @-
 ```
 
-Sin `operationId`, el matcher acepta una petición de cualquier operación. [Crear expectativas](request-matchers.md)
-tiene el matcher en cada cliente, y [Verificación](verification.md) las verificaciones.
+Sin `operationId`, el matcher acepta una petición de cualquier operación. [Crear expectativas](../../../guide/request-matchers.md)
+tiene el matcher en cada cliente, y [Verificación](../../../guide/verification.md) las verificaciones.
 
 ## Probar un servicio en ejecución contra la especificación
 
@@ -472,7 +472,7 @@ Para cargar especificaciones al arrancar y recargarlas cuando cambian, vea
 
 | Para | Lea |
 | --- | --- |
-| coincidir peticiones por operación en cada cliente | [Crear expectativas](request-matchers.md) |
-| verificar las peticiones que envió su código | [Verificación](verification.md) |
+| coincidir peticiones por operación en cada cliente | [Crear expectativas](../../../guide/request-matchers.md) |
+| verificar las peticiones que envió su código | [Verificación](../../../guide/verification.md) |
 | validar tráfico por proxy contra una especificación | [Pruebas de contrato](contract-testing.md) |
 | crear expectativas a partir de archivos HAR, Postman o Pact | [Importar expectativas](importing-expectations.md) |

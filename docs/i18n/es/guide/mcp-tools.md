@@ -198,7 +198,7 @@ Crea una expectativa que reenvía a otro host las peticiones cuya ruta coincide,
 
 ### create_expectation_from_openapi
 
-Crea una expectativa para cada operación de un contrato OpenAPI, respondiendo con su respuesta de ejemplo ([OpenAPI y WSDL](../../../guide/openapi.md)).
+Crea una expectativa para cada operación de un contrato OpenAPI, respondiendo con su respuesta de ejemplo ([OpenAPI y WSDL](openapi.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |

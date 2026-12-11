@@ -377,7 +377,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - все записанные запросы, ответы и записи журнала;
 - [CRUD-ресурсы](crud-data-store.md) и [файловое хранилище](../../../guide/file-storage.md);
 - то, что control plane настроил для других протоколов и инструментов: мокированные провайдеры идентификации
-  ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), [правила WebAssembly](../../../guide/wasm-rules.md), эксперименты
+  ([OIDC](oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), [правила WebAssembly](../../../guide/wasm-rules.md), эксперименты
   [chaos](chaos-testing.md) и запуски [нагрузки](load-injection.md), [точки останова](interactive-breakpoints.md),
   отчёты о [дрейфе](../../../guide/drift-detection.md), счётчики ограничения частоты и метрики.
 

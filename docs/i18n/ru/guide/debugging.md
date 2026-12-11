@@ -496,7 +496,7 @@ curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_E
 
 При включённом [`metricsEnabled`](configuration.md) сервер считает запросы, совпадения, действия и WebSocket-соединения.
 `PUT /mockserver/retrieve?type=METRICS` возвращает счётчики одним JSON-объектом (`{}`, пока метрики выключены), а
-`GET /mockserver/metrics` — полный набор рядов Prometheus ([Наблюдаемость](../../../guide/observability.md)).
+`GET /mockserver/metrics` — полный набор рядов Prometheus ([Наблюдаемость](observability.md)).
 
 <!-- tabs -->
 

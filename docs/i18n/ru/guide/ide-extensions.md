@@ -86,7 +86,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTAT
 ```
 
 *Generate Expectations From OpenAPI Spec* создаёт ожидания из файла спецификации и загружает их за один шаг
-([OpenAPI и WSDL](../../../guide/openapi.md)).
+([OpenAPI и WSDL](openapi.md)).
 
 ## Сбрасывайте сервер между запусками
 

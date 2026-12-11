@@ -999,7 +999,7 @@ sum(mock_server_active_service_chaos) > 0
 mock_server_chaos_auto_halt_total > 0
 ```
 
-- Con la exportación de métricas OTLP activada ([Observabilidad](../../../guide/observability.md)), el gauge se exporta para todos los
+- Con la exportación de métricas OTLP activada ([Observabilidad](observability.md)), el gauge se exporta para todos los
   tipos de fallo y el counter para `drop`, `error` y `latency`.
 - El caos TCP y el caos gRPC no se cuentan.
 - La vista Metrics del panel tiene una sección *HTTP Chaos Faults*, con una cifra por tipo de fallo y gráficos del counter

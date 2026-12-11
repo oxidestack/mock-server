@@ -117,7 +117,7 @@ QUIC 始终是加密的。HTTP/3 监听器使用 HTTPS 监听器的证书和密�
 - 服务器作为[代理](../../../guide/proxy.md)运行时转发未匹配的请求；
 - [gRPC](grpc.md) 的一元、服务端流和双向流调用，`grpc-status` 在 trailer 中；
 - 基于 Streamable HTTP 的 [MCP](mcp-setup.md)，认证和 CORS 规则与 TCP 上相同；
-- W3C 追踪上下文：读取 `traceparent` 和 `tracestate` 以确定 span 的父级；`otelPropagateTraceContext` 把它们复制到响应中，`otelGenerateTraceId` 为没有该头的请求创建一个，与 TCP 上相同（[可观测性](../../../guide/observability.md)）。
+- W3C 追踪上下文：读取 `traceparent` 和 `tracestate` 以确定 span 的父级；`otelPropagateTraceContext` 把它们复制到响应中，`otelGenerateTraceId` 为没有该头的请求创建一个，与 TCP 上相同（[可观测性](observability.md)）。
 
 不能用的：
 

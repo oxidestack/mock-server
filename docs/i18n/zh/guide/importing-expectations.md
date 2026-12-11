@@ -208,7 +208,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 | `type`、`number`、`integer`、`decimal`、`boolean` | 任何非空的值 |
 | 其他任何规则，或没有规则 | 契约中的示例，须完全一致 |
 
-`PUT /mockserver/pact/import` 只接受 Pact；`PUT /mockserver/import?format=pact` 效果相同。客户端的调用是 Java 和 JavaScript 中的 `pactImport(json)`，以及 Python 中的 `pact_import(json)`。反向的操作，即由期望生成契约，见 [Pact](../../../guide/pact.md)。
+`PUT /mockserver/pact/import` 只接受 Pact；`PUT /mockserver/import?format=pact` 效果相同。客户端的调用是 Java 和 JavaScript 中的 `pactImport(json)`，以及 Python 中的 `pact_import(json)`。反向的操作，即由期望生成契约，见 [Pact](pact.md)。
 
 ## 从 WireMock、Mountebank 或 Mockoon 迁移测试集
 
@@ -363,5 +363,5 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | --- | --- |
 | 在每次启动时加载导入的期望 | [初始化期望](initializing-expectations.md)，把 `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` 的应答保存到文件 |
 | 改为通过服务器记录真实服务的流量 | [记录与重放](../../../guide/record-and-replay.md) |
-| 从 OpenAPI 规范创建期望 | [OpenAPI](../../../guide/openapi.md) |
+| 从 OpenAPI 规范创建期望 | [OpenAPI](openapi.md) |
 | 迁移整个测试集，而不仅是它的桩 | [从 MockServer 迁移](migrating.md) |

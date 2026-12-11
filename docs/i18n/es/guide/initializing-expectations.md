@@ -109,7 +109,7 @@ curl -s http://localhost:1080/orders/1001
 }
 ```
 
-Ambos ajustes pueden usarse a la vez: primero se cargan los archivos JSON y luego las especificaciones. [OpenAPI](../../../guide/openapi.md) explica cómo las operaciones se convierten en expectativas y cómo elegir la respuesta.
+Ambos ajustes pueden usarse a la vez: primero se cargan los archivos JSON y luego las especificaciones. [OpenAPI](openapi.md) explica cómo las operaciones se convierten en expectativas y cómo elegir la respuesta.
 
 ## Recargar los archivos cuando cambian
 

@@ -52,7 +52,7 @@ cada suite un [espacio de nombres](configuration.md) ([Ejecutar pruebas en paral
 | | |
 | --- | --- |
 | Disponibilidad | un punto único de fallo: mientras se reinicia, todos los equipos esperan |
-| Escala | un servidor soporta una tasa alta de peticiones ([Rendimiento](../../../guide/performance.md)), pero solo crece con un clúster |
+| Escala | un servidor soporta una tasa alta de peticiones ([Rendimiento](performance.md)), pero solo crece con un clúster |
 | Durabilidad | las expectativas se pierden al reiniciar, salvo que estén [persistidas](#opción-3-durabilidad-solo-con-persistencia) |
 | Esfuerzo | el mínimo: un proceso, configuración por defecto |
 
@@ -260,7 +260,7 @@ curl -s http://localhost:1080/mockserver/cluster
 
 Un servidor en clúster responde `"clustered": true` con su `clusterName` y una entrada por miembro. Con las métricas
 activadas, el indicador `mock_server_cluster_members` lleva la cuenta para gráficos y alertas
-([Observabilidad](../../../guide/observability.md)).
+([Observabilidad](observability.md)).
 
 ### A qué prestar atención
 
@@ -343,5 +343,5 @@ docker run -d --rm -p 1080:1080 \
 | Los límites de `Times` son globales | sí | sí, por compare-and-set | sí |
 | Menor esfuerzo | sí | no | sí |
 
-[Kubernetes](kubernetes.md) es la referencia del chart; [Rendimiento](../../../guide/performance.md) tiene el rendimiento de un solo
+[Kubernetes](kubernetes.md) es la referencia del chart; [Rendimiento](performance.md) tiene el rendimiento de un solo
 servidor.

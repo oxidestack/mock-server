@@ -444,7 +444,7 @@ y de `/api/generate` de Ollama, y las llamadas `InvokeModel` de Bedrock reenviad
 `text_completion`. Los spans de embeddings y de rerank son `embeddings <model>` y `rerank <model>`. Las métricas de
 tokens y de coste se etiquetan por proveedor y modelo y no cambian. Una consulta, un panel o una alerta que seleccione
 por `gen_ai.operation.name == "chat"` o por un prefijo `chat`, o que elija por nombre los spans de embeddings y de
-rerank, necesita los nombres nuevos ([Observabilidad](../../../guide/observability.md)).
+rerank, necesita los nombres nuevos ([Observabilidad](observability.md)).
 
 ## Clientes
 

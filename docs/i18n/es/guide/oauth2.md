@@ -11,7 +11,7 @@ modo que tus pruebas deciden qué token se emite, qué llamadas abre y cuándo c
 
 Con las expectativas defines a mano cada token, cada claim y cada error, que es lo que necesita una prueba de los
 caminos desafortunados. Cuando el código bajo prueba obtiene un documento de discovery y comprueba las firmas de los
-tokens con un conjunto de claves, el [proveedor OpenID Connect integrado](../../../guide/oidc-provider.md) es el camino más corto: una
+tokens con un conjunto de claves, el [proveedor OpenID Connect integrado](oidc-provider.md) es el camino más corto: una
 sola llamada levanta el proveedor completo, con tokens firmados por una clave que él mismo publica.
 
 ```mermaid
@@ -593,7 +593,7 @@ añádelo al comparador.
 
 Estas expectativas no comprueban que el verificador produzca el desafío al aplicarle el hash, y `wc-id-token-1` es un
 marcador de posición, no un JWT. Cuando la aplicación valide cualquiera de los dos, usa el
-[proveedor OpenID Connect integrado](../../../guide/oidc-provider.md): comprueba la pareja PKCE y firma tokens de ID reales.
+[proveedor OpenID Connect integrado](oidc-provider.md): comprueba la pareja PKCE y firma tokens de ID reales.
 
 ## Renovar un token caducado
 
@@ -1006,7 +1006,7 @@ curl -s -X POST http://localhost:1080/token \
 curl -s http://localhost:1080/.well-known/jwks.json
 ```
 
-[Simular un proveedor OIDC / OAuth2](../../../guide/oidc-provider.md) tiene sus endpoints, sus claims, sus claves y algoritmos de firma
+[Simular un proveedor OIDC / OAuth2](oidc-provider.md) tiene sus endpoints, sus claims, sus claves y algoritmos de firma
 y los interruptores que le hacen rechazar peticiones.
 
 ## Cómo funciona la coincidencia
@@ -1048,7 +1048,7 @@ expectativa coincidente.
 
 | Para | Lee |
 | --- | --- |
-| levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](../../../guide/oidc-provider.md) |
+| levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](oidc-provider.md) |
 | comparar cualquier otra cosa de una petición | [Crear expectativas](creating-expectations.md) |
 | construir respuestas a partir de la petición | [Plantillas de respuesta](../../../guide/response-templates.md) |
 | servir el endpoint de tokens por HTTPS | [HTTPS y TLS](../../../guide/tls.md) |

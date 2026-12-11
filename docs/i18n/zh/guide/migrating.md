@@ -376,7 +376,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/asyncapi/verify" -d '{ "channel
 遵循 OpenTelemetry GenAI 约定，不是聊天补全的 span 不再一律命名为 `chat`：
 Gemini 调用是 `generate_content`；旧式、fill-in-the-middle 和 Ollama `/api/generate` 的补全，以及转发到提示词字符串模型的 Bedrock `InvokeModel` 调用，是 `text_completion`。
 嵌入和重排序的 span 是 `embeddings <model>` 和 `rerank <model>`。token 与成本指标按提供方和模型打标签，不变。
-按 `gen_ai.operation.name == "chat"` 或 `chat` 前缀选取，或按名称挑选嵌入和重排序 span 的查询、仪表盘或告警，需要改用新名称（[可观测性](../../../guide/observability.md)）。
+按 `gen_ai.operation.name == "chat"` 或 `chat` 前缀选取，或按名称挑选嵌入和重排序 span 的查询、仪表盘或告警，需要改用新名称（[可观测性](observability.md)）。
 
 ## 客户端
 

@@ -69,7 +69,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTAT
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
 ```
 
-*Generate Expectations From OpenAPI Spec* crea expectativas a partir de un archivo de especificación y las carga en un solo paso ([OpenAPI y WSDL](../../../guide/openapi.md)).
+*Generate Expectations From OpenAPI Spec* crea expectativas a partir de un archivo de especificación y las carga en un solo paso ([OpenAPI y WSDL](openapi.md)).
 
 ## Reinicia el servidor entre ejecuciones
 

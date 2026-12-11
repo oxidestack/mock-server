@@ -282,7 +282,7 @@ que el sistema de archivos raíz es de solo lectura. [TLS](../../../guide/tls.md
 | --- | --- | --- |
 | `networkPolicy` | desactivado | admite solo a los pares que nombres, y puede restringir la salida; desactivado por defecto porque el servidor reenvía adonde dicen sus expectativas |
 | `podDisruptionBudget` | activado, `maxUnavailable: 1` | limita las interrupciones voluntarias |
-| `serviceMonitor` | desactivado | un ServiceMonitor para el operador de Prometheus ([Observabilidad](../../../guide/observability.md)) |
+| `serviceMonitor` | desactivado | un ServiceMonitor para el operador de Prometheus ([Observabilidad](observability.md)) |
 | `strategy` | actualización progresiva | la estrategia de actualización del Deployment |
 | `topologySpreadConstraints` | ninguno | cómo se reparten los pods entre nodos y zonas |
 | `nameOverride`, `fullnameOverride` | ninguno | los nombres de los objetos del chart |

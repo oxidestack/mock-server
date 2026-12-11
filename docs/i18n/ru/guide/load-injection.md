@@ -13,7 +13,7 @@ mock-server умеет не только отвечать на нагрузку,
 
 | Страница | На какой вопрос отвечает |
 | --- | --- |
-| [Производительность](../../../guide/performance.md) | Какой трафик один экземпляр способен **обслужить** в роли мока? |
+| [Производительность](performance.md) | Какой трафик один экземпляр способен **обслужить** в роли мока? |
 | Нагрузочная генерация (эта страница) | Как **отправить** нагрузку с сервера? |
 | [Производительность нагрузочной генерации](load-injection-performance.md) | Сколько нагрузки сервер способен **отправить** и как это масштабируется? |
 
@@ -723,7 +723,7 @@ curl -s -X PUT http://localhost:1080/mockserver/verifySLO -d '{
 ### По спецификации OpenAPI
 
 `PUT /mockserver/loadScenario/generateFromOpenAPI` создаёт по одному шагу на каждую операцию спецификации, с примером
-тела и его `Content-Type` для операции с телом, так же как [OpenAPI и WSDL](../../../guide/openapi.md) создаёт по ней ожидания.
+тела и его `Content-Type` для операции с телом, так же как [OpenAPI и WSDL](openapi.md) создаёт по ней ожидания.
 
 | Поле | Обязательное | Смысл |
 | --- | --- | --- |
@@ -829,7 +829,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/generateFromRecordi
 | OpenTelemetry | `otelEndpoint` (коллектор, `http://collector:4318`) и `otelMetricsEnabled=true` | отправляется каждые `otelMetricsExportIntervalSeconds` (по умолчанию 60) в любой бэкенд OTLP |
 
 Стройте графики рядом с метриками самого сервиса, чтобы можно было понять, чей всплеск задержки или ошибок — генератора
-или сервиса. Оба канала настраиваются в разделе [Наблюдаемость](../../../guide/observability.md).
+или сервиса. Оба канала настраиваются в разделе [Наблюдаемость](observability.md).
 
 ```bash
 curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_requests_total'

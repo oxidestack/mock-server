@@ -9,7 +9,7 @@
 让你的测试决定签发哪个令牌、它能开启哪些调用，以及它何时过期或被拒绝。
 
 期望让你手工给出每个令牌、每个声明和每种错误，这正是测试异常路径所需要的。当被测代码要获取 discovery 文档，
-并用密钥集校验令牌签名时，[内置的 OpenID Connect 提供方](../../../guide/oidc-provider.md) 是更省事的办法：一次调用就搭起整个提供方，
+并用密钥集校验令牌签名时，[内置的 OpenID Connect 提供方](oidc-provider.md) 是更省事的办法：一次调用就搭起整个提供方，
 令牌由它所发布的密钥签名。
 
 ```mermaid
@@ -571,7 +571,7 @@ curl -i -X POST http://localhost:1080/oauth/token \
 机密客户端，即持有密钥的服务端应用，把 `client_secret` 作为又一个表单字段，或作为 Basic 凭据发送，如 [为服务获取令牌](#为服务获取令牌) 中所示；请把它加入匹配器。
 
 这些期望不检查 verifier 的哈希是否与 challenge 一致，而且 `wc-id-token-1` 只是占位符，不是 JWT。
-当应用要校验其中任何一项时，请使用 [内置的 OpenID Connect 提供方](../../../guide/oidc-provider.md)：它会检查 PKCE 这一对值，并签发真正的 ID 令牌。
+当应用要校验其中任何一项时，请使用 [内置的 OpenID Connect 提供方](oidc-provider.md)：它会检查 PKCE 这一对值，并签发真正的 ID 令牌。
 
 ## 刷新过期的令牌
 
@@ -967,7 +967,7 @@ curl -s -X POST http://localhost:1080/token \
 curl -s http://localhost:1080/.well-known/jwks.json
 ```
 
-[模拟 OIDC / OAuth2 提供方](../../../guide/oidc-provider.md) 介绍了它的端点、声明、签名密钥和算法，以及让它拒绝请求的各种开关。
+[模拟 OIDC / OAuth2 提供方](oidc-provider.md) 介绍了它的端点、声明、签名密钥和算法，以及让它拒绝请求的各种开关。
 
 ## 匹配是如何工作的
 
@@ -1005,7 +1005,7 @@ curl -s http://localhost:1080/.well-known/jwks.json
 
 | 想做的事 | 阅读 |
 | --- | --- |
-| 搭起一个带有可校验的签名令牌的提供方 | [模拟 OIDC / OAuth2 提供方](../../../guide/oidc-provider.md) |
+| 搭起一个带有可校验的签名令牌的提供方 | [模拟 OIDC / OAuth2 提供方](oidc-provider.md) |
 | 匹配请求中的其他任何内容 | [创建期望](creating-expectations.md) |
 | 根据请求构建应答 | [响应模板](../../../guide/response-templates.md) |
 | 通过 HTTPS 提供令牌端点 | [HTTPS 与 TLS](../../../guide/tls.md) |

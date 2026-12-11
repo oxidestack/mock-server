@@ -542,4 +542,4 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 | 把请求传给真实服务 | [转发请求](../../../guide/forward-actions.md) |
 | 找出某个请求为何没有匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |
 | 检查你的代码发送了什么 | [验证](../../../guide/verification.md) |
-| 从文件或 OpenAPI 规范加载期望 | [初始化期望](initializing-expectations.md)、[OpenAPI 和 WSDL](../../../guide/openapi.md) |
+| 从文件或 OpenAPI 规范加载期望 | [初始化期望](initializing-expectations.md)、[OpenAPI 和 WSDL](openapi.md) |

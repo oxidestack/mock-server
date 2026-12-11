@@ -14,7 +14,7 @@ enviándolas. Esta página da el método.
 
 | Página | Pregunta que responde |
 | --- | --- |
-| [Rendimiento](../../../guide/performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
+| [Rendimiento](performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
 | [Inyección de carga](load-injection.md) | ¿Cómo **envío** carga desde el servidor? |
 | Rendimiento de la inyección de carga (esta página) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
 
@@ -283,6 +283,6 @@ otras máquinas.
 | Para | Lee |
 | --- | --- |
 | escribir escenarios, etapas, pasos y umbrales | [Inyección de carga](load-injection.md) |
-| ver cuánto tráfico sirve el servidor como simulación | [Rendimiento](../../../guide/performance.md) |
+| ver cuánto tráfico sirve el servidor como simulación | [Rendimiento](performance.md) |
 | ejecutar el servidor como clúster tras un balanceador de carga | [Despliegue centralizado](centralised-deployment.md) |
 | añadir fallos al destino mientras está bajo carga | [Pruebas de caos](chaos-testing.md) |

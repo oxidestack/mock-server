@@ -171,7 +171,7 @@ antes de enviarlo por valores de la petición que lo disparó:
 Se resuelven en la ruta, los valores de las cabeceras y el cuerpo del webhook. Un valor que falta se convierte en texto
 vacío. Una ruta que se resuelve en una URL absoluta, como `{$request.body#/callbackUrl}`, también fija el host y el
 esquema del webhook, de modo que el código bajo prueba puede indicar adónde va su callback. Son las expresiones de los
-callbacks de OpenAPI ([OpenAPI](../../../guide/openapi.md)).
+callbacks de OpenAPI ([OpenAPI](openapi.md)).
 
 ### Construir el webhook desde una plantilla
 
@@ -449,5 +449,5 @@ para los pasos anteriores al responder).
 | --- | --- |
 | construir un webhook o una respuesta a partir de la petición | [Plantillas de respuesta](../../../guide/response-templates.md) |
 | comprobar que los webhooks llegaron a su destino | [Verificación](../../../guide/verification.md) |
-| responder a callbacks desde especificaciones OpenAPI | [OpenAPI](../../../guide/openapi.md) |
+| responder a callbacks desde especificaciones OpenAPI | [OpenAPI](openapi.md) |
 | reenviar una petición a un servicio real en lugar de responder | [Creación de expectativas](creating-expectations.md) |

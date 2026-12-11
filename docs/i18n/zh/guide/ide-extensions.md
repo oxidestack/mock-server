@@ -69,7 +69,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTAT
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
 ```
 
-*Generate Expectations From OpenAPI Spec* 从规范文件创建期望，并一步完成加载（[OpenAPI 与 WSDL](../../../guide/openapi.md)）。
+*Generate Expectations From OpenAPI Spec* 从规范文件创建期望，并一步完成加载（[OpenAPI 与 WSDL](openapi.md)）。
 
 ## 在两次运行之间重置服务器
 

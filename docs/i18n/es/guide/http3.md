@@ -115,7 +115,7 @@ Todo lo del camino de la petición que no depende de TCP:
 - el reenvío de peticiones no comparadas cuando el servidor actúa como [proxy](../../../guide/proxy.md);
 - las llamadas [gRPC](grpc.md) unarias, con streaming del servidor y con streaming bidireccional, con `grpc-status` en los trailers;
 - [MCP](mcp-setup.md) sobre Streamable HTTP, con las mismas reglas de autenticación y CORS que sobre TCP;
-- el contexto de traza W3C: `traceparent` y `tracestate` se leen para establecer el span padre; `otelPropagateTraceContext` los copia a la respuesta y `otelGenerateTraceId` crea uno para una petición que no lo trae, como sobre TCP ([Observabilidad](../../../guide/observability.md)).
+- el contexto de traza W3C: `traceparent` y `tracestate` se leen para establecer el span padre; `otelPropagateTraceContext` los copia a la respuesta y `otelGenerateTraceId` crea uno para una petición que no lo trae, como sobre TCP ([Observabilidad](observability.md)).
 
 Lo que no funciona:
 

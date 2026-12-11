@@ -255,4 +255,4 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 ## Sin un asistente
 
 Las mismas comprobaciones se ejecutan desde la API REST y desde CI: [Pruebas de contrato](contract-testing.md) tiene los
-endpoints, y [OpenAPI y WSDL](../../../guide/openapi.md) trata de simular un servicio a partir de su contrato.
+endpoints, y [OpenAPI y WSDL](openapi.md) trata de simular un servicio a partir de su contrato.

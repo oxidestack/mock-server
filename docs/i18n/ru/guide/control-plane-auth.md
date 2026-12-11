@@ -405,7 +405,7 @@ CA не подписывал, получает `no client certificates can be va
 провайдера и модель в сериях токенов и стоимости. Чтобы держать её закрытой, оставьте её выключенной, пускайте только свой
 сборщик на сетевом уровне (правило межсетевого экрана, `NetworkPolicy` Kubernetes) или отправляйте метрики сами через
 OpenTelemetry (`otelMetricsEnabled`) или удалённую запись Prometheus (`prometheusRemoteWriteEnabled`), которым конечная
-точка не нужна ([Наблюдаемость](../../../guide/observability.md)).
+точка не нужна ([Наблюдаемость](observability.md)).
 
 ```bash status=404
 curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metrics

@@ -13,7 +13,7 @@ control dirige toda la prueba.
 
 | Página | Pregunta que responde |
 | --- | --- |
-| [Rendimiento](../../../guide/performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
+| [Rendimiento](performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
 | Inyección de carga (esta página) | ¿Cómo **envío** carga desde el servidor? |
 | [Rendimiento de la inyección de carga](load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
 
@@ -727,7 +727,7 @@ antes de iniciarlo. Ninguno envía nada, y ambos funcionan con la generación de
 ### A partir de una especificación OpenAPI
 
 `PUT /mockserver/loadScenario/generateFromOpenAPI` crea un paso por cada operación de una especificación, con un cuerpo
-de ejemplo y su `Content-Type` para una operación que recibe cuerpo, igual que [OpenAPI y WSDL](../../../guide/openapi.md) crea
+de ejemplo y su `Content-Type` para una operación que recibe cuerpo, igual que [OpenAPI y WSDL](openapi.md) crea
 expectativas a partir de ella.
 
 | Campo | Obligatorio | Significado |
@@ -835,7 +835,7 @@ dos formas en que exporta sus demás métricas:
 | OpenTelemetry | `otelEndpoint` (el colector, `http://collector:4318`) y `otelMetricsEnabled=true` | se envían cada `otelMetricsExportIntervalSeconds` (60 por defecto) a cualquier backend OTLP |
 
 Represéntalas junto a las métricas propias de tu servicio, para poder distinguir si un pico de latencia o de errores es
-del inyector o del servicio. [Observabilidad](../../../guide/observability.md) configura ambos canales.
+del inyector o del servicio. [Observabilidad](observability.md) configura ambos canales.
 
 ```bash
 curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_requests_total'

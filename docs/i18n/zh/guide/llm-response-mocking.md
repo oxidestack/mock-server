@@ -571,7 +571,7 @@ llmFailover()
 省略的计数在应答中也被省略，但 `OPENAI_RESPONSES` 总是带有 `input_tokens_details` 和 `output_tokens_details`，`ANTHROPIC` 和 Bedrock InvokeModel
 总是带有缓存计数和 `cache_creation` 明细（为 `0`）、`service_tier`，对 Anthropic 还有 `inference_geo`。流式的 Anthropic 应答会在其最后的
 `message_delta` 中重复输入和缓存计数。当服务器代理真实流量时，它会从提供方的应答中读取这些计数，其遥测把它们报告为
-`mockserver.gen_ai.usage.cached_input_tokens`、`mockserver.gen_ai.usage.cache_creation_tokens` 和 `mockserver.gen_ai.usage.reasoning_tokens`（[可观测性](../../../guide/observability.md)）。
+`mockserver.gen_ai.usage.cached_input_tokens`、`mockserver.gen_ai.usage.cache_creation_tokens` 和 `mockserver.gen_ai.usage.reasoning_tokens`（[可观测性](observability.md)）。
 
 ## 模拟实时语音会话
 
@@ -661,5 +661,5 @@ JavaScript 中来自 `mockserver-client/llm` 的 `mockWithLLM`，Python 中来�
 | --- | --- |
 | 代理并检查智能体的真实 LLM 流量 | [检查智能体流量](ai-traffic-inspection.md) |
 | 根据捕获的 LLM 流量获得优化简报 | [智能体优化](ai-optimisation.md) |
-| 在指标和追踪中跟踪 LLM 的 token 和成本 | [可观测性](../../../guide/observability.md) |
+| 在指标和追踪中跟踪 LLM 的 token 和成本 | [可观测性](observability.md) |
 | 把场景从你的测试中迁出 | [有状态场景](../../../guide/stateful-scenarios.md) |

@@ -198,7 +198,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### create_expectation_from_openapi
 
-为 OpenAPI 契约的每个操作创建一个期望，用它的示例响应应答（[OpenAPI 与 WSDL](../../../guide/openapi.md)）。
+为 OpenAPI 契约的每个操作创建一个期望，用它的示例响应应答（[OpenAPI 与 WSDL](openapi.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |

@@ -253,7 +253,7 @@ después, no al instante. Esto sirve para unos pocos nodos que ya comparten un v
 
 - el mismo sistema de archivos, de lectura y escritura: la misma máquina, NFS, AWS EFS, Azure Files;
 - los mismos ajustes de [inicialización](initializing-expectations.md) y de
-  [persistencia](persisting-expectations.md), ambos sobre el mismo archivo;
+  [persistencia](../../../guide/persisting-expectations.md), ambos sobre el mismo archivo;
 - un puerto propio, cuando comparten máquina.
 
 Inicie cada nodo así (inicia un servidor, así que la comprobación de ejemplos no lo ejecuta):

@@ -371,8 +371,8 @@ cambian el servidor. Cada uno se abre sobre la vista actual y la conserva.
 | Reloj del servidor | la hora que ven los mocks del servidor: **Congelar ahora**, **Adelantar** una cantidad de milisegundos a horas mientras está congelado, **Volver a la hora real** | [Control del reloj](clock-control.md) |
 | Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
 | Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
-| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](../../../guide/openapi.md), [GraphQL](../../../guide/graphql.md) |
-| Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](../../../guide/pact.md) |
+| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](../../../guide/graphql.md) |
+| Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](pact.md) |
 | AsyncAPI | **Estado** del mock del broker, **Cargar una especificación**, **Mocks HTTP** a partir de los canales de una especificación, **Verificar mensajes** consumidos en un canal | [AsyncAPI](asyncapi.md) |
 | Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](oauth2.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md) |
 | Recurso CRUD | una colección REST en una ruta base que conserva lo que se le envía con POST, con elementos iniciales e ids numéricos o UUID | [Almacén de datos CRUD](crud-data-store.md) |
@@ -621,7 +621,7 @@ añadidas o eliminadas, el cambio de tokens y coste) o como la **Diferencia de p
 
 Muestra las métricas del servidor, con `metricsEnabled` activado; sin él, la vista lo dice, nombra la propiedad y su
 variable de entorno, y **Activar métricas** las activa hasta que el servidor se reinicia
-([Observabilidad](../../../guide/observability.md)). La vista las lee cada pocos segundos y muestra:
+([Observabilidad](observability.md)). La vista las lee cada pocos segundos y muestra:
 
 - **Peticiones recibidas**, **Coincidentes**, **Sin coincidencia**, **Reenviadas** y **Rendimiento**, y la latencia
   **p50**, **p95** y **p99**, estimadas a partir del histograma de duración de las peticiones. Dos gráficos,

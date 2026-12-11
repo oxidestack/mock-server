@@ -256,7 +256,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | --- | --- | --- |
 | `networkPolicy` | 关 | 只允许你指定的对端，并可限制出站流量；默认关闭，因为服务器会按其期望所指转发到任何地方 |
 | `podDisruptionBudget` | 开，`maxUnavailable: 1` | 限制自愿中断 |
-| `serviceMonitor` | 关 | 用于 Prometheus operator 的 ServiceMonitor（[可观测性](../../../guide/observability.md)） |
+| `serviceMonitor` | 关 | 用于 Prometheus operator 的 ServiceMonitor（[可观测性](observability.md)） |
 | `strategy` | 滚动更新 | Deployment 的更新策略 |
 | `topologySpreadConstraints` | 无 | Pod 如何分布在节点和可用区上 |
 | `nameOverride`、`fullnameOverride` | 无 | chart 对象的名称 |

@@ -163,7 +163,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/pact?consumer=web-shop&provider
 }
 ```
 
-把这份 JSON 发布到你的 Pact Broker 或 PactFlow，订单团队就能据此验证他们的服务。没有 `consumer` 和 `provider` 时，名称就是 `consumer` 和 `provider`。通过服务器代理录制的期望（[录制与回放](record-and-replay.md)）与任何其他期望无异，因此契约可以从真实流量开始。
+把这份 JSON 发布到你的 Pact Broker 或 PactFlow，订单团队就能据此验证他们的服务。没有 `consumer` 和 `provider` 时，名称就是 `consumer` 和 `provider`。通过服务器代理录制的期望（[录制与回放](../../../guide/record-and-replay.md)）与任何其他期望无异，因此契约可以从真实流量开始。
 
 ### 导出包含什么
 
@@ -402,7 +402,7 @@ curl -s http://localhost:1080/orders/8/invoice
 {"error":"no invoice yet"}
 ```
 
-没有提供方状态的交互总是应答。只有交互的第一个提供方状态有效，因为场景在同一时刻只有一个状态。验证会在匹配每个交互之前设置它的状态，因此带提供方状态的契约可以端到端验证，导出时也会把这些状态写回（关于场景的更多内容见[有状态场景](stateful-scenarios.md)）。
+没有提供方状态的交互总是应答。只有交互的第一个提供方状态有效，因为场景在同一时刻只有一个状态。验证会在匹配每个交互之前设置它的状态，因此带提供方状态的契约可以端到端验证，导出时也会把这些状态写回（关于场景的更多内容见[有状态场景](../../../guide/stateful-scenarios.md)）。
 
 ### 契约中的机密
 
@@ -423,5 +423,5 @@ curl -s http://localhost:1080/orders/8/invoice
 | 想要 | 阅读 |
 | --- | --- |
 | 改为对照 OpenAPI 契约测试 | [契约测试](contract-testing.md) |
-| 了解真实服务何时不再与你的模拟匹配 | [漂移检测](drift-detection.md) |
+| 了解真实服务何时不再与你的模拟匹配 | [漂移检测](../../../guide/drift-detection.md) |
 | 从 HAR、Postman 和其他文件加载期望 | [导入期望](importing-expectations.md) |

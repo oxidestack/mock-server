@@ -145,7 +145,7 @@ QUIC всегда зашифрован. Слушатель HTTP/3 использ
 - [MCP](mcp-setup.md) поверх Streamable HTTP с теми же правилами аутентификации и CORS, что и по TCP;
 - контекст трассировки W3C: `traceparent` и `tracestate` читаются для привязки к родительскому спану;
   `otelPropagateTraceContext` копирует их в ответ, а `otelGenerateTraceId` создаёт идентификатор для запроса без него,
-  как по TCP ([Наблюдаемость](../../../guide/observability.md)).
+  как по TCP ([Наблюдаемость](observability.md)).
 
 Что не работает:
 

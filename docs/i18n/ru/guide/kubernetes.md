@@ -282,7 +282,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | --- | --- | --- |
 | `networkPolicy` | выкл. | допускает только названные вами узлы и может ограничивать исходящий трафик; по умолчанию выключена, потому что сервер пересылает туда, куда указывают его ожидания |
 | `podDisruptionBudget` | вкл., `maxUnavailable: 1` | ограничивает добровольные прерывания |
-| `serviceMonitor` | выкл. | ServiceMonitor для оператора Prometheus ([Наблюдаемость](../../../guide/observability.md)) |
+| `serviceMonitor` | выкл. | ServiceMonitor для оператора Prometheus ([Наблюдаемость](observability.md)) |
 | `strategy` | плавное обновление | стратегия обновления Deployment |
 | `topologySpreadConstraints` | нет | как поды распределяются по узлам и зонам |
 | `nameOverride`, `fullnameOverride` | нет | имена объектов чарта |

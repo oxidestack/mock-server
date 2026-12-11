@@ -233,7 +233,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 
 `PUT /mockserver/pact/import` принимает только Pact; `PUT /mockserver/import?format=pact` делает то же самое. Вызов
 клиентов — `pactImport(json)` в Java и JavaScript, `pact_import(json)` в Python. Обратное, контракт, созданный из
-ожиданий, описано на странице [Pact](../../../guide/pact.md).
+ожиданий, описано на странице [Pact](pact.md).
 
 ## Переход с WireMock, Mountebank или Mockoon
 
@@ -442,5 +442,5 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | --- | --- |
 | загружать импортированные ожидания при каждом запуске | [Инициализация ожиданий](initializing-expectations.md), с ответом `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS`, сохранённым в файл |
 | вместо этого записывать трафик настоящего сервиса через сервер | [Запись и воспроизведение](../../../guide/record-and-replay.md) |
-| создавать ожидания из спецификации OpenAPI | [OpenAPI](../../../guide/openapi.md) |
+| создавать ожидания из спецификации OpenAPI | [OpenAPI](openapi.md) |
 | перенести набор тестов, а не только его заглушки | [Переход с MockServer](migrating.md) |

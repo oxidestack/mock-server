@@ -485,7 +485,7 @@ curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_E
 
 启用 [`metricsEnabled`](configuration.md) 后，服务器会统计请求、匹配、动作和 WebSocket 连接。
 `PUT /mockserver/retrieve?type=METRICS` 以一个 JSON 对象返回这些计数（指标关闭时为 `{}`），
-`GET /mockserver/metrics` 返回完整的 Prometheus 序列（[可观测性](../../../guide/observability.md)）。
+`GET /mockserver/metrics` 返回完整的 Prometheus 序列（[可观测性](observability.md)）。
 
 <!-- tabs -->
 

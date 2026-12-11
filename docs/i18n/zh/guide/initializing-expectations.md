@@ -109,7 +109,7 @@ curl -s http://localhost:1080/orders/1001
 }
 ```
 
-两个设置可以一起使用：先加载 JSON 文件，再加载规范。[OpenAPI](../../../guide/openapi.md) 说明了操作如何变成期望，以及如何选择响应。
+两个设置可以一起使用：先加载 JSON 文件，再加载规范。[OpenAPI](openapi.md) 说明了操作如何变成期望，以及如何选择响应。
 
 ## 文件变化时重新加载
 

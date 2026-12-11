@@ -892,7 +892,7 @@ sum(mock_server_active_service_chaos) > 0
 mock_server_chaos_auto_halt_total > 0
 ```
 
-- 启用 OTLP 指标导出时（[可观测性](../../../guide/observability.md)），gauge 会针对每种故障类型导出，counter 则针对 `drop`、`error` 和 `latency` 导出。
+- 启用 OTLP 指标导出时（[可观测性](observability.md)），gauge 会针对每种故障类型导出，counter 则针对 `drop`、`error` 和 `latency` 导出。
 - TCP 混沌和 gRPC 混沌不计数。
 - 仪表盘的 Metrics 视图有一个 *HTTP Chaos Faults* 部分，一旦其中任何一个有数据，就会显示每种故障类型的数字，以及 counter 和 gauge 的图表。它的期望编辑器有一个 *Inject fault / chaos* 开关，可以为期望添加配置，
   其期望列表会标出带有配置的期望。

@@ -623,7 +623,7 @@ que incrustar en un proceso de prueba.
 
 | Para | Lee |
 | --- | --- |
-| simular las API HTTP junto a los brokers | [OpenAPI y WSDL](../../../guide/openapi.md), [GraphQL](../../../guide/graphql.md) |
+| simular las API HTTP junto a los brokers | [OpenAPI y WSDL](openapi.md), [GraphQL](../../../guide/graphql.md) |
 | arrancar el servidor y un broker en cada ejecución de pruebas | [Testcontainers](../../../guide/testcontainers.md) |
 | fijar los valores por defecto de los brokers y el límite de mensajes registrados al arrancar | [Configuración de la mensajería asíncrona](configuration.md) |
 | ver en vivo la especificación y los mensajes registrados | [Panel](dashboard.md) |

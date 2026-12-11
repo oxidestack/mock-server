@@ -985,7 +985,7 @@ sum(mock_server_active_service_chaos) > 0
 mock_server_chaos_auto_halt_total > 0
 ```
 
-- При включённом экспорте метрик OTLP ([Наблюдаемость](../../../guide/observability.md)) gauge экспортируется для каждого вида сбоя, а
+- При включённом экспорте метрик OTLP ([Наблюдаемость](observability.md)) gauge экспортируется для каждого вида сбоя, а
   counter — для `drop`, `error` и `latency`.
 - TCP chaos и gRPC chaos не считаются.
 - В представлении Metrics панели управления есть раздел *HTTP Chaos Faults* с цифрой по каждому виду сбоя и графиками

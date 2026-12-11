@@ -46,7 +46,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 | | |
 | --- | --- |
 | 可用性 | 单点故障：重启期间，所有团队都要等待 |
-| 规模 | 一个服务器可以承受很高的请求速率（[性能](../../../guide/performance.md)），但只能通过集群来扩展 |
+| 规模 | 一个服务器可以承受很高的请求速率（[性能](performance.md)），但只能通过集群来扩展 |
 | 持久性 | 重启时期望会丢失，除非已[持久化](#方案-3仅靠持久化) |
 | 工作量 | 最少：一个进程，默认配置 |
 
@@ -227,7 +227,7 @@ curl -s http://localhost:1080/mockserver/cluster
 }
 ```
 
-集群中的服务器返回 `"clustered": true`，带有它的 `clusterName`，每个成员一个条目。开启指标后，仪表 `mock_server_cluster_members` 会携带成员数，供图表和告警使用（[可观测性](../../../guide/observability.md)）。
+集群中的服务器返回 `"clustered": true`，带有它的 `clusterName`，每个成员一个条目。开启指标后，仪表 `mock_server_cluster_members` 会携带成员数，供图表和告警使用（[可观测性](observability.md)）。
 
 ### 需要关注什么
 
@@ -300,4 +300,4 @@ docker run -d --rm -p 1080:1080 \
 | `Times` 限制是全局的 | 是 | 是，通过 compare-and-set | 是 |
 | 工作量最少 | 是 | 否 | 是 |
 
-[Kubernetes](kubernetes.md) 是 chart 的参考；[性能](../../../guide/performance.md)给出单个服务器的吞吐量。
+[Kubernetes](kubernetes.md) 是 chart 的参考；[性能](performance.md)给出单个服务器的吞吐量。

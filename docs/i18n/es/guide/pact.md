@@ -171,7 +171,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/pact?consumer=web-shop&provider
 
 Publique ese JSON en su Pact Broker o PactFlow, y el equipo de pedidos verifica su servicio contra él. Sin `consumer` ni
 `provider`, los nombres son `consumer` y `provider`. Las expectativas grabadas a través del proxy del servidor
-([Grabar y reproducir](record-and-replay.md)) son expectativas como cualquier otra, así que un contrato puede partir de
+([Grabar y reproducir](../../../guide/record-and-replay.md)) son expectativas como cualquier otra, así que un contrato puede partir de
 tráfico real.
 
 ### Qué incluye la exportación
@@ -439,7 +439,7 @@ curl -s http://localhost:1080/orders/8/invoice
 Las interacciones sin estado del proveedor siempre responden. Solo cuenta el primer estado del proveedor de una
 interacción, ya que un escenario tiene un estado cada vez. La verificación fija el estado de cada interacción antes de
 hacerla coincidir, de modo que un contrato con estados del proveedor se verifica de extremo a extremo, y la exportación
-vuelve a escribir los estados ([Escenarios con estado](stateful-scenarios.md) tiene más sobre escenarios).
+vuelve a escribir los estados ([Escenarios con estado](../../../guide/stateful-scenarios.md) tiene más sobre escenarios).
 
 ### Secretos en un contrato
 
@@ -468,5 +468,5 @@ Rust; un `bool` en .NET y PHP. La [referencia de la API](api.md) lista todos los
 | Para | Lea |
 | --- | --- |
 | probar en su lugar contra un contrato OpenAPI | [Pruebas de contrato](contract-testing.md) |
-| ver cuándo un servicio real deja de coincidir con sus mocks | [Detección de deriva](drift-detection.md) |
+| ver cuándo un servicio real deja de coincidir con sus mocks | [Detección de deriva](../../../guide/drift-detection.md) |
 | cargar expectativas desde HAR, Postman y otros archivos | [Importar expectativas](importing-expectations.md) |

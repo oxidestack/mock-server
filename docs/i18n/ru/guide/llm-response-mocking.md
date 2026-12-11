@@ -618,7 +618,7 @@ llmFailover()
 последнем `message_delta`. Когда сервер проксирует настоящий трафик, он читает эти числа из ответов провайдера, а его
 телеметрия сообщает их как `mockserver.gen_ai.usage.cached_input_tokens`,
 `mockserver.gen_ai.usage.cache_creation_tokens` и `mockserver.gen_ai.usage.reasoning_tokens`
-([Наблюдаемость](../../../guide/observability.md)).
+([Наблюдаемость](observability.md)).
 
 ## Имитация голосовой сессии реального времени
 
@@ -727,5 +727,5 @@ Java из `org.mockserver.client.Llm` и `LlmMockBuilder`, в JavaScript из `m
 | --- | --- |
 | проксировать и изучать настоящий LLM-трафик агента | [Инспекция трафика агента](ai-traffic-inspection.md) |
 | получить краткий отчёт об оптимизации по захваченному LLM-трафику | [Оптимизация агента](ai-optimisation.md) |
-| следить за токенами и стоимостью LLM в метриках и трассировках | [Наблюдаемость](../../../guide/observability.md) |
+| следить за токенами и стоимостью LLM в метриках и трассировках | [Наблюдаемость](observability.md) |
 | перенести сценарии из теста | [Сценарии с состоянием](../../../guide/stateful-scenarios.md) |

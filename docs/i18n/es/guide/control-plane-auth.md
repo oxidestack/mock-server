@@ -408,7 +408,7 @@ desactivada, cualquiera que pueda llegar al puerto puede leer sus etiquetas: los
 de LLM](llm-response-mocking.md), el proveedor y el modelo de las series de tokens y coste. Para mantenerlo cerrado, déjalo
 desactivado, admite solo a tu recolector en la red (una regla de cortafuegos, una `NetworkPolicy` de Kubernetes), o envía en
 su lugar las métricas con OpenTelemetry (`otelMetricsEnabled`) o escritura remota de Prometheus
-(`prometheusRemoteWriteEnabled`), que no necesitan endpoint ([Observabilidad](../../../guide/observability.md)).
+(`prometheusRemoteWriteEnabled`), que no necesitan endpoint ([Observabilidad](observability.md)).
 
 ```bash status=404
 curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metrics

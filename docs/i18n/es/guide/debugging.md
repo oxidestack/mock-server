@@ -503,7 +503,7 @@ las peticiones que coinciden y los que no tratan de ninguna petición.
 Con [`metricsEnabled`](configuration.md), el servidor cuenta peticiones, coincidencias, acciones y conexiones
 WebSocket. `PUT /mockserver/retrieve?type=METRICS` devuelve los contadores como un único objeto JSON (`{}` mientras las
 métricas están desactivadas), y `GET /mockserver/metrics` las series Prometheus completas
-([Observabilidad](../../../guide/observability.md)).
+([Observabilidad](observability.md)).
 
 <!-- tabs -->
 

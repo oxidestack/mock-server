@@ -628,7 +628,7 @@ Un recuento que omites se omite de la respuesta, salvo que `OPENAI_RESPONSES` si
 repite los recuentos de entrada y de caché en su último `message_delta`. Cuando el servidor hace de proxy del tráfico
 real, lee estos recuentos de las respuestas del proveedor, y su telemetría los informa como
 `mockserver.gen_ai.usage.cached_input_tokens`, `mockserver.gen_ai.usage.cache_creation_tokens` y
-`mockserver.gen_ai.usage.reasoning_tokens` ([Observabilidad](../../../guide/observability.md)).
+`mockserver.gen_ai.usage.reasoning_tokens` ([Observabilidad](observability.md)).
 
 ## Simular una sesión de voz en tiempo real
 
@@ -741,5 +741,5 @@ IA, las herramientas MCP `mock_llm_completion` y `create_llm_conversation` hacen
 | --- | --- |
 | hacer de proxy e inspeccionar el tráfico real de LLM de un agente | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
 | obtener un informe de optimización a partir del tráfico de LLM capturado | [Optimización de agentes](ai-optimisation.md) |
-| seguir los tokens y costes de LLM en métricas y trazas | [Observabilidad](../../../guide/observability.md) |
+| seguir los tokens y costes de LLM en métricas y trazas | [Observabilidad](observability.md) |
 | mover escenarios desde tu prueba | [Escenarios con estado](../../../guide/stateful-scenarios.md) |

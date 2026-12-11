@@ -225,4 +225,4 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 
 ## 不使用助手
 
-同样的检查也可以通过 REST API 和 CI 运行：[契约测试](contract-testing.md)介绍了端点，[OpenAPI 与 WSDL](../../../guide/openapi.md)介绍了如何根据契约模拟服务。
+同样的检查也可以通过 REST API 和 CI 运行：[契约测试](contract-testing.md)介绍了端点，[OpenAPI 与 WSDL](openapi.md)介绍了如何根据契约模拟服务。

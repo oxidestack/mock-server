@@ -252,4 +252,4 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 
 Те же проверки можно запускать из REST API и из CI: конечные точки описаны в разделе
 [Контрактное тестирование](contract-testing.md), а имитация сервиса по его контракту — в разделе
-[OpenAPI и WSDL](../../../guide/openapi.md).
+[OpenAPI и WSDL](openapi.md).

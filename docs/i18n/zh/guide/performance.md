@@ -189,7 +189,7 @@ flowchart TD
 多个相互独立的节点可以通过一个可读写文件共享期望。节点在其期望变化时写入该文件，在文件变化时读取它，所以其他节点会稍后才看到变化，而不是立即看到。这适合已经共享卷的少数几个节点。每个节点需要：
 
 - 相同的文件系统，可读写：同一台机器、NFS、AWS EFS、Azure Files；
-- 相同的[初始化](initializing-expectations.md)和[持久化](persisting-expectations.md)设置，二者都指向同一个文件；
+- 相同的[初始化](initializing-expectations.md)和[持久化](../../../guide/persisting-expectations.md)设置，二者都指向同一个文件；
 - 当它们共用一台机器时，各自使用不同的端口。
 
 像这样启动每个节点（它会启动一个服务器，所以示例检查不会运行它）：
