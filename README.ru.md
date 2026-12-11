@@ -44,7 +44,7 @@ curl -i localhost:1080/hello                              # 200, world
 SBOM и происхождение сборки (provenance); [Проверка образа](docs/i18n/ru/guide/installation.md#проверка-образа)
 проверяет его с помощью `cosign` и `gh attestation verify`. Без Docker: каждый выпуск прикладывает и исполняемый
 файл `mock-server` для Linux (статический) и macOS, подписанный, с суммой SHA-256 и SBOM:
-[Скачать бинарный файл](docs/i18n/ru/guide/installation.md#скачать-бинарный-файл).
+[Скачать бинарный файл](docs/i18n/ru/guide/installation.md#загрузка-бинарного-файла).
 
 ## Что он даёт
 
@@ -61,7 +61,7 @@ SBOM и происхождение сборки (provenance); [Проверка 
   панель MockServer ([Справочник API](docs/i18n/ru/guide/api.md)).
 - **Для тестов на Java.** Testcontainers с образом или `java-launcher/` — замена `mockserver-netty`, которая
   запускает исполняемый файл за `ClientAndServer` и интеграциями JUnit и Spring
-  ([Установка](docs/i18n/ru/guide/installation.md#из-тестов-на-java)).
+  ([Установка](docs/i18n/ru/guide/installation.md#из-java-тестов)).
 
 ## Документация
 

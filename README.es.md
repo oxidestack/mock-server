@@ -63,7 +63,7 @@ la comprueba con `cosign` y `gh attestation verify`. Sin Docker, cada versión a
   MockServer ([Referencia de la API](docs/i18n/es/guide/api.md)).
 - **Para suites de pruebas de Java.** Testcontainers con la imagen, o `java-launcher/`, un sustituto de
   `mockserver-netty` que arranca el binario detrás de `ClientAndServer` y de las integraciones de JUnit y Spring
-  ([Instalación](docs/i18n/es/guide/installation.md#desde-pruebas-de-java)).
+  ([Instalación](docs/i18n/es/guide/installation.md#desde-pruebas-java)).
 
 ## Documentación
 

@@ -41,7 +41,7 @@ curl -i localhost:1080/hello                              # 200, world
 仪表盘位于 `http://localhost:1080/mockserver/dashboard`。每个版本都经过签名，并附带其 SBOM 和构建来源证明
 （provenance）；[验证镜像](docs/i18n/zh/guide/installation.md#验证镜像)介绍如何用 `cosign` 和
 `gh attestation verify` 检查它。不使用 Docker 时，每个版本还附带 Linux（静态链接）和 macOS 的 `mock-server`
-可执行文件，均已签名，并附 SHA-256 校验和与 SBOM：[下载可执行文件](docs/i18n/zh/guide/installation.md#下载可执行文件)
+可执行文件，均已签名，并附 SHA-256 校验和与 SBOM：[下载可执行文件](docs/i18n/zh/guide/installation.md#下载二进制文件)
 （英文）。
 
 ## 它提供什么
@@ -56,7 +56,7 @@ curl -i localhost:1080/hello                              # 200, world
   MockServer 仪表盘（[API 参考](docs/i18n/zh/guide/api.md)）。
 - **面向 Java 测试套件。** 通过 Testcontainers 使用该镜像，或使用 `java-launcher/`——`mockserver-netty` 的直接
   替代品，它在 `ClientAndServer` 以及 JUnit 和 Spring 集成之后启动该二进制文件
-  （[安装](docs/i18n/zh/guide/installation.md#在-java-测试中使用)）。
+  （[安装](docs/i18n/zh/guide/installation.md#从-java-测试使用)）。
 
 ## 文档
 
