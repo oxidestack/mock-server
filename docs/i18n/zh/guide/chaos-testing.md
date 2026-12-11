@@ -1047,5 +1047,5 @@ flowchart TD
 | 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](chaos-kubernetes.md) |
 | 从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
 | 在故障运行时发送负载 | [负载注入](load-injection.md) |
-| 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](../../../guide/transparent-interception.md) |
+| 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](transparent-interception.md) |
 | 在测试中控制时间 | [时钟控制](clock-control.md) |

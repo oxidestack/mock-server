@@ -1008,6 +1008,6 @@ curl -s http://localhost:1080/.well-known/jwks.json
 | 搭起一个带有可校验的签名令牌的提供方 | [模拟 OIDC / OAuth2 提供方](oidc-provider.md) |
 | 匹配请求中的其他任何内容 | [创建期望](creating-expectations.md) |
 | 根据请求构建应答 | [响应模板](response-templates.md) |
-| 通过 HTTPS 提供令牌端点 | [HTTPS 与 TLS](../../../guide/tls.md) |
+| 通过 HTTPS 提供令牌端点 | [HTTPS 与 TLS](tls.md) |
 | 让浏览器应用从另一个 origin 调用令牌端点 | [CORS](cors.md) |
 | 要求服务器自己的 REST API 带 JWT | [控制面认证](control-plane-auth.md) |

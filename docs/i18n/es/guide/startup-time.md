@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/startup-time.md: 0597de4c2604 -->
 
 Cuánto tarda mock-server en estar listo, qué hace antes de responder y cómo medirlo en tu propia máquina. Para una suite
-de pruebas, importa más con qué frecuencia lo arrancas que cuánto dura un arranque: [Pruebas rápidas](fast-tests.md)
+de pruebas, importa más con qué frecuencia lo arrancas que cuánto dura un arranque: [Pruebas rápidas](../../../guide/fast-tests.md)
 muestra cómo arrancarlo una vez por suite.
 
 ```mermaid
@@ -124,7 +124,7 @@ latencia, CPU y memoria; no informa del tiempo de arranque.
 
 | Para | Lee |
 | --- | --- |
-| arrancar el servidor una vez por suite y reiniciarlo entre pruebas | [Pruebas rápidas](fast-tests.md) |
+| arrancar el servidor una vez por suite y reiniciarlo entre pruebas | [Pruebas rápidas](../../../guide/fast-tests.md) |
 | ver el rendimiento y la latencia una vez en marcha | [Rendimiento](performance.md) |
 | elegir entre la imagen, el binario, Helm y el lanzador Java | [Ejecutar el servidor](running.md) |
-| ejecutar una clase Java como callback sin una JVM en el servidor | [Plugins de callback](../../../callback-plugins.md), [Extensiones](extensions.md) |
+| ejecutar una clase Java como callback sin una JVM en el servidor | [Plugins de callback](../../../callback-plugins.md), [Extensiones](../../../guide/extensions.md) |

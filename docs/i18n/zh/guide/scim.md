@@ -261,7 +261,7 @@ curl -s http://localhost:1080/scim/v2/Groups/g-eng -H 'Authorization: Bearer syn
 {"displayName":"Engineering","members":["grace@example.com","ada@example.com"]}
 ```
 
-服务器还会记录每个请求，因此[验证](verification.md)可以检查代码是如何做到这一步的，例如它恰好发送了一个 `POST /scim/v2/Users`。
+服务器还会记录每个请求，因此[验证](../../../guide/verification.md)可以检查代码是如何做到这一步的，例如它恰好发送了一个 `POST /scim/v2/Users`。
 
 ## 过滤、排序和分页列表
 
@@ -386,7 +386,7 @@ curl -s -G http://localhost:1080/basic/scim/Users --data-urlencode 'filter=userN
 
 | 目的 | 阅读 |
 | --- | --- |
-| 检查你的代码发送了哪些请求以及次数 | [验证](verification.md) |
+| 检查你的代码发送了哪些请求以及次数 | [验证](../../../guide/verification.md) |
 | 模拟用户登录所用的身份提供商 | [模拟 OpenID Connect 提供商](oidc-provider.md)、[SAML](saml.md) |
 | 从仪表盘创建服务 | [仪表盘](dashboard.md) |
 | 以同样方式，根据你自己的定义存储并提供其他资源 | [CRUD 数据存储](crud-data-store.md) |

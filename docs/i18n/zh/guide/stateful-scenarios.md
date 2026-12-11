@@ -557,7 +557,7 @@ curl -s http://localhost:1080/mockserver/scenario/Order1001
 
 - **状态。** 场景是一个名称加一个状态。没有人设置过的名称处于 `Started`；场景列表 `GET /mockserver/scenario` 只显示被设置过的名称。
 - **匹配。** 同时带有 `scenarioName` 和 `scenarioState` 的期望，只有在场景处于该状态时才匹配请求；没有 `scenarioState` 时，场景不对它构成限制。
-  在匹配的期望中，服务器照常挑选：`priority` 最高的，其次是最早的（[快速入门](getting-started.md)）。
+  在匹配的期望中，服务器照常挑选：`priority` 最高的，其次是最早的（[快速入门](../../../guide/getting-started.md)）。
 - **移动。** 期望应答之后，场景移到它的 `newScenarioState`。有 `scenarioState` 时，只有场景仍处于该状态才会移动，所以同时到达的两个请求不会都移动它；
   没有 `scenarioState` 时，场景无论处于什么状态都会移动。
 - **重置。** 重置会忘掉所有场景状态、捕获的值、计时器和跨协议注册。清除部分期望则保持状态不变。
@@ -605,6 +605,6 @@ curl -s http://localhost:1080/mockserver/scenario/Order1001
 | 目的 | 阅读 |
 | --- | --- |
 | 根据请求或捕获到的值构造应答 | [应答模板](response-templates.md) |
-| 检查被测代码是否按顺序发送了流程的每一步 | [验证](verification.md) |
+| 检查被测代码是否按顺序发送了流程的每一步 | [验证](../../../guide/verification.md) |
 | 为模拟 LLM 编排多轮对话 | [LLM 应答模拟](llm-response-mocking.md) |
 | 改为在网络层让一定比例的请求失败 | [混沌测试](chaos-testing.md) |

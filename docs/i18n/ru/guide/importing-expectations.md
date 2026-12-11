@@ -140,7 +140,7 @@ curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/import?format=har"
 Записанный трафик часто обращается к одному endpoint-у много раз. С `consolidate=true` запросы одной формы становятся
 одним ожиданием: `parameterize=true` превращает меняющиеся сегменты, например `/inventory/1`, `/inventory/2`, в параметр
 пути (`/inventory/{id}`), а разные ответы на один запрос становятся последовательностью
-([Сценарии с состоянием](../../../guide/stateful-scenarios.md)). Это та же консолидация, которую использует
+([Сценарии с состоянием](stateful-scenarios.md)). Это та же консолидация, которую использует
 [Запись и воспроизведение](record-and-replay.md).
 
 ```bash status=201
@@ -221,7 +221,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 - **Состояния провайдера.** Взаимодействие с состоянием провайдера отвечает, только пока сценарий `pact-provider-state`
   находится в этом состоянии, так что тест задаёт состояние так, как это сделал бы обработчик состояний провайдера.
   В примере выше запрос получает `404`, пока состояние не задано, а затем — ответ «распродано»
-  ([Сценарии с состоянием](../../../guide/stateful-scenarios.md)).
+  ([Сценарии с состоянием](stateful-scenarios.md)).
 - **Правила сопоставления** в `matchingRules.request` взаимодействия (`path`, `query`, `header`) расширяют значение:
 
 | Правило | Значение подходит |
@@ -292,7 +292,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 | `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | соединение закрывается без ответа; те же байты, затем закрытие (только закрытие, по HTTP/2); сброс TCP ([Создание ожиданий](../../../guide/error-actions.md)) |
 | `proxyBaseUrl` | перенаправление на этот хост |
 | `postServeActions`, веб-хуки `serveEventListeners` | [последействия](before-and-after-actions.md) с их задержкой |
-| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [сценарий](../../../guide/stateful-scenarios.md), начинающийся в `Started` |
+| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [сценарий](stateful-scenarios.md), начинающийся в `Started` |
 | `priority` | `priority`, наоборот: у WireMock наивысший приоритет — `1` |
 
 - **Шаблоны.** Заглушка с `response-template` становится шаблоном Mustache, когда каждое `{{...}}` в её теле и

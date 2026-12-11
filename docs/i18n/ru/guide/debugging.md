@@ -441,7 +441,7 @@ curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | `upstream closed the pooled keep-alive connection` | upstream закрыл повторно используемое соединение, не ответив на запрос, например `POST`, который сервер не отправляет дважды (`GET` отправляется снова по новому соединению) | задать [`forwardConnectionPoolIdleTimeoutMillis`](configuration.md) меньше keep-alive-таймаута upstream или выключить [пулинг](configuration.md); upstream может также закрыть соединение, чтобы отклонить запрос, например со слишком большими заголовками |
 | `the forward's target is the address MockServer received the request on` (отдельно или после другой причины) | пересылка, возможно, указывает на сам сервер | указать её на настоящий upstream |
 | `MockServer ran out of local ports or open files` | не удалось открыть соединение, обычно потому что пересылка указывает обратно на сервер | проверить хост и порт пересылки; иначе меньше одновременных пересылок или выше лимит открытых файлов |
-| `TLS with the upstream failed` | не удалось TLS-рукопожатие | [HTTPS и TLS](../../../guide/tls.md) |
+| `TLS with the upstream failed` | не удалось TLS-рукопожатие | [HTTPS и TLS](tls.md) |
 
 Ошибка HTTP/2 от upstream или ответ, который не удаётся декодировать, называется так же. Пустое тело означает сбой,
 который сервер не смог классифицировать: задайте [`logLevel`](configuration.md) равным `TRACE`, чтобы его увидеть.

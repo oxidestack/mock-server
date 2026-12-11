@@ -432,7 +432,7 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 | `upstream closed the pooled keep-alive connection` | 上游在未应答请求的情况下关闭了一个被复用的连接，而该请求（例如 `POST`）服务器不会发送两次（`GET` 会在新连接上重发） | 把 [`forwardConnectionPoolIdleTimeoutMillis`](configuration.md) 设为低于上游的 keep-alive 超时，或关闭[连接池](configuration.md)；上游也可能为了拒绝某个请求而关闭，例如请求头过大 |
 | `the forward's target is the address MockServer received the request on`（单独出现，或跟在另一原因之后） | 转发可能指向了服务器自己 | 把它指向真正的上游 |
 | `MockServer ran out of local ports or open files` | 无法再打开连接，通常是因为某个转发指回了服务器 | 检查转发的主机和端口；否则减少并发转发，或调高打开文件数限制 |
-| `TLS with the upstream failed` | TLS 握手失败 | [HTTPS 与 TLS](../../../guide/tls.md) |
+| `TLS with the upstream failed` | TLS 握手失败 | [HTTPS 与 TLS](tls.md) |
 
 来自上游的 HTTP/2 错误或无法解码的响应，也以同样的方式给出名称。响应体为空表示服务器无法归类的失败：
 把 [`logLevel`](configuration.md) 设为 `TRACE` 即可看到它。MCP 工具 `explain_forward_failure`

@@ -554,7 +554,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-Aquí una plantilla se renderiza contra el mensaje del cliente, así que también puede avanzar un [escenario](../../../guide/stateful-scenarios.md) con `$scenario.set(...)`. Las plantillas son opcionales, y `VELOCITY` y `MUSTACHE` son los motores que admite un stream bidireccional.
+Aquí una plantilla se renderiza contra el mensaje del cliente, así que también puede avanzar un [escenario](stateful-scenarios.md) con `$scenario.set(...)`. Las plantillas son opcionales, y `VELOCITY` y `MUSTACHE` son los motores que admite un stream bidireccional.
 
 Cada mensaje y la respuesta de cada regla pueden tener su propio `delay`; se envían en orden, cada uno tras su retardo. Un `delay` en la propia `grpcBidiResponse` retiene las cabeceras de la respuesta. La llamada se registra, y puede verificarse, como cualquier otra; `times` limita a cuántas llamadas responde la expectativa. Un cliente que se va sin cerrar su lado libera la expectativa.
 

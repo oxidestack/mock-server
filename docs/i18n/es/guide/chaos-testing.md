@@ -1161,5 +1161,5 @@ La [Referencia de la API](api.md) tiene sus formas completas de petición y resp
 | poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](chaos-kubernetes.md) |
 | ejecutar experimentos desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
 | enviar carga mientras actúan los fallos | [Inyección de carga](load-injection.md) |
-| redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](../../../guide/transparent-interception.md) |
+| redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](transparent-interception.md) |
 | controlar el tiempo en las pruebas | [Control del reloj](clock-control.md) |

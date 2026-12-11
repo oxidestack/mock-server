@@ -274,7 +274,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 ```
 
 `app.dynamicCertificateDir.enabled` da a una CA que crea el servidor, y a sus certificados, un directorio escribible, ya
-que el sistema de archivos raíz es de solo lectura. [TLS](../../../guide/tls.md) trata los certificados en sí.
+que el sistema de archivos raíz es de solo lectura. [TLS](tls.md) trata los certificados en sí.
 
 ## Seguridad y disponibilidad
 

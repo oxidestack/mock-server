@@ -305,7 +305,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 ## Запуск сервера для тестов
 
 Библиотеки обращаются к серверу; ни одна из них не запускает этот. Запускайте mock-server до начала тестов — как образ,
-бинарный файл или модуль Testcontainers ([Запуск сервера](running.md), [Testcontainers](../../../guide/testcontainers.md)) — и направляйте
+бинарный файл или модуль Testcontainers ([Запуск сервера](running.md), [Testcontainers](testcontainers.md)) — и направляйте
 клиента на его хост и порт.
 
 В нескольких библиотеках есть и вызов, который скачивает и запускает собственный комплект сервера: `setupMockServer()` в
@@ -377,7 +377,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | Метод билдера (или метод клиента) | Что делает |
 | --- | --- |
-| `secure(true)` (`withSecure(true)`) | обращается к control plane по HTTPS; сервер принимает HTTP и HTTPS на одном порту ([TLS](../../../guide/tls.md)) |
+| `secure(true)` (`withSecure(true)`) | обращается к control plane по HTTPS; сервер принимает HTTP и HTTPS на одном порту ([TLS](tls.md)) |
 | `controlPlaneJWT(token)` (`withControlPlaneJWT(token)`) | отправляет `Authorization: Bearer <token>` с каждым запросом к control plane; форма с `Supplier<String>` опрашивается заново для каждого запроса, для токена с истекающим сроком |
 | `controlPlaneBasicAuthentication(user, password)` (`withControlPlaneBasicAuthentication(...)`) | отправляет вместо этого имя пользователя и пароль; сервер принимает их только по HTTPS, поэтому задайте и `secure(true)` |
 | `proxyConfiguration(...)` | обращается к серверу через HTTP-прокси |

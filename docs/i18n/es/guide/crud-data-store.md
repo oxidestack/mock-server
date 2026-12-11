@@ -234,5 +234,5 @@ es `application/json`.
 ## Adónde ir después
 
 - Registros que necesitan más que un almacén, como un pedido cuyo estado avanza con cada petición:
-  [Escenarios con estado](../../../guide/stateful-scenarios.md).
+  [Escenarios con estado](stateful-scenarios.md).
 - Archivos de datos que la prueba sube al servidor: [Almacenamiento de archivos](../../../guide/file-storage.md).

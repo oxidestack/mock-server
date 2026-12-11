@@ -296,7 +296,7 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 ```
 
 内置的 CA 在每份服务器副本中都相同，其私钥是公开的：只在用于测试的机器上信任它。`mock-server run --proxy-setup` 会生成服务器自己的 CA，并打印上面这些变量，可直接粘贴使用；
-[TLS](../../../guide/tls.md) 涵盖所有证书设置。
+[TLS](tls.md) 涵盖所有证书设置。
 
 ## 检查是否生效
 

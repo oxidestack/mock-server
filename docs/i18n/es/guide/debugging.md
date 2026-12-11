@@ -447,7 +447,7 @@ Si no se pudo establecer una conexión, el cuerpo nunca nombra el host ni la dir
 | `upstream closed the pooled keep-alive connection` | el upstream cerró una conexión reutilizada sin responder a una petición, como un `POST`, que el servidor no envía dos veces (un `GET` se envía de nuevo por una conexión nueva) | poner [`forwardConnectionPoolIdleTimeoutMillis`](configuration.md) por debajo del tiempo de keep-alive del upstream, o desactivar el [pooling](configuration.md); un upstream también puede cerrar para rechazar una petición, por ejemplo una con cabeceras demasiado grandes |
 | `the forward's target is the address MockServer received the request on` (solo o tras otra causa) | puede que el reenvío apunte al propio servidor | apuntarlo al upstream real |
 | `MockServer ran out of local ports or open files` | no se pudo abrir ninguna conexión, normalmente porque un reenvío apunta de vuelta al servidor | revisar el host y el puerto del reenvío; si no, menos reenvíos simultáneos o un límite mayor de archivos abiertos |
-| `TLS with the upstream failed` | falló el handshake TLS | [HTTPS y TLS](../../../guide/tls.md) |
+| `TLS with the upstream failed` | falló el handshake TLS | [HTTPS y TLS](tls.md) |
 
 Un error HTTP/2 del upstream o una respuesta que no se puede decodificar se nombra del mismo modo. Un cuerpo vacío es un
 fallo que el servidor no pudo clasificar: pon [`logLevel`](configuration.md) en `TRACE` para verlo. La herramienta MCP

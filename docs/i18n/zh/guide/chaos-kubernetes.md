@@ -414,7 +414,7 @@ mock-server 以它为每个主机生成、并由它的证书颁发机构签名�
 keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -storepass changeit -noprompt
 ```
 
-其他运行时读取由 `SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`（Python 的 `requests`）或 `NODE_EXTRA_CA_CERTS`（Node.js）指定的文件。其余内容，包括双向 TLS，见 [HTTPS 和 TLS](../../../guide/tls.md)。
+其他运行时读取由 `SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`（Python 的 `requests`）或 `NODE_EXTRA_CA_CERTS`（Node.js）指定的文件。其余内容，包括双向 TLS，见 [HTTPS 和 TLS](tls.md)。
 
 mock-server 能破坏 HTTP 请求和响应，也能通过 [TCP 层混沌](chaos-testing.md)破坏 TCP 连接；它不会改动其他协议的数据包。
 

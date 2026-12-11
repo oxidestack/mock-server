@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/startup-time.md: 0597de4c2604 -->
 
 mock-server 需要多久才能就绪、在应答之前做了什么，以及如何在你自己的机器上计时。对测试套件而言，启动的次数比单次启动的耗时更重要：
-[快速测试](fast-tests.md)介绍了如何每个套件只启动一次。
+[快速测试](../../../guide/fast-tests.md)介绍了如何每个套件只启动一次。
 
 ```mermaid
 sequenceDiagram
@@ -106,7 +106,7 @@ docker rm -f startup-probe > /dev/null
 
 | 目的 | 阅读 |
 | --- | --- |
-| 每个套件只启动一次服务器，并在测试之间重置 | [快速测试](fast-tests.md) |
+| 每个套件只启动一次服务器，并在测试之间重置 | [快速测试](../../../guide/fast-tests.md) |
 | 在服务器运行后查看吞吐量和延迟 | [性能](performance.md) |
 | 在镜像、二进制文件、Helm 和 Java 启动器之间选择 | [运行服务器](running.md) |
-| 在服务器内无需 JVM 就把 Java 类作为回调运行 | [回调插件](../../../callback-plugins.md)、[扩展](extensions.md) |
+| 在服务器内无需 JVM 就把 Java 类作为回调运行 | [回调插件](../../../callback-plugins.md)、[扩展](../../../guide/extensions.md) |

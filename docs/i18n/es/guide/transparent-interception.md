@@ -8,7 +8,7 @@
 Las formas de enviar el tráfico saliente de una aplicación a través de mock-server sin cambiarla: un ajuste de proxy, una
 regla de cortafuegos en el host, un sidecar en el pod, una ruta en la red de la nube, una respuesta DNS. Cada receta dice
 cómo hay que configurar mock-server y cómo averigua luego adónde iba cada conexión. Cómo lo averigua está en
-[Proxy transparente](transparent-proxy.md).
+[Proxy transparente](../../../guide/transparent-proxy.md).
 
 Los ejemplos siguen la aplicación de checkout de esa página, que llama a `payments.svc` y a `api.stripe.com`, con una
 expectativa que responde a su `POST /charges` a `payments.svc`:
@@ -288,7 +288,7 @@ enlazarlo, no arranca e indica qué puerto y por qué.
 ### Un sidecar en el pod
 
 Un contenedor init redirige el tráfico saliente del pod a un contenedor mock-server del mismo pod, que lee cada destino
-con `SO_ORIGINAL_DST`. [Proxy transparente](transparent-proxy.md) tiene la especificación del pod y el webhook de
+con `SO_ORIGINAL_DST`. [Proxy transparente](../../../guide/transparent-proxy.md) tiene la especificación del pod y el webhook de
 admisión que añade ambos contenedores a un pod que los pide.
 
 ### Todos los pods de un nodo
@@ -467,7 +467,7 @@ La imagen se ejecuta como el usuario 65532; usa el usuario con el que se ejecute
 
 | Para | Lee |
 | --- | --- |
-| entender cómo se encuentra el destino y ejecutar el sidecar | [Proxy transparente](transparent-proxy.md) |
+| entender cómo se encuentra el destino y ejecutar el sidecar | [Proxy transparente](../../../guide/transparent-proxy.md) |
 | hacer de proxy, grabar y verificar tráfico | [Primeros pasos con el proxy](proxy.md), [Grabar y reproducir](record-and-replay.md) |
 | responder consultas DNS para los nombres que redirigas | [DNS](dns.md) |
 | romper a propósito el tráfico interceptado | [Pruebas de caos](chaos-testing.md) |

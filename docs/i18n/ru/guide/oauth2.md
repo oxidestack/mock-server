@@ -1044,6 +1044,6 @@ curl -s http://localhost:1080/.well-known/jwks.json
 | поднять провайдер с подписанными, проверяемыми токенами | [Имитация провайдера OIDC / OAuth2](oidc-provider.md) |
 | сопоставлять что-либо ещё в запросе | [Создание ожиданий](creating-expectations.md) |
 | строить ответы из запроса | [Шаблоны ответов](response-templates.md) |
-| отдавать конечную точку токена по HTTPS | [HTTPS и TLS](../../../guide/tls.md) |
+| отдавать конечную точку токена по HTTPS | [HTTPS и TLS](tls.md) |
 | дать браузерному приложению вызывать конечную точку токена с другого origin | [CORS](cors.md) |
 | требовать JWT на собственном REST API сервера | [Аутентификация control plane](control-plane-auth.md) |

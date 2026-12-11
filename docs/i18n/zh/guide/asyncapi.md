@@ -558,6 +558,6 @@ Java 客户端把前三个封装为 `loadAsyncApi(String)`、`asyncApiStatus()` 
 | 目的 | 阅读 |
 | --- | --- |
 | 在代理之外模拟 HTTP API | [OpenAPI 和 WSDL](openapi.md)、[GraphQL](../../../guide/graphql.md) |
-| 为每次测试运行启动服务器和代理 | [Testcontainers](../../../guide/testcontainers.md) |
+| 为每次测试运行启动服务器和代理 | [Testcontainers](testcontainers.md) |
 | 在启动时设置代理默认值和已记录消息的上限 | [异步消息配置](configuration.md) |
 | 实时查看规范和已记录的消息 | [仪表盘](dashboard.md) |

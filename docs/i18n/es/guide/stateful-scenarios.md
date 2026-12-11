@@ -588,7 +588,7 @@ cada sesión recorre los estados por su cuenta. La lista de escenarios muestra e
   escenarios, `GET /mockserver/scenario`, muestra solo los nombres que algo ha establecido.
 - **La coincidencia.** Una expectativa con `scenarioName` y `scenarioState` coincide con una petición solo mientras el
   escenario está en ese estado; sin `scenarioState`, el escenario no la limita. Entre las expectativas que coinciden, el
-  servidor elige como siempre: la de mayor `priority`, y luego la más antigua ([Primeros pasos](getting-started.md)).
+  servidor elige como siempre: la de mayor `priority`, y luego la más antigua ([Primeros pasos](../../../guide/getting-started.md)).
 - **El avance.** Cuando una expectativa responde, el escenario pasa a su `newScenarioState`. Con `scenarioState`, el paso
   ocurre solo si el escenario sigue en ese estado, así que dos peticiones simultáneas no pueden moverlo ambas; sin
   `scenarioState`, el escenario se mueve desde cualquier estado en que esté.
@@ -641,6 +641,6 @@ puede moverlo.
 | Para | Lee |
 | --- | --- |
 | construir una respuesta a partir de la petición o de valores capturados | [Plantillas de respuesta](response-templates.md) |
-| comprobar que el código bajo prueba envió cada paso de un flujo, en orden | [Verificación](verification.md) |
+| comprobar que el código bajo prueba envió cada paso de un flujo, en orden | [Verificación](../../../guide/verification.md) |
 | guionizar una conversación de varios turnos con un LLM simulado | [Simulación de respuestas de LLM](llm-response-mocking.md) |
 | hacer fallar una proporción de peticiones a nivel de red | [Pruebas de caos](chaos-testing.md) |

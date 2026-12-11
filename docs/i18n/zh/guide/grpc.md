@@ -562,7 +562,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-这里的模板针对客户端的消息渲染，因此它还可以用 `$scenario.set(...)` 推进一个[场景](../../../guide/stateful-scenarios.md)。模板需要主动启用，`VELOCITY` 和 `MUSTACHE`
+这里的模板针对客户端的消息渲染，因此它还可以用 `$scenario.set(...)` 推进一个[场景](stateful-scenarios.md)。模板需要主动启用，`VELOCITY` 和 `MUSTACHE`
 是双向流所接受的引擎。
 
 每条消息和每条规则的响应都可以有自己的 `delay`；它们按顺序发送，每条在自己的延迟之后。`grpcBidiResponse` 自身的 `delay` 会推迟响应头。调用会被记录，也可以像其他调用一样被验证；`times`

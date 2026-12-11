@@ -85,7 +85,7 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 В Testcontainers передайте модулю этот образ и объявите его заменой через
-`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](../../../guide/testcontainers.md)). С Helm используйте чарт этого
+`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). С Helm используйте чарт этого
 проекта или укажите этот образ в чарте MockServer ([Helm и Kubernetes](kubernetes.md)). Клиентские библиотеки менять не
 нужно ([Клиенты](clients.md), [Совместимость клиентов](../../../guide/client-compatibility.md)).
 
@@ -280,7 +280,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
   `ClientAndServer`), сервер отвергает цепочку со встроенным CA: дайте ему собственный CA и поместите в цепочку его.
 
 Без mTLS control plane ничего не меняется ([Аутентификация control plane](control-plane-auth.md),
-[HTTPS и TLS](../../../guide/tls.md)).
+[HTTPS и TLS](tls.md)).
 
 ### mTLS никогда не доверяет встроенному удостоверяющему центру
 
@@ -301,7 +301,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 `tlsMutualAuthenticationCertificateChain` как CA, который подписывает ваши клиентские сертификаты. Только для
 одноразового локального теста `tlsMutualAuthenticationAllowBundledCa=true`, задаваемый лишь при запуске, возвращает
 прежнее доверие, а сервер записывает предупреждение каждый раз, когда встроенный CA становится доверенным: при запуске,
-при изменении конфигурации и при каждой пересборке контекста TLS ([HTTPS и TLS](../../../guide/tls.md)).
+при изменении конфигурации и при каждой пересборке контекста TLS ([HTTPS и TLS](tls.md)).
 
 ## Бинарное проксирование
 

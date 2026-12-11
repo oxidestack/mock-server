@@ -125,7 +125,7 @@ Qué conserva una importación HAR:
 
 ### Fusionar peticiones repetidas
 
-El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](../../../guide/stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](record-and-replay.md).
+El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](record-and-replay.md).
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -198,7 +198,7 @@ curl -i -X PUT http://localhost:1080/mockserver/scenario/pact-provider-state -d 
 curl -i "http://localhost:1080/inventory/42?warehouse=south"
 ```
 
-- **Estados del proveedor.** Una interacción con un estado del proveedor solo responde mientras el escenario `pact-provider-state` esté en ese estado, de modo que una prueba establece el estado como lo haría el manejador de estados de un proveedor. En el ejemplo anterior, la petición recibe `404` hasta que se establece el estado, y después la respuesta de agotado ([Escenarios con estado](../../../guide/stateful-scenarios.md)).
+- **Estados del proveedor.** Una interacción con un estado del proveedor solo responde mientras el escenario `pact-provider-state` esté en ese estado, de modo que una prueba establece el estado como lo haría el manejador de estados de un proveedor. En el ejemplo anterior, la petición recibe `404` hasta que se establece el estado, y después la respuesta de agotado ([Escenarios con estado](stateful-scenarios.md)).
 - Las **reglas de comparación** bajo `matchingRules.request` de la interacción (`path`, `query`, `header`) amplían un valor:
 
 | Regla | El valor coincide |
@@ -263,7 +263,7 @@ La importación admite un stub, una exportación `{"mappings": [...]}` (`GET /__
 | `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | la conexión cerrada sin respuesta; los mismos bytes y luego cerrada (solo cerrada, sobre HTTP/2); un reinicio TCP ([Crear expectativas](../../../guide/error-actions.md)) |
 | `proxyBaseUrl` | un reenvío a ese host |
 | `postServeActions`, webhooks de `serveEventListeners` | [acciones posteriores](before-and-after-actions.md), con su retardo |
-| `scenarioName`, `requiredScenarioState`, `newScenarioState` | un [escenario](../../../guide/stateful-scenarios.md), que empieza en `Started` |
+| `scenarioName`, `requiredScenarioState`, `newScenarioState` | un [escenario](stateful-scenarios.md), que empieza en `Started` |
 | `priority` | `priority`, invertida: el `1` de WireMock es el más alto |
 
 - **Plantillas.** Un stub con `response-template` se convierte en una plantilla Mustache cuando cada `{{...}}` de su cuerpo y sus cabeceras es uno de `request.method`, `request.path`, `request.body`, `request.query.<name>`, `request.headers.<name>` (con `.[n]` para un valor posterior), `request.cookies.<name>`, `request.path.<name>` para un stub con `urlPathTemplate`, o `request.pathSegments.[n]` para una ruta exacta. Los helpers como `{{now}}`, `{{jsonPath ...}}` o `{{#if}}`, y las llaves triples, no se convierten: el cuerpo se sirve tal como está escrito, con una advertencia que enumera lo que hay que reescribir. Un valor de petición que termina en una barra invertida rompe la respuesta renderizada, y la importación lo advierte para cada plantilla que renderiza valores de la petición. Sin el transformador, `{{...}}` se sirve tal como está escrito, como lo sirve WireMock.

@@ -51,7 +51,7 @@ docker run --rm -p 1080:1080 \
   quay.io/oxidestack/mock-server:9.2.1
 ```
 
-服务器只通过 HTTPS 接受 Basic 凭据，HTTPS 与 HTTP 在同一个端口上提供。以 `ci` 的身份创建一个期望；`-k` 表示接受服务器自己的证书（如何改为信任它，见 [HTTPS 和 TLS](../../../guide/tls.md)）：
+服务器只通过 HTTPS 接受 Basic 凭据，HTTPS 与 HTTP 在同一个端口上提供。以 `ci` 的身份创建一个期望；`-k` 表示接受服务器自己的证书（如何改为信任它，见 [HTTPS 和 TLS](tls.md)）：
 
 ```bash status=201
 curl -sk -o /dev/null -u 'ci:tea-for-two' -X PUT https://localhost:1080/mockserver/expectation -d '{
@@ -243,7 +243,7 @@ curl -sk --cert ci-runner.pem --key ci-runner.key -X PUT https://localhost:1080/
 ```
 
 没有证书或通过明文 HTTP 发来的请求会得到 `401` 和 `no client certificates found`；带有该 CA 未签发的证书的请求会得到
-`no client certificates can be validated by control plane CA`。如何创建 CA 和客户端证书，见 [HTTPS 和 TLS](../../../guide/tls.md)。服务器只检查客户端用其密钥的那张证书：
+`no client certificates can be validated by control plane CA`。如何创建 CA 和客户端证书，见 [HTTPS 和 TLS](tls.md)。服务器只检查客户端用其密钥的那张证书：
 
 - 它由链中的某个 CA 签发，可以是直接签发，也可以通过客户端在它之后发送的中间 CA 证书；客户端发送的其他证书只用于帮助找到这条路径，自身从不被信任；
 - 它和每张中间证书都在有效期内；
@@ -305,7 +305,7 @@ Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户�
 - 不要把端口暴露给不需要它的网络，或绑定到回环地址；
 - 在测试开始前才启动服务器，测试后就停止；
 - 把浏览器对控制面的访问限制在需要它的来源（[CORS](cors.md)）；
-- 对每个连接都要求客户端证书，包括数据面（[HTTPS 和 TLS](../../../guide/tls.md)）；
+- 对每个连接都要求客户端证书，包括数据面（[HTTPS 和 TLS](tls.md)）；
 - 设置下面的值。
 
 启动时，服务器会对 `localBoundIP`、`attemptToProxyIfNoMatchingExpectation`、`forwardProxyBlockPrivateNetworks` 以及请求解析限制中每个未设置的项发出警告，并指出未来的主版本将默认采用的值。
@@ -373,7 +373,7 @@ curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metr
 
 | 目的 | 阅读 |
 | --- | --- |
-| 创建 CA 和客户端证书，并提供 HTTPS | [HTTPS 和 TLS](../../../guide/tls.md) |
+| 创建 CA 和客户端证书，并提供 HTTPS | [HTTPS 和 TLS](tls.md) |
 | 选择哪些网页可以调用控制面 | [CORS](cors.md) |
 | 模拟签发你的令牌的身份提供方 | [OAuth2](oauth2.md) |
 | 用审计日志记录谁调用了控制面 | [配置](configuration.md) |

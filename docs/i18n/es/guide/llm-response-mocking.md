@@ -290,7 +290,7 @@ no envían ninguno):
 
 Un agente llama al modelo varias veces, y cada llamada debe recibir la respuesta siguiente. Dos cosas deciden qué
 expectativa responde a una llamada: los **predicados de conversación**, que miran los mensajes de la petición, y un
-[escenario](../../../guide/stateful-scenarios.md), que avanza tras cada turno. Empieza desde un servidor vacío, para que las
+[escenario](stateful-scenarios.md), que avanza tras cada turno. Empieza desde un servidor vacío, para que las
 expectativas anteriores no respondan primero:
 
 ```bash
@@ -742,4 +742,4 @@ IA, las herramientas MCP `mock_llm_completion` y `create_llm_conversation` hacen
 | hacer de proxy e inspeccionar el tráfico real de LLM de un agente | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
 | obtener un informe de optimización a partir del tráfico de LLM capturado | [Optimización de agentes](ai-optimisation.md) |
 | seguir los tokens y costes de LLM en métricas y trazas | [Observabilidad](observability.md) |
-| mover escenarios desde tu prueba | [Escenarios con estado](../../../guide/stateful-scenarios.md) |
+| mover escenarios desde tu prueba | [Escenarios con estado](stateful-scenarios.md) |

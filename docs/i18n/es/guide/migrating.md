@@ -85,7 +85,7 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 En Testcontainers, dale al módulo esta imagen y decláralo sustituto con
-`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](../../../guide/testcontainers.md)). Con Helm, usa el chart de
+`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). Con Helm, usa el chart de
 este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](kubernetes.md)). Las bibliotecas cliente no
 necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](../../../guide/client-compatibility.md)).
 
@@ -288,7 +288,7 @@ además de la cadena. Ahora confían solo en la cadena:
   su propia CA y pon esa en la cadena.
 
 Sin mTLS en el plano de control, no cambia nada ([Autenticación del plano de control](control-plane-auth.md),
-[HTTPS y TLS](../../../guide/tls.md)).
+[HTTPS y TLS](tls.md)).
 
 ### El mTLS nunca confía en la autoridad de certificación incluida
 
@@ -309,7 +309,7 @@ Se arregla de una de tres formas: dale al servidor su propia CA (`certificateAut
 `tlsMutualAuthenticationCertificateChain` con la CA que firma tus certificados de cliente. Solo para una prueba local
 desechable, `tlsMutualAuthenticationAllowBundledCa=true`, que solo se puede fijar al arrancar, restablece la confianza
 antigua, y el servidor registra una advertencia cada vez que la CA incluida pasa a ser de confianza: al arrancar, en un
-cambio de configuración y en cada reconstrucción del contexto TLS ([HTTPS y TLS](../../../guide/tls.md)).
+cambio de configuración y en cada reconstrucción del contexto TLS ([HTTPS y TLS](tls.md)).
 
 ## Proxy de binarios
 

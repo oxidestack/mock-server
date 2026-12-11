@@ -1148,5 +1148,5 @@ flowchart TD
 | поставить mock-server между сервисами в кластере | [Chaos-прокси в Kubernetes](chaos-kubernetes.md) |
 | запускать эксперименты из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
 | давать нагрузку, пока действуют сбои | [Внедрение нагрузки](load-injection.md) |
-| перенаправить настоящий трафик на mock-server | [Прозрачный прокси](../../../guide/transparent-proxy.md), [Прозрачный перехват](../../../guide/transparent-interception.md) |
+| перенаправить настоящий трафик на mock-server | [Прозрачный прокси](../../../guide/transparent-proxy.md), [Прозрачный перехват](transparent-interception.md) |
 | управлять временем в тестах | [Управление часами](clock-control.md) |

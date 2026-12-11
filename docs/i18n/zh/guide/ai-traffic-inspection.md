@@ -75,7 +75,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 ```
 
 > [!CAUTION]
-> 如果不使用 `--proxy-setup`，服务器会使用默认 CA，其私钥是公开的。这样一来，任何能访问该代理的人都可以向信任该 CA 的客户端冒充任何 HTTPS 站点。仅在你自己的机器上、并且端口对其他人关闭时才使用默认 CA；`usingDefaultCa` 会说明当前使用的是哪个 CA。[TLS](../../../guide/tls.md) 完整介绍了 CA 以及如何把它加入信任库。
+> 如果不使用 `--proxy-setup`，服务器会使用默认 CA，其私钥是公开的。这样一来，任何能访问该代理的人都可以向信任该 CA 的客户端冒充任何 HTTPS 站点。仅在你自己的机器上、并且端口对其他人关闭时才使用默认 CA；`usingDefaultCa` 会说明当前使用的是哪个 CA。[TLS](tls.md) 完整介绍了 CA 以及如何把它加入信任库。
 
 ## 让你的智能体经过它
 

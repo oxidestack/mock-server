@@ -439,7 +439,7 @@ curl -s http://localhost:1080/orders/8/invoice
 Las interacciones sin estado del proveedor siempre responden. Solo cuenta el primer estado del proveedor de una
 interacción, ya que un escenario tiene un estado cada vez. La verificación fija el estado de cada interacción antes de
 hacerla coincidir, de modo que un contrato con estados del proveedor se verifica de extremo a extremo, y la exportación
-vuelve a escribir los estados ([Escenarios con estado](../../../guide/stateful-scenarios.md) tiene más sobre escenarios).
+vuelve a escribir los estados ([Escenarios con estado](stateful-scenarios.md) tiene más sobre escenarios).
 
 ### Secretos en un contrato
 

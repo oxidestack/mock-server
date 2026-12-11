@@ -339,7 +339,7 @@ cabecera comparte el recuento propio de la expectativa.
 
 `recoverAfter` pertenece a las respuestas. Un servicio reenviado que falla y se recupera es un perfil de caos sobre el reenvío
 ([Pruebas de caos](chaos-testing.md)); una secuencia fija de respuestas distintas es `httpResponses`
-([Escenarios con estado](../../../guide/stateful-scenarios.md)), o varias expectativas con `times`
+([Escenarios con estado](stateful-scenarios.md)), o varias expectativas con `times`
 ([Crear expectativas](creating-expectations.md)).
 
 ## Dar forma a la conexión

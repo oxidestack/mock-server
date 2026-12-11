@@ -656,5 +656,5 @@ El cuerpo de `PUT /mockserver/oidc`; todos los campos son opcionales. La [refere
 | --- | --- |
 | escribir usted mismo las respuestas del proveedor, o simular un solo endpoint de un proveedor | [OAuth2](oauth2.md) |
 | simular en su lugar un proveedor de identidad SAML | [SAML](saml.md) |
-| iniciar un servidor para cada ejecución de pruebas, en un puerto que elige Docker | [Testcontainers](../../../guide/testcontainers.md) |
+| iniciar un servidor para cada ejecución de pruebas, en un puerto que elige Docker | [Testcontainers](testcontainers.md) |
 | crear el proveedor desde el panel | [Panel](dashboard.md) |

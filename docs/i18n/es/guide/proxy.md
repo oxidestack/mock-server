@@ -233,7 +233,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 Después apunta el cliente a ella, por ejemplo `curl --cacert mock-server-ca.pem -x http://localhost:1080 https://...`, o
 `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` y `REQUESTS_CA_BUNDLE` para la mayoría de los entornos de ejecución. La clave privada
 de la CA incorporada es pública; para cualquier uso compartido, arranca el servidor con `run --proxy-setup` para crear una CA
-propia ([TLS](../../../guide/tls.md)).
+propia ([TLS](tls.md)).
 
 ### HTTP/2
 

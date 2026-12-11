@@ -122,7 +122,7 @@ JSON одинаков, каким бы клиентом он ни отправл
 | Оборвать соединение или отправить байты, не являющиеся HTTP | `httpError` | [Ошибки и обрывы соединения](../../../guide/error-actions.md) |
 | Ответить так, как ответил бы провайдер LLM | `httpLlmResponse` | [Ответы](response-actions.md) |
 | Принять WebSocket и обмениваться сообщениями | `httpWebSocketResponse` | [Ответы](response-actions.md) |
-| Отвечать по очереди из списка ответов | `httpResponses` | [Сценарии с состоянием](../../../guide/stateful-scenarios.md) |
+| Отвечать по очереди из списка ответов | `httpResponses` | [Сценарии с состоянием](stateful-scenarios.md) |
 
 ## Ограничение частоты и срока ответов
 
@@ -534,7 +534,7 @@ PHP `->withMetadata([...])`.
 
 Ожидание может также отвечать разным ответом на каждый запрос (`httpResponses`) или участвовать в именованном сценарии,
 состояние которого запросы продвигают (`scenarioName`, `scenarioState`, `newScenarioState`). То и другое описано в
-[Сценариях с состоянием](../../../guide/stateful-scenarios.md). Дополнительные вызовы до или после ответа, например вебхук, описаны в
+[Сценариях с состоянием](stateful-scenarios.md). Дополнительные вызовы до или после ответа, например вебхук, описаны в
 [Действиях до и после](before-and-after-actions.md).
 
 ## Справочник
@@ -552,7 +552,7 @@ PHP `->withMetadata([...])`.
 | `id` | Его идентичность; новое ожидание с существующим id заменяет то | случайный UUID |
 | `namespace` | Значение `X-MockServer-Namespace`, которое должен нести запрос | нет: глобальное |
 | `metadata` | JSON-объект меток | нет |
-| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Меняющиеся ответы ([Сценарии с состоянием](../../../guide/stateful-scenarios.md)) | нет |
+| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Меняющиеся ответы ([Сценарии с состоянием](stateful-scenarios.md)) | нет |
 | `beforeActions`, `afterActions` | Дополнительные вызовы вокруг действия ([Действия до и после](before-and-after-actions.md)) | нет |
 
 Методы клиентов, которые их задают:

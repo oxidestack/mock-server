@@ -319,7 +319,7 @@ curl -i http://localhost:1080/inventory/42 [x3]
 ```
 
 `recoverAfter` 属于响应。会失败并恢复的被转发服务，是转发上的混沌配置（[混沌测试](chaos-testing.md)）；固定的不同回答序列是 `httpResponses`
-（[有状态场景](../../../guide/stateful-scenarios.md)），或者带 `times` 的多个期望（[创建期望](creating-expectations.md)）。
+（[有状态场景](stateful-scenarios.md)），或者带 `times` 的多个期望（[创建期望](creating-expectations.md)）。
 
 ## 调整连接行为
 

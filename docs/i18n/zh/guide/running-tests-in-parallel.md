@@ -23,9 +23,9 @@ flowchart TD
 ## 给每个测试一个独立的服务器
 
 每个测试或每个测试工作进程一个服务器，就能把一切隔开：期望、记录的请求、时钟、存储。测试不需要任何改动，测试也可以随时重置自己的服务器。
-一个服务器就是一个没有运行时需要启动的单一二进制文件（[启动时间](../../../guide/startup-time.md)），所以这是首选的默认做法：
+一个服务器就是一个没有运行时需要启动的单一二进制文件（[启动时间](startup-time.md)），所以这是首选的默认做法：
 
-- 配合 [Testcontainers](../../../guide/testcontainers.md)，每个测试类一个容器，端口由 Docker 选定；
+- 配合 [Testcontainers](testcontainers.md)，每个测试类一个容器，端口由 Docker 选定；
 - 配合二进制文件或镜像，测试运行器的每个工作进程一个（Gradle 和 Maven 的 fork、`pytest-xdist` 工作进程、Jest 工作进程），各自使用自己的端口，并把端口传给该工作进程的测试。
 
 本页其余部分适用于测试必须共享一个服务器的情形：被测代码以一个固定地址部署，或者服务器为整个团队运行（[集中式部署](centralised-deployment.md)）。
@@ -192,7 +192,7 @@ curl -s -b 'sessionId=5f0c2a8e-1b7d-4c39-9e2a-0d6b1f3c7a42' http://localhost:108
   日志最多保留 `maxLogEntries` 条；在大量并行流量下，最旧的先被丢弃，带上限的验证（`never`、`atMost`、`exactly`）随后会失败，因为无法证明
   （[验证请求](../../../guide/verification.md)）。对长时间、繁忙的运行，请调高这个上限。
 - **不带过滤条件的重置和清除**，它们会移除所有测试的期望和请求。
-- **时钟**（[时钟控制](clock-control.md)）、**场景**（[有状态场景](../../../guide/stateful-scenarios.md)）、[CRUD 资源](crud-data-store.md)以及[文件存储](../../../guide/file-storage.md)。
+- **时钟**（[时钟控制](clock-control.md)）、**场景**（[有状态场景](stateful-scenarios.md)）、[CRUD 资源](crud-data-store.md)以及[文件存储](../../../guide/file-storage.md)。
 - **宽泛的匹配器。** 没有命名空间的期望，或者只匹配 `path("/api")` 的期望，会回答所有测试的请求。请给每个测试的期望尽可能窄的匹配器。
 
 只是偶尔失败的验证，通常出于三个原因之一：被测代码在后台发送请求，测试验证得太早（给验证设置 `timeout`，见[验证请求](../../../guide/verification.md)）；

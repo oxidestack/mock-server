@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/transparent-interception.md: e49e7ac2a5bb -->
 
 在不改动应用的前提下，把应用的出站流量送经 mock-server 的各种方式：代理设置、主机上的防火墙规则、Pod 中的 sidecar、云网络中的路由、DNS 应答。
-每个方案都说明 mock-server 需要如何设置，以及它随后如何找出每个连接原本要去的地方。它如何找出这一点，见[透明代理](transparent-proxy.md)。
+每个方案都说明 mock-server 需要如何设置，以及它随后如何找出每个连接原本要去的地方。它如何找出这一点，见[透明代理](../../../guide/transparent-proxy.md)。
 
 示例沿用该页面的结账应用，它调用 `payments.svc` 和 `api.stripe.com`，并带有一个应答其发往 `payments.svc` 的 `POST /charges` 的期望：
 
@@ -265,7 +265,7 @@ nameserver 127.0.0.1
 
 ### Pod 中的 sidecar
 
-init 容器把 Pod 的出站流量重定向到同一 Pod 中的 mock-server 容器，该容器用 `SO_ORIGINAL_DST` 读取每个目标地址。[透明代理](transparent-proxy.md)提供了 Pod 规约，
+init 容器把 Pod 的出站流量重定向到同一 Pod 中的 mock-server 容器，该容器用 `SO_ORIGINAL_DST` 读取每个目标地址。[透明代理](../../../guide/transparent-proxy.md)提供了 Pod 规约，
 以及把这两个容器添加到有此请求的 Pod 的准入 webhook。
 
 ### 节点上的每个 Pod
@@ -421,7 +421,7 @@ iptables -t nat -I OUTPUT -m owner --uid-owner 65532 -j RETURN
 
 | 目的 | 阅读 |
 | --- | --- |
-| 了解如何找到目标地址，并运行 sidecar | [透明代理](transparent-proxy.md) |
+| 了解如何找到目标地址，并运行 sidecar | [透明代理](../../../guide/transparent-proxy.md) |
 | 代理、记录和验证流量 | [开始使用代理](proxy.md)、[记录与回放](record-and-replay.md) |
 | 为你重定向的名称应答 DNS 查询 | [DNS](dns.md) |
 | 有意破坏被拦截的流量 | [混沌测试](chaos-testing.md) |

@@ -60,7 +60,7 @@ docker run --rm -p 1080:1080 \
 ```
 
 El servidor acepta credenciales Basic solo por HTTPS, que sirve en el mismo puerto que HTTP. Crea una expectativa como `ci`;
-`-k` acepta el certificado propio del servidor ([HTTPS y TLS](../../../guide/tls.md) explica cómo confiar en él en su lugar):
+`-k` acepta el certificado propio del servidor ([HTTPS y TLS](tls.md) explica cómo confiar en él en su lugar):
 
 ```bash status=201
 curl -sk -o /dev/null -u 'ci:tea-for-two' -X PUT https://localhost:1080/mockserver/expectation -d '{
@@ -289,7 +289,7 @@ curl -sk --cert ci-runner.pem --key ci-runner.key -X PUT https://localhost:1080/
 ```
 
 Una petición sin certificado, o por HTTP sin cifrar, recibe `401` con `no client certificates found`; una con un certificado
-que la CA no firmó recibe `no client certificates can be validated by control plane CA`. [HTTPS y TLS](../../../guide/tls.md) muestra cómo
+que la CA no firmó recibe `no client certificates can be validated by control plane CA`. [HTTPS y TLS](tls.md) muestra cómo
 crear la CA y el certificado de cliente. El servidor comprueba solo el certificado cuya clave usó el cliente:
 
 - está firmado por una CA de la cadena, directamente o mediante certificados de CA intermedios que el cliente envía después
@@ -371,7 +371,7 @@ La autenticación es una capa. Para un servidor al que otros pueden llegar:
 - mantén el puerto fuera de las redes que no lo necesitan, o enlázalo a loopback;
 - inicia el servidor justo antes de las pruebas y deténlo después;
 - limita el acceso del navegador al plano de control a los orígenes que lo necesitan ([CORS](cors.md));
-- exige certificados de cliente en cada conexión, plano de datos incluido ([HTTPS y TLS](../../../guide/tls.md));
+- exige certificados de cliente en cada conexión, plano de datos incluido ([HTTPS y TLS](tls.md));
 - define los valores siguientes.
 
 Al arrancar, el servidor avisa de cada uno de `localBoundIP`, `attemptToProxyIfNoMatchingExpectation`,
@@ -452,7 +452,7 @@ cliente y un lanzador que inicia el servidor comparten la propiedad en una misma
 
 | Para | Lee |
 | --- | --- |
-| crear la CA y los certificados de cliente, y servir HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
+| crear la CA y los certificados de cliente, y servir HTTPS | [HTTPS y TLS](tls.md) |
 | elegir qué páginas web pueden llamar al plano de control | [CORS](cors.md) |
 | simular el proveedor de identidad que emite tus tokens | [OAuth2](oauth2.md) |
 | registrar en un log de auditoría quién llamó al plano de control | [Configuración](configuration.md) |

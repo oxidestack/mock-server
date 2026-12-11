@@ -76,7 +76,7 @@ MockServerContainer mockServer = new MockServerContainer(
 mockServer.start();
 ```
 
-[Testcontainers](../../../guide/testcontainers.md) 介绍了模块、依赖，以及每种语言的示例。
+[Testcontainers](testcontainers.md) 介绍了模块、依赖，以及每种语言的示例。
 
 ### Java 启动器
 
@@ -576,7 +576,7 @@ mock-server -serverPort 1080 -proxyRemoteHost inventory.example.com -proxyRemote
 
 ### NPM 模块和 Grunt 插件
 
-`mockserver-node` 及其 Grunt 任务会下载并启动 Java 服务器。在 Node.js 中，请启动镜像（用 Testcontainers 的 Node 模块，[Testcontainers](../../../guide/testcontainers.md)）或者把二进制文件作为子进程启动，
+`mockserver-node` 及其 Grunt 任务会下载并启动 Java 服务器。在 Node.js 中，请启动镜像（用 Testcontainers 的 Node 模块，[Testcontainers](testcontainers.md)）或者把二进制文件作为子进程启动，
 并用 Node 客户端 `mockserver-client` 去访问它。
 
 ### Web 归档（WAR）

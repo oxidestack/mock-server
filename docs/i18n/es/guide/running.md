@@ -85,7 +85,7 @@ MockServerContainer mockServer = new MockServerContainer(
 mockServer.start();
 ```
 
-[Testcontainers](../../../guide/testcontainers.md) tiene el módulo, la dependencia y un ejemplo para cada lenguaje.
+[Testcontainers](testcontainers.md) tiene el módulo, la dependencia y un ejemplo para cada lenguaje.
 
 ### El lanzador Java
 
@@ -644,7 +644,7 @@ que crean las pruebas, o por un inicializador JSON ([Inicializar expectativas](i
 ### Módulo NPM y plugin de Grunt
 
 `mockserver-node` y su tarea de Grunt descargan y arrancan un servidor Java. Desde Node.js, arranca la imagen (con
-el módulo de Node de Testcontainers, [Testcontainers](../../../guide/testcontainers.md)) o el binario como proceso hijo, y usa el cliente
+el módulo de Node de Testcontainers, [Testcontainers](testcontainers.md)) o el binario como proceso hijo, y usa el cliente
 de Node, `mockserver-client`, contra él.
 
 ### Archivo web (WAR)

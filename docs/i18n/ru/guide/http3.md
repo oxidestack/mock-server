@@ -123,7 +123,7 @@ Linux используйте порт от 1024.
 ## TLS и клиентские сертификаты
 
 QUIC всегда зашифрован. Слушатель HTTP/3 использует сертификат и ключ слушателя HTTPS: по умолчанию сгенерированные либо
-те, что названы в `privateKeyPath` и `x509CertificatePath` ([HTTPS и TLS](../../../guide/tls.md)).
+те, что названы в `privateKeyPath` и `x509CertificatePath` ([HTTPS и TLS](tls.md)).
 
 При настроенном взаимном TLS (`tlsMutualAuthenticationRequired` или `tlsMutualAuthenticationCertificateChain`)
 клиентские сертификаты из рукопожатия QUIC прикрепляются к запросу, поэтому ожидания и верификации могут сопоставлять по

@@ -377,12 +377,12 @@ Los valores se toman tal cual: un valor que empieza por `!` o `?` no es un crite
 
 Un reinicio, `PUT /mockserver/reset`, elimina:
 
-- todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](../../../guide/stateful-scenarios.md),
+- todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](stateful-scenarios.md),
   y los criterios recordados que permiten [verificar por el id](../../../guide/verification.md) de una expectativa eliminada;
 - todas las peticiones, respuestas y entradas de registro;
 - los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
-  ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
+  ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
   experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](load-injection.md), los
   [puntos de interrupción](interactive-breakpoints.md), los informes de [deriva](../../../guide/drift-detection.md), los contadores de
   límite de frecuencia y las métricas.

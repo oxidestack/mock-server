@@ -84,7 +84,7 @@ MockServerContainer mockServer = new MockServerContainer(
 mockServer.start();
 ```
 
-[Testcontainers](../../../guide/testcontainers.md) описывает модуль, зависимость и пример для каждого языка.
+[Testcontainers](testcontainers.md) описывает модуль, зависимость и пример для каждого языка.
 
 ### Java-лаунчер
 
@@ -648,7 +648,7 @@ JSON-инициализатором ([Инициализация ожидани�
 ### Модуль NPM и плагин Grunt
 
 `mockserver-node` и его задача Grunt скачивают и запускают Java-сервер. Из Node.js запускайте образ (через модуль Node
-для Testcontainers, [Testcontainers](../../../guide/testcontainers.md)) или бинарный файл как дочерний процесс и используйте против
+для Testcontainers, [Testcontainers](testcontainers.md)) или бинарный файл как дочерний процесс и используйте против
 него клиент Node, `mockserver-client`.
 
 ### Веб-архив (WAR)

@@ -26,9 +26,9 @@ flowchart TD
 
 Un servidor por prueba, o por proceso de trabajo de pruebas, lo mantiene todo separado: expectativas, peticiones registradas, el reloj, los almacenes.
 Nada en las pruebas necesita cambiar, y una prueba puede reiniciar su servidor cuando quiera. Un servidor es un único
-binario sin runtime que arrancar ([Tiempo de arranque](../../../guide/startup-time.md)), así que esta es la opción por defecto:
+binario sin runtime que arrancar ([Tiempo de arranque](startup-time.md)), así que esta es la opción por defecto:
 
-- con [Testcontainers](../../../guide/testcontainers.md), un contenedor por clase de prueba, cada uno en un puerto que elige Docker;
+- con [Testcontainers](testcontainers.md), un contenedor por clase de prueba, cada uno en un puerto que elige Docker;
 - con el binario o la imagen, uno por proceso de trabajo del ejecutor de pruebas (forks de Gradle y Maven, workers de `pytest-xdist`,
   workers de Jest), cada uno en su propio puerto, que se pasa a las pruebas de ese proceso.
 
@@ -209,7 +209,7 @@ dejarlo en paz o ponerse de acuerdo sobre ello:
   con límite superior (`never`, `atMost`, `exactly`) falla entonces porque no se puede demostrar
   ([Verificar peticiones](../../../guide/verification.md)). Sube el límite en una ejecución larga y cargada.
 - **Reiniciar y limpiar sin filtro**, que eliminan las expectativas y las peticiones de todas las pruebas.
-- **El reloj** ([Control del reloj](clock-control.md)), los **escenarios** ([Escenarios con estado](../../../guide/stateful-scenarios.md)), los
+- **El reloj** ([Control del reloj](clock-control.md)), los **escenarios** ([Escenarios con estado](stateful-scenarios.md)), los
   [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md).
 - **Matchers amplios.** Una expectativa sin espacio de nombres, o una que coincide solo con `path("/api")`, responde a las peticiones de todas las
   pruebas. Da a las expectativas de cada prueba los matchers más estrechos posibles.

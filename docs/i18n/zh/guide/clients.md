@@ -296,7 +296,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 
 ## 为测试启动服务器
 
-这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](running.md)、[Testcontainers](../../../guide/testcontainers.md)），并让客户端指向它的主机和端口。
+这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](running.md)、[Testcontainers](testcontainers.md)），并让客户端指向它的主机和端口。
 
 有几个库还提供了下载并启动它们自带服务器包的调用：JavaScript 中的 `setupMockServer()`（通过 `mockserver-node` 包）、未设置 `MOCKSERVER_HOST` 时的 pytest 夹具 `mockserver`、
 Ruby 中的 `MockServer::BinaryLauncher`、Go 中的 `mockserver.StartServer`、.NET 中的 `MockServerBinaryLauncher.Start`、Rust 中的 `mockserver_client::launcher::start`，以及 PHP 中的 `BinaryLauncher`。
@@ -359,7 +359,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | 构建器方法（或客户端上的方法） | 作用 |
 | --- | --- |
-| `secure(true)`（`withSecure(true)`） | 通过 HTTPS 与控制面通信；服务器在同一端口上同时接受 HTTP 和 HTTPS（[TLS](../../../guide/tls.md)） |
+| `secure(true)`（`withSecure(true)`） | 通过 HTTPS 与控制面通信；服务器在同一端口上同时接受 HTTP 和 HTTPS（[TLS](tls.md)） |
 | `controlPlaneJWT(token)`（`withControlPlaneJWT(token)`） | 在每个控制面请求上发送 `Authorization: Bearer <token>`；`Supplier<String>` 形式在每次请求时都会再次获取，适用于会过期的令牌 |
 | `controlPlaneBasicAuthentication(user, password)`（`withControlPlaneBasicAuthentication(...)`） | 改为发送用户名和密码；服务器只通过 HTTPS 接受它们，所以还要设置 `secure(true)` |
 | `proxyConfiguration(...)` | 通过 HTTP 代理访问服务器 |

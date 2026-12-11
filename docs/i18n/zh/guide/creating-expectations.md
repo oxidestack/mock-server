@@ -114,7 +114,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](../../../guide/error-actions.md) |
 | 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](response-actions.md) |
 | 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](response-actions.md) |
-| 依次从一组响应中作答 | `httpResponses` | [有状态场景](../../../guide/stateful-scenarios.md) |
+| 依次从一组响应中作答 | `httpResponses` | [有状态场景](stateful-scenarios.md) |
 
 ## 限制响应的次数和时长
 
@@ -503,7 +503,7 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 ## 随时间变化的响应
 
 期望也可以对每个请求用不同的响应作答（`httpResponses`），或参与一个命名场景，由请求推进该场景的状态（`scenarioName`、`scenarioState`、`newScenarioState`）。
-两者都在[有状态场景](../../../guide/stateful-scenarios.md)中介绍。在响应之前或之后发出的额外调用，例如 webhook，见[前置与后置动作](before-and-after-actions.md)。
+两者都在[有状态场景](stateful-scenarios.md)中介绍。在响应之前或之后发出的额外调用，例如 webhook，见[前置与后置动作](before-and-after-actions.md)。
 
 ## 参考
 
@@ -520,7 +520,7 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 | `id` | 它的标识；带有已有 id 的新期望会替换那一个 | 随机 UUID |
 | `namespace` | 请求必须携带的 `X-MockServer-Namespace` 的值 | 无：全局 |
 | `metadata` | 标签 JSON 对象 | 无 |
-| `httpResponses`、`responseMode`、`scenarioName`、`scenarioState`、`newScenarioState` | 变化的响应（[有状态场景](../../../guide/stateful-scenarios.md)） | 无 |
+| `httpResponses`、`responseMode`、`scenarioName`、`scenarioState`、`newScenarioState` | 变化的响应（[有状态场景](stateful-scenarios.md)） | 无 |
 | `beforeActions`、`afterActions` | 动作前后的额外调用（[前置与后置动作](before-and-after-actions.md)） | 无 |
 
 设置这些字段的客户端方法：

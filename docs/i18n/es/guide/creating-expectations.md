@@ -123,7 +123,7 @@ El resto de la expectativa es su **acción**, exactamente uno de estos campos:
 | Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](../../../guide/error-actions.md) |
 | Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](response-actions.md) |
 | Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](response-actions.md) |
-| Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](../../../guide/stateful-scenarios.md) |
+| Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](stateful-scenarios.md) |
 
 ## Limitar cuántas veces y durante cuánto tiempo responde
 
@@ -536,7 +536,7 @@ mantenla pequeña y nunca pongas secretos en ella. Los demás clientes también 
 
 Una expectativa también puede responder con una respuesta distinta a cada petición (`httpResponses`), o participar en un
 escenario con nombre cuyo estado hacen avanzar las peticiones (`scenarioName`, `scenarioState`, `newScenarioState`).
-Ambos están en [Escenarios con estado](../../../guide/stateful-scenarios.md). Las llamadas adicionales antes o después de la respuesta,
+Ambos están en [Escenarios con estado](stateful-scenarios.md). Las llamadas adicionales antes o después de la respuesta,
 como un webhook, son [Acciones antes y después](before-and-after-actions.md).
 
 ## Referencia
@@ -554,7 +554,7 @@ Los campos de una expectativa, como JSON:
 | `id` | Su identidad; una expectativa nueva con un id existente sustituye a esa | un UUID aleatorio |
 | `namespace` | El valor de `X-MockServer-Namespace` que debe llevar una petición | ninguno: global |
 | `metadata` | Un objeto JSON de etiquetas | ninguna |
-| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Respuestas cambiantes ([Escenarios con estado](../../../guide/stateful-scenarios.md)) | ninguno |
+| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Respuestas cambiantes ([Escenarios con estado](stateful-scenarios.md)) | ninguno |
 | `beforeActions`, `afterActions` | Llamadas adicionales alrededor de la acción ([Acciones antes y después](before-and-after-actions.md)) | ninguno |
 
 Los métodos de cliente que los fijan:

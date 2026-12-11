@@ -1051,6 +1051,6 @@ expectativa coincidente.
 | levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](oidc-provider.md) |
 | comparar cualquier otra cosa de una petición | [Crear expectativas](creating-expectations.md) |
 | construir respuestas a partir de la petición | [Plantillas de respuesta](response-templates.md) |
-| servir el endpoint de tokens por HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
+| servir el endpoint de tokens por HTTPS | [HTTPS y TLS](tls.md) |
 | permitir que una aplicación de navegador llame al endpoint de tokens desde otro origen | [CORS](cors.md) |
 | exigir un JWT en la propia API REST del servidor | [Autenticación del plano de control](control-plane-auth.md) |

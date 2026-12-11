@@ -79,7 +79,7 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 在 Testcontainers 中，给模块指定这个镜像，并用 `asCompatibleSubstituteFor("mockserver/mockserver")` 将其声明为替代品
-（[Testcontainers](../../../guide/testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
+（[Testcontainers](testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
 （[Helm 与 Kubernetes](kubernetes.md)）。客户端库无需改动（[客户端](clients.md)、[客户端兼容性](../../../guide/client-compatibility.md)）。
 
 镜像有两点不同：
@@ -248,7 +248,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
   如果该证书由服务器的默认 CA 签发，请把这个 CA 加入客户端的证书链，否则握手会失败。在服务器读取同一证书链的地方
   （JUnit 规则和扩展、Spring 监听器、`ClientAndServer`），服务器会拒绝包含内置 CA 的证书链：请改给它配它自己的 CA，并把那个 CA 放进证书链。
 
-没有控制面 mTLS 时，一切照旧（[控制面认证](control-plane-auth.md)、[HTTPS 与 TLS](../../../guide/tls.md)）。
+没有控制面 mTLS 时，一切照旧（[控制面认证](control-plane-auth.md)、[HTTPS 与 TLS](tls.md)）。
 
 ### mTLS 从不信任内置的证书颁发机构
 
@@ -265,7 +265,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 有三种修复方式：给服务器配它自己的 CA（`certificateAuthorityCertificate`、`certificateAuthorityPrivateKey`）并用它签发客户端证书；
 设置 `dynamicallyCreateCertificateAuthorityCertificate=true`，让服务器自己生成；或者把 `tlsMutualAuthenticationCertificateChain`
 设为签发你的客户端证书的 CA。仅用于一次性的本地测试时，`tlsMutualAuthenticationAllowBundledCa=true`（只能在启动时设置）可恢复旧的信任，
-每当内置 CA 变得受信任时，服务器都会记录一条警告：启动时、配置变更时，以及每次重建 TLS 上下文时（[HTTPS 与 TLS](../../../guide/tls.md)）。
+每当内置 CA 变得受信任时，服务器都会记录一条警告：启动时、配置变更时，以及每次重建 TLS 上下文时（[HTTPS 与 TLS](tls.md)）。
 
 ## 二进制代理
 

@@ -443,7 +443,7 @@ keytool -importcert -alias mock-server-ca -file mock-server-ca.pem -cacerts -sto
 ```
 
 Otros entornos de ejecución leen un archivo nombrado por `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` (`requests` de Python) o
-`NODE_EXTRA_CA_CERTS` (Node.js). [HTTPS y TLS](../../../guide/tls.md) tiene el resto, TLS mutuo incluido.
+`NODE_EXTRA_CA_CERTS` (Node.js). [HTTPS y TLS](tls.md) tiene el resto, TLS mutuo incluido.
 
 mock-server rompe peticiones y respuestas HTTP, y conexiones TCP con el [caos en la capa TCP](chaos-testing.md); no
 cambia paquetes de otros protocolos.

@@ -248,7 +248,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem
 ```
 
-`app.dynamicCertificateDir.enabled` 给服务器自己创建的 CA 及其证书提供一个可写目录，因为根文件系统是只读的。证书本身见 [TLS](../../../guide/tls.md)。
+`app.dynamicCertificateDir.enabled` 给服务器自己创建的 CA 及其证书提供一个可写目录，因为根文件系统是只读的。证书本身见 [TLS](tls.md)。
 
 ## 安全与可用性
 

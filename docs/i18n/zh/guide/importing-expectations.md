@@ -125,7 +125,7 @@ HAR 导入保留的内容：
 
 ### 合并重复的请求
 
-录制的流量常常多次调用同一个端点。使用 `consolidate=true` 时，形状相同的请求合并为一个期望：`parameterize=true` 会把变化的片段（例如 `/inventory/1`、`/inventory/2`）变成路径参数（`/inventory/{id}`），对同一请求的不同响应则成为一个序列（[有状态场景](../../../guide/stateful-scenarios.md)）。这就是[记录与重放](record-and-replay.md)所用的合并方式。
+录制的流量常常多次调用同一个端点。使用 `consolidate=true` 时，形状相同的请求合并为一个期望：`parameterize=true` 会把变化的片段（例如 `/inventory/1`、`/inventory/2`）变成路径参数（`/inventory/{id}`），对同一请求的不同响应则成为一个序列（[有状态场景](stateful-scenarios.md)）。这就是[记录与重放](record-and-replay.md)所用的合并方式。
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -198,7 +198,7 @@ curl -i -X PUT http://localhost:1080/mockserver/scenario/pact-provider-state -d 
 curl -i "http://localhost:1080/inventory/42?warehouse=south"
 ```
 
-- **提供方状态。** 带有提供方状态的交互，只有在场景 `pact-provider-state` 处于该状态时才会应答，因此测试要像提供方的状态处理器那样设置该状态。上面的例子中，在设置状态之前请求得到 `404`，之后得到售罄的应答（[有状态场景](../../../guide/stateful-scenarios.md)）。
+- **提供方状态。** 带有提供方状态的交互，只有在场景 `pact-provider-state` 处于该状态时才会应答，因此测试要像提供方的状态处理器那样设置该状态。上面的例子中，在设置状态之前请求得到 `404`，之后得到售罄的应答（[有状态场景](stateful-scenarios.md)）。
 - 交互的 `matchingRules.request`（`path`、`query`、`header`）下的**匹配规则**会放宽取值：
 
 | 规则 | 值匹配 |
@@ -263,7 +263,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 | `fault`：`EMPTY_RESPONSE`；`MALFORMED_RESPONSE_CHUNK`、`RANDOM_DATA_THEN_CLOSE`；`CONNECTION_RESET_BY_PEER` | 不作答直接关闭连接；同样的字节，然后关闭（在 HTTP/2 上只关闭）；TCP 重置（[创建期望](../../../guide/error-actions.md)） |
 | `proxyBaseUrl` | 到该主机的转发 |
 | `postServeActions`、`serveEventListeners` 的 webhook | 带延迟的[后置动作](before-and-after-actions.md) |
-| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [场景](../../../guide/stateful-scenarios.md)，从 `Started` 开始 |
+| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [场景](stateful-scenarios.md)，从 `Started` 开始 |
 | `priority` | `priority`，顺序相反：WireMock 的 `1` 最高 |
 
 - **模板。** 当 `response-template` 桩的请求体和请求头中的每个 `{{...}}` 都是以下之一时，它会变成 Mustache 模板：`request.method`、`request.path`、`request.body`、`request.query.<name>`、`request.headers.<name>`（用 `.[n]` 取后面的值）、`request.cookies.<name>`、`urlPathTemplate` 桩的 `request.path.<name>`，或精确路径的 `request.pathSegments.[n]`。`{{now}}`、`{{jsonPath ...}}` 或 `{{#if}}` 这类辅助函数以及三重花括号不会被转换：请求体按原样提供，并附带一条列出需要改写内容的警告。以反斜杠结尾的请求值会破坏渲染出的响应，对每个会渲染请求值的模板，导入都会就此发出警告。没有该转换器时，`{{...}}` 按原样提供，WireMock 也是这样提供它的。

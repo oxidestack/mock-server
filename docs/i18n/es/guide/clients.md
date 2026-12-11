@@ -306,7 +306,7 @@ errores. [Verificación](../../../guide/verification.md) muestra el mensaje y to
 ## Iniciar el servidor para las pruebas
 
 Las bibliotecas hablan con un servidor; ninguna inicia este. Inicia mock-server antes de que se ejecuten las pruebas, como
-imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](running.md), [Testcontainers](../../../guide/testcontainers.md)),
+imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](running.md), [Testcontainers](testcontainers.md)),
 y apunta el cliente a su host y puerto.
 
 Varias bibliotecas tienen también una llamada que descarga e inicia un paquete de servidor propio: `setupMockServer()` en
@@ -378,7 +378,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | Método del builder (o método de un cliente) | Qué hace |
 | --- | --- |
-| `secure(true)` (`withSecure(true)`) | habla HTTPS con el plano de control; el servidor acepta HTTP y HTTPS en el mismo puerto ([TLS](../../../guide/tls.md)) |
+| `secure(true)` (`withSecure(true)`) | habla HTTPS con el plano de control; el servidor acepta HTTP y HTTPS en el mismo puerto ([TLS](tls.md)) |
 | `controlPlaneJWT(token)` (`withControlPlaneJWT(token)`) | envía `Authorization: Bearer <token>` en cada petición al plano de control; la forma con `Supplier<String>` se consulta de nuevo en cada petición, para un token que caduca |
 | `controlPlaneBasicAuthentication(user, password)` (`withControlPlaneBasicAuthentication(...)`) | envía en su lugar un nombre de usuario y una contraseña; el servidor los acepta solo por HTTPS, así que define también `secure(true)` |
 | `proxyConfiguration(...)` | llega al servidor a través de un proxy HTTP |

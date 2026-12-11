@@ -101,7 +101,7 @@ El binario y la imagen terminan con un estado distinto de cero, así que un cont
 
 ## TLS y certificados de cliente
 
-QUIC siempre va cifrado. El listener HTTP/3 usa el certificado y la clave del listener HTTPS: los generados por defecto, o los que nombran `privateKeyPath` y `x509CertificatePath` ([HTTPS y TLS](../../../guide/tls.md)).
+QUIC siempre va cifrado. El listener HTTP/3 usa el certificado y la clave del listener HTTPS: los generados por defecto, o los que nombran `privateKeyPath` y `x509CertificatePath` ([HTTPS y TLS](tls.md)).
 
 Con TLS mutuo configurado (`tlsMutualAuthenticationRequired` o `tlsMutualAuthenticationCertificateChain`), los certificados de cliente del handshake QUIC se adjuntan a la petición, de modo que las expectativas y las verificaciones pueden compararlos como lo hacen sobre TCP.
 

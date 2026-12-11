@@ -89,7 +89,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 > Sin `--proxy-setup`, el servidor usa una CA predeterminada cuya clave privada es pública. Cualquiera que pueda llegar
 > al proxy podría entonces suplantar cualquier sitio HTTPS ante un cliente que confíe en esa CA. Use la CA
 > predeterminada solo en su propia máquina, con el puerto cerrado a los demás; `usingDefaultCa` indica qué CA se está
-> usando. [TLS](../../../guide/tls.md) trata la CA, y cómo añadirla a los almacenes de confianza, con todo detalle.
+> usando. [TLS](tls.md) trata la CA, y cómo añadirla a los almacenes de confianza, con todo detalle.
 
 ## Encaminar su agente por el servidor
 

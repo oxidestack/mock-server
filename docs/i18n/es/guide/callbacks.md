@@ -7,7 +7,7 @@
 
 Un callback entrega una petición coincidente a código, que decide la respuesta: una función de tu prueba o una clase de
 un plugin de callbacks que el servidor carga. Úsalo cuando ninguna respuesta fija, [plantilla](response-templates.md) o
-[escenario](../../../guide/stateful-scenarios.md) pueda expresar la respuesta, por ejemplo cuando necesita un estado que guarda tu
+[escenario](stateful-scenarios.md) pueda expresar la respuesta, por ejemplo cuando necesita un estado que guarda tu
 prueba.
 
 Los ejemplos simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): `POST /inventory/42/reserve`

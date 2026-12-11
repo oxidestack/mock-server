@@ -318,7 +318,7 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 
 La CA incorporada es la misma en todas las copias del servidor, y su clave privada es pública: confía en ella solo en una
 máquina usada para pruebas. `mock-server run --proxy-setup` crea una CA propia del servidor e imprime las variables anteriores
-listas para pegar; [TLS](../../../guide/tls.md) cubre todos los ajustes de certificados.
+listas para pegar; [TLS](tls.md) cubre todos los ajustes de certificados.
 
 ## Comprueba que funciona
 

@@ -103,7 +103,7 @@ HTTP/3 is enabled (http3Port=8443) but UDP port 8443 could not be bound, so Mock
 
 ## TLS 与客户端证书
 
-QUIC 始终是加密的。HTTP/3 监听器使用 HTTPS 监听器的证书和密钥：默认是生成的那一份，或是 `privateKeyPath` 和 `x509CertificatePath` 所指定的（[HTTPS 与 TLS](../../../guide/tls.md)）。
+QUIC 始终是加密的。HTTP/3 监听器使用 HTTPS 监听器的证书和密钥：默认是生成的那一份，或是 `privateKeyPath` 和 `x509CertificatePath` 所指定的（[HTTPS 与 TLS](tls.md)）。
 
 配置了双向 TLS（`tlsMutualAuthenticationRequired` 或 `tlsMutualAuthenticationCertificateChain`）时，QUIC 握手中的客户端证书会附加到请求上，因此期望和验证可以像在 TCP 上那样对它们进行匹配。
 

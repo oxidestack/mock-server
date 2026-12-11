@@ -218,5 +218,5 @@ curl -i "http://localhost:1080/orders?filterField=item&filterValue=42&sortBy=qty
 
 ## 接下来读什么
 
-- 需要的不只是存储的记录，例如每次请求后状态都会推进的订单：[有状态场景](../../../guide/stateful-scenarios.md)。
+- 需要的不只是存储的记录，例如每次请求后状态都会推进的订单：[有状态场景](stateful-scenarios.md)。
 - 测试上传到服务器的固定数据文件：[文件存储](../../../guide/file-storage.md)。
