@@ -324,7 +324,7 @@ where
                             let written = stream.write_all(&reply.encode_http1(head_only)).await.is_ok();
                             drop(observed.take());
                             if written {
-                                if let Some(delay) = reply.close_delay {
+                                if let Some(delay) = reply.close_delay() {
                                     // `scheduler.schedule(close, false, closeSocketDelay)`: an unbounded delayed task
                                     state.overload.unbounded_delay(delay);
                                     let _ = stream.flush().await;
@@ -689,7 +689,7 @@ where
                 if reply.close {
                     // written: the close and the requests pipelined behind it are not this request's
                     drop(observed.take());
-                    if let Some(delay) = reply.close_delay {
+                    if let Some(delay) = reply.close_delay() {
                         // `scheduler.schedule(close, false, closeSocketDelay)`: an unbounded delayed task
                         state.overload.unbounded_delay(delay);
                         let _ = stream.flush().await;

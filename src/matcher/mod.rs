@@ -17,6 +17,8 @@ mod multimap;
 mod response;
 pub(crate) mod string;
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use body::BodyMatcher;
@@ -150,17 +152,30 @@ pub struct RequestMatcher {
     not: bool,
     method: Option<StringMatcher>,
     path: Option<PathMatcher>,
-    path_parameters: MultiMapMatcher,
     query: MultiMapMatcher,
     headers: MultiMapMatcher,
-    cookies: MultiMapMatcher,
     body: Option<BodyMatcher>,
+    /// The criteria few definitions give, boxed together: `None` when it gives none of them, so a stored matcher does
+    /// not carry their room and the data plane skips them all with one test.
+    rare: Option<Box<Rare>>,
     /// The canonical definition this matcher was compiled from (the filter's own body and headers, which the
     /// control plane matches other definitions' bodies against), as compact JSON text: [`RequestMatcher::definition`]
-    /// parses it, which only control-plane comparisons need.
-    definition: Box<str>,
+    /// parses it, which only control-plane comparisons need. Shared with the store's copy of the definition, which
+    /// is most often the same text.
+    definition: Arc<str>,
     /// The definition's body as a string, lower-cased, worked out when a control-plane match first needs it.
     body_text: std::sync::OnceLock<Option<Box<str>>>,
+    /// A matcher kind this server does not evaluate here (binary, DNS): never matches.
+    unsupported: bool,
+    /// `matchExactCase` (see [`with_exact_case`]): the data plane matches the method case-sensitively.
+    exact_case: bool,
+}
+
+/// The criteria of a [`RequestMatcher`] that few request definitions give.
+#[derive(Debug)]
+struct Rare {
+    path_parameters: MultiMapMatcher,
+    cookies: MultiMapMatcher,
     keep_alive: Option<bool>,
     secure: Option<bool>,
     /// `protocol`: `HTTP_1_1` or `HTTP_2`, compared exactly (`ExactStringMatcher`).
@@ -171,18 +186,51 @@ pub struct RequestMatcher {
     client_ip: Option<Box<client_ip::ClientIpMatcher>>,
     /// `jwt`: criteria on the decoded JSON Web Token in a request header.
     jwt: Option<Box<jwt::JwtMatcher>>,
-    /// A matcher kind this server does not evaluate here (binary, DNS): never matches.
-    unsupported: bool,
     /// An OpenAPI matcher: one alternative per operation (and body content type), or why the spec failed to load.
-    openapi: Option<Box<Result<Vec<RequestMatcher>, String>>>,
+    openapi: Option<Result<Vec<RequestMatcher>, String>>,
     /// Each OpenAPI alternative's log description and request matcher as its log lines print it.
     operations: Vec<(String, Value)>,
     /// A compound request definition (`if`/`then`/`else`, or `anyOf`); every other field is then unset.
     conditional: Option<Box<Conditional>>,
     /// A DNS request definition (`dnsName`), which only DNS queries and DNS definitions can satisfy.
     dns: Option<Box<crate::dns::DnsMatcher>>,
-    /// `matchExactCase` (see [`with_exact_case`]): the data plane matches the method case-sensitively.
-    exact_case: bool,
+}
+
+/// What a matcher without [`Rare`] criteria reads for them.
+static NO_RARE: Rare = Rare::none();
+
+impl Rare {
+    const fn none() -> Rare {
+        Rare {
+            path_parameters: MultiMapMatcher::EMPTY,
+            cookies: MultiMapMatcher::EMPTY,
+            keep_alive: None,
+            secure: None,
+            protocol: None,
+            client_certificate: None,
+            client_ip: None,
+            jwt: None,
+            openapi: None,
+            operations: Vec::new(),
+            conditional: None,
+            dns: None,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.path_parameters.is_empty()
+            && self.cookies.is_empty()
+            && self.keep_alive.is_none()
+            && self.secure.is_none()
+            && self.protocol.is_none()
+            && self.client_certificate.is_none()
+            && self.client_ip.is_none()
+            && self.jwt.is_none()
+            && self.openapi.is_none()
+            && self.operations.is_empty()
+            && self.conditional.is_none()
+            && self.dns.is_none()
+    }
 }
 
 /// A compound request matcher, made of branches that are request matchers of their own.
@@ -397,7 +445,7 @@ impl RequestMatcher {
         let o = v.as_object().unwrap_or(&empty);
         let unsupported = ["binaryData", "dnsName"].iter().any(|k| o.contains_key(*k));
         let mut operations = Vec::new();
-        let openapi = o.contains_key("specUrlOrPayload").then(|| Box::new({
+        let openapi = o.contains_key("specUrlOrPayload").then(|| {
             crate::openapi::described_request_matchers(o).map(|alternatives| {
                 alternatives
                     .into_iter()
@@ -415,7 +463,7 @@ impl RequestMatcher {
                     })
                     .collect()
             })
-        }));
+        });
         let conditional = canonical::is_conditional_request(&v).then(|| {
             if canonical::is_any_of_request(&v) {
                 let branches = input.get("anyOf").or_else(|| o.get("anyOf")).and_then(Value::as_array);
@@ -424,6 +472,20 @@ impl RequestMatcher {
             let branch = |key: &str| input.get(key).or_else(|| o.get(key)).filter(|b| b.is_object()).map(|b| Box::new(Branch::compile(b)));
             Box::new(Conditional::IfThenElse { guard: branch("if"), then: branch("then"), otherwise: branch("else") })
         });
+        let rare = Rare {
+            path_parameters: o.get("pathParameters").map(|v| MultiMapMatcher::compile(v).in_order_of(input.get("pathParameters"))).unwrap_or_default(),
+            cookies: o.get("cookies").map(|v| MultiMapMatcher::compile_single(v).in_order_of(input.get("cookies"))).unwrap_or_default(),
+            keep_alive: o.get("keepAlive").and_then(Value::as_bool),
+            secure: o.get("secure").and_then(Value::as_bool),
+            protocol: o.get("protocol").and_then(Value::as_str).map(Box::from),
+            client_certificate: o.get("clientCertificate").and_then(client_cert::ClientCertificateMatcher::compile).map(Box::new),
+            jwt: o.get("jwt").and_then(jwt::JwtMatcher::compile).map(Box::new),
+            client_ip: o.get("clientIp").and_then(|c| client_ip::ClientIpMatcher::compile(c).ok().map(Box::new)),
+            openapi,
+            operations,
+            conditional,
+            dns: crate::dns::DnsMatcher::compile(&v).map(Box::new),
+        };
         RequestMatcher {
             not: o.get("not").and_then(Value::as_bool).unwrap_or(false),
             method: o.get("method").map(StringMatcher::compile),
@@ -431,26 +493,25 @@ impl RequestMatcher {
             path: o.get("path").map(|p| PathMatcher::compile(p, o.get("pathParameters").is_some_and(|pp| pp.as_object().is_some_and(|m| !m.is_empty()) || pp.as_array().is_some_and(|a| !a.is_empty())))),
             // Compiled from the canonical form, then put back in the input's key order, which is the order upstream's
             // matcher compares in (the canonical echo sorts keys).
-            path_parameters: o.get("pathParameters").map(|v| MultiMapMatcher::compile(v).in_order_of(input.get("pathParameters"))).unwrap_or_default(),
             query: o.get("queryStringParameters").map(|v| MultiMapMatcher::compile(v).in_order_of(input.get("queryStringParameters"))).unwrap_or_default(),
             headers: o.get("headers").map(|v| MultiMapMatcher::compile(v).for_headers().in_order_of(input.get("headers"))).unwrap_or_default(),
-            cookies: o.get("cookies").map(|v| MultiMapMatcher::compile_single(v).in_order_of(input.get("cookies"))).unwrap_or_default(),
             body: o.get("body").map(|b| BodyMatcher::compile(b).in_order_of(input.get("body"))),
-            keep_alive: o.get("keepAlive").and_then(Value::as_bool),
-            secure: o.get("secure").and_then(Value::as_bool),
-            protocol: o.get("protocol").and_then(Value::as_str).map(Box::from),
-            client_certificate: o.get("clientCertificate").and_then(client_cert::ClientCertificateMatcher::compile).map(Box::new),
-            jwt: o.get("jwt").and_then(jwt::JwtMatcher::compile).map(Box::new),
-            client_ip: o.get("clientIp").and_then(|c| client_ip::ClientIpMatcher::compile(c).ok().map(Box::new)),
+            rare: (!rare.is_empty()).then(|| Box::new(rare)),
             unsupported,
-            openapi,
-            operations,
-            conditional,
-            dns: crate::dns::DnsMatcher::compile(&v).map(Box::new),
-            definition: Box::from(serde_json::to_string(&v).unwrap_or_default().as_str()),
+            definition: Arc::from(serde_json::to_string(&v).unwrap_or_default()),
             body_text: std::sync::OnceLock::new(),
             exact_case: exact_case(),
         }
+    }
+
+    /// The criteria few definitions give ([`Rare`]), empty ones when it gives none.
+    fn rare(&self) -> &Rare {
+        self.rare.as_deref().unwrap_or(&NO_RARE)
+    }
+
+    /// The canonical definition this matcher was compiled from, as compact JSON text.
+    pub(crate) fn definition_text(&self) -> &Arc<str> {
+        &self.definition
     }
 
     /// The canonical definition this matcher was compiled from.
@@ -465,7 +526,7 @@ impl RequestMatcher {
 
     /// The conditional (`if`/`then`/`else`), when this is a conditional request definition.
     pub fn conditional(&self) -> Option<&Conditional> {
-        self.conditional.as_deref()
+        self.rare().conditional.as_deref()
     }
 
     /// The definition's own `not`.
@@ -487,12 +548,12 @@ impl RequestMatcher {
 
     /// The DNS matcher, when this is a DNS request definition.
     pub fn dns(&self) -> Option<&crate::dns::DnsMatcher> {
-        self.dns.as_deref()
+        self.rare().dns.as_deref()
     }
 
     /// Why an OpenAPI matcher's spec could not be loaded (the oracle rejects such an expectation with 400).
     pub fn load_error(&self) -> Option<&str> {
-        match self.openapi.as_deref() {
+        match self.rare().openapi.as_ref() {
             Some(Err(e)) => Some(e),
             _ => None,
         }
@@ -527,11 +588,11 @@ impl RequestMatcher {
 
     /// An OpenAPI (`specUrlOrPayload`) matcher: `HttpRequestsPropertiesMatcher`, one matcher per operation.
     pub fn is_openapi(&self) -> bool {
-        self.openapi.is_some()
+        self.rare().openapi.is_some()
     }
 
     pub(crate) fn alternatives(&self) -> Option<&[RequestMatcher]> {
-        match self.openapi.as_deref() {
+        match self.rare().openapi.as_ref() {
             Some(Ok(a)) => Some(a),
             Some(Err(_)) => Some(&[]),
             None => None,
@@ -553,7 +614,7 @@ impl RequestMatcher {
             // `LogEntry.matches` for a `RECEIVED_REQUEST` entry: a context, whose differences log.
             let matched = self.matches(request, mode);
             // (An OpenAPI filter's operations note their own, below.)
-            if self.openapi.is_none() {
+            if self.rare().openapi.is_none() {
                 self.note_fail_fast(request);
             }
             RECEIVED.with(|r| r.set(true));
@@ -562,21 +623,30 @@ impl RequestMatcher {
         if self.unsupported {
             return false;
         }
-        if let Some(c) = &self.conditional {
-            return c.evaluate(|b| b.matches(request, mode)) != self.not;
-        }
-        if let Some(alternatives) = self.alternatives() {
-            if mode == Mode::ControlPlane {
-                // `HttpRequestsPropertiesMatcher.matches`: at TRACE an OpenAPI filter gives each request it meets a
-                // context, received or not, so every operation tried logs its differences.
-                return alternatives.iter().any(|a| {
-                    a.note_fail_fast(request);
-                    a.matches(request, mode)
-                });
-            }
-            return alternatives.iter().any(|a| a.matches(request, mode));
+        // a plain definition has none of the compound or OpenAPI forms, which one test rules out
+        if self.rare.is_some()
+            && let Some(verdict) = self.compound_matches(request, mode)
+        {
+            return verdict;
         }
         self.all_fields_match(request, mode) != self.not
+    }
+
+    /// The verdict of a compound (`if`/`then`/`else`, `anyOf`) or OpenAPI definition; `None` for any other.
+    fn compound_matches(&self, request: &HttpRequest, mode: Mode) -> Option<bool> {
+        if let Some(c) = &self.rare().conditional {
+            return Some(c.evaluate(|b| b.matches(request, mode)) != self.not);
+        }
+        let alternatives = self.alternatives()?;
+        if mode == Mode::ControlPlane {
+            // `HttpRequestsPropertiesMatcher.matches`: at TRACE an OpenAPI filter gives each request it meets a
+            // context, received or not, so every operation tried logs its differences.
+            return Some(alternatives.iter().any(|a| {
+                a.note_fail_fast(request);
+                a.matches(request, mode)
+            }));
+        }
+        Some(alternatives.iter().any(|a| a.matches(request, mode)))
     }
 
     fn all_fields_match(&self, request: &HttpRequest, mode: Mode) -> bool {
@@ -609,7 +679,8 @@ impl RequestMatcher {
         if !path_ok {
             return false;
         }
-        if self.client_ip_difference(request).is_some() {
+        let rare = self.rare.as_deref();
+        if rare.is_some() && self.client_ip_difference(request).is_some() {
             return false;
         }
         if let Some(b) = &self.body {
@@ -625,30 +696,33 @@ impl RequestMatcher {
         if !self.headers.matches(&request.headers, true) {
             return false;
         }
-        if !self.cookies.is_empty() {
-            let cookies: MultiMap = request.cookies.iter().map(|(k, v)| (k.clone(), vec![v.clone()])).collect();
-            if !self.cookies.matches(&cookies, true) {
-                return false;
+        if let Some(rare) = rare {
+            if !rare.cookies.is_empty() {
+                let cookies: MultiMap = request.cookies.iter().map(|(k, v)| (k.clone(), vec![v.clone()])).collect();
+                if !rare.cookies.matches(&cookies, true) {
+                    return false;
+                }
             }
-        }
-        if !self.path_parameters.is_empty() && self.has_path() {
-            let path_parameters = if control_plane { path_parameters } else { self.path_parameters.split_values(&path_parameters) };
-            if !self.path_parameters.matches(&path_parameters, true) {
-                return false;
+            if !rare.path_parameters.is_empty() && self.has_path() {
+                let path_parameters = if control_plane { path_parameters } else { rare.path_parameters.split_values(&path_parameters) };
+                if !rare.path_parameters.matches(&path_parameters, true) {
+                    return false;
+                }
             }
         }
         let query = if control_plane { std::borrow::Cow::Borrowed(&request.query) } else { std::borrow::Cow::Owned(self.query.split_values(&request.query)) };
         if !self.query.matches(&*query, true) {
             return false;
         }
+        let Some(rare) = rare else { return true };
         // `BooleanMatcher`: a null keep-alive (HTTP/3) satisfies no keepAlive matcher.
-        if self.keep_alive.is_some_and(|k| Some(k) != request.keep_alive_flag()) {
+        if rare.keep_alive.is_some_and(|k| Some(k) != request.keep_alive_flag()) {
             return false;
         }
-        if self.secure.is_some_and(|s| s != request.secure) {
+        if rare.secure.is_some_and(|s| s != request.secure) {
             return false;
         }
-        if self.protocol.as_deref().is_some_and(|p| p != request.protocol) {
+        if rare.protocol.as_deref().is_some_and(|p| p != request.protocol) {
             return false;
         }
         self.client_certificate_difference(request).is_none() && self.jwt_difference(request).is_none()
@@ -656,17 +730,17 @@ impl RequestMatcher {
 
     /// `ClientIpMatcher.matches` against the request's peer address: `None` when it matches.
     fn client_ip_difference(&self, request: &HttpRequest) -> Option<Difference> {
-        self.client_ip.as_ref()?.difference(&request.remote_address)
+        self.rare().client_ip.as_ref()?.difference(&request.remote_address)
     }
 
     /// `ClientCertificateMatcher.matches` against the request's chain: `None` when it matches.
     fn client_certificate_difference(&self, request: &HttpRequest) -> Option<Difference> {
-        self.client_certificate.as_ref()?.difference(&request.client_certificates)
+        self.rare().client_certificate.as_ref()?.difference(&request.client_certificates)
     }
 
     /// `JwtMatcher.matches` against the first value of the token header (`getFirstHeader`): `None` when it matches.
     fn jwt_difference(&self, request: &HttpRequest) -> Option<Difference> {
-        let jwt = self.jwt.as_ref()?;
+        let jwt = self.rare().jwt.as_ref()?;
         let name = jwt.header_name();
         let value = request.headers.first(name);
         jwt.difference(value)
@@ -677,7 +751,7 @@ impl RequestMatcher {
     /// Whether a request whose lower-cased path is not [`RequestMatcher::index_key`] fails this matcher at its path,
     /// with nothing evaluated before it able to time out: a plain method (or none) and no condition.
     pub fn fails_by_literal_path(&self) -> bool {
-        self.conditional.is_none() && self.method.as_ref().is_none_or(StringMatcher::is_plain) && self.literal_path().is_some()
+        self.rare().conditional.is_none() && self.method.as_ref().is_none_or(StringMatcher::is_plain) && self.literal_path().is_some()
     }
 
     /// The lower-cased path when this matcher only matches requests with exactly that path; used to index
@@ -689,7 +763,7 @@ impl RequestMatcher {
     /// The path, as given, of a matcher with an [`RequestMatcher::index_key`]: it matches a path, or is matched by
     /// one in the control plane, only when the two are equal ignoring ASCII case.
     pub fn literal_path(&self) -> Option<&str> {
-        if self.not || self.unsupported || self.openapi.is_some() {
+        if self.not || self.unsupported || self.rare().openapi.is_some() {
             return None;
         }
         match &self.path {
@@ -707,10 +781,10 @@ impl RequestMatcher {
             return matched.map(|a| a.path_match(request)).unwrap_or_default();
         }
         let mut out = crate::templates::PathMatch::default();
-        if !self.path_parameters.is_empty() && let Some(p) = &self.path {
+        if !self.rare().path_parameters.is_empty() && let Some(p) = &self.path {
             let mut parameters = request.path_parameters.clone();
             p.matches(&request.path, &mut parameters);
-            out.parameters = self.path_parameters.split_values(&parameters);
+            out.parameters = self.rare().path_parameters.split_values(&parameters);
         }
         let pattern = match &self.path {
             Some(p) if p.template.is_none() && p.matcher.value.contains('(') => &p.matcher.value,
@@ -741,7 +815,7 @@ impl RequestMatcher {
         if self.unsupported {
             return Vec::new();
         }
-        if self.conditional.is_some() {
+        if self.rare().conditional.is_some() {
             // One context across the branches: each field's first recorded difference, in the order recorded
             // (upstream keeps them in an enum-keyed `HashMap`, identity hash order); an anyOf's closest branch's.
             let context = self.closest_branch_context(request).unwrap_or_else(|| self.traced_context(request));
@@ -791,7 +865,7 @@ impl RequestMatcher {
     /// be closer than one difference). Those are the first two fields, so nothing is recorded before them, and their
     /// failures always record a difference. `false` says nothing.
     pub fn fails_at_method_or_path(&self, request: &HttpRequest) -> bool {
-        if self.unsupported || self.not || self.conditional.is_some() || self.openapi.is_some() {
+        if self.unsupported || self.not || self.rare().conditional.is_some() || self.rare().openapi.is_some() {
             return false;
         }
         // as `field_results_until` evaluates them
@@ -831,7 +905,7 @@ impl RequestMatcher {
         out.push(("path", self.path_differences(request).into_iter().next()));
         stop!();
         // `clientIp` is compared after method and path, before the body, and only when the matcher has one.
-        if self.client_ip.is_some() {
+        if self.rare().client_ip.is_some() {
             out.push(("clientIp", self.client_ip_difference(request)));
             stop!();
         }
@@ -856,11 +930,11 @@ impl RequestMatcher {
             Difference::Text(format_log_message(1, "boolean match failed expected:{}found:{}", &[&expected.to_string(), &found]))
         };
         let keep_alive = request.keep_alive_flag();
-        out.push(("keep-alive", self.keep_alive.filter(|k| Some(*k) != keep_alive).map(|k| boolean(k, keep_alive))));
-        out.push(("secure", self.secure.filter(|s| *s != request.secure).map(|s| boolean(s, Some(request.secure)))));
+        out.push(("keep-alive", self.rare().keep_alive.filter(|k| Some(*k) != keep_alive).map(|k| boolean(k, keep_alive))));
+        out.push(("secure", self.rare().secure.filter(|s| *s != request.secure).map(|s| boolean(s, Some(request.secure)))));
         out.push((
             "protocol",
-            self.protocol.as_deref().filter(|p| *p != request.protocol).map(|p| Difference::ExactString { expected: p.to_string(), found: request.protocol.to_string() }),
+            self.rare().protocol.as_deref().filter(|p| *p != request.protocol).map(|p| Difference::ExactString { expected: p.to_string(), found: request.protocol.to_string() }),
         ));
         out.push(("clientCertificate", self.client_certificate_difference(request)));
         out.push(("jwt", self.jwt_difference(request)));
@@ -896,7 +970,7 @@ impl RequestMatcher {
         // `failFast`: stops at the first differing field unless the matcher is negated or `matchersFailFast` is off
         let stop = fail_fast && !self.not;
         let (detailed, hints) = (reasons == Reasons::Full, reasons != Reasons::Brief);
-        if self.unsupported || self.openapi.is_some() || self.conditional.is_some() {
+        if self.unsupported || self.rare().openapi.is_some() || self.rare().conditional.is_some() {
             return String::new();
         }
         let prior_texts = |field: &str| -> Vec<String> {
@@ -967,7 +1041,7 @@ impl RequestMatcher {
     /// Every field's recorded differences with nothing failing fast (`MatchDifference.collectAllDifferences`), as
     /// `debugMismatch` reports them; fields that fail without recording a difference are left out.
     pub fn all_differences(&self, request: &HttpRequest) -> Vec<(&'static str, Vec<String>)> {
-        if let Some(branches) = self.conditional.as_ref().and_then(|c| c.any_of()) {
+        if let Some(branches) = self.rare().conditional.as_ref().and_then(|c| c.any_of()) {
             // `AnyOfRequestMatcher.matchesKeepingClosestBranch` with every difference collected.
             let mut closest: Option<Vec<(&'static str, Vec<String>)>> = None;
             for b in branches {
@@ -981,7 +1055,7 @@ impl RequestMatcher {
             }
             return closest.unwrap_or_default();
         }
-        if self.conditional.is_some() {
+        if self.rare().conditional.is_some() {
             let context = self.traced_context(request);
             return context.into_iter().map(|(field, ds)| (field, ds.iter().map(Difference::log_text).collect())).collect();
         }
@@ -1016,7 +1090,7 @@ impl RequestMatcher {
     /// difference a map field recorded against `request` (its comparisons, then its map failure), else `first`, the
     /// one [`RequestMatcher::differences`] reported.
     pub fn verification_lines(&self, field: &str, request: &HttpRequest, first: &Difference) -> Vec<String> {
-        if self.conditional.is_none() && self.alternatives().is_none() && MAP_FIELDS.contains(&field) {
+        if self.rare().conditional.is_none() && self.alternatives().is_none() && MAP_FIELDS.contains(&field) {
             let failed = self.field_results_until(request, true).into_iter().find(|(f, _)| *f == field).and_then(|(_, d)| d);
             let texts = self.recorded_texts(field, request, failed.as_ref());
             if !texts.is_empty() {
@@ -1025,7 +1099,7 @@ impl RequestMatcher {
         }
         // a form or multipart body's maps record every comparison too, an XPath body the parser rejects two differences
         let several = |b: &BodyMatcher| b.records_maps() || b.records_parse_failure(request);
-        if field == "body" && self.conditional.is_none() && self.alternatives().is_none() && self.body.as_ref().is_some_and(several) {
+        if field == "body" && self.rare().conditional.is_none() && self.alternatives().is_none() && self.body.as_ref().is_some_and(several) {
             let texts = self.recorded_texts(field, request, Some(first));
             if !texts.is_empty() {
                 return texts.iter().map(|t| diff_line(t)).collect();
@@ -1066,8 +1140,8 @@ impl RequestMatcher {
     fn map_matcher(&self, field: &str) -> Option<&MultiMapMatcher> {
         Some(match field {
             "headers" => &self.headers,
-            "cookies" => &self.cookies,
-            "pathParameters" => &self.path_parameters,
+            "cookies" => &self.rare().cookies,
+            "pathParameters" => &self.rare().path_parameters,
             "queryParameters" => &self.query,
             _ => return None,
         })
@@ -1078,12 +1152,12 @@ impl RequestMatcher {
         use multimap::MapKind;
         Some(match field {
             "headers" => (&self.headers, request.headers.to_multimap(), MapKind::Headers),
-            "cookies" => (&self.cookies, request.cookies.iter().map(|(k, v)| (k.clone(), vec![v.clone()])).collect(), MapKind::Cookies),
+            "cookies" => (&self.rare().cookies, request.cookies.iter().map(|(k, v)| (k.clone(), vec![v.clone()])).collect(), MapKind::Cookies),
             "pathParameters" => {
                 // a path with another number of parts extracts nothing: the parameters are matched against none
                 let failed = self.path.as_ref().is_some_and(|p| p.extract_error(&request.path).is_some());
                 let kind = if failed { MapKind::Parameters } else { MapKind::PathParameters };
-                (&self.path_parameters, self.path_parameters.split_values(&self.path_parameter_values(request)), kind)
+                (&self.rare().path_parameters, self.rare().path_parameters.split_values(&self.path_parameter_values(request)), kind)
             }
             // Upstream keeps them in arrival order (Netty's `QueryStringDecoder.parameters()`) and matches them in it.
             "queryParameters" => (&self.query, self.query.split_values(&request.query), MapKind::Parameters),
@@ -1169,15 +1243,15 @@ impl RequestMatcher {
             ["method", "path", "pathParameters", "queryParameters", "cookies", "headers", "body", "secure", "protocol", "keep-alive"];
         const APPLICABLE: usize = APPLICABLE_FIELDS.len();
         // A compound's branches share the one fail-fast context (an anyOf's every branch tried, not the closest).
-        if self.conditional.is_some() && !self.unsupported {
+        if self.rare().conditional.is_some() && !self.unsupported {
             return APPLICABLE - self.traced_context(request).len().min(APPLICABLE);
         }
         // Upstream does not re-evaluate an OpenAPI matcher here (it takes the fail-fast count), so what this pass meets
         // (a schema that throws, a regex timeout) is not logged a second time.
-        if self.openapi.is_some() {
+        if self.rare().openapi.is_some() {
             return Self::matched_field_count_of(string::unreported_regex_timeouts(|| self.differences(request)).len());
         }
-        if self.unsupported || self.conditional.is_some() {
+        if self.unsupported || self.rare().conditional.is_some() {
             return APPLICABLE - self.differences(request).len().min(APPLICABLE);
         }
         // Every field with a recorded difference counts, one that matched after failed comparisons included: the fields
@@ -1217,7 +1291,7 @@ impl RequestMatcher {
     /// with the branches' match results ([`Logged::Branch`]), and its closest-match re-evaluation writes none. An
     /// OpenAPI matcher writes none: its operations' matchers are control-plane matchers, which never log it.
     pub fn match_notes(&self, request: &HttpRequest, fail_fast: bool, trace: bool) -> Vec<MatchNote> {
-        if let Some(c) = self.conditional.as_ref().filter(|_| fail_fast && !self.unsupported) {
+        if let Some(c) = self.rare().conditional.as_ref().filter(|_| fail_fast && !self.unsupported) {
             return match &**c {
                 Conditional::IfThenElse { guard, then, otherwise } => {
                     let Some(guard) = guard else { return Vec::new() };
@@ -1241,7 +1315,7 @@ impl RequestMatcher {
                 }
             };
         }
-        if self.unsupported || self.openapi.is_some() || self.conditional.is_some() {
+        if self.unsupported || self.rare().openapi.is_some() || self.rare().conditional.is_some() {
             return Vec::new();
         }
         let results = self.field_results_until(request, fail_fast && !self.not);
@@ -1308,11 +1382,11 @@ impl RequestMatcher {
     /// the fields evaluated up to the first failing one, each that recorded something, with all it recorded.
     pub fn fail_fast_differences(&self, request: &HttpRequest) -> Vec<(&'static str, Vec<String>)> {
         // A conditional's branches record into one shared context (`ConditionalRequestMatcher.matches`).
-        if self.conditional.is_some() && !self.unsupported {
+        if self.rare().conditional.is_some() && !self.unsupported {
             let context = self.closest_branch_context(request).unwrap_or_else(|| self.traced_context(request));
             return context.into_iter().map(|(field, ds)| (field, ds.iter().map(Difference::log_text).collect())).collect();
         }
-        if self.unsupported || self.openapi.is_some() || self.conditional.is_some() {
+        if self.unsupported || self.rare().openapi.is_some() || self.rare().conditional.is_some() {
             return self.differences(request).into_iter().map(|(field, d)| (field, vec![d.log_text()])).collect();
         }
         let mut out = Vec::new();
@@ -1337,7 +1411,7 @@ impl RequestMatcher {
 
     /// Neither conditional nor OpenAPI: [`RequestMatcher::match_logs`] is `None`, and the match logs as the expectation.
     pub fn logs_as_expectation(&self) -> bool {
-        self.conditional.is_none() && self.openapi.is_none()
+        self.rare().conditional.is_none() && self.rare().openapi.is_none()
     }
 
     /// The match-result log entries a data-plane match writes, for a conditional or OpenAPI matcher (`None` for
@@ -1346,10 +1420,10 @@ impl RequestMatcher {
     /// `maxLoggedMatchFailures` budget): a withheld operation's entry is neither built nor listed, a withheld
     /// branch's is listed only for its notes ([`Logged::Branch`]'s `admitted`).
     pub fn match_logs(&self, request: &HttpRequest, reasons: Reasons, debug: bool, trace: bool, admit: &mut dyn FnMut() -> bool) -> Option<Vec<Logged>> {
-        if self.conditional.is_none() && self.openapi.is_none() {
+        if self.rare().conditional.is_none() && self.rare().openapi.is_none() {
             return None;
         }
-        let mut logs = Logs { entries: Vec::new(), admit, record: self.conditional.is_some() };
+        let mut logs = Logs { entries: Vec::new(), admit, record: self.rare().conditional.is_some() };
         self.trace(request, &mut Context::new(), Some((&mut logs, reasons, debug, trace)), LogAs::Nothing);
         Some(logs.entries)
     }
@@ -1358,7 +1432,7 @@ impl RequestMatcher {
     /// (none), else that of the branch with the fewest differing fields, the earlier on a tie. `None` for any other
     /// matcher.
     fn closest_branch_context(&self, request: &HttpRequest) -> Option<Context> {
-        let branches = self.conditional.as_ref()?.any_of()?;
+        let branches = self.rare().conditional.as_ref()?.any_of()?;
         let mut closest: Option<Context> = None;
         for b in branches {
             if b.matcher.matches(request, Mode::DataPlane) {
@@ -1376,7 +1450,7 @@ impl RequestMatcher {
     /// with every difference collected, and the closest one (the first matching, else the fewest differing fields,
     /// the earlier on a tie). `None` for any other matcher, or an anyOf without branches.
     pub fn any_of_branches(&self, request: &HttpRequest) -> Option<Value> {
-        let branches = self.conditional.as_ref()?.any_of()?;
+        let branches = self.rare().conditional.as_ref()?.any_of()?;
         if branches.is_empty() {
             return None;
         }
@@ -1409,7 +1483,7 @@ impl RequestMatcher {
         if self.unsupported {
             return false;
         }
-        if let Some(c) = &self.conditional {
+        if let Some(c) = &self.rare().conditional {
             let matched = match &**c {
                 Conditional::IfThenElse { guard, then, otherwise } => {
                     let Some(guard) = guard else { return self.not };
@@ -1426,7 +1500,7 @@ impl RequestMatcher {
         }
         if let Some(alternatives) = self.alternatives() {
             // `HttpRequestsPropertiesMatcher`: each operation against a fresh context, merged into this one.
-            for (alternative, operation) in alternatives.iter().zip(&self.operations) {
+            for (alternative, operation) in alternatives.iter().zip(&self.rare().operations) {
                 let mut single = Context::new();
                 let matched = alternative.trace(request, &mut single, logs.as_mut().map(|(l, d, w, t)| (&mut **l, *d, *w, *t)), LogAs::Operation(operation));
                 for (field, ds) in single {
@@ -2169,7 +2243,8 @@ mod tests {
     #[test]
     fn conditional_without_guard_never_matches() {
         // The schema requires `if`; a definition built without one (`ConditionalRequestDefinition.withThen`) fails.
-        let m = RequestMatcher { conditional: Some(Box::new(super::Conditional::IfThenElse { guard: None, then: None, otherwise: None })), ..RequestMatcher::any() };
+        let mut m = RequestMatcher::any();
+        m.rare = Some(Box::new(super::Rare { conditional: Some(Box::new(super::Conditional::IfThenElse { guard: None, then: None, otherwise: None })), ..super::Rare::none() }));
         assert!(!m.matches(&request("GET", "/admin", &[]), Mode::DataPlane));
     }
 

@@ -1021,7 +1021,9 @@ async fn loopback_aggregated(
     crate::client::decoding::Decoder::finish_headers(&mut headers, body.len());
     head.headers = headers;
     head.body = body.into();
-    head.chunk_size = None;
+    if let Some(framing) = head.framing.as_mut() {
+        framing.chunk_size = None;
+    }
     head.chunked_for_trailers = false;
     Some(head)
 }

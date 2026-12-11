@@ -70,10 +70,11 @@ fn json_row(i: usize) -> String {
 
 const COUNT: usize = 1000;
 
-/// What a stored expectation of this row may weigh, as a multiple of its JSON text. The goal is 4; a
-/// stored expectation is its struct, its compiled matcher and action, and the text it keeps, and was 20 times its text
-/// (3.7 KiB) before the cuts that brought it to 13.7 (2.5 KiB). Lower this as the fixed per-expectation cost shrinks.
-const MAX_TIMES_ITS_TEXT: isize = 15;
+/// What a stored expectation of this row may weigh, in tenths of its JSON text. The goal is 4 times; a stored
+/// expectation is its struct, its compiled matcher and action, and the text it keeps, and was 20 times its text (3.7 KiB)
+/// before the cuts that brought it to about 9 (1.7 KiB, with the connection's buffers no longer counted). Lower this as
+/// the fixed per-expectation cost shrinks.
+const MAX_TENTHS_OF_ITS_TEXT: isize = 95;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stored_json_row_expectation_weighs_a_bounded_multiple_of_its_text() {
@@ -89,9 +90,14 @@ async fn a_stored_json_row_expectation_weighs_a_bounded_multiple_of_its_text() {
         let text = rows.iter().map(String::len).sum::<usize>() / COUNT;
         let body = format!("[{}]", rows.join(","));
         drop(rows);
+        drop(s);
         let before = LIVE.load(Ordering::Relaxed);
+        // on a connection of its own, closed before the count is read: a connection's read and write buffers grow to the
+        // size of the 190 KB call and are kept while it stays open, which is the connection's weight, not the store's
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         assert_eq!(call(&mut s, "PUT", "/mockserver/expectation", &body), 201);
-        // the handler lets go of what it built for the answer after the answer is written
+        drop(s);
+        // the handler lets go of what it built for the answer, and the server of the connection, once it is closed
         std::thread::sleep(std::time::Duration::from_millis(300));
         let per = (LIVE.load(Ordering::Relaxed) - before) / COUNT as isize;
         (text as isize, per)
@@ -99,6 +105,6 @@ async fn a_stored_json_row_expectation_weighs_a_bounded_multiple_of_its_text() {
     .await
     .unwrap();
     eprintln!("{COUNT} json-row expectations of {text} bytes of JSON each: {per} bytes retained each, {:.1}x", per as f64 / text as f64);
-    assert!(per <= MAX_TIMES_ITS_TEXT * text, "each expectation of {text} bytes of JSON retains {per} bytes");
+    assert!(10 * per <= MAX_TENTHS_OF_ITS_TEXT * text, "each expectation of {text} bytes of JSON retains {per} bytes");
     server.shutdown().await;
 }

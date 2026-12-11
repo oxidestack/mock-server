@@ -32,6 +32,9 @@ pub struct MultiMapMatcher {
 }
 
 impl MultiMapMatcher {
+    /// No entries: matches any map.
+    pub const EMPTY: MultiMapMatcher = MultiMapMatcher { entries: Vec::new(), matching_key: false, binary_headers: false };
+
     /// From a canonical map-form `keyToMultiValue`.
     pub fn compile(v: &Value) -> MultiMapMatcher {
         let mut m = MultiMapMatcher::default();

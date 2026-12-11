@@ -719,7 +719,9 @@ fn strip_metadata(reply: &mut Reply, protocol: &str) {
     reply.content_type_from_body = false;
     reply.reason = None;
     reply.suppress_content_length = false;
-    reply.content_length_override = None;
+    if let Some(framing) = reply.framing.as_mut() {
+        framing.content_length_override = None;
+    }
 }
 
 fn set_status_trailers(reply: &mut Reply, status: i64, message: Option<&str>) {

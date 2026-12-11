@@ -2940,7 +2940,7 @@ fn filter_or_message(state: &State, request: &HttpRequest) -> Result<Filter, Str
 pub(crate) fn expectation_matches_filter(expectation: &Expectation, filter: &RequestMatcher) -> bool {
     // Two literal paths match only when equal ignoring case (neither reads as a regex the other way round), so a
     // filter by path passes over the other paths' expectations without building their definitions.
-    if let (Some(given), Some(own)) = (filter.literal_path(), expectation.index_key())
+    if let (Some(given), Some(own)) = (filter.literal_path(), expectation.matcher.literal_path())
         && filter.conditional().is_none()
         && !given.eq_ignore_ascii_case(own)
     {
@@ -3335,7 +3335,7 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                     _ if unfiltered => true,
                     // `notFilterableByRequest`: an HTTP filter (or none) cannot describe a DNS expectation, which is
                     // always listed; a DNS or binary filter narrows it.
-                    _ if e.dns.is_some() && matcher.as_ref().is_none_or(|m| m.dns().is_none() && m.binary_data().is_none()) => true,
+                    _ if e.dns().is_some() && matcher.as_ref().is_none_or(|m| m.dns().is_none() && m.binary_data().is_none()) => true,
                     // Nor a conditional one, which only a conditional, DNS or binary filter narrows.
                     _ if canonical::is_conditional_request(&e.canonical()["httpRequest"])
                         && matcher.as_ref().is_none_or(|m| m.dns().is_none() && m.conditional().is_none() && m.binary_data().is_none()) =>
@@ -3345,7 +3345,7 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
                     _ => expectation_matches_filter(e, matcher.as_ref().unwrap_or(&any)),
                 })
                 // The tenant view: this namespace's expectations and the global ones.
-                .filter(|e| tenant.as_deref().is_none_or(|t| crate::namespace::admits(e.namespace.as_deref(), Some(t))))
+                .filter(|e| tenant.as_deref().is_none_or(|t| crate::namespace::admits(e.namespace(), Some(t))))
                 .filter(|e| !expectation_filter.has_selection() || expectation_filter.matches(e))
                 .collect();
             let active = expectation_filter.page(active);
@@ -3896,7 +3896,7 @@ fn clear_filtered(state: &State, request: &HttpRequest, filter: &Filter, expecta
         return filter_failure(state, request, &format!("metadata and unmatched filters only apply to type=expectations or type=all, not type={kind}"));
     }
     let tenant = crate::namespace::filter(state, request);
-    let admitted = |e: &Expectation| tenant.as_deref().is_none_or(|t| e.namespace.as_deref() == Some(t)) && expectation_filter.matches(e);
+    let admitted = |e: &Expectation| tenant.as_deref().is_none_or(|t| e.namespace() == Some(t)) && expectation_filter.matches(e);
     let matcher = matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || filter.matcher_json().map(RequestMatcher::compile));
     if let Some(error) = matcher.as_ref().filter(|m| m.body_schema_unbuilt()).and_then(RequestMatcher::body_error) {
         return unexpected_failure(state, request, &schema_unbuilt_failure(&error));
@@ -3936,7 +3936,7 @@ fn clear_filtered(state: &State, request: &HttpRequest, filter: &Filter, expecta
 
 /// `RequestMatchers.clearByNamespace`: each removed expectation is logged, then (only when there was one) the clear.
 fn clear_namespace(state: &State, namespace: &str) {
-    let removed = state.store.take_where(|e| e.namespace.as_deref() == Some(namespace));
+    let removed = state.store.take_where(|e| e.namespace() == Some(namespace));
     if removed.is_empty() {
         return;
     }

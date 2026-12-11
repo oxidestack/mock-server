@@ -162,8 +162,10 @@ pub fn apply_lifecycle(state: &State, profile: &TcpChaosProfile, mut outcome: Ou
                 super::http::injected(state, "drop");
             }
         }
-        if reply.close_delay.is_none() {
-            reply.close_delay = profile.slow_close_delay();
+        if reply.close_delay().is_none()
+            && let Some(delay) = profile.slow_close_delay()
+        {
+            reply.framing_mut().close_delay = Some(delay);
         }
     }
     if profile.http2_go_away == Some(true) {

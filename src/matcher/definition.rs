@@ -16,7 +16,7 @@ impl RequestMatcher {
     /// Whether this filter matches the canonical request definition `definition` (not yet negated by the
     /// definition's own `not`, which the caller applies).
     pub fn matches_definition(&self, definition: &Value) -> bool {
-        if self.unsupported || self.conditional.is_some() {
+        if self.unsupported || self.rare().conditional.is_some() {
             return false;
         }
         if let Some(alternatives) = self.alternatives() {
@@ -29,7 +29,7 @@ impl RequestMatcher {
     /// on its way (`RegexStringMatcher` on the method and the path, fail-fast), as their log texts. Only the method
     /// and the path record one here: the fields an operation matcher fails on first.
     pub(crate) fn definition_differences(&self, d: &Value) -> Vec<String> {
-        if self.unsupported || self.conditional.is_some() || self.openapi.is_some() || self.not {
+        if self.unsupported || self.rare().conditional.is_some() || self.rare().openapi.is_some() || self.not {
             return Vec::new();
         }
         let absent = StringMatcher::from_text("");
@@ -68,7 +68,7 @@ impl RequestMatcher {
             || self.path.as_ref().map_or(&absent, |m| &m.matcher).matches_nottable(&d_path.as_ref().unwrap().matcher, true);
         let d_parameters = d.get("pathParameters").map(MultiMapMatcher::compile).unwrap_or_default();
         // With path parameters of its own, the filter extracts them from the definition's path.
-        let actual_parameters = match self.path.as_ref().filter(|_| !self.path_parameters.is_empty()).and_then(|p| p.extract(&d_path_value, &[])) {
+        let actual_parameters = match self.path.as_ref().filter(|_| !self.rare().path_parameters.is_empty()).and_then(|p| p.extract(&d_path_value, &[])) {
             Some(Ok(extracted)) => MultiMapMatcher::compile(&merged(d.get("pathParameters"), &extracted)),
             Some(Err(_)) => {
                 if self.has_path() {
@@ -93,7 +93,7 @@ impl RequestMatcher {
         if !self.headers.matches_definition(&map("headers")) {
             return false;
         }
-        if !self.cookies.matches_definition(&d.get("cookies").map(MultiMapMatcher::compile_single).unwrap_or_default()) {
+        if !self.rare().cookies.matches_definition(&d.get("cookies").map(MultiMapMatcher::compile_single).unwrap_or_default()) {
             return false;
         }
 
@@ -120,10 +120,10 @@ impl RequestMatcher {
 
         // KEEP_ALIVE, SECURE (`BooleanMatcher`: an absent value only satisfies an absent matcher), PROTOCOL
         let flag = |k: &str| d.get(k).and_then(Value::as_bool);
-        if self.keep_alive.is_some_and(|k| flag("keepAlive") != Some(k)) || self.secure.is_some_and(|s| flag("secure") != Some(s)) {
+        if self.rare().keep_alive.is_some_and(|k| flag("keepAlive") != Some(k)) || self.rare().secure.is_some_and(|s| flag("secure") != Some(s)) {
             return false;
         }
-        if self.protocol.as_deref().is_some_and(|p| d.get("protocol").and_then(Value::as_str) != Some(p)) {
+        if self.rare().protocol.as_deref().is_some_and(|p| d.get("protocol").and_then(Value::as_str) != Some(p)) {
             return false;
         }
         self.client_certificate_difference(&d_request).is_none() && self.jwt_difference(&d_request).is_none()

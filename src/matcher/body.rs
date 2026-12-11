@@ -46,7 +46,7 @@ enum Kind {
     /// blocked `$ref` URI. `JsonSchemaValidator.isValid` never fetches it; the expectation still registers, and
     /// every request against it fails to match with `InvalidSchemaException`'s text, exactly as upstream defers
     /// the failure to match time rather than rejecting the expectation.
-    JsonSchemaBlocked(Value, Vec<(String, String)>, String),
+    JsonSchemaBlocked(Box<Value>, Vec<(String, String)>, String),
     /// A `JSON_SCHEMA` body whose `jsonSchema` is a string that is neither a JSON document (ends with `}`) nor a
     /// `*.json` file path: `JsonSchemaValidator`'s constructor throws, so the expectation is rejected.
     JsonSchemaIllegal,
@@ -55,13 +55,13 @@ enum Kind {
     /// The compiled path and the path as written.
     JsonPath(JaywayPath, String),
     /// The parsed document and the document as written.
-    Xml(Option<XmlNode>, String),
+    Xml(Option<Box<XmlNode>>, String),
     /// The expression, `xpathMatchingTimeoutMillis` as the matcher was built ([`with_xpath_timeout`]) and its
     /// `namespacePrefixes`, which make `XPathEvaluator` parse namespace-aware ([`XPathNamespaces`]).
     XPath(String, i64, XPathNamespaces),
     /// A `JSON_PATH` body with a `dateTime` (`JsonPathMatcher` with a `NottableDateTimeString`): a value the path
     /// selects must be a matching date-time.
-    JsonPathDateTime(JaywayPath, String, Box<StringMatcher>),
+    JsonPathDateTime(Box<JaywayPath>, String, Box<StringMatcher>),
     /// An `XPATH` body with a `dateTime`: the text of a node the expression selects must be a matching date-time.
     XPathDateTime(String, XPathNamespaces, Box<StringMatcher>),
     /// The schema as written, and the compiled schema or why it could not be read.
@@ -157,16 +157,16 @@ impl BodyMatcher {
                 match blocked {
                     _ if illegal => Kind::JsonSchemaIllegal,
                     _ if unbuilt.as_ref().is_some_and(Option::is_some) => Kind::JsonSchemaUnbuilt(unbuilt.flatten().unwrap_or_default()),
-                    Some(uri) => Kind::JsonSchemaBlocked(schema, styles(), uri),
+                    Some(uri) => Kind::JsonSchemaBlocked(Box::new(schema), styles(), uri),
                     // A schema the `jsonschema` crate cannot build is still evaluated (networknt accepts more).
                     None => Kind::JsonSchema(super::string::validator(&schema).ok().map(Box::new), styles(), schema),
                 }
             },
             "JSON_PATH" => match canonical::field(o, "dateTime").filter(|d| d.is_object()) {
-                Some(date_time) => Kind::JsonPathDateTime(JaywayPath::compile(&text("jsonPath")), text("jsonPath"), Box::new(StringMatcher::compile(date_time))),
+                Some(date_time) => Kind::JsonPathDateTime(Box::new(JaywayPath::compile(&text("jsonPath"))), text("jsonPath"), Box::new(StringMatcher::compile(date_time))),
                 None => Kind::JsonPath(JaywayPath::compile(&text("jsonPath")), text("jsonPath")),
             },
-            "XML" => Kind::Xml(XmlNode::parse(&text("xml")), text("xml")),
+            "XML" => Kind::Xml(XmlNode::parse(&text("xml")).map(Box::new), text("xml")),
             "XPATH" => {
                 let namespaces = canonical::field(o, "namespacePrefixes").and_then(Value::as_object).map(|m| {
                     m.iter().map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string))).collect()
@@ -417,7 +417,7 @@ impl BodyMatcher {
             // `JsonPathMatcher` with a date-time: an exception reading the path, else no selected value matched.
             Kind::JsonPathDateTime(path, text, date_time) => {
                 let found = json_matched(request, &[]);
-                let because = match (path, found.as_deref()) {
+                let because = match (&**path, found.as_deref()) {
                     (JaywayPath::Uncompiled, _) => {
                         return Some(super::Difference::Text(super::format_log_message(
                             1,

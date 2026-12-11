@@ -1889,7 +1889,7 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
         let head = Upstream { status: upstream.status, reason: upstream.reason.clone(), headers: upstream.headers.clone(), body: bytes::Bytes::new(), stream: None, timing: upstream.timing, ..Default::default() };
         let mut forwarded = finish(state, logged_request, Ok(head), response_override, response_modifier);
         // The head goes out chunked; the body follows as it arrives.
-        forwarded.reply.chunk_size = Some(usize::MAX);
+        forwarded.reply.framing_mut().chunk_size = Some(usize::MAX);
         forwarded.streaming = Some(Streaming {
             status: upstream.status,
             reason: upstream.reason.clone(),
@@ -1969,8 +1969,8 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
             // Encoded against the merged response's `Content-Type` (`BodyDecoderEncoder.bodyToBytes`).
             let (bytes, content_type) = action::response_body(b, request::first(&headers, "content-type"));
             respond.reply.body = bytes;
-            body_content_type = content_type.filter(|_| respond.file.is_none());
-            body = match &respond.file {
+            body_content_type = content_type.filter(|_| respond.file().is_none());
+            body = match respond.file() {
                 // A `FILE` body is served as the file's contents (`FileBodyMaterialiser`).
                 Some(file) => match file.materialise(state, &logged_request) {
                     Ok(Ok((bytes, content_type))) => {

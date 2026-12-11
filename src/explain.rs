@@ -95,14 +95,14 @@ fn walk(state: &State, request: &HttpRequest, scrub: &dyn Fn(&str) -> String) ->
         let mut reason: Option<&str> = None;
         let mut explanation = String::new();
         let mut node;
-        if !crate::namespace::admits(e.namespace.as_deref(), namespace.as_deref()) {
+        if !crate::namespace::admits(e.namespace(), namespace.as_deref()) {
             node = summary(e);
             reason = Some("NAMESPACE");
             let request_namespace = match &namespace {
                 None => "no namespace".to_string(),
                 Some(ns) => format!("namespace '{ns}'"),
             };
-            explanation = format!("it belongs to namespace '{}' but the request is in {request_namespace}", e.namespace.as_deref().unwrap_or_default());
+            explanation = format!("it belongs to namespace '{}' but the request is in {request_namespace}", e.namespace().unwrap_or_default());
         } else if !e.alive_at(now) {
             node = summary(e);
             reason = Some("INACTIVE");

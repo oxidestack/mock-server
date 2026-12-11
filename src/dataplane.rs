@@ -198,7 +198,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     // `HttpActionHandler`: the expectation's own chaos; a forward without one takes its `Host`'s service chaos.
     let injection = matched.as_ref().and_then(|e| {
         let forward = matches!(e.action, Action::Forward(_));
-        let service = || if forward && e.chaos.is_none() { request.first_header("host").and_then(|h| state.chaos.service.get(h)) } else { None };
+        let service = || if forward && !e.has_chaos() { request.first_header("host").and_then(|h| state.chaos.service.get(h)) } else { None };
         let profile = e.effective_chaos().or_else(service)?;
         Some(crate::chaos::http::Injection { profile, match_count })
     });
@@ -410,13 +410,13 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
                     state.log.record_with_message(request, serde_json::Value::Null, Some(expectation.id.clone()), message);
                     // precedence: `resetConnection` > `streamError` > `dropConnection`; `responseBytes` first
                     if *reset_connection {
-                        return Outcome::ResetConnection { bytes: response_bytes.clone() };
+                        return Outcome::ResetConnection { bytes: response_bytes.as_deref().cloned() };
                     }
                     if let Some(code) = stream_error {
                         return Outcome::Reset(*code);
                     }
                     return match response_bytes {
-                        Some(bytes) => Outcome::Raw { bytes: bytes.clone(), close: *drop_connection },
+                        Some(bytes) => Outcome::Raw { bytes: Bytes::clone(bytes), close: *drop_connection },
                         None if *drop_connection => Outcome::DropConnection,
                         None => Outcome::Hang,
                     };
@@ -629,8 +629,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     let final_informational = is_final_informational(request.protocol, reply.status);
     if final_informational && request.protocol == "HTTP_2" {
         // `NettyResponseWriter.writeWhole`: over HTTP/2 a final 1xx is its head alone, written whole (`withoutChunking`)
-        reply.chunk_size = None;
-        reply.chunk_delay = None;
+        reply.unchunked();
     }
     // the expectation a final 1xx over HTTP/2 or HTTP/3 is warned about once (`FinalInformationalResponseWarning`): the
     // matched one, which the post-processing guard holds
@@ -857,7 +856,7 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
                     let shared = recovery.is_none().then(|| expectation.served_response().cloned()).flatten();
                     let logged: Arc<serde_json::Value> = match &shared {
                         // the response as logged is the action itself, shared rather than copied for each request
-                        Some(shared) if synthesized.is_none() && respond.generated.is_none() => {
+                        Some(shared) if synthesized.is_none() && respond.generated().is_none() => {
                             log.served_action = Some(shared.clone());
                             shared.clone()
                         }
@@ -882,7 +881,7 @@ fn respond_action<'a>(m: &'a Matched<'_>, respond: &'a action::Respond, log: &'a
                             })
                         }
                     };
-                    if recovery.is_none() && synthesized.is_none() && respond.generated.is_none() {
+                    if recovery.is_none() && synthesized.is_none() && respond.generated().is_none() {
                         log.empty_body = expectation.empty_response_body().map(|b| (b.clone(), true));
                     }
                     match chaos_and_delay(state, injection, reply, logged, delay, || m.rate_limit()).await {
@@ -2052,7 +2051,7 @@ fn final_informational_warning(request: &HttpRequest, id: &str, status: u32) -> 
 }
 
 fn dribbled(mut reply: Reply) -> Outcome {
-    let (Some(size), Some(delay), false) = (reply.chunk_size, reply.chunk_delay.clone(), reply.omit_body) else { return Outcome::respond(reply) };
+    let (Some(size), Some(delay), false) = (reply.chunk_size(), reply.chunk_delay().cloned(), reply.omit_body) else { return Outcome::respond(reply) };
     let body = std::mem::take(&mut reply.body);
     let close = reply.close;
     let mut pieces: Vec<Bytes> = body.chunks(size.max(1)).map(Bytes::copy_from_slice).collect();
@@ -2456,7 +2455,7 @@ fn log_namespace_silence(state: &State, request: &HttpRequest, namespace: Option
         return;
     }
     // Counted over every stored matcher, before its liveness is checked (`namespaceSkipped++` precedes it).
-    let skipped = state.store.all().iter().filter(|e| !crate::namespace::admits(e.namespace.as_deref(), Some(namespace))).count();
+    let skipped = state.store.all().iter().filter(|e| !crate::namespace::admits(e.namespace(), Some(namespace))).count();
     if skipped == 0 {
         return;
     }
@@ -2931,7 +2930,7 @@ const NO_TIMEOUTS: u32 = u32::MAX;
 /// `DnsRequestPropertiesMatcher.matches` and `BinaryRequestPropertiesMatcher.matches` reject an HTTP request without
 /// logging anything. Only an unsupported matcher is either.
 fn skipped_unsupported(e: &crate::store::Expectation) -> bool {
-    e.matcher.is_unsupported() && (e.dns.is_some() || crate::canonical::is_binary_request(&e.hot().canonical["httpRequest"]))
+    e.matcher.is_unsupported() && (e.dns().is_some() || crate::canonical::is_binary_request(&e.hot().canonical["httpRequest"]))
 }
 
 impl ClosestWalk {
@@ -3127,7 +3126,7 @@ fn would_match_entry(w: crate::matcher::WouldMatch) -> crate::recorded::LogEntry
 /// carries a schema, answers the request's query with a body synthesized from that schema (`graphql_schema`); a
 /// failure is logged and leaves the body unset.
 fn graphql_synthesized(state: &State, canonical: &serde_json::Value, respond: &action::Respond, request: &HttpRequest) -> Option<(action::Respond, String)> {
-    if respond.file.is_some() || respond.generated.is_some() {
+    if respond.file().is_some() || respond.generated().is_some() {
         return None;
     }
     let response = canonical.get("httpResponse")?;
@@ -3206,11 +3205,11 @@ fn render_failure_fallback(state: &State, failure: action::RenderFailure) -> Fal
 }
 
 fn materialise_or_fail(state: &State, respond: &action::Respond, request: &HttpRequest) -> Result<Reply, Unmaterialised> {
-    if let Some(cause) = &respond.generate_failure {
+    if let Some(cause) = respond.generate_failure() {
         let format = "unable to generate a schema-valid response from the inline JSON schema, leaving response body unset because:{}";
-        crate::log::warn_event(state, crate::recorded::LogEntry::new(crate::recorded::Kind::Warn, format).args([cause.as_str()]));
+        crate::log::warn_event(state, crate::recorded::LogEntry::new(crate::recorded::Kind::Warn, format).args([cause]));
     }
-    let Some(file) = &respond.file else { return Ok(respond.reply.clone()) };
+    let Some(file) = respond.file() else { return Ok(respond.reply.clone()) };
     let mut reply = respond.reply.clone();
     match file.materialise(Some(state), request) {
         Ok(Ok((body, content_type))) => {
@@ -3247,7 +3246,7 @@ fn log_received_message_failure(state: &State, message: &str, failure: action::R
 /// network tasks; `None` when the file read queue is full (the caller answers the 503). Other responses are
 /// materialised in place.
 async fn materialise_file_body(state: &Arc<State>, respond: &action::Respond, request: &HttpRequest) -> Option<Result<Reply, Fallback>> {
-    if respond.file.is_none() {
+    if respond.file().is_none() {
         return Some(materialise(state, respond, request));
     }
     let (on_pool, respond, request) = (state.clone(), respond.clone(), request.clone());

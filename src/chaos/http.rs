@@ -536,8 +536,9 @@ impl Injection {
             reply.body = Bytes::from(body);
         }
         if let Some((size, delay)) = slow {
-            reply.chunk_size = Some(size as usize);
-            reply.chunk_delay = crate::action::delay(delay);
+            let framing = reply.framing_mut();
+            framing.chunk_size = Some(size as usize);
+            framing.chunk_delay = crate::action::delay(delay);
             drop_content_length(reply, &mut out);
             let options = out.entry("connectionOptions").or_insert_with(|| json!({}));
             if let Some(o) = options.as_object_mut() {

@@ -25,9 +25,6 @@ pub struct Expectation {
     /// canonical form the control plane echoes ([`Expectation::canonical`]) and the form with default values written
     /// out, which the other code formats embed ([`Expectation::current_default_values`]).
     input: Box<str>,
-    /// The spec an OpenAPI `httpRequest` names, shared with every other holder of it: [`Expectation::input`] keeps
-    /// [`crate::shared_spec::MARKER`] in its place, and each read of a form puts it back.
-    spec: Option<Arc<crate::shared_spec::SharedSpec>>,
     /// Both forms parsed, kept once a request served by a rarely used feature needs them ([`Expectation::hot`]):
     /// a store of plain expectations keeps its JSON as text, a few times smaller than a tree of it.
     hot: std::sync::OnceLock<Box<Trees>>,
@@ -38,22 +35,14 @@ pub struct Expectation {
     pub action: Action,
     /// `-1` means unlimited.
     remaining: AtomicI64,
-    /// `TimeToLive.endDate` (epoch millis on the server's clock), fixed when the expectation is built; `None` for an
-    /// unlimited time to live.
-    end_date: Option<i64>,
-    index_key: Option<String>,
-    /// The expectation's `chaos` (`HttpChaosProfile`).
-    pub chaos: Option<Box<crate::chaos::HttpChaosProfile>>,
     /// `matchCount`: how many requests it has served.
     matches: std::sync::atomic::AtomicU32,
     /// `rotationCount`: matches that advanced `httpResponses` (a forced response index does not).
     rotation: std::sync::atomic::AtomicU32,
     /// `chaosFirstMatchEpochMillis`: when it first served one (0 before), anchoring chaos outage windows.
     first_match: AtomicI64,
-    /// The trimmed, non-blank `namespace`; `None` for a global expectation.
-    pub namespace: Option<String>,
-    /// The DNS request definition's matcher, when `httpRequest` is one.
-    pub dns: Option<Box<crate::dns::DnsMatcher>>,
+    /// What few expectations give ([`Given`]), boxed together: `None` when it gives none of it.
+    given: Option<Box<Given>>,
     /// `responseInProgress`: set when a request is served by it, cleared by [`Store::post_process`]. A used-up
     /// expectation stays stored (and evaluated) while it is set. Shared with the expectation a local update replaces
     /// this one with (upstream's flag lives on the matcher, which an update keeps).
@@ -73,14 +62,28 @@ pub struct Expectation {
     rare: u16,
     /// The first of [`crate::metrics::ACTIONS`] it has, which the metrics count it under.
     metrics_action: Option<u8>,
-    /// Why `getAction()` throws for it (several action types without exactly one primary), worked out when it is built.
-    primary_error: Option<&'static str>,
     /// [`crate::canonical::unwritable_json_body`] of the JSON as given, worked out when it is built: a listing asks
     /// it of every expectation, which would otherwise parse each one's text for it.
     unwritable: bool,
     /// Its entry in a JSON listing of expectations ([`Expectation::write_listed`]), written when first listed and kept:
     /// a listing of tens of thousands copies these rather than parsing, canonicalising and writing each one again.
     listed: std::sync::OnceLock<Listed>,
+}
+
+/// The fields of an [`Expectation`] that few expectations give.
+struct Given {
+    /// The spec an OpenAPI `httpRequest` names, shared with every other holder of it: [`Expectation::input`] keeps
+    /// [`crate::shared_spec::MARKER`] in its place, and each read of a form puts it back.
+    spec: Option<Arc<crate::shared_spec::SharedSpec>>,
+    /// `TimeToLive.endDate` (epoch millis on the server's clock), fixed when the expectation is built; `None` for an
+    /// unlimited time to live.
+    end_date: Option<i64>,
+    /// The expectation's `chaos` (`HttpChaosProfile`).
+    chaos: Option<Box<crate::chaos::HttpChaosProfile>>,
+    /// The trimmed, non-blank `namespace`; `None` for a global expectation.
+    namespace: Option<Box<str>>,
+    /// Why `getAction()` throws for it (several action types without exactly one primary), worked out when it is built.
+    primary_error: Option<&'static str>,
 }
 
 /// [`crate::json::pretty_expectations`] of an expectation's current form as one element of a listing, all but its
@@ -195,7 +198,7 @@ impl Expectation {
     /// `binaryData` even when empty (the echo leaves an empty one out), so it stays a binary definition.
     pub fn request_definition(&self) -> Value {
         let mut definition = self.marked_request_definition();
-        if let Some(spec) = &self.spec {
+        if let Some(spec) = self.spec() {
             spec.splice_definition(Some(&mut definition));
         }
         definition
@@ -228,7 +231,7 @@ impl Expectation {
 
     /// The spec its OpenAPI `httpRequest` names, held once for all who name it.
     pub fn shared_spec(&self) -> Option<&Arc<crate::shared_spec::SharedSpec>> {
-        self.spec.as_ref()
+        self.spec()
     }
 
     /// `spec`: what [`crate::shared_spec::MARKER`] in `input` and `canonical` stands for.
@@ -250,11 +253,9 @@ impl Expectation {
         let end_date = input["timeToLive"].get("endDate").and_then(Value::as_i64);
         // `TimeService.currentTimeMillis() + timeUnit.toMillis(timeToLive)`, wrapping as a Java `long` does.
         let end_millis = ttl(&canonical["timeToLive"]).map(|d| end_date.unwrap_or_else(|| crate::clock::now_millis().wrapping_add(i64::try_from(d.as_millis()).unwrap_or(i64::MAX))));
-        let index_key = matcher.index_key();
         let chaos = input.get("chaos").filter(|c| !c.is_null()).and_then(|c| <crate::chaos::HttpChaosProfile as crate::chaos::HostProfile>::from_json(c).ok()).map(Box::new);
-        let namespace = canonical.get("namespace").and_then(Value::as_str).map(str::to_string);
-        let dns = crate::dns::DnsMatcher::compile(&canonical["httpRequest"]).map(Box::new);
-        let mut weight = heap_size::estimate(&input, &canonical, dns.is_some());
+        let namespace = canonical.get("namespace").and_then(Value::as_str).map(Box::from);
+        let mut weight = heap_size::estimate(&input, &canonical, matcher.dns().is_some());
         if let Some(spec) = &spec {
             // the estimate counted the marker where the spec's length belongs
             weight = weight.saturating_sub(crate::shared_spec::MARKER.encode_utf16().count() as u64) + spec.weight();
@@ -264,24 +265,21 @@ impl Expectation {
         let metrics_action = crate::metrics::action_index(&canonical);
         let primary_error = input.as_object().and_then(|o| crate::side_actions::primary(o).err());
         let unwritable = input.as_object().is_some_and(crate::canonical::unwritable_json_body);
+        let given = Given { spec, end_date: end_millis, chaos, namespace, primary_error };
+        let given = (given.spec.is_some() || given.end_date.is_some() || given.chaos.is_some() || given.namespace.is_some() || given.primary_error.is_some()).then(|| Box::new(given));
         Expectation {
             weight,
             early,
-            namespace,
-            dns,
+            given,
             id,
             priority,
             created: 0,
             input: json_text(&input),
-            spec,
             hot: std::sync::OnceLock::new(),
             fresh: Some(Box::new(canonical)),
             matcher,
             action,
             remaining: AtomicI64::new(remaining),
-            end_date: end_millis,
-            index_key,
-            chaos,
             matches: Default::default(),
             first_match: AtomicI64::new(0),
             rotation: Default::default(),
@@ -291,7 +289,6 @@ impl Expectation {
             served_line: Default::default(),
             rare,
             metrics_action,
-            primary_error,
             unwritable,
             listed: std::sync::OnceLock::new(),
         }
@@ -371,7 +368,7 @@ impl Expectation {
 
     /// [`Expectation::input`] with [`crate::shared_spec::MARKER`] where it names its [`Expectation::shared_spec`].
     pub fn marked_input(&self) -> std::borrow::Cow<'_, Value> {
-        match (self.hot.get(), &self.spec) {
+        match (self.hot.get(), self.spec()) {
             (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.input),
             _ => std::borrow::Cow::Owned(parse_text(&self.input)),
         }
@@ -380,7 +377,7 @@ impl Expectation {
     /// The JSON as given, parsed from its text, its shared spec put back.
     fn spliced_input(&self) -> Value {
         let mut input = parse_text(&self.input);
-        if let Some(spec) = &self.spec {
+        if let Some(spec) = self.spec() {
             spec.splice_input(&mut input);
         }
         input
@@ -392,7 +389,7 @@ impl Expectation {
         if let Some(trees) = self.hot.get() {
             return std::borrow::Cow::Borrowed(&trees.canonical);
         }
-        match &self.spec {
+        match self.spec() {
             None => self.marked_canonical(),
             Some(spec) => {
                 let mut canonical = self.marked_canonical().into_owned();
@@ -408,7 +405,7 @@ impl Expectation {
         if let Some(canonical) = &self.fresh {
             return std::borrow::Cow::Borrowed(canonical);
         }
-        match (self.hot.get(), &self.spec) {
+        match (self.hot.get(), self.spec()) {
             (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.canonical),
             _ => std::borrow::Cow::Owned(canonical_of(&parse_text(&self.input), &self.id)),
         }
@@ -432,7 +429,7 @@ impl Expectation {
 
     /// Whether `other`'s canonical form equals this one's (`Value` equality: objects compare whatever their order).
     pub fn same_canonical(&self, other: &Expectation) -> bool {
-        let same_spec = match (&self.spec, &other.spec) {
+        let same_spec = match (self.spec(), other.spec()) {
             (None, None) => true,
             (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.text() == b.text(),
             _ => false,
@@ -440,7 +437,7 @@ impl Expectation {
         if self.id == other.id && self.input == other.input && same_spec {
             return true;
         }
-        match (&self.spec, &other.spec) {
+        match (self.spec(), other.spec()) {
             // the spec in neither, compared once
             (Some(_), Some(_)) if same_spec => *self.marked_canonical() == *other.marked_canonical(),
             _ => *self.canonical() == *other.canonical(),
@@ -449,7 +446,32 @@ impl Expectation {
 
     /// Why `getAction()` throws for it, if it does.
     pub fn primary_error(&self) -> Option<&'static str> {
-        self.primary_error
+        self.given.as_ref()?.primary_error
+    }
+
+    /// The trimmed, non-blank `namespace`; `None` for a global expectation.
+    pub fn namespace(&self) -> Option<&str> {
+        self.given.as_ref()?.namespace.as_deref()
+    }
+
+    /// Whether it has its own `chaos`.
+    pub fn has_chaos(&self) -> bool {
+        self.given.as_ref().is_some_and(|g| g.chaos.is_some())
+    }
+
+    /// The DNS request definition's matcher, when `httpRequest` is one.
+    pub fn dns(&self) -> Option<&crate::dns::DnsMatcher> {
+        self.matcher.dns()
+    }
+
+    /// `TimeToLive.endDate` (epoch millis on the server's clock); `None` for an unlimited time to live.
+    fn end_date(&self) -> Option<i64> {
+        self.given.as_ref()?.end_date
+    }
+
+    /// The spec an OpenAPI `httpRequest` names.
+    fn spec(&self) -> Option<&Arc<crate::shared_spec::SharedSpec>> {
+        self.given.as_ref()?.spec.as_ref()
     }
 
     /// The first of [`crate::metrics::ACTIONS`] it has.
@@ -458,8 +480,8 @@ impl Expectation {
     }
 
     /// Its matcher's [`RequestMatcher::index_key`].
-    pub fn index_key(&self) -> Option<&str> {
-        self.index_key.as_deref()
+    pub fn index_key(&self) -> Option<String> {
+        self.matcher.index_key()
     }
 
     /// Whether it has the field `rare` stands for; `false` rules out what the field would do.
@@ -536,7 +558,7 @@ impl Expectation {
 
     /// `HttpActionHandler.effectiveChaos`: the expectation's chaos as it applies now.
     pub fn effective_chaos(&self) -> Option<crate::chaos::HttpChaosProfile> {
-        self.chaos.as_ref()?.effective(self.first_match.load(Ordering::Acquire))
+        self.given.as_ref()?.chaos.as_ref()?.effective(self.first_match.load(Ordering::Acquire))
     }
 
     /// `getMatchCount()`: how many requests it has served.
@@ -551,12 +573,12 @@ impl Expectation {
 
     /// `TimeToLiveDTO`'s `endDate` for a finite time to live: epoch millis of the expiry, as a persisted file carries it.
     pub fn end_date_millis(&self) -> Option<i64> {
-        self.end_date
+        self.end_date()
     }
 
     /// `now`: epoch millis on the server's clock (`TimeToLive.stillAlive`: the end date is after now).
     fn alive(&self, now: i64) -> bool {
-        self.remaining.load(Ordering::Acquire) != 0 && self.end_date.is_none_or(|e| e > now)
+        self.remaining.load(Ordering::Acquire) != 0 && self.end_date().is_none_or(|e| e > now)
     }
 
     /// [`Expectation::alive`] at `now` on the server's clock, for diagnostics that read without consuming.
@@ -638,7 +660,7 @@ impl Expectation {
             v
         };
         // one spec shared by both is compared once, not in each form
-        let shared = matches!((&self.spec, &new.spec), (Some(a), Some(b)) if Arc::ptr_eq(a, b));
+        let shared = matches!((self.spec(), new.spec()), (Some(a), Some(b)) if Arc::ptr_eq(a, b));
         let (canonical, other) = if shared {
             (self.marked_canonical().into_owned(), new.marked_canonical().into_owned())
         } else {
@@ -702,7 +724,7 @@ fn ttl(v: &Value) -> Option<Duration> {
 /// The one namespace gate (`RequestMatchers.matchesNamespace`) every gated scan goes through: the expectations of
 /// `candidates` that a request of namespace `namespace` may see (global ones, and its own).
 fn admissible<'a>(candidates: impl Iterator<Item = &'a Arc<Expectation>>, namespace: Option<&'a str>) -> impl Iterator<Item = &'a Arc<Expectation>> {
-    candidates.filter(move |e| crate::namespace::admits(e.namespace.as_deref(), namespace))
+    candidates.filter(move |e| crate::namespace::admits(e.namespace(), namespace))
 }
 
 /// Below this many expectations every one is evaluated (and logged as matched or not), as upstream's
@@ -727,9 +749,42 @@ struct Inner {
     /// How many of `list` carry `respondBeforeBody: true`.
     early: usize,
     /// Each of `list` by id.
-    by_id: rustc_hash::FxHashMap<Box<str>, Arc<Expectation>>,
+    by_id: rustc_hash::FxHashSet<ById>,
     /// The summed weights of `list`.
     weight: u64,
+}
+
+/// An expectation as [`Inner::by_id`] holds it: hashed, compared and found by its id, which it keeps no other copy of.
+#[derive(Clone)]
+struct ById(Arc<Expectation>);
+
+impl std::hash::Hash for ById {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // as `str` hashes, which `Borrow<str>` requires
+        self.0.id.as_str().hash(state);
+    }
+}
+
+impl PartialEq for ById {
+    fn eq(&self, other: &ById) -> bool {
+        self.0.id == other.0.id
+    }
+}
+
+impl Eq for ById {}
+
+impl std::ops::Deref for ById {
+    type Target = Expectation;
+
+    fn deref(&self) -> &Expectation {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for ById {
+    fn borrow(&self) -> &str {
+        &self.0.id
+    }
 }
 
 /// Match order: priority descending, then creation ascending, then id; a total order over a store's list, whose
@@ -969,21 +1024,15 @@ impl Inner {
         self.index = std::sync::OnceLock::new();
         self.weight += e.weight;
         self.early += usize::from(e.early);
-        match self.by_id.get_mut(e.id.as_str()) {
-            Some(slot) => {
-                let old = std::mem::replace(slot, e.clone());
-                self.weight -= old.weight;
-                self.early -= usize::from(old.early);
-                let at = self.position_of(&old).expect("a stored expectation is in the list");
-                if match_order(&old, &e).is_eq() {
-                    self.list_mut()[at] = e;
-                    return;
-                }
-                self.list_mut().remove(at);
+        if let Some(ById(old)) = self.by_id.replace(ById(e.clone())) {
+            self.weight -= old.weight;
+            self.early -= usize::from(old.early);
+            let at = self.position_of(&old).expect("a stored expectation is in the list");
+            if match_order(&old, &e).is_eq() {
+                self.list_mut()[at] = e;
+                return;
             }
-            None => {
-                self.by_id.insert(e.id.as_str().into(), e.clone());
-            }
+            self.list_mut().remove(at);
         }
         let at = self.list.partition_point(|x| match_order(x, &e).is_lt());
         self.list_mut().insert(at, e);
@@ -1016,7 +1065,7 @@ impl Inner {
             Some(&deadline) if deadline != MORTAL => deadline > now,
             _ => {
                 let e = &self.list[i];
-                namespace.is_none_or(|namespace| crate::namespace::admits(e.namespace.as_deref(), namespace)) && e.alive(now)
+                namespace.is_none_or(|namespace| crate::namespace::admits(e.namespace(), namespace)) && e.alive(now)
             }
         };
         let positions = (0..self.list.len()).position(|i| !keep(i)).map(|first| {
@@ -1034,7 +1083,7 @@ impl Inner {
         self.list_mut().sort_by(|a, b| match_order(a, b));
         self.early = self.list.iter().filter(|e| e.early).count();
         self.weight = self.list.iter().map(|e| e.weight).sum();
-        self.by_id = self.list.iter().map(|e| (Box::from(e.id.as_str()), e.clone())).collect();
+        self.by_id = self.list.iter().cloned().map(ById).collect();
         self.index = std::sync::OnceLock::new();
     }
 }
@@ -1050,17 +1099,17 @@ impl PathIndex {
         };
         for (i, e) in list.iter().enumerate() {
             // an unlimited count is never lowered (`lower_remaining`, `consume`)
-            let unlimited = e.remaining.load(Ordering::Acquire) < 0 && e.namespace.is_none();
-            let deadline = if unlimited { e.end_date.unwrap_or(i64::MAX) } else { MORTAL };
+            let unlimited = e.remaining.load(Ordering::Acquire) < 0 && e.namespace().is_none();
+            let deadline = if unlimited { e.end_date().unwrap_or(i64::MAX) } else { MORTAL };
             index.deadlines.push(deadline);
             if deadline == MORTAL {
                 index.any_mortal = true;
             } else {
                 index.earliest_deadline = index.earliest_deadline.min(deadline);
             }
-            match &e.index_key {
+            match e.index_key() {
                 Some(key) => {
-                    let bucket = index.by_path.entry(key.clone()).or_default();
+                    let bucket = index.by_path.entry(key).or_default();
                     bucket.push(i);
                     index.classes.push(if e.matcher.fails_by_literal_path() { bucket[0] as u32 } else { NO_CLASS });
                 }
@@ -1336,7 +1385,7 @@ impl Store {
     fn evict_excess(&self, inner: &mut Inner, max: usize, max_bytes: u64, unbacked: &std::collections::HashSet<String>) -> Vec<String> {
         let weight = |e: &Expectation| if unbacked.contains(&e.id) { 0 } else { e.weight };
         let mut total: u64 = if max_bytes > 0 {
-            inner.weight - unbacked.iter().filter_map(|id| inner.by_id.get(id.as_str())).map(|e| e.weight).sum::<u64>()
+            inner.weight - unbacked.iter().filter_map(|id| inner.by_id.get(id.as_str())).map(|e| e.0.weight).sum::<u64>()
         } else {
             0
         };
@@ -1569,7 +1618,7 @@ impl Store {
                 let mut definitions = self.definitions.write();
                 let mut sources = self.sources.write();
                 for id in &evicted {
-                    if !self.inner.read().by_id.contains_key(id.as_str()) {
+                    if !self.inner.read().by_id.contains(id.as_str()) {
                         definitions.remove(id);
                         sources.remove(id);
                     }
@@ -1858,11 +1907,11 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
                 // is dropped (`scheduleLazyRemoval`), queued to be logged as removed.
                 if !e.alive(now) {
                     prune |= !e.in_progress.load(Ordering::Acquire);
-                    evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched: false, dns: e.dns.is_some(), differences: 0, active: false });
+                    evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched: false, dns: e.dns().is_some(), differences: 0, active: false });
                     continue;
                 }
-                let (matched, difference) = e.dns.as_ref().map_or((false, None), |m| m.evaluate(request));
-                evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched, dns: e.dns.is_some(), differences: difference.is_some() as usize, active: true });
+                let (matched, difference) = e.dns().map_or((false, None), |m| m.evaluate(request));
+                evaluated.push(DnsEvaluated { expectation: e.clone(), snapshot: e.current(), matched, dns: e.dns().is_some(), differences: difference.is_some() as usize, active: true });
                 // `firstMatchingExpectation` marks the response in progress; `DnsRequestHandler` never calls
                 // `postProcess`, so it stays so: a DNS expectation once matched is never removed lazily, and a
                 // used-up one stays listed (with `remainingTimes` 0) until it is cleared.
@@ -2014,7 +2063,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Expectation>> {
-        self.view().by_id.get(id).cloned()
+        self.view().by_id.get(id).map(|e| e.0.clone())
     }
 
     /// Removes expectations for which `remove` is true, used-up and expired ones included; returns them.
@@ -2090,13 +2139,17 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
 
 /// An expectation's request definition as [`Store::definition`] keeps it: its text, its shared spec held once.
 struct StoredDefinition {
-    text: Box<str>,
+    /// Shared with the matcher's own text of the definition when the two are the same, as they most often are.
+    text: Arc<str>,
     spec: Option<Arc<crate::shared_spec::SharedSpec>>,
 }
 
 impl StoredDefinition {
     fn of(e: &Expectation) -> StoredDefinition {
-        StoredDefinition { text: json_text(&e.marked_request_definition()), spec: e.spec.clone() }
+        let text = json_text(&e.marked_request_definition());
+        let own = e.matcher.definition_text();
+        let text = if **own == *text { own.clone() } else { Arc::from(text) };
+        StoredDefinition { text, spec: e.shared_spec().cloned() }
     }
 
     fn value(&self) -> Value {
@@ -2522,15 +2575,22 @@ mod tests {
     }
 
     /// A stored expectation is its struct, its compiled matcher and its action, and 1,000 of them are a store: the
-    /// types that make up the struct stay small (they were 1,464, 768 and 632 bytes). Box what is rare.
+    /// types that make up the struct stay small (they were 1,464, 768, 632 and 400 bytes, the reply 288). Box what is
+    /// rare.
     #[test]
     fn a_stored_expectation_stays_small() {
         use std::mem::size_of;
-        let (expectation, matcher, action, respond) =
-            (size_of::<Expectation>(), size_of::<crate::matcher::RequestMatcher>(), size_of::<crate::action::Action>(), size_of::<crate::action::Respond>());
-        assert!(expectation <= 960, "Expectation is {expectation} bytes");
-        assert!(matcher <= 560, "RequestMatcher is {matcher} bytes");
-        assert!(action <= 128, "Action is {action} bytes");
-        assert!(respond <= 416, "Respond is {respond} bytes");
+        let (expectation, matcher, action, respond, reply) = (
+            size_of::<Expectation>(),
+            size_of::<crate::matcher::RequestMatcher>(),
+            size_of::<crate::action::Action>(),
+            size_of::<crate::action::Respond>(),
+            size_of::<crate::reply::Reply>(),
+        );
+        assert!(expectation <= 640, "Expectation is {expectation} bytes");
+        assert!(matcher <= 384, "RequestMatcher is {matcher} bytes");
+        assert!(action <= 40, "Action is {action} bytes");
+        assert!(respond <= 256, "Respond is {respond} bytes");
+        assert!(reply <= 240, "Reply is {reply} bytes");
     }
 }

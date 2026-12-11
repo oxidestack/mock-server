@@ -28,6 +28,21 @@ fn default_response_headers(configured: Option<&str>) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// The `connectionOptions` of a [`Reply`] that frame its body or delay its connection's close.
+#[derive(Debug, Clone, Default)]
+pub struct Framing {
+    /// Write this `Content-Length` instead of the real one (`connectionOptions.contentLengthHeaderOverride`).
+    pub content_length_override: Option<u64>,
+    /// `connectionOptions.chunkSize`: the body goes out chunked, in pieces of this many bytes.
+    pub chunk_size: Option<usize>,
+    /// `connectionOptions.chunkDelay`: with `chunk_size`, each piece is written this long after the previous one.
+    /// Boxed: a `Delay` is 240 bytes.
+    pub chunk_delay: Option<Box<crate::action::Delay>>,
+    /// How long to wait before closing, when the connection is closed after this response
+    /// (`connectionOptions.closeSocketDelay`, else a TCP chaos `slowCloseDelay`).
+    pub close_delay: Option<std::time::Duration>,
+}
+
 /// A response before connection-level decoration.
 #[derive(Debug, Clone, Default)]
 pub struct Reply {
@@ -45,19 +60,15 @@ pub struct Reply {
     pub route: Option<&'static str>,
     /// Omit the computed `Content-Length` (`connectionOptions.suppressContentLengthHeader`).
     pub suppress_content_length: bool,
-    /// Write this `Content-Length` instead of the real one (`connectionOptions.contentLengthHeaderOverride`).
-    pub content_length_override: Option<u64>,
     /// Omit the `Connection` header (`connectionOptions.suppressConnectionHeader`).
     pub suppress_connection_header: bool,
     /// Force keep-alive on or off (`connectionOptions.keepAliveOverride`): the `Connection` header only.
     pub keep_alive_override: Option<bool>,
     /// `connectionOptions.closeSocket`: whether to close the connection after writing, whatever the request asked.
     pub close_socket: Option<bool>,
-    /// `connectionOptions.chunkSize`: the body goes out chunked, in pieces of this many bytes.
-    pub chunk_size: Option<usize>,
-    /// `connectionOptions.chunkDelay`: with `chunk_size`, each piece is written this long after the previous one.
-    /// Boxed: a `Delay` is most of a reply's size, and a reply is moved through every layer of the request path.
-    pub chunk_delay: Option<Box<crate::action::Delay>>,
+    /// The framing and closing options few responses give ([`Framing`]), boxed: `None` when it gives none, so a reply
+    /// moved through the request path, and one an expectation keeps, does not carry their room.
+    pub framing: Option<Box<Framing>>,
     /// Set by [`Reply::finalize`]: close the connection after writing.
     pub close: bool,
     /// The body's content type, written after `connection` unless a `Content-Type` header is set
@@ -65,9 +76,6 @@ pub struct Reply {
     pub default_content_type: Option<String>,
     /// `set-cookie` values written last (`setCookies`).
     pub set_cookies: Vec<String>,
-    /// How long to wait before closing, when the connection is closed after this response
-    /// (`connectionOptions.closeSocketDelay`, else a TCP chaos `slowCloseDelay`).
-    pub close_delay: Option<std::time::Duration>,
     /// TCP chaos `resetMidResponse`: once written, the connection is reset (RST), on HTTP/2 the whole connection.
     pub reset_connection: bool,
     /// Response `trailers`: on HTTP/1.1 they force chunked framing and follow the terminating chunk.
@@ -97,6 +105,39 @@ pub struct Reply {
 }
 
 impl Reply {
+    /// `connectionOptions.chunkSize`.
+    pub fn chunk_size(&self) -> Option<usize> {
+        self.framing.as_ref()?.chunk_size
+    }
+
+    /// `connectionOptions.chunkDelay`.
+    pub fn chunk_delay(&self) -> Option<&crate::action::Delay> {
+        self.framing.as_ref()?.chunk_delay.as_deref()
+    }
+
+    /// `connectionOptions.contentLengthHeaderOverride`.
+    pub fn content_length_override(&self) -> Option<u64> {
+        self.framing.as_ref()?.content_length_override
+    }
+
+    /// `connectionOptions.closeSocketDelay`, else a TCP chaos `slowCloseDelay`.
+    pub fn close_delay(&self) -> Option<std::time::Duration> {
+        self.framing.as_ref()?.close_delay
+    }
+
+    /// The [`Framing`] options, made empty first when it had none.
+    pub fn framing_mut(&mut self) -> &mut Framing {
+        self.framing.get_or_insert_default()
+    }
+
+    /// Written whole: neither in chunks of `chunkSize` nor with a `chunkDelay` between them.
+    pub fn unchunked(&mut self) {
+        if let Some(framing) = self.framing.as_mut() {
+            framing.chunk_size = None;
+            framing.chunk_delay = None;
+        }
+    }
+
     pub fn status(status: u32) -> Reply {
         Reply { status, ..Reply::default() }
     }
@@ -279,8 +320,7 @@ impl Reply {
             // Source-checked only: the oracle image has no native QUIC transport. Only the model's headers: the
             // expectation's `cookies` become `set-cookie` in the HTTP/1.1 and HTTP/2 encoders alone
             // (`MockServerHttpResponseToFullHttpResponse`), so over HTTP/3 they are not sent.
-            self.chunk_size = None;
-            self.chunk_delay = None;
+            self.unchunked();
             self.set_cookies.clear();
             return self;
         }
@@ -293,16 +333,17 @@ impl Reply {
             self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-length"));
         }
         let user_content_length = self.header("content-length").is_some();
+        let chunked = self.chunk_size();
         // `setHeaders`: without a `Content-Length`, a model `Transfer-Encoding` of any value (gzip, identity, empty)
         // means chunked encoding: no computed length, the header replaced by `transfer-encoding: chunked` at the end.
         let user_transfer_encoding =
-            !user_content_length && self.chunk_size.is_none() && self.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("transfer-encoding"));
-        if let Some(len) = self.content_length_override {
+            !user_content_length && chunked.is_none() && self.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("transfer-encoding"));
+        if let Some(len) = self.content_length_override() {
             // As the oracle: the header says `len` and the whole body is still written, whatever `len` is. A client
             // reading by length stops early on a smaller one; on a larger one it waits for bytes that never come, or
             // takes the next answer on the connection as the rest (scenario `content_length_override_larger`).
             self.headers.push(("content-length".into(), len.to_string()));
-        } else if !self.suppress_content_length && !user_content_length && self.chunk_size.is_none() && !user_transfer_encoding {
+        } else if !self.suppress_content_length && !user_content_length && chunked.is_none() && !user_transfer_encoding {
             self.headers.push(("content-length".into(), self.body.len().to_string()));
         }
         if user_transfer_encoding {
@@ -313,23 +354,23 @@ impl Reply {
         // Netty's `HttpObjectEncoder` frames a full response as one chunk and the terminating chunk whenever its
         // headers say chunked (`HttpUtil.isTransferEncodingChunked`: a `chunked` token in any `Transfer-Encoding`,
         // any case), a user `Content-Length` beside it or not.
-        if self.chunk_size.is_none() && (user_transfer_encoding || (user_content_length && self.transfer_encoding_chunked())) {
+        if chunked.is_none() && (user_transfer_encoding || (user_content_length && self.transfer_encoding_chunked())) {
             self.chunked_for_trailers = true;
         }
-        if self.chunk_size.is_some() {
+        if chunked.is_some() {
             // `HttpUtil.setTransferEncodingChunked`: replaces any `Content-Length`, appended after the others.
             self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("transfer-encoding"));
             self.headers.push(("transfer-encoding".into(), "chunked".into()));
         }
         // `mapResponseWithTrailers`: trailers need chunked framing, except on a status that never has a body.
         let body_less = (100..200).contains(&self.status) || matches!(self.status, 204 | 205 | 304);
-        if !self.trailers.is_empty() && self.chunk_size.is_none() && !body_less {
+        if !self.trailers.is_empty() && chunked.is_none() && !body_less {
             self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("transfer-encoding"));
             self.headers.push(("transfer-encoding".into(), "chunked".into()));
             self.chunked_for_trailers = true;
         }
         // `addTrailerHeader`: announces the trailer names unless a `Trailer` header is already set.
-        if !self.trailers.is_empty() && (self.chunk_size.is_some() || self.chunked_for_trailers) && self.header("trailer").is_none() {
+        if !self.trailers.is_empty() && (chunked.is_some() || self.chunked_for_trailers) && self.header("trailer").is_none() {
             let mut names: Vec<&str> = Vec::new();
             for (name, _) in &self.trailers {
                 if !names.contains(&name.as_str()) {
@@ -363,8 +404,7 @@ impl Reply {
             self.headers.push(("content-length".into(), "0".into()));
         }
         self.omit_body = true;
-        self.chunk_size = None;
-        self.chunk_delay = None;
+        self.unchunked();
         self.chunked_for_trailers = false;
     }
 
@@ -419,7 +459,7 @@ impl Reply {
     /// megabytes (an OpenAPI import's, a listing's) is not held twice.
     pub fn large_plain_body(&self, head_only: bool) -> Option<&Bytes> {
         const LARGE: usize = 64 * 1024;
-        (!head_only && !self.omit_body && self.chunk_size.is_none() && !self.chunked_for_trailers && self.body.len() >= LARGE).then_some(&self.body)
+        (!head_only && !self.omit_body && self.chunk_size().is_none() && !self.chunked_for_trailers && self.body.len() >= LARGE).then_some(&self.body)
     }
 
     pub fn encode_http1(&self, head_only: bool) -> Vec<u8> {
@@ -446,7 +486,7 @@ impl Reply {
         if head_only || self.omit_body {
             return out;
         }
-        match self.chunk_size {
+        match self.chunk_size() {
             Some(size) => {
                 for chunk in self.body.chunks(size) {
                     out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());

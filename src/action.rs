@@ -18,7 +18,7 @@ pub enum Action {
     /// `httpError`: write `response_bytes` verbatim (if any), then close when `drop_connection`; with neither,
     /// nothing is written and the connection is left open, as upstream does.
     /// `streamError` resets the request's HTTP/2 stream with that code instead (a dropped connection over HTTP/1.1).
-    Error { delay: Option<Box<Delay>>, drop_connection: bool, reset_connection: bool, response_bytes: Option<Bytes>, stream_error: Option<u32> },
+    Error { delay: Option<Box<Delay>>, drop_connection: bool, reset_connection: bool, response_bytes: Option<Box<Bytes>>, stream_error: Option<u32> },
     /// `httpSseResponse`: events streamed one by one, each after its delay.
     Sse(Box<Sse>),
     /// `httpLlmResponse` (OpenAI chat completions).
@@ -26,7 +26,7 @@ pub enum Action {
     /// `httpForward` / `httpOverrideForwardedRequest`.
     Forward(Box<crate::forward::Forward>),
     /// `httpResponseTemplate`: render the response from the request.
-    ResponseTemplate { template: crate::templates::Template, delay: Option<Box<Delay>> },
+    ResponseTemplate { template: Box<crate::templates::Template>, delay: Option<Box<Delay>> },
     /// `httpResponseObjectCallback`: ask a WebSocket client for the response.
     ResponseCallback { client_id: String, delay: Option<Box<Delay>> },
     /// `httpResponseClassCallback`: a callback class returns the response.
@@ -51,19 +51,46 @@ pub enum Action {
 pub struct Respond {
     pub reply: Reply,
     pub delay: Option<Box<Delay>>,
+    /// The body's rarely given sources, boxed: `None` for a body given inline, as most are.
+    body_source: Option<Box<BodySource>>,
+}
+
+/// Where a [`Respond`]'s body comes from when it is not given inline.
+#[derive(Debug, Clone)]
+struct BodySource {
     /// A `FILE` body, read (and rendered) when the response is written.
-    pub file: Option<FileBody>,
+    file: Option<FileBody>,
     /// The body `generateFromSchema` produced, which the served response carries as a JSON string body.
-    pub generated: Option<String>,
+    generated: Option<String>,
     /// Why `generateFromSchema` produced nothing (`JsonSchemaResponseSynthesisException`'s cause), logged as a WARN
     /// each time the response is served.
-    pub generate_failure: Option<String>,
+    generate_failure: Option<String>,
 }
 
 impl Respond {
+    pub fn new(reply: Reply, delay: Option<Box<Delay>>, file: Option<FileBody>, generated: Option<String>, generate_failure: Option<String>) -> Respond {
+        let body_source = (file.is_some() || generated.is_some() || generate_failure.is_some()).then(|| Box::new(BodySource { file, generated, generate_failure }));
+        Respond { reply, delay, body_source }
+    }
+
+    /// A `FILE` body, read (and rendered) when the response is written.
+    pub fn file(&self) -> Option<&FileBody> {
+        self.body_source.as_ref()?.file.as_ref()
+    }
+
+    /// The body `generateFromSchema` produced, which the served response carries as a JSON string body.
+    pub fn generated(&self) -> Option<&str> {
+        self.body_source.as_ref()?.generated.as_deref()
+    }
+
+    /// Why `generateFromSchema` produced nothing, logged as a WARN each time the response is served.
+    pub fn generate_failure(&self) -> Option<&str> {
+        self.body_source.as_ref()?.generate_failure.as_deref()
+    }
+
     /// The served response as logged and recorded: the action, with a generated body filled in.
     pub fn served(&self, action: Value) -> Value {
-        let Some(generated) = &self.generated else { return action };
+        let Some(generated) = self.generated() else { return action };
         let mut with_body = action.as_object().cloned().unwrap_or_default();
         with_body.insert("body".into(), serde_json::json!({"type": "STRING", "string": generated, "contentType": "application/json"}));
         canonical::response(&Value::Object(with_body))
@@ -430,7 +457,7 @@ impl Action {
                     .get("responseBytes")
                     .and_then(Value::as_str)
                     .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
-                    .map(Bytes::from),
+                    .map(|b| Box::new(Bytes::from(b))),
                 stream_error: e.get("streamError").and_then(Value::as_u64).map(|c| c as u32),
             };
         }
@@ -453,7 +480,7 @@ impl Action {
             return Action::WebSocket(Box::new(ws.clone()));
         }
         if let Some(t) = expectation.get("httpResponseTemplate") {
-            return Action::ResponseTemplate { template: crate::templates::Template::compile(t), delay: t.get("delay").and_then(delay) };
+            return Action::ResponseTemplate { template: Box::new(crate::templates::Template::compile(t)), delay: t.get("delay").and_then(delay) };
         }
         if let Some(f) = crate::forward::Forward::compile(expectation) {
             return Action::Forward(Box::new(f));
@@ -736,20 +763,24 @@ pub fn respond(v: &Value) -> Respond {
         if flag("suppressContentLengthHeader") == Some(true) {
             reply.suppress_content_length = true;
         }
-        reply.content_length_override = options.get("contentLengthHeaderOverride").and_then(Value::as_u64);
         reply.suppress_connection_header = flag("suppressConnectionHeader") == Some(true);
         reply.keep_alive_override = flag("keepAliveOverride");
         reply.close_socket = flag("closeSocket");
-        reply.close_delay = options.get("closeSocketDelay").and_then(delay).map(|d| d.fixed);
-        reply.chunk_delay = options.get("chunkDelay").and_then(delay);
-        reply.chunk_size = options.get("chunkSize").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| n as usize);
+        let framing = crate::reply::Framing {
+            content_length_override: options.get("contentLengthHeaderOverride").and_then(Value::as_u64),
+            close_delay: options.get("closeSocketDelay").and_then(delay).map(|d| d.fixed),
+            chunk_delay: options.get("chunkDelay").and_then(delay),
+            chunk_size: options.get("chunkSize").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| n as usize),
+        };
+        let given = framing.content_length_override.is_some() || framing.close_delay.is_some() || framing.chunk_delay.is_some() || framing.chunk_size.is_some();
+        reply.framing = given.then(|| Box::new(framing));
     }
     let file = o
         .get("body")
         .and_then(Value::as_object)
         .filter(|b| canonical::response_body_type(b).is_some_and(|(kind, _)| kind == "FILE"))
         .map(FileBody::compile);
-    Respond { reply, delay: o.get("delay").and_then(delay), file, generated, generate_failure }
+    Respond::new(reply, o.get("delay").and_then(delay), file, generated, generate_failure)
 }
 
 /// `BodyDecoderEncoder.bodyToBytes`: a string-valued body is encoded in its own media type's charset, else in the

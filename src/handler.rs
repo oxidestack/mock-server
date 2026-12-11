@@ -281,7 +281,9 @@ pub fn loopback_decoded(mut reply: Reply, max: usize) -> Result<Reply, ()> {
     crate::client::decoding::Decoder::finish_headers(&mut headers, body.len());
     reply.headers = headers;
     reply.body = body.into();
-    reply.chunk_size = None;
+    if let Some(framing) = reply.framing.as_mut() {
+        framing.chunk_size = None;
+    }
     reply.chunked_for_trailers = false;
     Ok(reply)
 }
