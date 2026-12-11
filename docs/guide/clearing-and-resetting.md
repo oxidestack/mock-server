@@ -1,5 +1,9 @@
 # Clearing and resetting
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/clearing-and-resetting.md) · [中文](../i18n/zh/guide/clearing-and-resetting.md) · [Español](../i18n/es/guide/clearing-and-resetting.md)
+<!-- languages:end -->
+
 Expectations and recorded requests stay on the server until you remove them. Between tests you usually want a clean
 server, which is a **reset**. Sometimes you want less: drop one test's expectations and keep the shared ones, forget
 the requests sent during the setup so that they do not count in a verification, or tidy up a long-running server

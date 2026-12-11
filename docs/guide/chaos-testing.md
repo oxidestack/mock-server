@@ -1,5 +1,9 @@
 # Chaos testing
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/chaos-testing.md) · [中文](../i18n/zh/guide/chaos-testing.md) · [Español](../i18n/es/guide/chaos-testing.md)
+<!-- languages:end -->
+
 Chaos testing breaks a dependency on purpose, so you can see what your code does when it fails: retries, falls back,
 opens a circuit breaker, or shows the user a useful message. mock-server can break any answer it gives, mocked or
 forwarded from a real service, in the ways real services fail: an error status, a late answer, a dropped connection, a
