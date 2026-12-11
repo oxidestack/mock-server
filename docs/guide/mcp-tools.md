@@ -1,5 +1,9 @@
 # MCP tools
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/mcp-tools.md) · [中文](../i18n/zh/guide/mcp-tools.md) · [Español](../i18n/es/guide/mcp-tools.md)
+<!-- languages:end -->
+
 The server's MCP endpoint, `/mockserver/mcp` ([MCP setup](mcp-setup.md)), offers 46 tools, 5 prompts, 5 resources and
 a sampling method. This page is their reference: what each tool does, its parameters, and an example call with the
 result the server gives. Your assistant reads the same descriptions from `tools/list` and picks the tools itself;
