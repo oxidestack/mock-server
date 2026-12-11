@@ -1459,15 +1459,36 @@ async fn read_exact<S: AsyncRead + Unpin>(stream: &mut S, buf: &mut BytesMut, n:
     if n > MAX_BODY {
         return Err(Error::Malformed);
     }
-    while buf.len() < n {
-        fill(stream, buf).await?;
+    // A large body is read into room for all of it at once: the buffer grown in 16 KiB steps copied the bytes read
+    // so far at each doubling, and each read took at most what the last step had left.
+    let large = n >= LARGE_BODY;
+    if large && buf.len() < n {
+        buf.reserve(n - buf.len());
     }
-    // Copy rather than split: a split `Bytes` pins the whole connection buffer for as long as the request log
-    // keeps the request.
+    while buf.len() < n {
+        if large {
+            // its room is the body's: no `fill` asking for more
+            match stream.read_buf(buf).await {
+                Ok(0) | Err(_) => return Err(Error::Closed),
+                Ok(_) => {}
+            }
+        } else {
+            fill(stream, buf).await?;
+        }
+    }
+    // A buffer holding the body and nothing else, with no room to spare, becomes the body itself: nothing is
+    // copied, and nothing else is pinned. Otherwise the body is copied out, rather than split: a split `Bytes`
+    // pins the whole connection buffer for as long as the request log keeps the request.
+    if large && buf.len() == n && buf.capacity() <= n + n / 8 {
+        return Ok(std::mem::take(buf).freeze());
+    }
     let body = Bytes::copy_from_slice(&buf[..n]);
     buf.advance(n);
     Ok(body)
 }
+
+/// The size from which [`read_exact`] reads a body into a buffer sized for it and hands that buffer over whole.
+const LARGE_BODY: usize = 256 << 10;
 
 /// Reads and drops `n` body bytes.
 async fn discard<S: AsyncRead + Unpin>(stream: &mut S, buf: &mut BytesMut, mut n: usize) -> Result<(), Error> {
@@ -1529,7 +1550,51 @@ async fn read_chunked<S: AsyncRead + Unpin>(stream: &mut S, buf: &mut BytesMut, 
 
 #[cfg(test)]
 mod tests {
-    use super::{Limits, clean_head, limit_fault, strict_line_fault};
+    use super::{Limits, clean_head, limit_fault, read_exact, strict_line_fault};
+
+    /// A reader giving `step` bytes at a time, noting the room each read was offered.
+    struct Trickle {
+        data: Vec<u8>,
+        at: usize,
+        step: usize,
+        offered: Vec<usize>,
+    }
+
+    impl tokio::io::AsyncRead for Trickle {
+        fn poll_read(mut self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, out: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+            let room = out.remaining();
+            self.offered.push(room);
+            let take = self.step.min(room).min(self.data.len() - self.at);
+            let at = self.at;
+            out.put_slice(&self.data[at..at + take]);
+            self.at += take;
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    /// A large body of known length is read into room for all of it at the first read, so the connection's buffer
+    /// is not grown (and copied) on the way, and it is handed over as the body, not copied out of the buffer; a
+    /// following request's bytes stay behind in the connection's buffer.
+    #[tokio::test]
+    async fn a_large_body_is_read_into_one_buffer_sized_for_it() {
+        use bytes::BytesMut;
+        let n = 4 << 20;
+        let data: Vec<u8> = (0..n + 100).map(|i| (i % 251) as u8).collect();
+        let mut stream = Trickle { data: data.clone(), at: 0, step: 64 << 10, offered: Vec::new() };
+        let mut buf = BytesMut::new();
+        let body = read_exact(&mut stream, &mut buf, n).await.ok().unwrap();
+        assert_eq!(&body[..], &data[..n]);
+        assert!(stream.offered[0] >= n, "first read offered {}", stream.offered[0]);
+        assert!(stream.offered.iter().all(|&room| room >= 1));
+        // the 100 bytes after the body were read too (the reads took what the room allowed) or are still to come
+        assert!(buf.len() <= 100);
+        // a body that fills the buffer exactly leaves it empty and holding nothing of the body
+        let mut stream = Trickle { data: data[..n].to_vec(), at: 0, step: 1 << 20, offered: Vec::new() };
+        let mut buf = BytesMut::new();
+        let body = read_exact(&mut stream, &mut buf, n).await.ok().unwrap();
+        assert_eq!(&body[..], &data[..n]);
+        assert!(buf.is_empty() && buf.capacity() < 1 << 20, "buffer kept {} bytes", buf.capacity());
+    }
 
     /// A head `clean_head` passes is one neither line check faults, and it passes an ordinary complete head.
     #[test]
