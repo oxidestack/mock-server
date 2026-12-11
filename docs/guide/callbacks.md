@@ -1,5 +1,9 @@
 # Callbacks
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/callbacks.md) · [中文](../i18n/zh/guide/callbacks.md) · [Español](../i18n/es/guide/callbacks.md)
+<!-- languages:end -->
+
 A callback hands a matched request to code, which decides the answer: a function in your test, or a class in a
 callback plugin the server loads. Use one when no fixed response, [template](response-templates.md) or
 [scenario](stateful-scenarios.md) can express the answer, for example when it needs state your test keeps.

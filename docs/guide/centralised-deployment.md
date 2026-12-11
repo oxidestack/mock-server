@@ -1,5 +1,9 @@
 # Centralised deployment
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/centralised-deployment.md) · [中文](../i18n/zh/guide/centralised-deployment.md) · [Español](../i18n/es/guide/centralised-deployment.md)
+<!-- languages:end -->
+
 When several pipelines, suites or teams share one deployment of the server instead of starting one per test, there
 are three ways to run it: one shared server, a cluster of servers sharing their state, or one server that keeps its
 expectations on disk. This page describes each, and [Choosing a deployment](#choosing-a-deployment) compares them.

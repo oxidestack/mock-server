@@ -1,5 +1,9 @@
 # Matching the request body
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/body-matchers.md) · [中文](../i18n/zh/guide/body-matchers.md) · [Español](../i18n/es/guide/body-matchers.md)
+<!-- languages:end -->
+
 The `body` of a request matcher tests what the request carries: text, JSON, XML, a form, a file upload, binary data
 or a GraphQL query. This page shows each kind of body matcher, then how the server reads bodies before it matches
 them. The other fields of a matcher are on [Request matchers](request-matchers.md).

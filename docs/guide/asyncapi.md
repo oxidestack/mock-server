@@ -1,5 +1,9 @@
 # Mocking message brokers with AsyncAPI
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/asyncapi.md) · [中文](../i18n/zh/guide/asyncapi.md) · [Español](../i18n/es/guide/asyncapi.md)
+<!-- languages:end -->
+
 When the code under test talks to Kafka, MQTT or RabbitMQ, mock-server can play the other side of the conversation
 from an AsyncAPI document: it publishes example messages for each channel to a real broker, so a consumer has
 something to read, and it subscribes to the channels and records what your code publishes, so a test can verify it.

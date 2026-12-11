@@ -1,5 +1,9 @@
 # Chaos proxy in Kubernetes
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/chaos-kubernetes.md) · [中文](../i18n/zh/guide/chaos-kubernetes.md) · [Español](../i18n/es/guide/chaos-kubernetes.md)
+<!-- languages:end -->
+
 To see how a service copes when a dependency fails, put mock-server between the two in the cluster: it forwards each
 request to the real dependency and, for the requests you choose, answers with an error, adds latency or fails a run of
 calls instead. Nothing is mocked; the traffic is real. This page shows three places to put it, a Service in front of

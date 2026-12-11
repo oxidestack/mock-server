@@ -1,5 +1,9 @@
 # Before and after actions
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/before-and-after-actions.md) · [中文](../i18n/zh/guide/before-and-after-actions.md) · [Español](../i18n/es/guide/before-and-after-actions.md)
+<!-- languages:end -->
+
 An expectation answers a request; it can also send requests of its own. An **after-action** sends a request (a
 **webhook**) or calls a callback once the response has gone out: to tell a warehouse about a new order, to copy
 traffic to a second service, to notify several systems. A **before-action** runs before the response, and can hold
