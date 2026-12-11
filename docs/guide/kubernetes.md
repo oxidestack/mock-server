@@ -1,5 +1,9 @@
 # Helm and Kubernetes
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/kubernetes.md) · [中文](../i18n/zh/guide/kubernetes.md) · [Español](../i18n/es/guide/kubernetes.md)
+<!-- languages:end -->
+
 The chart `charts/mock-server` runs mock-server in a Kubernetes cluster, as a mock for the services a team tests
 against or as a proxy in front of real ones. This page installs it, configures it, gives it files, storage and a
 certificate authority, and reaches the server from inside and outside the cluster.

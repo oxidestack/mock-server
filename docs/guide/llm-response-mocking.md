@@ -1,5 +1,9 @@
 # LLM response mocking
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/llm-response-mocking.md) · [中文](../i18n/zh/guide/llm-response-mocking.md) · [Español](../i18n/es/guide/llm-response-mocking.md)
+<!-- languages:end -->
+
 An application that calls a large language model is hard to test against the real API: each call is slow, costs
 money and answers differently every time. mock-server answers in the model's place. You describe the completion once,
 in one format for every provider, and the server sends it in the wire format of the provider your code talks to

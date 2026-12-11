@@ -1,5 +1,9 @@
 # Load injection performance
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/load-injection-performance.md) · [中文](../i18n/zh/guide/load-injection-performance.md) · [Español](../i18n/es/guide/load-injection-performance.md)
+<!-- languages:end -->
+
 How much load one mock-server can send with its [load scenarios](load-injection.md), how to measure that for your
 own scenario, and how to send more by running several instances side by side. The project has not published a
 figure for it yet: the [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page measures the server
