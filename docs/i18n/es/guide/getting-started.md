@@ -227,6 +227,8 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 }'
 ```
 
+<!-- /tabs -->
+
 Una verificación que se cumple responde `202 Accepted`, y los clientes vuelven con normalidad. Una que falla responde
 `406 Not Acceptable`, y los clientes fallan con el mismo mensaje. Pide el artículo 7, que el código nunca solicitó:
 
