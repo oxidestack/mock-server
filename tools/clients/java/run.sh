@@ -19,4 +19,17 @@ client | mstc) set -- -Dvariant="$1" -Dmockserver.version="$2" ;;
 	exit 2
 	;;
 esac
-mvn -B -q "$@" compile exec:java
+# Maven's downloads from Central now and then fail ("No plugin found for prefix", "Could not transfer"): try again.
+attempt=1
+while :; do
+	rc=0
+	mvn -B -q "$@" compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java > "$work/mvn.log" 2>&1 || rc=$?
+	cat "$work/mvn.log"
+	[ $rc -eq 0 ] && exit 0
+	if [ $attempt -lt 3 ] && grep -q "No plugin found\|Could not transfer\|Could not resolve\|Connection reset" "$work/mvn.log"; then
+		attempt=$((attempt + 1))
+		sleep 5
+		continue
+	fi
+	exit $rc
+done
