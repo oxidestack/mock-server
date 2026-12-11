@@ -446,7 +446,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
 - **客户端**有相同的调用：Java 中是 `setServiceChaos(host, chaos)`（或带 TTL 的版本）、`removeServiceChaos`、`clearServiceChaos`、`serviceChaosStatus`；Node 中名称相同；
   Python 中是 `set_service_chaos`、`remove_service_chaos`、`clear_service_chaos`、`service_chaos_status`。AI 助手使用 MCP 工具 `manage_service_chaos`，其 `action` 为
   `register`、`remove` 或 `clear`。
-- **仪表盘**的 Chaos 标签页可以用错误状态码、错误概率、丢弃概率、延迟和 TTL 注册主机，列出带倒计时的配置，并删除它们（[仪表盘](../../../guide/dashboard.md)）。
+- **仪表盘**的 Chaos 标签页可以用错误状态码、错误概率、丢弃概率、延迟和 TTL 注册主机，列出带倒计时的配置，并删除它们（[仪表盘](dashboard.md)）。
 
 [混沌编排器](chaos-orchestrators.md)展示了如何从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 和 LitmusChaos 驱动这些调用。
 

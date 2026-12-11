@@ -501,7 +501,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
   `set_service_chaos`, `remove_service_chaos`, `clear_service_chaos`, `service_chaos_status`. Los asistentes de IA usan la
   herramienta MCP `manage_service_chaos`, con `action` `register`, `remove` o `clear`.
 - **La pestaña Chaos del panel** registra un host con un código de error, una probabilidad de error, una probabilidad de
-  corte, una latencia y un TTL, lista los perfiles con sus cuentas atrás y los elimina ([Panel](../../../guide/dashboard.md)).
+  corte, una latencia y un TTL, lista los perfiles con sus cuentas atrás y los elimina ([Panel](dashboard.md)).
 
 [Orquestadores de caos](chaos-orchestrators.md) maneja estas llamadas desde Chaos Toolkit, AWS FIS, Azure Chaos Studio y
 LitmusChaos.

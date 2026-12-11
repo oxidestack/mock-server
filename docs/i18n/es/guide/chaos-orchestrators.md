@@ -309,7 +309,7 @@ Con `metricsEnabled=true`, el indicador (gauge) `mock_server_active_service_chao
 fallo que inyectan; su etiqueta `fault_type` es una de `error`, `latency`, `drop`, `slow`, `truncate`, `malformed`,
 `quota` y `graphql`. Un perfil con un error y una latencia cuenta en dos series. Cada serie vuelve a 0 cuando los
 perfiles se eliminan o expiran, así que `sum(mock_server_active_service_chaos) > 0` sirve de alerta para un experimento
-que sigue en marcha. La pestaña Chaos del [panel](../../../guide/dashboard.md) muestra los mismos perfiles y permite registrarlos y
+que sigue en marcha. La pestaña Chaos del [panel](dashboard.md) muestra los mismos perfiles y permite registrarlos y
 eliminarlos a mano.
 
 Limpia después del último ejemplo:

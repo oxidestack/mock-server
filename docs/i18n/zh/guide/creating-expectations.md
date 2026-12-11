@@ -98,7 +98,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 若干匹配器之一，或 if/then/else | [请求匹配器](../../../guide/request-matchers.md) |
 | OpenAPI 规范的某个操作 | [请求匹配器](../../../guide/request-matchers.md) |
 
-同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](../../../guide/verification.md)中、在[检索已记录的请求](../../../guide/debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
+同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](../../../guide/verification.md)中、在[检索已记录的请求](debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
 
 ## 选择它做什么
 
@@ -381,7 +381,7 @@ curl -s http://localhost:1080/inventory/42
 {"sku": "42", "inStock": 0}
 ```
 
-id 还可以用来移除某个期望（[清除与重置](clearing-and-resetting.md)），并在[仪表盘](../../../guide/dashboard.md)和日志中找到它。
+id 还可以用来移除某个期望（[清除与重置](clearing-and-resetting.md)），并在[仪表盘](dashboard.md)和日志中找到它。
 
 ## 在团队之间共享一个服务器：命名空间
 
@@ -496,7 +496,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 用查询参数 `metadataKey`、`metadataValue` 和 `metadataJsonPath`，按 metadata 检索或清除期望
-（[清除与重置](clearing-and-resetting.md)、[日志与调试](../../../guide/debugging.md)）。Metadata 计入服务器为期望允许的内存：请保持它很小，绝不要在其中放入机密。
+（[清除与重置](clearing-and-resetting.md)、[日志与调试](debugging.md)）。Metadata 计入服务器为期望允许的内存：请保持它很小，绝不要在其中放入机密。
 其他客户端也接受它：Go `.WithMetadataEntry(key, value)`、.NET `.WithMetadata(key, value)`、Ruby `.with_metadata(...)`、
 Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 

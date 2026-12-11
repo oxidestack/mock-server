@@ -378,7 +378,7 @@ curl -i http://localhost:1080/mockserver/asyncapi
 }
 ```
 
-已记录的消息如果有 `key`（Kafka）和 `headers`，也会一并带上。在 Java 中，`asyncApiStatus()` 以字符串形式返回同一份文档。[仪表盘](../../../guide/dashboard.md)将其显示为 **Async** 视图。
+已记录的消息如果有 `key`（Kafka）和 `headers`，也会一并带上。在 Java 中，`asyncApiStatus()` 以字符串形式返回同一份文档。[仪表盘](dashboard.md)将其显示为 **Async** 视图。
 
 ## 通过 HTTP 提供通道示例
 
@@ -560,4 +560,4 @@ Java 客户端把前三个封装为 `loadAsyncApi(String)`、`asyncApiStatus()` 
 | 在代理之外模拟 HTTP API | [OpenAPI 和 WSDL](../../../guide/openapi.md)、[GraphQL](../../../guide/graphql.md) |
 | 为每次测试运行启动服务器和代理 | [Testcontainers](../../../guide/testcontainers.md) |
 | 在启动时设置代理默认值和已记录消息的上限 | [异步消息配置](configuration.md) |
-| 实时查看规范和已记录的消息 | [仪表盘](../../../guide/dashboard.md) |
+| 实时查看规范和已记录的消息 | [仪表盘](dashboard.md) |

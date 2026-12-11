@@ -27,7 +27,7 @@ sequenceDiagram
     B->>M: PUT /mockserver/expectation, /clear, /verify ...
 ```
 
-Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](getting-started.md):
+Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
 `GET /inventory/42` responde con el nivel de existencias del artículo 42.
 
 ## Abrir el panel
@@ -205,7 +205,7 @@ haces clic en él.
 que otra anterior siempre responde primero, una ruta sin `/` inicial, un `times` de `0`. Un hallazgo tiene una regla,
 una gravedad, el mensaje, la expectativa relacionada y **Editar esta expectativa en Mocks**. Cuando Mocks o una
 importación registra una expectativa en la que el servidor encuentra un problema, un chip **N avisos de revisión** abre
-el mismo informe ([Diagnóstico de coincidencias](troubleshooting-matching.md)).
+el mismo informe ([Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md)).
 
 ### Solicitudes recibidas
 
@@ -218,7 +218,7 @@ método y el nombre donde va la ruta. Abre una fila para **¿Por qué no coincid
 ### Peticiones reenviadas
 
 Cada petición que el servidor reenvió, tal como se envió, con la respuesta que dio el servicio real: el lugar donde
-mirar cuando el servidor está delante de un servicio real ([Primeros pasos con el proxy](proxy.md)). Sus filas tienen
+mirar cuando el servidor está delante de un servicio real ([Primeros pasos con el proxy](../../../guide/proxy.md)). Sus filas tienen
 los mismos botones, menos los dos de las peticiones sin coincidencia.
 
 ## Averiguar por qué una petición no coincidió
@@ -243,7 +243,7 @@ La petición del artículo 7 de arriba recibió un `404`. El panel tiene cinco f
 En la vista Tráfico, los mismos cuadros están en una fila sin coincidencia, y un chip **N sin coincidencia** sobre la
 lista abre la explicación de las recientes. El servidor registra el `404` de una petición sin coincidencia con nivel de
 log `INFO` o inferior; con `WARN`, `ERROR` u `OFF` la vista Tráfico lo indica. [Diagnóstico de
-coincidencias](troubleshooting-matching.md) tiene la API REST detrás de cada una.
+coincidencias](../../../guide/troubleshooting-matching.md) tiene la API REST detrás de cada una.
 
 ## Mantener la vista legible
 
@@ -349,8 +349,8 @@ muestra.
 
 | Control | Qué hace | Más |
 | --- | --- | --- |
-| Modo de funcionamiento | una lista desplegable: `SIMULATE` responde solo a partir de expectativas, y una petición que nada cumple recibe `404`; `SPY` responde a partir de expectativas y reenvía toda otra petición a su host real; `CAPTURE` reenvía las peticiones sin coincidencia y graba cada intercambio como una expectativa | [Aislar un solo servicio](isolating-single-service.md) |
-| `HTTP/3 · 2` | con HTTP/3 activado, un chip con las conexiones abiertas; pasa el cursor por encima para ver el puerto UDP | [HTTP/3](http3.md) |
+| Modo de funcionamiento | una lista desplegable: `SIMULATE` responde solo a partir de expectativas, y una petición que nada cumple recibe `404`; `SPY` responde a partir de expectativas y reenvía toda otra petición a su host real; `CAPTURE` reenvía las peticiones sin coincidencia y graba cada intercambio como una expectativa | [Aislar un solo servicio](../../../guide/isolating-single-service.md) |
+| `HTTP/3 · 2` | con HTTP/3 activado, un chip con las conexiones abiertas; pasa el cursor por encima para ver el puerto UDP | [HTTP/3](../../../guide/http3.md) |
 | Seguir o pausar | ajusta todos los paneles en vivo en pantalla a seguir o pausar | |
 | Conexión | el estado de la conexión en vivo; pasa el cursor por encima para ver la dirección | |
 | Borrar (icono de papelera) | borra los logs o las expectativas, o restablece el servidor | |
@@ -369,14 +369,14 @@ cambian el servidor. Cada uno se abre sobre la vista actual y la conserva.
 | Herramienta | Qué hace | Más |
 | --- | --- | --- |
 | Reloj del servidor | la hora que ven los mocks del servidor: **Congelar ahora**, **Adelantar** una cantidad de milisegundos a horas mientras está congelado, **Volver a la hora real** | [Control del reloj](clock-control.md) |
-| Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
-| Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
-| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](graphql.md) |
-| Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](pact.md) |
+| Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
+| Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
+| Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](../../../guide/openapi.md), [GraphQL](../../../guide/graphql.md) |
+| Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](../../../guide/pact.md) |
 | AsyncAPI | **Estado** del mock del broker, **Cargar una especificación**, **Mocks HTTP** a partir de los canales de una especificación, **Verificar mensajes** consumidos en un canal | [AsyncAPI](asyncapi.md) |
-| Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](oauth2.md), [SAML](saml.md), [SCIM](scim.md) |
+| Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](../../../guide/oauth2.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md) |
 | Recurso CRUD | una colección REST en una ruta base que conserva lo que se le envía con POST, con elementos iniciales e ids numéricos o UUID | [Almacén de datos CRUD](crud-data-store.md) |
-| Almacén de archivos | archivos que los mocks leen y sirven: **Añadir un archivo** escribiéndolo o desde tu equipo, **Ver** y **Eliminar** | [Almacenamiento de archivos](file-storage.md) |
+| Almacén de archivos | archivos que los mocks leen y sirven: **Añadir un archivo** escribiéndolo o desde tu equipo, **Ver** y **Eliminar** | [Almacenamiento de archivos](../../../guide/file-storage.md) |
 | Diferencia entre dos peticiones | los campos en que dos peticiones difieren, dadas como JSON, con cabeceras que omitir | |
 | Comparar con una línea base | las expectativas añadidas, eliminadas y cambiadas entre un arreglo de línea base y un segundo arreglo; sin segundo conjunto, la línea base se compara con las peticiones que recibió el servidor | |
 
@@ -404,10 +404,10 @@ muestra**), y puedes quitar uno. **Tipo** elige lo que crea el formulario Avanza
 | Tipo | Simula |
 | --- | --- |
 | **HTTP** | cualquier respuesta HTTP, reenvío u otra acción |
-| **gRPC** | un método gRPC, elegido entre los servicios que conoce el servidor: el matcher es `POST` en la ruta del método, y un cuerpo JSON se convierte en el mensaje de respuesta; **Subir un conjunto de descriptores** añade servicios ([gRPC](grpc.md)) |
+| **gRPC** | un método gRPC, elegido entre los servicios que conoce el servidor: el matcher es `POST` en la ruta del método, y un cuerpo JSON se convierte en el mensaje de respuesta; **Subir un conjunto de descriptores** añade servicios ([gRPC](../../../guide/grpc.md)) |
 | **DNS** | una respuesta DNS: el nombre, el tipo y la clase de registro, el código de respuesta, y los registros de respuesta, autoridad y adicionales, uno por línea ([DNS](dns.md)) |
-| **Conversación LLM** | una conversación guionizada de varios turnos con un proveedor de LLM ([Simulación de respuestas LLM](llm-response-mocking.md)) |
-| **Herramientas MCP** | lista los mocks que responden con una respuesta como herramientas ofrecidas a clientes MCP, para elegir y editar ([Herramientas MCP](mcp-tools.md)) |
+| **Conversación LLM** | una conversación guionizada de varios turnos con un proveedor de LLM ([Simulación de respuestas LLM](../../../guide/llm-response-mocking.md)) |
+| **Herramientas MCP** | lista los mocks que responden con una respuesta como herramientas ofrecidas a clientes MCP, para elegir y editar ([Herramientas MCP](../../../guide/mcp-tools.md)) |
 
 **Importar en su lugar…** cambia a la pestaña [Importar](#importar).
 
@@ -440,7 +440,7 @@ donde solo el servidor puede saberlo, dice que no está seguro.
 que elegiste: el método, la ruta, una cabecera, una cookie, un parámetro de consulta, el cuerpo de la petición, la hora
 actual, un número aleatorio, un UUID, un valor de escenario y un esqueleto de respuesta o petición. Este servidor no
 tiene motor de JavaScript: una plantilla de JavaScript falla cuando se sirve
-([Plantillas de respuesta](response-templates.md)).
+([Plantillas de respuesta](../../../guide/response-templates.md)).
 
 **Probar la plantilla** renderiza la plantilla con una petición de ejemplo sin registrar nada: elige **Petición
 grabada** o escribe una como JSON. Muestra si servir la plantilla funcionaría, el resultado renderizado y, en caso de
@@ -477,13 +477,13 @@ ya hay. Da el documento como **Pegar**, **URL** o **Archivo**, y elige el **Form
 
 Las opciones incluyen **Unir duplicados**, **Convertir los ids de las rutas en patrones** y **Ocultar secretos (tokens,
 contraseñas)** donde el formato las tiene. El resultado dice cuántas expectativas se crearon, lista lo que el importador
-dejó fuera y muestra **N avisos de revisión** cuando corresponde. [Importar expectativas](importing-expectations.md)
+dejó fuera y muestra **N avisos de revisión** cuando corresponde. [Importar expectativas](../../../guide/importing-expectations.md)
 cubre cada formato.
 
 ### Escenarios
 
 Muestra las máquinas de estados que recorren las expectativas vinculadas a un escenario ([Escenarios con
-estado](stateful-scenarios.md)), el mismo panel que la pestaña **Escenarios** de la vista Mocks. **Escenarios del
+estado](../../../guide/stateful-scenarios.md)), el mismo panel que la pestaña **Escenarios** de la vista Mocks. **Escenarios del
 servidor** los lista con sus estados actuales; un escenario aparece cuando un mock lo nombra, o cuando fijas aquí su
 estado. Para el que eliges: **Ahora: <state>**, un diagrama de los estados y las transiciones entre ellos, y tarjetas
 que listan cada estado con los mocks vinculados a él, como `METHOD /path` y lo que hacen con el estado. **Editar** en un
@@ -498,7 +498,7 @@ Lista los servicios gRPC que describen los descriptores cargados: cada método c
 salida y su clase (unario, streaming del servidor, streaming del cliente, streaming bidireccional), y el estado de
 salud del servicio. **Subir un conjunto de descriptores** añade servicios; también lo hace la pestaña **Descriptores
 gRPC** de la [Biblioteca](#biblioteca), `PUT /mockserver/grpc/descriptors`, o un directorio fijado al arrancar
-([gRPC](grpc.md)). La vista se actualiza cada cinco segundos.
+([gRPC](../../../guide/grpc.md)). La vista se actualiza cada cinco segundos.
 
 ### Asíncrono
 
@@ -621,7 +621,7 @@ añadidas o eliminadas, el cambio de tokens y coste) o como la **Diferencia de p
 
 Muestra las métricas del servidor, con `metricsEnabled` activado; sin él, la vista lo dice, nombra la propiedad y su
 variable de entorno, y **Activar métricas** las activa hasta que el servidor se reinicia
-([Observabilidad](observability.md)). La vista las lee cada pocos segundos y muestra:
+([Observabilidad](../../../guide/observability.md)). La vista las lee cada pocos segundos y muestra:
 
 - **Peticiones recibidas**, **Coincidentes**, **Sin coincidencia**, **Reenviadas** y **Rendimiento**, y la latencia
   **p50**, **p95** y **p99**, estimadas a partir del histograma de duración de las peticiones. Dos gráficos,
@@ -636,7 +636,7 @@ Las cifras en bruto están en `GET /mockserver/metrics`.
 
 ### Verificar
 
-Verifica las peticiones grabadas sin código de prueba ([Verificación](verification.md)). **Una petición** acepta un
+Verifica las peticiones grabadas sin código de prueba ([Verificación](../../../guide/verification.md)). **Una petición** acepta un
 matcher de peticiones y **Veces**: **al menos**, **como máximo**, **exactamente** o **entre**; **Peticiones en orden**
 acepta dos o más pasos que deben haber llegado en ese orden, con cualquier cosa entre medias. Un matcher tiene un
 método, una ruta (o una expresión regular) y, bajo **Cabeceras, parámetros y cuerpo**, líneas de cabecera
@@ -677,7 +677,7 @@ también respondería, compara las dos respuestas y registra cada diferencia. Un
 deriva (código de estado, un campo añadido, eliminado o cambiado de tipo, una cabecera añadida, eliminada o cambiada,
 tiempo de respuesta), el campo, los valores **Simulado** y **Real**, una gravedad (**incompatible**, **aviso** o
 **informativa**), una confianza y la hora. Filtra por expectativa, y **Editar esta expectativa en Mocks**; **Borrar…**
-vacía la lista tras confirmar. La lista se actualiza cada cinco segundos ([Detección de deriva](drift-detection.md)).
+vacía la lista tras confirmar. La lista se actualiza cada cinco segundos ([Detección de deriva](../../../guide/drift-detection.md)).
 
 ### Caos
 
@@ -736,7 +736,7 @@ el tiempo de vaciado restante; **Detener** lo termina ([Pruebas de caos en Kuber
 
 ### Rendimiento
 
-Construye, ejecuta y vigila escenarios de carga que el servidor envía a un destino ([Inyección de carga](load-injection.md)),
+Construye, ejecuta y vigila escenarios de carga que el servidor envía a un destino ([Inyección de carga](../../../guide/load-injection.md)),
 una vez que `loadGenerationEnabled` está activado. Hasta entonces la vista dice **La generación de carga está
 desactivada**, y **Activar la generación de carga** la activa hasta que el servidor se reinicia.
 
@@ -787,12 +787,12 @@ Cómo van los servidores MCP a los que llaman tus herramientas con proxy, a part
 flujo en vivo: una fila por servidor (por host), con el número de llamadas, la proporción de errores (errores HTTP,
 errores JSON-RPC y llamadas fallidas), la latencia mediana, p95 y la más lenta, y el método más lento. Un servidor cuyo
 p95 supera el umbral se marca como lento, uno con llamadas fallidas se marca como con errores
-([Herramientas MCP](mcp-tools.md)).
+([Herramientas MCP](../../../guide/mcp-tools.md)).
 
 ### Puntos de interrupción
 
 Pausa peticiones, respuestas y tramas de flujo mientras pasan por el servidor, para examinarlas y decidir qué ocurre a
-continuación ([Puntos de interrupción interactivos](interactive-breakpoints.md)). Tres pestañas:
+continuación ([Puntos de interrupción interactivos](../../../guide/interactive-breakpoints.md)). Tres pestañas:
 
 - **Condiciones (N)**: qué pausar (**Método**, **Ruta (expresión regular)**, **Cabeceras**, **Parámetros de consulta**,
   **Cookies**, un rango de estado de **Estado mínimo** a **Estado máximo** que se comprueba cuando la respuesta está
@@ -882,7 +882,7 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 **Módulos WASM** sube un módulo con un nombre y lista los módulos, cada uno con un botón de eliminar; **Probar un
 módulo** ejecuta uno contra una petición de ejemplo y opcionalmente da forma a una respuesta. Un módulo se convierte en
 el matcher de cuerpo **Regla WASM** de la vista Mocks. Con `wasmEnabled` desactivado, su valor por defecto, la pestaña
-dice cómo activarlo ([Reglas WASM](wasm-rules.md)).
+dice cómo activarlo ([Reglas WASM](../../../guide/wasm-rules.md)).
 
 **Descriptores gRPC** sube un conjunto de descriptores compilado (`protoc --include_imports --descriptor_set_out=<file>`)
 y luego lista sus servicios y sus métodos. **Borrar todo** elimina todos los descriptores, y los mocks gRPC dejan de
@@ -893,14 +893,14 @@ coincidir hasta que se suben de nuevo los descriptores. Un enlace abre una pesta
 Los nodos que comparten el estado de este servidor: **Este nodo**, el **Coordinador** y una tabla de los miembros con su
 rol, con el local marcado. Un servidor solo dice **Servidor único**, y nombra el ajuste que comparte expectativas y logs
 con otros nodos; con un backend de estado compartido, se muestran todos los miembros ([Persistir
-expectativas](persisting-expectations.md)). La vista se actualiza cada cinco segundos.
+expectativas](../../../guide/persisting-expectations.md)). La vista se actualiza cada cinco segundos.
 
 ## Adónde ir después
 
 | Para | Lee |
 | --- | --- |
-| hacer desde el código de pruebas lo que el panel hace a mano | [Crear expectativas](creating-expectations.md), [Verificación](verification.md) |
-| entender una petición que no coincidió | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
-| poner el servidor delante de un servicio real y observar el tráfico | [Primeros pasos con el proxy](proxy.md), [Grabar y reproducir](record-and-replay.md) |
+| hacer desde el código de pruebas lo que el panel hace a mano | [Crear expectativas](creating-expectations.md), [Verificación](../../../guide/verification.md) |
+| entender una petición que no coincidió | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
+| poner el servidor delante de un servicio real y observar el tráfico | [Primeros pasos con el proxy](../../../guide/proxy.md), [Grabar y reproducir](../../../guide/record-and-replay.md) |
 | limitar el panel a usuarios autorizados | [Autorización del plano de control](control-plane-auth.md) |
 | elegir qué envía el panel sobre su propio uso | [Privacidad del panel](dashboard-privacy.md) |

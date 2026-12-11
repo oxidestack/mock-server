@@ -154,7 +154,7 @@ result = await Runner.run(agent, "How many of item 42 are in stock?")
 
 ## 阅读对话
 
-位于 `http://localhost:1080/mockserver/dashboard` 的仪表盘显示已记录的内容（[仪表盘](../../../guide/dashboard.md)）：
+位于 `http://localhost:1080/mockserver/dashboard` 的仪表盘显示已记录的内容（[仪表盘](dashboard.md)）：
 
 - **Traffic** 列出每个请求及其响应，无论是模拟的还是转发的。选中一个即可打开详情。对于模型调用，详情上方的一栏显示提供商、模型、输入和输出 token、估算成本以及停止原因。
 - 详情取决于调用的类型：

@@ -329,5 +329,5 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "
 ```
 
 Una lista vacía (`[]`) significa que la petición no pasó por el servidor: el cliente se saltó el proxy (una excepción para
-`localhost`, `NO_PROXY`) o llama a otra dirección. [Depurar el tráfico con proxy](../../../guide/debugging-proxied-traffic.md) continúa desde
+`localhost`, `NO_PROXY`) o llama a otra dirección. [Depurar el tráfico con proxy](debugging-proxied-traffic.md) continúa desde
 aquí.

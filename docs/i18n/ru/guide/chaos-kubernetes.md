@@ -413,7 +413,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-Затем создайте ожидания пересылки клиентом, `curl` или [панелью](../../../guide/dashboard.md). В чарте нет sidecar: для третьего
+Затем создайте ожидания пересылки клиентом, `curl` или [панелью](dashboard.md). В чарте нет sidecar: для третьего
 шаблона добавьте контейнер в Deployment приложения, как показано выше.
 
 ## HTTPS

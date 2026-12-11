@@ -328,4 +328,4 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "
 
 Пустой список (`[]`) означает, что запрос не прошёл через сервер: клиент обошёл прокси (исключение для `localhost`,
 `NO_PROXY`) или обращается по другому адресу. Дальше читайте [Отладка проксируемого
-трафика](../../../guide/debugging-proxied-traffic.md).
+трафика](debugging-proxied-traffic.md).

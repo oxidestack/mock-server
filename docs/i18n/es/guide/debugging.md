@@ -9,7 +9,7 @@ Cuando una prueba no obtiene la respuesta que espera, el servidor puede decirte 
 expectativas que tiene, las peticiones que recibió y qué respondió, su log, sus contadores y su configuración. Esta
 página muestra cómo leer cada uno desde una prueba o con `curl`, y cómo fijar el nivel de log.
 
-- Una petición que no coincide con ninguna expectativa: [Diagnóstico de coincidencias](troubleshooting-matching.md) lo
+- Una petición que no coincide con ninguna expectativa: [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) lo
   recorre paso a paso.
 - Cualquier otro síntoma (un `502`, un fallo de TLS, un panel vacío): [Solución de problemas](troubleshooting.md) indica
   el primer paso.
@@ -17,7 +17,7 @@ página muestra cómo leer cada uno desde una prueba o con `curl`, y cómo fijar
 
 ## Los ejemplos de esta página
 
-Los ejemplos siguen el servicio de inventario de [Primeros pasos](getting-started.md): una expectativa para el artículo
+Los ejemplos siguen el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): una expectativa para el artículo
 42 y dos peticiones, una que responde y otra que no.
 
 ```bash status=201,200,404
@@ -90,7 +90,7 @@ peticiones opcional, y solo se devuelven las entradas de las peticiones que coin
 
 - **Por id de expectativa.** En lugar de un matcher de peticiones, el cuerpo `{"id": "inventory-42"}` (o un método
   `...ById` del cliente) acota la respuesta, igual que al [limpiar](clearing-and-resetting.md) o
-  [verificar](verification.md): `ACTIVE_EXPECTATIONS` devuelve solo esa expectativa, y los demás tipos las entradas de
+  [verificar](../../../guide/verification.md): `ACTIVE_EXPECTATIONS` devuelve solo esa expectativa, y los demás tipos las entradas de
   las peticiones con las que coincide. Un id desconocido se responde con `400` y `No expectation found with id ...`.
 - **Tamaño.** Una recuperación se construye entera en memoria y es mucho mayor que los cuerpos que contiene: un cuerpo
   aparece varias veces en una entrada de log, y cada byte que no es texto imprimible ocupa seis caracteres. Recupera
@@ -251,9 +251,9 @@ matcher)` y `retrieveRecordedExpectationsAsCode(...)`; el cliente Python
 
 ## Recuperar expectativas grabadas
 
-Toda petición que el servidor reenvía, mediante una [acción de reenvío](forward-actions.md) o como proxy, se graba con
+Toda petición que el servidor reenvía, mediante una [acción de reenvío](../../../guide/forward-actions.md) o como proxy, se graba con
 la respuesta que obtuvo, y puede leerse de nuevo como expectativas que responden igual: una forma rápida de construir
-simulaciones de un sistema real ([Grabar y reproducir](record-and-replay.md)). Se devuelven en el orden en que se
+simulaciones de un sistema real ([Grabar y reproducir](../../../guide/record-and-replay.md)). Se devuelven en el orden en que se
 grabaron.
 
 <!-- tabs -->
@@ -428,7 +428,7 @@ exportación HAR lo convierte en los `timings` de cada entrada; los pares de pet
 }
 ```
 
-[Latencia de red](network-latency.md) usa estos campos, la marca de petición lenta y los histogramas de latencia para
+[Latencia de red](../../../guide/network-latency.md) usa estos campos, la marca de petición lenta y los histogramas de latencia para
 encontrar upstreams lentos.
 
 ## Por qué falló un reenvío (502 bad gateway)
@@ -447,17 +447,17 @@ Si no se pudo establecer una conexión, el cuerpo nunca nombra el host ni la dir
 | `upstream closed the pooled keep-alive connection` | el upstream cerró una conexión reutilizada sin responder a una petición, como un `POST`, que el servidor no envía dos veces (un `GET` se envía de nuevo por una conexión nueva) | poner [`forwardConnectionPoolIdleTimeoutMillis`](configuration.md) por debajo del tiempo de keep-alive del upstream, o desactivar el [pooling](configuration.md); un upstream también puede cerrar para rechazar una petición, por ejemplo una con cabeceras demasiado grandes |
 | `the forward's target is the address MockServer received the request on` (solo o tras otra causa) | puede que el reenvío apunte al propio servidor | apuntarlo al upstream real |
 | `MockServer ran out of local ports or open files` | no se pudo abrir ninguna conexión, normalmente porque un reenvío apunta de vuelta al servidor | revisar el host y el puerto del reenvío; si no, menos reenvíos simultáneos o un límite mayor de archivos abiertos |
-| `TLS with the upstream failed` | falló el handshake TLS | [HTTPS y TLS](tls.md) |
+| `TLS with the upstream failed` | falló el handshake TLS | [HTTPS y TLS](../../../guide/tls.md) |
 
 Un error HTTP/2 del upstream o una respuesta que no se puede decodificar se nombra del mismo modo. Un cuerpo vacío es un
 fallo que el servidor no pudo clasificar: pon [`logLevel`](configuration.md) en `TRACE` para verlo. La herramienta MCP
-`explain_forward_failure` da a un asistente de IA los mismos motivos ([Herramientas MCP](mcp-tools.md)).
+`explain_forward_failure` da a un asistente de IA los mismos motivos ([Herramientas MCP](../../../guide/mcp-tools.md)).
 
 ## Recuperar el log grabado
 
-El servidor registra cada paso que da: expectativas creadas, peticiones [con coincidencia](request-matchers.md) o sin
-ella, acciones ejecutadas ([respuesta](response-actions.md), [reenvío](forward-actions.md), callback,
-[error](error-actions.md)), respuestas devueltas, limpiezas y reinicios. Cuando hace de proxy, la entrada
+El servidor registra cada paso que da: expectativas creadas, peticiones [con coincidencia](../../../guide/request-matchers.md) o sin
+ella, acciones ejecutadas ([respuesta](../../../guide/response-actions.md), [reenvío](../../../guide/forward-actions.md), callback,
+[error](../../../guide/error-actions.md)), respuestas devueltas, limpiezas y reinicios. Cuando hace de proxy, la entrada
 `FORWARDED_REQUEST` contiene tanto la petición que envió como la respuesta que obtuvo.
 
 <!-- tabs -->
@@ -503,7 +503,7 @@ las peticiones que coinciden y los que no tratan de ninguna petición.
 Con [`metricsEnabled`](configuration.md), el servidor cuenta peticiones, coincidencias, acciones y conexiones
 WebSocket. `PUT /mockserver/retrieve?type=METRICS` devuelve los contadores como un único objeto JSON (`{}` mientras las
 métricas están desactivadas), y `GET /mockserver/metrics` las series Prometheus completas
-([Observabilidad](observability.md)).
+([Observabilidad](../../../guide/observability.md)).
 
 <!-- tabs -->
 
@@ -602,8 +602,8 @@ nivel, un destino (target) y el puerto ([Operaciones](operations.md)).
 
 ### Desde pruebas Java
 
-Con el [lanzador Java](../../../java-launcher.md), la [regla de JUnit 4](running.md), la [extensión de JUnit 5](running.md) y
-[`ClientAndServer`](running.md) inician el servidor como un proceso. Su log es su consola, que el lanzador copia a la
+Con el [lanzador Java](../../../java-launcher.md), la [regla de JUnit 4](../../../guide/running.md), la [extensión de JUnit 5](../../../guide/running.md) y
+[`ClientAndServer`](../../../guide/running.md) inician el servidor como un proceso. Su log es su consola, que el lanzador copia a la
 salida estándar de la JVM de la prueba, o añade al archivo indicado por la propiedad del sistema `mockServer.log`; su
 nivel es `mockserver.logLevel`, que se transmite como toda propiedad `mockserver.*`:
 
@@ -631,4 +631,4 @@ fuera del servidor con `tcpdump` o con un proxy delante de él.
 ### Otros lanzadores
 
 El plugin de Maven y el módulo npm `mockserver-node` con su tarea de Grunt inician un servidor distinto, no este: inicia
-este servidor como describe [Ejecutar el servidor](running.md), y fija su nivel con `MOCKSERVER_LOG_LEVEL` o `-l`.
+este servidor como describe [Ejecutar el servidor](../../../guide/running.md), y fija su nivel con `MOCKSERVER_LOG_LEVEL` o `-l`.

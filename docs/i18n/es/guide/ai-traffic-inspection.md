@@ -180,7 +180,7 @@ interceptar. Para ver el tráfico MCP, use un servidor que hable HTTP.
 
 ## Leer las conversaciones
 
-El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado ([Panel](../../../guide/dashboard.md)):
+El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado ([Panel](dashboard.md)):
 
 - **Traffic** enumera cada solicitud con su respuesta, simulada o reenviada. Seleccione una para abrir sus detalles.
   Para una llamada a un modelo, una franja sobre los detalles muestra el proveedor, el modelo, los tokens de entrada y

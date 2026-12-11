@@ -290,7 +290,7 @@ curl -s http://localhost:1080/mockserver/serviceChaos
 
 启用 `metricsEnabled=true` 后，仪表（gauge）`mock_server_active_service_chaos` 按所注入的故障统计生效的配置，其标签 `fault_type` 取 `error`、`latency`、
 `drop`、`slow`、`truncate`、`malformed`、`quota` 和 `graphql` 之一。同时含错误和延迟的配置会在两个序列中各计一次。随着配置被删除或到期，每个序列都会回到 0，因此
-`sum(mock_server_active_service_chaos) > 0` 可以作为仍在运行的实验的告警。[仪表盘](../../../guide/dashboard.md)的 Chaos 标签页显示同样的配置，并可手动注册和删除。
+`sum(mock_server_active_service_chaos) > 0` 可以作为仍在运行的实验的告警。[仪表盘](dashboard.md)的 Chaos 标签页显示同样的配置，并可手动注册和删除。
 
 在最后一个示例之后清理：
 

@@ -106,7 +106,7 @@ JSON одинаков, каким бы клиентом он ни отправл
 | операция спецификации OpenAPI | [Матчеры запросов](../../../guide/request-matchers.md) |
 
 Один и тот же JSON матчера запроса выбирает запросы везде, где сервер его принимает: в ожидании, в
-[проверке](../../../guide/verification.md), при [получении записанных запросов](../../../guide/debugging.md) и при [очистке](clearing-and-resetting.md).
+[проверке](../../../guide/verification.md), при [получении записанных запросов](debugging.md) и при [очистке](clearing-and-resetting.md).
 
 ## Выбор действия
 
@@ -401,7 +401,7 @@ curl -s http://localhost:1080/inventory/42
 ```
 
 Id также удаляет одно ожидание ([Очистка и сброс](clearing-and-resetting.md)) и помогает найти его в
-[панели](../../../guide/dashboard.md) и в журналах.
+[панели](dashboard.md) и в журналах.
 
 ## Общий сервер для нескольких команд: пространства имён
 
@@ -525,7 +525,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Получайте или очищайте ожидания по их metadata с помощью параметров запроса `metadataKey`, `metadataValue` и
 `metadataJsonPath` ([Очистка и сброс](clearing-and-resetting.md),
-[Журналирование и отладка](../../../guide/debugging.md)). Metadata учитывается в памяти, которую сервер выделяет под ожидания: делайте
+[Журналирование и отладка](debugging.md)). Metadata учитывается в памяти, которую сервер выделяет под ожидания: делайте
 его небольшим и никогда не кладите в него секреты. Остальные клиенты его тоже принимают: Go `.WithMetadataEntry(key, value)`,
 .NET `.WithMetadata(key, value)`, Ruby `.with_metadata(...)`, Rust `.metadata_entry(key, value)`,
 PHP `->withMetadata([...])`.

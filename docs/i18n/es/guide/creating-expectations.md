@@ -106,7 +106,7 @@ coincide con cualquier cosa, así que `{}` coincide con todas las peticiones. Un
 | una operación de una especificación OpenAPI | [Matchers de petición](../../../guide/request-matchers.md) |
 
 El mismo JSON de matcher de petición selecciona peticiones en todos los sitios donde el servidor admite uno: en una
-expectativa, en una [verificación](../../../guide/verification.md), al [recuperar peticiones registradas](../../../guide/debugging.md) y al
+expectativa, en una [verificación](../../../guide/verification.md), al [recuperar peticiones registradas](debugging.md) y al
 [limpiar](clearing-and-resetting.md).
 
 ## Elegir qué hace
@@ -402,7 +402,7 @@ curl -s http://localhost:1080/inventory/42
 ```
 
 El id también quita una expectativa ([Limpiar y reiniciar](clearing-and-resetting.md)) y la encuentra en el
-[panel](../../../guide/dashboard.md) y en los registros.
+[panel](dashboard.md) y en los registros.
 
 ## Compartir un servidor entre equipos: namespaces
 
@@ -527,7 +527,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Recupera o limpia expectativas por su metadata con los parámetros de consulta `metadataKey`, `metadataValue` y
 `metadataJsonPath` ([Limpiar y reiniciar](clearing-and-resetting.md),
-[Registro y depuración](../../../guide/debugging.md)). La metadata cuenta para la memoria que el servidor permite para expectativas:
+[Registro y depuración](debugging.md)). La metadata cuenta para la memoria que el servidor permite para expectativas:
 mantenla pequeña y nunca pongas secretos en ella. Los demás clientes también la admiten: Go
 `.WithMetadataEntry(key, value)`, .NET `.WithMetadata(key, value)`, Ruby `.with_metadata(...)`, Rust
 `.metadata_entry(key, value)`, PHP `->withMetadata([...])`.

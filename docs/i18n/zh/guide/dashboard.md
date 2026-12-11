@@ -25,7 +25,7 @@ sequenceDiagram
     B->>M: PUT /mockserver/expectation, /clear, /verify ...
 ```
 
-本页的示例模拟[快速入门](getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存量。
+本页的示例模拟[快速入门](../../../guide/getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存量。
 
 ## 打开仪表盘
 
@@ -177,7 +177,7 @@ curl -i http://localhost:1080/inventory/7
 **检查** 打开一份报告，列出永远无法匹配、或不会按字面意思匹配的期望：被更早的期望总是抢先应答的、没有前导 `/` 的路径、
 `times` 为 `0` 的。一条发现包含规则、严重程度、消息、相关的期望，以及 **在“模拟”中编辑此期望**。
 当 模拟 或导入注册了服务器发现有问题的期望时，一个 **N 条检查警告** 标签会打开同一份报告
-（[匹配故障排查](troubleshooting-matching.md)）。
+（[匹配故障排查](../../../guide/troubleshooting-matching.md)）。
 
 ### 收到的请求
 
@@ -189,7 +189,7 @@ curl -i http://localhost:1080/inventory/7
 ### 被代理的请求
 
 服务器转发的每个请求，按它被送出时的样子显示，并附上真实服务给出的响应：服务器位于真实服务之前时该看的地方
-（[代理入门](proxy.md)）。它的行有同样的按钮，只是没有用于未匹配请求的那两个。
+（[代理入门](../../../guide/proxy.md)）。它的行有同样的按钮，只是没有用于未匹配请求的那两个。
 
 ## 查明请求为何没有匹配
 
@@ -206,7 +206,7 @@ curl -i http://localhost:1080/inventory/7
 
 在 流量 视图中，同样的对话框位于未匹配的行上，列表上方的一个 **N 个未匹配** 标签会打开对近期未匹配请求的解释。
 服务器在日志级别 `INFO` 或更低时记录未匹配请求的 `404`；在 `WARN`、`ERROR` 或 `OFF` 时，流量 视图会这样说明。
-[匹配故障排查](troubleshooting-matching.md)介绍了每一项背后的 REST API。
+[匹配故障排查](../../../guide/troubleshooting-matching.md)介绍了每一项背后的 REST API。
 
 ## 保持视图清晰
 
@@ -290,8 +290,8 @@ curl -i http://localhost:1080/inventory/7
 
 | 控件 | 作用 | 更多 |
 | --- | --- | --- |
-| 运行模式 | 一个下拉列表：`SIMULATE` 只根据期望应答，没有匹配的请求得到 `404`；`SPY` 根据期望应答，并把其他每个请求转发到它的真实主机；`CAPTURE` 转发未匹配的请求，并把每次交互记录为期望 | [隔离单个服务](isolating-single-service.md) |
-| `HTTP/3 · 2` | 开启 HTTP/3 后，一个显示打开的连接数的标签；悬停可看到 UDP 端口 | [HTTP/3](http3.md) |
+| 运行模式 | 一个下拉列表：`SIMULATE` 只根据期望应答，没有匹配的请求得到 `404`；`SPY` 根据期望应答，并把其他每个请求转发到它的真实主机；`CAPTURE` 转发未匹配的请求，并把每次交互记录为期望 | [隔离单个服务](../../../guide/isolating-single-service.md) |
+| `HTTP/3 · 2` | 开启 HTTP/3 后，一个显示打开的连接数的标签；悬停可看到 UDP 端口 | [HTTP/3](../../../guide/http3.md) |
 | 跟随或暂停 | 让屏幕上的每个实时面板跟随或暂停 | |
 | 连接 | 实时连接的状态；悬停可看到地址 | |
 | 清除（垃圾桶图标） | 清除日志或期望，或重置服务器 | |
@@ -309,14 +309,14 @@ curl -i http://localhost:1080/inventory/7
 | 工具 | 作用 | 更多 |
 | --- | --- | --- |
 | Server clock | 服务器的模拟所看到的时间：**立即冻结**，冻结时按若干毫秒到小时 **拨快**，**恢复实时** | [时钟控制](clock-control.md) |
-| Explain unmatched requests | 最近没有任何期望应答的请求，附有最接近的期望和可应用的修复 | [匹配故障排查](troubleshooting-matching.md) |
-| Matcher playground | 在示例请求上试用请求匹配器：把匹配器写成 JSON，或 **取自某个模拟**，以及 **根据匹配器填写示例** | [匹配故障排查](troubleshooting-matching.md) |
-| Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](openapi.md)、[GraphQL](graphql.md) |
-| Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](pact.md) |
+| Explain unmatched requests | 最近没有任何期望应答的请求，附有最接近的期望和可应用的修复 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
+| Matcher playground | 在示例请求上试用请求匹配器：把匹配器写成 JSON，或 **取自某个模拟**，以及 **根据匹配器填写示例** | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
+| Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](../../../guide/openapi.md)、[GraphQL](../../../guide/graphql.md) |
+| Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](../../../guide/pact.md) |
 | AsyncAPI | 代理模拟的 **状态**，**加载规范**，从规范的通道生成 **HTTP 模拟**，**验证消息** 在通道上消费的消息 | [AsyncAPI](asyncapi.md) |
-| 模拟 OIDC provider、模拟 SAML provider、模拟 SCIM provider | 三者共用一个对话框：身份提供者的端点及其路径和令牌，故意破坏它的 **故障** 部分（过期或被篡改的令牌和断言、错误的签发者或受众），以及 **创建提供方** | [OAuth 2](oauth2.md)、[SAML](saml.md)、[SCIM](scim.md) |
+| 模拟 OIDC provider、模拟 SAML provider、模拟 SCIM provider | 三者共用一个对话框：身份提供者的端点及其路径和令牌，故意破坏它的 **故障** 部分（过期或被篡改的令牌和断言、错误的签发者或受众），以及 **创建提供方** | [OAuth 2](../../../guide/oauth2.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md) |
 | CRUD resource | 基础路径上的一个 REST 集合，保存发给它的内容，带初始条目以及计数或 UUID 形式的 id | [CRUD 数据存储](crud-data-store.md) |
-| File store | 模拟读取和提供的文件：通过键入或从你的计算机 **添加文件**，**查看** 和 **删除** | [文件存储](file-storage.md) |
+| File store | 模拟读取和提供的文件：通过键入或从你的计算机 **添加文件**，**查看** 和 **删除** | [文件存储](../../../guide/file-storage.md) |
 | Diff two requests | 两个请求（以 JSON 给出）不同的字段，可指定要排除的请求头 | |
 | Compare with a baseline | 基线数组与第二个数组之间被添加、删除和更改的期望；没有第二组时，基线与服务器收到的请求比较 | |
 
@@ -340,10 +340,10 @@ curl -i http://localhost:1080/inventory/7
 | 种类 | 模拟 |
 | --- | --- |
 | **HTTP** | 任何 HTTP 响应、转发或其他动作 |
-| **gRPC** | 一个 gRPC 方法，从服务器已知的服务中选择：匹配器是该方法路径上的 `POST`，JSON 请求体成为回复消息；**上传描述符集** 添加服务（[gRPC](grpc.md)） |
+| **gRPC** | 一个 gRPC 方法，从服务器已知的服务中选择：匹配器是该方法路径上的 `POST`，JSON 请求体成为回复消息；**上传描述符集** 添加服务（[gRPC](../../../guide/grpc.md)） |
 | **DNS** | 一个 DNS 应答：名称、记录类型和类、响应码，以及应答、权威和附加记录，每行一条（[DNS](dns.md)） |
-| **LLM 对话** | 与某个 LLM 提供者进行的多轮脚本化对话（[LLM 响应模拟](llm-response-mocking.md)） |
-| **MCP 工具** | 把以响应应答的模拟列为提供给 MCP 客户端的工具，可供选取和编辑（[MCP 工具](mcp-tools.md)） |
+| **LLM 对话** | 与某个 LLM 提供者进行的多轮脚本化对话（[LLM 响应模拟](../../../guide/llm-response-mocking.md)） |
+| **MCP 工具** | 把以响应应答的模拟列为提供给 MCP 客户端的工具，可供选取和编辑（[MCP 工具](../../../guide/mcp-tools.md)） |
 
 **改为导入…** 切换到[导入](#导入)标签页。
 
@@ -366,7 +366,7 @@ curl -i http://localhost:1080/inventory/7
 逐字段显示，不发送任何东西；只有服务器才能判断的地方，它会说明自己不确定。
 
 **模板片段。** 以响应模板作为动作时，**插入：** 提供所选引擎的表达式：方法、路径、请求头、Cookie、查询参数、请求体、当前时间、随机数、UUID、
-场景值，以及响应或请求的骨架。此服务器没有 JavaScript 引擎：JavaScript 模板在被使用时会失败（[响应模板](response-templates.md)）。
+场景值，以及响应或请求的骨架。此服务器没有 JavaScript 引擎：JavaScript 模板在被使用时会失败（[响应模板](../../../guide/response-templates.md)）。
 
 **测试模板** 针对一个示例请求渲染模板，而不注册任何东西：选择 **已记录的请求** 或把它写成 JSON。
 它显示使用该模板是否可行、渲染结果，对于失败则显示带行号和列号的消息；警告带有其位置。服务器一次运行少量测试，忙时会说明，
@@ -398,11 +398,11 @@ Review 以 JSON、Java 或 MCP 调用的形式显示该对话，**替换为 N �
 | Recorded traffic (NDJSON) | 把已记录的请求放回日志，供验证和 流量 视图使用 |
 
 在格式支持的情况下，选项包括 **合并重复项**、**将路径中的 id 转为模式** 和 **隐藏机密（令牌、密码）**。
-结果会说明创建了多少个期望，列出导入器略过的内容，适用时显示 **N 条检查警告**。[导入期望](importing-expectations.md)介绍了每种格式。
+结果会说明创建了多少个期望，列出导入器略过的内容，适用时显示 **N 条检查警告**。[导入期望](../../../guide/importing-expectations.md)介绍了每种格式。
 
 ### 场景
 
-显示绑定到场景的期望所步进的状态机（[有状态场景](stateful-scenarios.md)），与 模拟 视图的 **场景** 标签页是同一个面板。
+显示绑定到场景的期望所步进的状态机（[有状态场景](../../../guide/stateful-scenarios.md)），与 模拟 视图的 **场景** 标签页是同一个面板。
 **服务器上的场景** 列出它们及其当前状态；场景在某个模拟指明它之后，或在你于此设置其状态之后出现。
 对于你选中的那个：**当前：<state>**、状态及其之间转换的示意图，以及列出每个状态及其所绑定模拟的卡片，
 显示为 `METHOD /path` 及其对状态的作用。模拟上的 **编辑** 在 模拟 中打开它。**设置状态** 接受一个状态，以及可选的延迟和 **下一个状态**：
@@ -413,7 +413,7 @@ Review 以 JSON、Java 或 MCP 调用的形式显示该对话，**替换为 N �
 
 列出已加载描述符所描述的 gRPC 服务：每个方法，带其输入和输出消息类型和种类（一元、服务器流、客户端流、双向流），以及服务的健康状态。
 **上传描述符集** 添加服务；[资源库](#资源库)的 **gRPC 描述符** 标签页、`PUT /mockserver/grpc/descriptors`，
-或启动时设置的目录也可以（[gRPC](grpc.md)）。该视图每五秒刷新一次。
+或启动时设置的目录也可以（[gRPC](../../../guide/grpc.md)）。该视图每五秒刷新一次。
 
 ### 异步
 
@@ -512,7 +512,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 ### 指标
 
 显示服务器的指标，需要 `metricsEnabled` 开启；未开启时，视图会这样说明，指出该属性及其环境变量，**开启指标** 会将其开启，直到服务器重启
-（[可观测性](observability.md)）。该视图每隔几秒读取一次，并显示：
+（[可观测性](../../../guide/observability.md)）。该视图每隔几秒读取一次，并显示：
 
 - **已接收请求**、**已匹配**、**未匹配**、**已转发** 和 **吞吐量**，以及从请求耗时直方图估算出的延迟 **p50**、**p95** 和 **p99**。
   两张图，**每次读取间的请求数** 和 **p95 延迟**，在有两次读数后出现。
@@ -525,7 +525,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 
 ### 验证
 
-无需测试代码即可验证已记录的请求（[验证](verification.md)）。**单个请求** 接受请求匹配器和 **次数**：**至少**、**至多**、**恰好** 或 **介于**；
+无需测试代码即可验证已记录的请求（[验证](../../../guide/verification.md)）。**单个请求** 接受请求匹配器和 **次数**：**至少**、**至多**、**恰好** 或 **介于**；
 **按顺序的请求** 接受两个或更多必须按该顺序到达的步骤，中间可以夹杂任何其他请求。匹配器有方法、路径（或正则表达式），
 以及在 **请求头、查询参数和正文** 之下的请求头行（`Name: value`）、查询行（`name=value`）和请求体，
 请求体按 JSON（请求体包含它）匹配，否则按请求体中任意位置的文本匹配；空白字段匹配任何内容。
@@ -556,7 +556,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 列出模拟不再与真实服务匹配的地方：当服务器转发了一个某期望本也会应答的请求时，它比较这两个响应并记录每个差异。
 一行包含期望、漂移的种类（状态码、字段被添加、删除或类型改变、请求头被添加、删除或改变、响应时间）、字段、**桩** 和 **上游** 的值、
 严重程度（**破坏性**、**警告** 或 **提示**）、置信度和时间。可按期望过滤，并 **在“模拟”中编辑此期望**；
-**清除…** 在你确认后清空列表。列表每五秒刷新一次（[漂移检测](drift-detection.md)）。
+**清除…** 在你确认后清空列表。列表每五秒刷新一次（[漂移检测](../../../guide/drift-detection.md)）。
 
 ### 混沌
 
@@ -603,7 +603,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 
 ### 性能
 
-构建、运行并观察由服务器发往目标的负载场景（[负载注入](load-injection.md)），需要 `loadGenerationEnabled` 开启。在此之前，视图显示 **负载生成已关闭**，
+构建、运行并观察由服务器发往目标的负载场景（[负载注入](../../../guide/load-injection.md)），需要 `loadGenerationEnabled` 开启。在此之前，视图显示 **负载生成已关闭**，
 **开启负载生成** 会将其开启，直到服务器重启。
 
 **已注册的场景** 列出它们及其状态、已发送和失败的请求、p95 和结论，每个都有 **启动**、**停止**、**编辑** 和 **删除**，
@@ -636,11 +636,11 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 ### MCP 健康
 
 你所代理的工具调用的 MCP 服务器运行得如何，依据实时数据流中的 JSON-RPC 交互：每台服务器（按主机）一行，带调用次数、错误占比（HTTP 错误、JSON-RPC 错误和失败的调用）、
-中位、p95 和最慢的延迟，以及最慢的方法。p95 超过阈值的服务器被标为慢，有失败调用的被标为有错误（[MCP 工具](mcp-tools.md)）。
+中位、p95 和最慢的延迟，以及最慢的方法。p95 超过阈值的服务器被标为慢，有失败调用的被标为有错误（[MCP 工具](../../../guide/mcp-tools.md)）。
 
 ### 断点
 
-在请求、响应和流帧经过服务器时暂停它们，以便查看并决定接下来做什么（[交互式断点](interactive-breakpoints.md)）。三个标签页：
+在请求、响应和流帧经过服务器时暂停它们，以便查看并决定接下来做什么（[交互式断点](../../../guide/interactive-breakpoints.md)）。三个标签页：
 
 - **匹配条件（N）**：暂停什么（**方法**、**路径（正则表达式）**、**请求头**、**查询参数**、**Cookie**、响应就绪时检查的状态范围
   **最小状态码** 到 **最大状态码**，以及 **跳过前**）和 **暂停于**：**请求**、**响应**、**响应流** 或 **入站流**。
@@ -710,7 +710,7 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 `{"removed": true}`，没有这个条目时为 `false`。
 
 **WASM 模块** 以某个名称上传模块并列出各模块，每个都带一个删除按钮；**试用模块** 针对一个示例请求运行一个模块，并可选地构造响应。模块会成为 模拟 视图的 **WASM 规则** 请求体匹配器。
-`wasmEnabled` 关闭（其默认值）时，该标签页会说明如何开启它（[WASM 规则](wasm-rules.md)）。
+`wasmEnabled` 关闭（其默认值）时，该标签页会说明如何开启它（[WASM 规则](../../../guide/wasm-rules.md)）。
 
 **gRPC 描述符** 上传编译好的描述符集（`protoc --include_imports --descriptor_set_out=<file>`），然后列出其服务及方法。
 **全部清除** 删除每个描述符，gRPC 模拟会停止匹配，直到再次上传描述符。通过链接可以直接打开某个标签页：`#/library?tab=wasm`。
@@ -718,14 +718,14 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 ### 集群
 
 共享此服务器状态的节点：**本节点**、**协调者**，以及成员表，带其角色，本地的那个被标出。单独运行的服务器会显示 **单机服务器**，
-并指出与其他节点共享期望和日志的设置；使用共享状态后端时，会显示每个成员（[持久化期望](persisting-expectations.md)）。该视图每五秒刷新一次。
+并指出与其他节点共享期望和日志的设置；使用共享状态后端时，会显示每个成员（[持久化期望](../../../guide/persisting-expectations.md)）。该视图每五秒刷新一次。
 
 ## 接下来去哪里
 
 | 想要 | 阅读 |
 | --- | --- |
-| 在测试代码中完成仪表盘手动做的事 | [创建期望](creating-expectations.md)、[验证](verification.md) |
-| 理解一个没有匹配的请求 | [匹配故障排查](troubleshooting-matching.md) |
-| 把服务器放在真实服务之前并观察流量 | [代理入门](proxy.md)、[录制与回放](record-and-replay.md) |
+| 在测试代码中完成仪表盘手动做的事 | [创建期望](creating-expectations.md)、[验证](../../../guide/verification.md) |
+| 理解一个没有匹配的请求 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
+| 把服务器放在真实服务之前并观察流量 | [代理入门](../../../guide/proxy.md)、[录制与回放](../../../guide/record-and-replay.md) |
 | 让仪表盘只对已授权的用户开放 | [控制面授权](control-plane-auth.md) |
 | 选择仪表盘就自身使用情况发送什么 | [仪表盘隐私](dashboard-privacy.md) |

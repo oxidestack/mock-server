@@ -306,4 +306,4 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "path": "/inventory/.*" }'
 ```
 
-空列表（`[]`）表示请求没有经过服务器：客户端绕过了代理（`localhost` 例外、`NO_PROXY`），或者它访问的是另一个地址。请继续阅读[调试被代理的流量](../../../guide/debugging-proxied-traffic.md)。
+空列表（`[]`）表示请求没有经过服务器：客户端绕过了代理（`localhost` 例外、`NO_PROXY`），或者它访问的是另一个地址。请继续阅读[调试被代理的流量](debugging-proxied-traffic.md)。

@@ -391,7 +391,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-然后用客户端、`curl` 或[仪表盘](../../../guide/dashboard.md)创建转发期望。chart 没有 sidecar：对于第三种模式，请按上面所示把容器添加到应用的 Deployment 中。
+然后用客户端、`curl` 或[仪表盘](dashboard.md)创建转发期望。chart 没有 sidecar：对于第三种模式，请按上面所示把容器添加到应用的 Deployment 中。
 
 ## HTTPS
 

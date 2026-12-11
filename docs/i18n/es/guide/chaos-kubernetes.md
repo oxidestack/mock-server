@@ -414,7 +414,7 @@ helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-serv
   --set service.type=ClusterIP
 ```
 
-Después crea las expectativas de reenvío con un cliente, `curl` o el [panel](../../../guide/dashboard.md). El chart no tiene sidecar:
+Después crea las expectativas de reenvío con un cliente, `curl` o el [panel](dashboard.md). El chart no tiene sidecar:
 para el tercer patrón, añade el contenedor al Deployment de la aplicación como se muestra.
 
 ## HTTPS

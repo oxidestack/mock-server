@@ -8,13 +8,13 @@
 当测试没有得到预期的应答时，服务器可以告诉你它持有什么、看到了什么：它拥有的期望、它收到的请求及其应答、日志、计数器和配置。
 本页说明如何在测试中或用 `curl` 读取其中每一项，以及如何设置日志级别。
 
-- 没有匹配任何期望的请求：[匹配故障排查](troubleshooting-matching.md)逐步说明。
+- 没有匹配任何期望的请求：[匹配故障排查](../../../guide/troubleshooting-matching.md)逐步说明。
 - 其他任何症状（`502`、TLS 失败、空白的仪表盘）：[故障排查](troubleshooting.md)给出第一步。
 - 想看而不是调用：[仪表盘](dashboard.md)实时显示日志、期望和请求。
 
 ## 本页的示例
 
-示例沿用[快速入门](getting-started.md)中的库存服务：一个针对商品 42 的期望，以及两个请求，一个会被应答，一个不会。
+示例沿用[快速入门](../../../guide/getting-started.md)中的库存服务：一个针对商品 42 的期望，以及两个请求，一个会被应答，一个不会。
 
 ```bash status=201,200,404
 curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{
@@ -84,7 +84,7 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 | [配置](#检索与更新配置) | `GET /mockserver/configuration` | `retrieveConfiguration()` | JSON |
 
 - **按期望 id。** 用请求体 `{"id": "inventory-42"}`（或客户端的 `...ById` 方法）代替请求匹配器来缩小结果，
-  与[清除](clearing-and-resetting.md)或[验证](verification.md)时一样：
+  与[清除](clearing-and-resetting.md)或[验证](../../../guide/verification.md)时一样：
   `ACTIVE_EXPECTATIONS` 只返回该期望，其他类型则返回它所匹配请求的条目。
   未知的 id 会得到 `400` 应答，内容为 `No expectation found with id ...`。
 - **大小。** 检索结果在内存中整体构建，并且比其中包含的请求体大得多：一个请求体在一条日志条目中出现多次，
@@ -242,8 +242,8 @@ new MockServerClient("localhost", 1080)
 
 ## 检索已记录的期望
 
-服务器代理的每个请求，无论是通过[转发动作](forward-actions.md)还是作为代理，都会连同它得到的响应一起记录下来，
-并可以读回为以同样方式应答的期望：这是为真实系统构建模拟的快捷办法（[录制与回放](record-and-replay.md)）。
+服务器代理的每个请求，无论是通过[转发动作](../../../guide/forward-actions.md)还是作为代理，都会连同它得到的响应一起记录下来，
+并可以读回为以同样方式应答的期望：这是为真实系统构建模拟的快捷办法（[录制与回放](../../../guide/record-and-replay.md)）。
 它们按记录的顺序返回。
 
 <!-- tabs -->
@@ -415,7 +415,7 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 }
 ```
 
-[网络延迟](network-latency.md)使用这些字段、慢请求标志和延迟直方图来找出缓慢的上游。
+[网络延迟](../../../guide/network-latency.md)使用这些字段、慢请求标志和延迟直方图来找出缓慢的上游。
 
 ## 转发失败的原因（502 Bad Gateway）
 
@@ -432,16 +432,16 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 | `upstream closed the pooled keep-alive connection` | 上游在未应答请求的情况下关闭了一个被复用的连接，而该请求（例如 `POST`）服务器不会发送两次（`GET` 会在新连接上重发） | 把 [`forwardConnectionPoolIdleTimeoutMillis`](configuration.md) 设为低于上游的 keep-alive 超时，或关闭[连接池](configuration.md)；上游也可能为了拒绝某个请求而关闭，例如请求头过大 |
 | `the forward's target is the address MockServer received the request on`（单独出现，或跟在另一原因之后） | 转发可能指向了服务器自己 | 把它指向真正的上游 |
 | `MockServer ran out of local ports or open files` | 无法再打开连接，通常是因为某个转发指回了服务器 | 检查转发的主机和端口；否则减少并发转发，或调高打开文件数限制 |
-| `TLS with the upstream failed` | TLS 握手失败 | [HTTPS 与 TLS](tls.md) |
+| `TLS with the upstream failed` | TLS 握手失败 | [HTTPS 与 TLS](../../../guide/tls.md) |
 
 来自上游的 HTTP/2 错误或无法解码的响应，也以同样的方式给出名称。响应体为空表示服务器无法归类的失败：
 把 [`logLevel`](configuration.md) 设为 `TRACE` 即可看到它。MCP 工具 `explain_forward_failure`
-向 AI 助手提供同样的原因（[MCP 工具](mcp-tools.md)）。
+向 AI 助手提供同样的原因（[MCP 工具](../../../guide/mcp-tools.md)）。
 
 ## 检索已记录的日志
 
-服务器记录它所采取的每一步：创建的期望，[匹配](request-matchers.md)或未匹配的请求，运行的动作
-（[响应](response-actions.md)、[转发](forward-actions.md)、回调、[错误](error-actions.md)），返回的响应，清除和重置。
+服务器记录它所采取的每一步：创建的期望，[匹配](../../../guide/request-matchers.md)或未匹配的请求，运行的动作
+（[响应](../../../guide/response-actions.md)、[转发](../../../guide/forward-actions.md)、回调、[错误](../../../guide/error-actions.md)），返回的响应，清除和重置。
 代理时，`FORWARDED_REQUEST` 条目同时包含它发出的请求和得到的响应。
 
 <!-- tabs -->
@@ -485,7 +485,7 @@ curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=LOGS&format=LOG_E
 
 启用 [`metricsEnabled`](configuration.md) 后，服务器会统计请求、匹配、动作和 WebSocket 连接。
 `PUT /mockserver/retrieve?type=METRICS` 以一个 JSON 对象返回这些计数（指标关闭时为 `{}`），
-`GET /mockserver/metrics` 返回完整的 Prometheus 序列（[可观测性](observability.md)）。
+`GET /mockserver/metrics` 返回完整的 Prometheus 序列（[可观测性](../../../guide/observability.md)）。
 
 <!-- tabs -->
 
@@ -581,8 +581,8 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 
 ### 在 Java 测试中
 
-通过 [Java 启动器](../../../java-launcher.md)、[JUnit 4 规则](running.md)、[JUnit 5 扩展](running.md)和
-[`ClientAndServer`](running.md)，服务器作为一个进程启动。它的日志就是它的控制台，启动器会把它复制到测试 JVM 的标准输出，
+通过 [Java 启动器](../../../java-launcher.md)、[JUnit 4 规则](../../../guide/running.md)、[JUnit 5 扩展](../../../guide/running.md)和
+[`ClientAndServer`](../../../guide/running.md)，服务器作为一个进程启动。它的日志就是它的控制台，启动器会把它复制到测试 JVM 的标准输出，
 或追加到 `mockServer.log` 系统属性所指定的文件；它的级别是 `mockserver.logLevel`，与每个 `mockserver.*` 属性一样会被传递下去：
 
 ```text
@@ -604,5 +604,5 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 
 ### 其他启动器
 
-Maven 插件以及 `mockserver-node` npm 模块和 Grunt 任务启动的是另一个服务器，而不是这一个：请按[运行服务器](running.md)所述启动本服务器，
+Maven 插件以及 `mockserver-node` npm 模块和 Grunt 任务启动的是另一个服务器，而不是这一个：请按[运行服务器](../../../guide/running.md)所述启动本服务器，
 并用 `MOCKSERVER_LOG_LEVEL` 或 `-l` 设置其级别。

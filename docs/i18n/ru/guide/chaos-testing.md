@@ -495,7 +495,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
   `clear_service_chaos`, `service_chaos_status`. ИИ-ассистенты используют инструмент MCP `manage_service_chaos` с
   `action`, равным `register`, `remove` или `clear`.
 - **Вкладка Chaos панели управления** регистрирует хост с кодом ошибки, вероятностью ошибки, вероятностью обрыва,
-  задержкой и TTL, перечисляет профили с обратным отсчётом и удаляет их ([Панель управления](../../../guide/dashboard.md)).
+  задержкой и TTL, перечисляет профили с обратным отсчётом и удаляет их ([Панель управления](dashboard.md)).
 
 [Оркестраторы хаоса](chaos-orchestrators.md) управляют этими вызовами из Chaos Toolkit, AWS FIS, Azure Chaos Studio и
 LitmusChaos.
