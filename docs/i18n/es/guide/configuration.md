@@ -666,7 +666,7 @@ mismo límite, que es el 45 % del límite de memoria del contenedor, o de la mem
 aplicando `-Xmx` y las demás opciones de heap de `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` o `_JAVA_OPTIONS`. Esa cifra es
 solo una entrada para los valores predeterminados: el servidor no tiene heap ni recolector de basura, y libera la
 memoria de una entrada cuando se descarta. Su memoria residente crece unos 4,6 KiB por entrada de registro retenida con
-cuerpos pequeños ([Operaciones](operations.md#memory)). [Dimensionar la memoria](#guía-de-ajuste-de-la-memoria) reúne estos
+cuerpos pequeños ([Operaciones](operations.md)). [Dimensionar la memoria](#guía-de-ajuste-de-la-memoria) reúne estos
 ajustes.
 
 ### Máximo de expectativas que se guardan en memoria
@@ -1278,7 +1278,7 @@ las etiquetas que usan tus escenarios, como `env,region,team`.
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.loadGenerationMetricLabels`
 - **Variable de entorno:** `MOCKSERVER_LOAD_GENERATION_METRIC_LABELS`
 
-[Observabilidad y métricas](load-injection.md#observability-and-metrics) enumera las series.
+[Observabilidad y métricas](load-injection.md) enumera las series.
 
 ### Retraso de conexión
 
@@ -3975,7 +3975,7 @@ el arranque.
 
 ### Límite de rutas de administración de las extensiones
 
-El mayor número de llamadas a [rutas de administración](extensions.md#serving-your-own-control-plane-routes) (bajo
+El mayor número de llamadas a [rutas de administración](extensions.md) (bajo
 `/mockserver/extensions/<name>/`) a la vez; las demás reciben `503` con `Retry-After: 1`, registrado como máximo cada 10
 segundos y contado como `mock_server_overload_rejections{reason="extension_admin"}`. Una llamada conserva su lugar hasta
 que su código vuelve, incluso pasado su tiempo límite.
@@ -4015,7 +4015,7 @@ fijado. Los valores inferiores a `1` significan el valor predeterminado.
 
 ### Tiempo límite de los ayudantes de las extensiones
 
-El tiempo total que puede dedicar una plantilla a los [ayudantes de extensiones](extensions.md#template-helpers); una
+El tiempo total que puede dedicar una plantilla a los [ayudantes de extensiones](extensions.md); una
 llamada que sigue ejecutándose cuando se agota se interrumpe y la plantilla falla.
 
 - **Tipo** entero (milisegundos), **valor predeterminado** `1000`
@@ -4032,7 +4032,7 @@ Llamadas a ayudantes a la vez; una que lo supera hace fallar su plantilla de inm
 
 ### Tiempo límite de los filtros de petición y transformadores de respuesta de las extensiones
 
-El tiempo que pueden tardar juntos todos los [filtros de petición](extensions.md#filtering-every-request-and-transforming-every-response)
+El tiempo que pueden tardar juntos todos los [filtros de petición](extensions.md)
 de una petición, y de nuevo los transformadores de respuesta. Uno que sigue ejecutándose se interrumpe y la petición
 recibe `500`, salvo que él y toda extensión posterior fallen abiertos. El `grpc-timeout` de una llamada gRPC incluye este
 tiempo. Mantén el doble del valor muy por debajo de `inboundConnectionIdleTimeoutMillis` y `stopDrainMillis`; el
