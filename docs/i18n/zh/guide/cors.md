@@ -257,7 +257,7 @@ mock-server run -p 1080 -Dmockserver.controlPlaneTrustedHostSuffixes=corp.exampl
 - 在把服务器用作代理的浏览器中访问的网站，因为那时该页面与服务器同源。
 
 在可能发生其中任何一种情况的地方，例如在公共 Wi-Fi 下的笔记本电脑上，或在能访问服务器的浏览器里运行着不可信页面的环境，还应要求
-[控制面认证](../../../guide/control-plane-auth.md)。
+[控制面认证](control-plane-auth.md)。
 
 对服务器 API 所处理路径的预检（`/mockserver/` 之下的任何路径，以及像 `/reset` 这样的旧的无前缀路径，且方法是 API 在那里处理的方法）按此规则回答，绝不由期望回答。
 对这类路径上另一种方法的预检，例如对模拟的 GraphQL API 的 `POST /graphql`，若没有期望匹配，就只允许那一种方法作答。
@@ -283,7 +283,7 @@ mock-server run -p 1080 -Dmockserver.controlPlaneTrustedHostSuffixes=corp.exampl
 
 | 想要 | 阅读 |
 | --- | --- |
-| 为服务器自己的 API 要求令牌、客户端证书或密码 | [控制面认证](../../../guide/control-plane-auth.md) |
+| 为服务器自己的 API 要求令牌、客户端证书或密码 | [控制面认证](control-plane-auth.md) |
 | 用 HTTPS 提供模拟，大多数 Web 应用都期望如此 | [HTTPS 和 TLS](../../../guide/tls.md) |
 | 模拟浏览器应用的登录流程 | [OAuth2](../../../guide/oauth2.md) |
 | 设置任何属性，并了解它的值是如何读取的 | [配置](configuration.md) |

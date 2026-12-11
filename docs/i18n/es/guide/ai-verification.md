@@ -238,7 +238,7 @@ válido.
 hacer que el servidor envíe solicitudes a cualquier host al que llegue. Donde el servidor sea accesible más allá de su
 propia máquina:
 
-- active la [autenticación del plano de control](../../../guide/control-plane-auth.md) (JWT, mTLS u OIDC), que el endpoint MCP exige
+- active la [autenticación del plano de control](control-plane-auth.md) (JWT, mTLS u OIDC), que el endpoint MCP exige
   igual que la API REST;
 - mantenga el puerto del plano de control detrás de un cortafuegos o una política de red;
 - configure [`forwardProxyBlockPrivateNetworks`](configuration.md) y estas herramientas no enviarán nada a una
@@ -254,5 +254,5 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 
 ## Sin un asistente
 
-Las mismas comprobaciones se ejecutan desde la API REST y desde CI: [Pruebas de contrato](../../../guide/contract-testing.md) tiene los
+Las mismas comprobaciones se ejecutan desde la API REST y desde CI: [Pruebas de contrato](contract-testing.md) tiene los
 endpoints, y [OpenAPI y WSDL](../../../guide/openapi.md) trata de simular un servicio a partir de su contrato.

@@ -7,7 +7,7 @@
 
 Para grabar o verificar lo que envía tu código, sus peticiones deben llegar a mock-server. Esta página muestra cómo
 enviarlas allí: apuntando el código al servidor como si fuera el servicio, o configurando el servidor como proxy de un
-cliente HTTP, de una JVM o de una máquina entera. Continúa el servicio de pedidos de [Primeros pasos con el proxy](proxy.md),
+cliente HTTP, de una JVM o de una máquina entera. Continúa el servicio de pedidos de [Primeros pasos con el proxy](../../../guide/proxy.md),
 cuyas peticiones al servicio de inventario en `localhost:8081` deben pasar por el servidor en `localhost:1080`.
 
 ## Elige cómo llega el tráfico
@@ -318,7 +318,7 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 
 La CA incorporada es la misma en todas las copias del servidor, y su clave privada es pública: confía en ella solo en una
 máquina usada para pruebas. `mock-server run --proxy-setup` crea una CA propia del servidor e imprime las variables anteriores
-listas para pegar; [TLS](tls.md) cubre todos los ajustes de certificados.
+listas para pegar; [TLS](../../../guide/tls.md) cubre todos los ajustes de certificados.
 
 ## Comprueba que funciona
 
@@ -329,5 +329,5 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "
 ```
 
 Una lista vacía (`[]`) significa que la petición no pasó por el servidor: el cliente se saltó el proxy (una excepción para
-`localhost`, `NO_PROXY`) o llama a otra dirección. [Depurar el tráfico con proxy](debugging-proxied-traffic.md) continúa desde
+`localhost`, `NO_PROXY`) o llama a otra dirección. [Depurar el tráfico con proxy](../../../guide/debugging-proxied-traffic.md) continúa desde
 aquí.

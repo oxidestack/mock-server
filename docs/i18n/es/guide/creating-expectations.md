@@ -88,7 +88,7 @@ dio y los valores por defecto que rellenó. Para crear varias a la vez, envía u
 petición. Una expectativa sin acción se rechaza con `400 Bad Request` y un mensaje que enumera lo que falta.
 
 El JSON es el mismo lo envíe el cliente que lo envíe, así que cada ejemplo de estas páginas se puede enviar con `curl`;
-la [referencia de la API](api.md) tiene el endpoint, y [Clientes](../../../guide/clients.md) dice dónde conseguir el cliente de tu
+la [referencia de la API](api.md) tiene el endpoint, y [Clientes](clients.md) dice dónde conseguir el cliente de tu
 lenguaje. Los clientes sin un setter tipado para un campo toman la expectativa como JSON: `mockAnyResponse({...})` en
 JavaScript, `upsert(Expectation.from_dict({...}))` en Python.
 

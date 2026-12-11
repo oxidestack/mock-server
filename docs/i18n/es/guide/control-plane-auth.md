@@ -60,7 +60,7 @@ docker run --rm -p 1080:1080 \
 ```
 
 El servidor acepta credenciales Basic solo por HTTPS, que sirve en el mismo puerto que HTTP. Crea una expectativa como `ci`;
-`-k` acepta el certificado propio del servidor ([HTTPS y TLS](tls.md) explica cómo confiar en él en su lugar):
+`-k` acepta el certificado propio del servidor ([HTTPS y TLS](../../../guide/tls.md) explica cómo confiar en él en su lugar):
 
 ```bash status=201
 curl -sk -o /dev/null -u 'ci:tea-for-two' -X PUT https://localhost:1080/mockserver/expectation -d '{
@@ -271,7 +271,7 @@ Unauthorized for control plane - JWT sub claim has value bob, must be ci
 
 La audiencia se comprueba solo cuando `controlPlaneJWTAuthenticationExpectedAudience` está definido. Los clientes envían el
 token como en OIDC más arriba. Para emitir tokens de prueba desde un proveedor de identidad simulado, consulta
-[OAuth2](oauth2.md).
+[OAuth2](../../../guide/oauth2.md).
 
 ## Exigir un certificado de cliente
 
@@ -289,7 +289,7 @@ curl -sk --cert ci-runner.pem --key ci-runner.key -X PUT https://localhost:1080/
 ```
 
 Una petición sin certificado, o por HTTP sin cifrar, recibe `401` con `no client certificates found`; una con un certificado
-que la CA no firmó recibe `no client certificates can be validated by control plane CA`. [HTTPS y TLS](tls.md) muestra cómo
+que la CA no firmó recibe `no client certificates can be validated by control plane CA`. [HTTPS y TLS](../../../guide/tls.md) muestra cómo
 crear la CA y el certificado de cliente. El servidor comprueba solo el certificado cuya clave usó el cliente:
 
 - está firmado por una CA de la cadena, directamente o mediante certificados de CA intermedios que el cliente envía después
@@ -371,7 +371,7 @@ La autenticación es una capa. Para un servidor al que otros pueden llegar:
 - mantén el puerto fuera de las redes que no lo necesitan, o enlázalo a loopback;
 - inicia el servidor justo antes de las pruebas y deténlo después;
 - limita el acceso del navegador al plano de control a los orígenes que lo necesitan ([CORS](cors.md));
-- exige certificados de cliente en cada conexión, plano de datos incluido ([HTTPS y TLS](tls.md));
+- exige certificados de cliente en cada conexión, plano de datos incluido ([HTTPS y TLS](../../../guide/tls.md));
 - define los valores siguientes.
 
 Al arrancar, el servidor avisa de cada uno de `localBoundIP`, `attemptToProxyIfNoMatchingExpectation`,
@@ -397,7 +397,7 @@ tomará por defecto una futura versión mayor. Cada uno se define como variable 
 `JVM` confía en las raíces de un almacén de confianza estándar de Java, comprobadas por la propia biblioteca TLS de este
 servidor ([divergencias](../../../divergences.md)). Las plantillas de respuesta se escriben en Velocity o Mustache; una
 plantilla de JavaScript no se ejecuta, así que los ajustes `javascript*` no tienen efecto ([Plantillas de
-respuesta](response-templates.md)).
+respuesta](../../../guide/response-templates.md)).
 
 ### Proteger el endpoint de extracción de métricas
 
@@ -405,10 +405,10 @@ respuesta](response-templates.md)).
 una vez activada la autenticación el recolector necesita credenciales como cualquier otro llamante. Con la autenticación
 desactivada, cualquiera que pueda llegar al puerto puede leer sus etiquetas: los hosts a los que reenvía el servidor
 (`upstream_host`, solo el host, como máximo 500 valores distintos, el resto como `_other`) y, con la [simulación de respuestas
-de LLM](llm-response-mocking.md), el proveedor y el modelo de las series de tokens y coste. Para mantenerlo cerrado, déjalo
+de LLM](../../../guide/llm-response-mocking.md), el proveedor y el modelo de las series de tokens y coste. Para mantenerlo cerrado, déjalo
 desactivado, admite solo a tu recolector en la red (una regla de cortafuegos, una `NetworkPolicy` de Kubernetes), o envía en
 su lugar las métricas con OpenTelemetry (`otelMetricsEnabled`) o escritura remota de Prometheus
-(`prometheusRemoteWriteEnabled`), que no necesitan endpoint ([Observabilidad](observability.md)).
+(`prometheusRemoteWriteEnabled`), que no necesitan endpoint ([Observabilidad](../../../guide/observability.md)).
 
 ```bash status=404
 curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metrics
@@ -452,7 +452,7 @@ cliente y un lanzador que inicia el servidor comparten la propiedad en una misma
 
 | Para | Lee |
 | --- | --- |
-| crear la CA y los certificados de cliente, y servir HTTPS | [HTTPS y TLS](tls.md) |
+| crear la CA y los certificados de cliente, y servir HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
 | elegir qué páginas web pueden llamar al plano de control | [CORS](cors.md) |
-| simular el proveedor de identidad que emite tus tokens | [OAuth2](oauth2.md) |
+| simular el proveedor de identidad que emite tus tokens | [OAuth2](../../../guide/oauth2.md) |
 | registrar en un log de auditoría quién llamó al plano de control | [Configuración](configuration.md) |

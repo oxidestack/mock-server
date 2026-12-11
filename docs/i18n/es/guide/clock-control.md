@@ -82,7 +82,7 @@ El servidor responde con la hora que muestra ahora su reloj:
 }
 ```
 
-Una [plantilla de respuesta](response-templates.md) lee el reloj detenido. Esta expectativa responde con la hora de la
+Una [plantilla de respuesta](../../../guide/response-templates.md) lee el reloj detenido. Esta expectativa responde con la hora de la
 comprobación y una validez de un día a partir de ella:
 
 ```bash status=201
@@ -264,14 +264,14 @@ La respuesta lleva `"status" : "reset"` y la hora real.
 
 El reloj del servidor es la hora para:
 
-- los ayudantes de fecha y hora de las [plantillas de respuesta](response-templates.md): `now`, `now_iso_8601`,
+- los ayudantes de fecha y hora de las [plantillas de respuesta](../../../guide/response-templates.md): `now`, `now_iso_8601`,
   `now_epoch`, `now_rfc_1123` y `dates`;
 - el tiempo de vida de las [expectativas](creating-expectations.md): una expectativa creada con el reloj congelado caduca
   cuando el reloj se adelanta más allá de su fin, y nunca mientras el reloj está parado;
 - el cortacircuitos de las peticiones reenviadas y los temporizadores de los experimentos de [caos](chaos-testing.md).
 
 Todo lo demás conserva el tiempo real: las marcas de tiempo de las peticiones registradas y del registro de eventos, y los
-tokens y aserciones que emiten los proveedores de identidad simulados ([OAuth2 y OIDC](oauth2.md), [SAML](saml.md)).
+tokens y aserciones que emiten los proveedores de identidad simulados ([OAuth2 y OIDC](../../../guide/oauth2.md), [SAML](../../../guide/saml.md)).
 
 El reloj es uno por servidor. Dos servidores iniciados en un mismo proceso de prueba tienen cada uno el suyo, así que
 congelar uno deja el otro en marcha.

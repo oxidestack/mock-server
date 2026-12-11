@@ -60,7 +60,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 3. Укажите URL сервера, по которому он доступен из интернета. ChatGPT вызывает действие со своих серверов, поэтому
    `localhost` не подойдёт: используйте туннель или сервер, развёрнутый там, куда ChatGPT может дотянуться.
 4. В **Authentication** выберите **None** или то, что требует ваш сервер, если включена
-   [аутентификация control plane](../../../guide/control-plane-auth.md).
+   [аутентификация control plane](control-plane-auth.md).
 5. Сохраните. Теперь GPT может создавать ожидания, проверять запросы и сбрасывать сервер по вашей просьбе.
 
 > [!WARNING]

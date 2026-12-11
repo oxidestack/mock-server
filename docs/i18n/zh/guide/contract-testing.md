@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 一份 OpenAPI 规范和一个正在运行的服务 | 服务的回答是否符合规范？ | [依据规范测试服务](#依据规范测试服务) |
 | 一份 OpenAPI 规范和已记录的流量 | 经过服务器的请求和回答是否遵循了它？ | [依据规范检查已记录的流量](#依据规范检查已记录的流量) |
-| 一份 Pact 契约 | 我的模拟是否遵守它，或者它能否代替提供方？ | [Pact](pact.md) |
+| 一份 Pact 契约 | 我的模拟是否遵守它，或者它能否代替提供方？ | [Pact](../../../guide/pact.md) |
 
 示例使用一个有两个操作的订单服务：`GET /orders/{id}` 和 `POST /orders`。
 
@@ -259,7 +259,7 @@ jq -n --rawfile spec orders.yaml '{ spec: $spec }' |
 ## 在每个请求到达时检查
 
 上面两个端点是批量运行的。若要在每个请求到达的那一刻检查它，并对违反规范的请求返回错误，请用 OpenAPI 请求匹配器依据规范匹配请求，
-或用 `--validate-openapi` 验证被代理的流量（[OpenAPI 和 WSDL](openapi.md)）。
+或用 `--validate-openapi` 验证被代理的流量（[OpenAPI 和 WSDL](../../../guide/openapi.md)）。
 
 ## 来自消费者的契约：Pact
 
@@ -272,13 +272,13 @@ jq -n --rawfile spec orders.yaml '{ spec: $spec }' |
 | `PUT /mockserver/pact/import` | 把契约转换为期望（返回 `201` 和这些期望；无法读取的正文返回 `400`，消息为文本） |
 
 消费者团队在其测试通过后导出契约并发布到 Pact Broker；提供方团队依据它验证自己的服务或自己的模拟；收到提供方契约的团队则导入它，以便为该提供方建立桩。
-[Pact](pact.md) 逐步讲解每一步，包括匹配规则、提供方状态以及导出的内容。
+[Pact](../../../guide/pact.md) 逐步讲解每一步，包括匹配规则、提供方状态以及导出的内容。
 
 ## 接下来去哪里
 
 | 目的 | 阅读 |
 | --- | --- |
-| 导出、验证和导入 Pact 契约 | [Pact](pact.md) |
-| 找出真实服务在哪里偏离了你的模拟 | [漂移检测](drift-detection.md) |
-| 根据 OpenAPI 规范模拟服务 | [OpenAPI 和 WSDL](openapi.md) |
+| 导出、验证和导入 Pact 契约 | [Pact](../../../guide/pact.md) |
+| 找出真实服务在哪里偏离了你的模拟 | [漂移检测](../../../guide/drift-detection.md) |
+| 根据 OpenAPI 规范模拟服务 | [OpenAPI 和 WSDL](../../../guide/openapi.md) |
 | 服务器的所有端点 | [API 参考](api.md) |

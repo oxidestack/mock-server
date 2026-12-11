@@ -95,7 +95,7 @@ todas partes. El orquestador llama a un solo nodo.
 
 ### Con autenticación del plano de control
 
-Cuando el plano de control exige credenciales ([Autenticación del plano de control](../../../guide/control-plane-auth.md)),
+Cuando el plano de control exige credenciales ([Autenticación del plano de control](control-plane-auth.md)),
 `/mockserver/serviceChaos` también las exige. Envía lo mismo que en tus otras llamadas al plano de control: un
 certificado de cliente o `Authorization: Bearer <token>`.
 

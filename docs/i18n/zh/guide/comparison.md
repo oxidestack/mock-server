@@ -7,7 +7,7 @@
 
 mock-server 是用 Rust 重新实现的 MockServer 9.2.0：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
 自己的 9.2.0 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
-MockServer 的镜像仍是更好的选择。如何迁移请见[从 MockServer 迁移](migrating.md)。
+MockServer 的镜像仍是更好的选择。如何迁移请见[从 MockServer 迁移](../../../guide/migrating.md)。
 
 ## 简短回答
 
@@ -68,8 +68,8 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 | MockServer 的功能 | 在 mock-server 上需要什么 |
 | --- | --- |
 | 回调类（`httpResponseClassCallback`、`httpForwardClassCallback`）、`initializationClass`、来自 `/libs` 或 `/extensions` 中 jar 的扩展 | 没有类路径。回调或初始化器是原生或 WASM 的[回调插件](../../../callback-plugins.md)；在你写好它之前，这套测试继续使用 MockServer 的镜像。 |
-| `graaljs` 镜像变体上的 `JAVASCRIPT` 响应模板 | 不附带 JavaScript 引擎（MockServer 的标准镜像也没有）。把这类模板改写为 Velocity 或 Mustache（[响应模板](response-templates.md)）。 |
-| 在测试的 JVM 内运行服务器的 `ClientAndServer` | Java 启动器保留该 API，但把二进制文件作为独立进程运行，该二进制文件必须在机器上（[运行服务器](running.md)）。使用 Testcontainers 时没有任何变化。 |
+| `graaljs` 镜像变体上的 `JAVASCRIPT` 响应模板 | 不附带 JavaScript 引擎（MockServer 的标准镜像也没有）。把这类模板改写为 Velocity 或 Mustache（[响应模板](../../../guide/response-templates.md)）。 |
+| 在测试的 JVM 内运行服务器的 `ClientAndServer` | Java 启动器保留该 API，但把二进制文件作为独立进程运行，该二进制文件必须在机器上（[运行服务器](../../../guide/running.md)）。使用 Testcontainers 时没有任何变化。 |
 | 适用于任何带 JVM 的平台（含 Windows）的 jar，以及用于 Servlet 容器的 WAR | 适用于 amd64 和 arm64 的 Linux 镜像，以及适用于 Linux 和 macOS 的可执行文件。在其他平台上，请从源码构建或运行镜像。 |
 | JVM 指标（`jvm_*` 系列）和 JVM 选项 | 指标端点改为提供标准的 `process_*` 系列（[升级](upgrading.md)）。 |
 
@@ -79,7 +79,7 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 ## 那 WireMock 呢？
 
 WireMock 有自己的 API 和自己的桩（stub）格式，因此彼此都不能直接替换对方，本项目也没有对它做过基准测试。从 WireMock 迁移到本 API
-的测试套件可以带上自己的桩：`PUT /mockserver/import` 会把 WireMock 映射转换为期望（[导入期望](importing-expectations.md)）。
+的测试套件可以带上自己的桩：`PUT /mockserver/import` 会把 WireMock 映射转换为期望（[导入期望](../../../guide/importing-expectations.md)）。
 
 ## 自己测一测
 

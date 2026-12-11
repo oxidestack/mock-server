@@ -48,7 +48,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 1. 在 ChatGPT 中打开 **My GPTs**，再点 **Create a GPT**，在 **Configure** 标签页选择 **Create new action**。
 2. 将文档粘贴到 **Schema**。
 3. 将服务器 URL 设为从互联网可访问你的服务器的地址。ChatGPT 从它自己的服务器调用 action，所以 `localhost` 不行：请使用隧道，或使用部署在 ChatGPT 能访问到的位置的服务器。
-4. 将 **Authentication** 设为 **None**，或在开启[控制面认证](../../../guide/control-plane-auth.md)时设为服务器所要求的方式。
+4. 将 **Authentication** 设为 **None**，或在开启[控制面认证](control-plane-auth.md)时设为服务器所要求的方式。
 5. 保存。现在 GPT 可以根据你的要求创建期望、验证请求并重置服务器。
 
 > [!WARNING]

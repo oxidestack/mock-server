@@ -82,7 +82,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 服务器返回 `201 Created`，并以 JSON 数组形式返回它存储的期望，每个都带有分配给它的 `id` 和填入的默认值。要一次创建多个，在一个请求中发送一个期望的 JSON 数组。
 没有动作的期望会被 `400 Bad Request` 拒绝，并附带一条列出缺失内容的消息。
 
-无论由哪个客户端发送，JSON 都是一样的，所以这些页面上的每个示例都可以用 `curl` 发送；[API 参考](api.md)介绍了端点，[客户端](../../../guide/clients.md)说明去哪里获取你所用语言的客户端。
+无论由哪个客户端发送，JSON 都是一样的，所以这些页面上的每个示例都可以用 `curl` 发送；[API 参考](api.md)介绍了端点，[客户端](clients.md)说明去哪里获取你所用语言的客户端。
 没有某个字段的类型化设置方法的客户端，以 JSON 形式接受期望：JavaScript 中用 `mockAnyResponse({...})`，Python 中用
 `upsert(Expectation.from_dict({...}))`。
 

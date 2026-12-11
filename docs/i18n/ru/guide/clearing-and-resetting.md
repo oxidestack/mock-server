@@ -381,7 +381,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
   [chaos](chaos-testing.md) и запуски [нагрузки](../../../guide/load-injection.md), [точки останова](../../../guide/interactive-breakpoints.md),
   отчёты о [дрейфе](../../../guide/drift-detection.md), счётчики ограничения частоты и метрики.
 
-Он сохраняет конфигурацию и [часы](../../../guide/clock-control.md): замороженные часы остаются замороженными. Если включено
+Он сохраняет конфигурацию и [часы](clock-control.md): замороженные часы остаются замороженными. Если включено
 [сохранение ожиданий](../../../guide/persisting-expectations.md), файл перезаписывается без них.
 
 Очистка не затрагивает ничего, кроме ожиданий и записанных запросов.

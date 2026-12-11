@@ -21,9 +21,9 @@ flowchart LR
 ```
 
 库不会增加服务器所没有的功能：每个调用都是对控制面的一次请求，所以库发送的任何内容，`curl` 也都能发送，[API 参考](api.md)对此都有记载。
-哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](client-compatibility.md)。这些库的版本是 `9.2.0`，即本服务器所提供的 REST API 的版本。
+哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](../../../guide/client-compatibility.md)。这些库的版本是 `9.2.0`，即本服务器所提供的 REST API 的版本。
 
-示例沿用[快速入门](getting-started.md)中的同一个场景：被测代码从库存服务读取商品 42 的库存量，即 `GET /inventory/42`，测试则模拟这个服务。
+示例沿用[快速入门](../../../guide/getting-started.md)中的同一个场景：被测代码从库存服务读取商品 42 的库存量，即 `GET /inventory/42`，测试则模拟这个服务。
 
 ## 选择客户端
 
@@ -42,7 +42,7 @@ flowchart LR
 
 ## 在测试中驱动服务器
 
-服务器在 `localhost:1080` 上运行时（[运行服务器](running.md)），测试通过它的客户端做三件事：在被测代码运行之前创建期望，之后验证代码恰好请求了一次商品 42，并为下一个测试重置服务器。
+服务器在 `localhost:1080` 上运行时（[运行服务器](../../../guide/running.md)），测试通过它的客户端做三件事：在被测代码运行之前创建期望，之后验证代码恰好请求了一次商品 42，并为下一个测试重置服务器。
 
 <!-- tabs -->
 
@@ -292,11 +292,11 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 | Rust | 返回 `Err(Error::VerificationFailure(message))` | 返回另一个 `Err` |
 | PHP | 抛出 `MockServer\Exception\VerificationException` | 抛出 `MockServer\Exception\ConnectionException` |
 
-由于 Java 和 Python 的失败是 `AssertionError`，测试框架会把它们报告为断言失败，而不是错误。[验证](verification.md)展示了消息和各种验证。
+由于 Java 和 Python 的失败是 `AssertionError`，测试框架会把它们报告为断言失败，而不是错误。[验证](../../../guide/verification.md)展示了消息和各种验证。
 
 ## 为测试启动服务器
 
-这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](running.md)、[Testcontainers](testcontainers.md)），并让客户端指向它的主机和端口。
+这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](../../../guide/running.md)、[Testcontainers](../../../guide/testcontainers.md)），并让客户端指向它的主机和端口。
 
 有几个库还提供了下载并启动它们自带服务器包的调用：JavaScript 中的 `setupMockServer()`（通过 `mockserver-node` 包）、未设置 `MOCKSERVER_HOST` 时的 pytest 夹具 `mockserver`、
 Ruby 中的 `MockServer::BinaryLauncher`、Go 中的 `mockserver.StartServer`、.NET 中的 `MockServerBinaryLauncher.Start`、Rust 中的 `mockserver_client::launcher::start`，以及 PHP 中的 `BinaryLauncher`。
@@ -359,7 +359,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | 构建器方法（或客户端上的方法） | 作用 |
 | --- | --- |
-| `secure(true)`（`withSecure(true)`） | 通过 HTTPS 与控制面通信；服务器在同一端口上同时接受 HTTP 和 HTTPS（[TLS](tls.md)） |
+| `secure(true)`（`withSecure(true)`） | 通过 HTTPS 与控制面通信；服务器在同一端口上同时接受 HTTP 和 HTTPS（[TLS](../../../guide/tls.md)） |
 | `controlPlaneJWT(token)`（`withControlPlaneJWT(token)`） | 在每个控制面请求上发送 `Authorization: Bearer <token>`；`Supplier<String>` 形式在每次请求时都会再次获取，适用于会过期的令牌 |
 | `controlPlaneBasicAuthentication(user, password)`（`withControlPlaneBasicAuthentication(...)`） | 改为发送用户名和密码；服务器只通过 HTTPS 接受它们，所以还要设置 `secure(true)` |
 | `proxyConfiguration(...)` | 通过 HTTP 代理访问服务器 |
@@ -375,10 +375,10 @@ MockServerClient mockServer = MockServerClient.builder()
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | 创建以 `Expectation` 对象构建的期望，或替换具有相同 `id` 的期望 |
 | `importExpectations(json)`、`importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | 从 JSON（一个或一个数组）加载期望，格式与 `retrieveActiveExpectations` 返回的一致 |
-| `importDocument(json, format)` | `PUT /mockserver/import` | 把 HAR、Postman、Pact、WireMock、Mountebank 或 Mockoon 文档导入为期望；`format` 留空则由服务器自行检测（[导入期望](importing-expectations.md)） |
+| `importDocument(json, format)` | `PUT /mockserver/import` | 把 HAR、Postman、Pact、WireMock、Mountebank 或 Mockoon 文档导入为期望；`format` 留空则由服务器自行检测（[导入期望](../../../guide/importing-expectations.md)） |
 | `retrieveActiveExpectationsById(id)`、`retrieveRecordedRequestsById(id)` 及其他 `...ById` 形式 | `PUT /mockserver/retrieve` | 把检索限定为某一个期望所匹配的内容 |
 | `retrieveMode()`、`setMode(mode)` | `GET` 和 `PUT /mockserver/mode` | 读取和设置运行模式 |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | 停止并删除一个负载场景（[负载注入](load-injection.md)） |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | 停止并删除一个负载场景（[负载注入](../../../guide/load-injection.md)） |
 | `replay(request)` | `PUT /mockserver/replay` | 把一个已记录的请求再次发送到它原本要访问的真实服务，并返回该服务的响应 |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | 以 JSON 形式返回服务器的计数器 |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | 在服务器设置了 `metricsEnabled` 时返回 Prometheus 文本 |
@@ -450,15 +450,15 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | 启动服务器并注册 bean |
 | `mockserver.port` | `0` | 服务器的端口；`0` 表示取一个空闲端口，bean 上的 `getPort()` 会返回它 |
-| `mockserver.initialization-json` | 无 | 服务器启动时加载的期望文件（[初始化期望](initializing-expectations.md)） |
+| `mockserver.initialization-json` | 无 | 服务器启动时加载的期望文件（[初始化期望](../../../guide/initializing-expectations.md)） |
 | `mockserver.log-level` | 无 | 服务器的日志级别：`WARN`、`INFO`、`DEBUG` 或 `OFF` |
 
 该 bean 可按 `MockServerClient` 或 `ClientAndServer` 注入；你自己的 bean 会替换它。该 starter 通过 `ClientAndServer` 启动服务器，与 JUnit 4 规则、JUnit 5 扩展和 Spring 测试监听器一样：
-哪些依赖会让它启动 mock-server 二进制文件，见[运行服务器](running.md)。
+哪些依赖会让它启动 mock-server 二进制文件，见[运行服务器](../../../guide/running.md)。
 
 ### 会启动服务器的构件
 
-其他 `org.mock-server` 构件会在测试的 JVM 内启动一个服务器。对于本服务器，使用其中每个的普通形式，排除 `mockserver-netty` 并改为加入 Java 启动器（[运行服务器](running.md)）；
+其他 `org.mock-server` 构件会在测试的 JVM 内启动一个服务器。对于本服务器，使用其中每个的普通形式，排除 `mockserver-netty` 并改为加入 Java 启动器（[运行服务器](../../../guide/running.md)）；
 它们的 `-no-dependencies` 形式在 jar 内带有一个 Java 服务器，任何排除都无法去掉它。
 
 | 构件 | 它提供什么 | 与本服务器配合 |
@@ -470,7 +470,7 @@ mockserver.port=1080
 | `mockserver-spring-boot-starter` | [Spring Boot](#spring-boot) bean | 普通形式，加启动器 |
 | `mockserver-integration-testing` | 集成测试的断言辅助工具和基类 | 两种形式皆可 |
 | `mockserver-netty:9.2.0:jar-with-dependencies` | 以 `java -jar` 运行的服务器 | 改用 mock-server 二进制文件（[安装](installation.md)） |
-| `mockserver-maven-plugin`、`mockserver-war`、`mockserver-proxy-war` | 由 Maven 构建启动或部署在 Servlet 容器中的服务器 | 无：启动镜像或二进制文件（[运行服务器](running.md)） |
+| `mockserver-maven-plugin`、`mockserver-war`、`mockserver-proxy-war` | 由 Maven 构建启动或部署在 Servlet 容器中的服务器 | 无：启动镜像或二进制文件（[运行服务器](../../../guide/running.md)） |
 
 ## JavaScript
 
@@ -714,7 +714,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-[验证](verification.md)、[清除与重置](clearing-and-resetting.md)和 [API 参考](api.md)完整介绍了每个请求。服务器还通过 `GET /mockserver/openapi.yaml` 以 OpenAPI 3 提供它的 API 描述：
+[验证](../../../guide/verification.md)、[清除与重置](clearing-and-resetting.md)和 [API 参考](api.md)完整介绍了每个请求。服务器还通过 `GET /mockserver/openapi.yaml` 以 OpenAPI 3 提供它的 API 描述：
 
 ```bash
 curl -s http://localhost:1080/mockserver/openapi.yaml | sed -n 1,3p

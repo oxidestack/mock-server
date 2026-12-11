@@ -13,7 +13,7 @@ especificación el tráfico que ya ha visto, y trabaja con contratos Pact escrit
 | --- | --- | --- |
 | una especificación OpenAPI y un servicio en marcha | ¿responde el servicio como dice la especificación? | [Probar un servicio contra su especificación](#probar-un-servicio-contra-su-especificación) |
 | una especificación OpenAPI y tráfico grabado | ¿las peticiones y respuestas que pasaron por el servidor la cumplieron? | [Comprobar el tráfico grabado](#comprobar-el-tráfico-grabado-contra-una-especificación) |
-| un contrato Pact | ¿lo cumplen mis simulaciones, o puede sustituir al proveedor? | [Pact](pact.md) |
+| un contrato Pact | ¿lo cumplen mis simulaciones, o puede sustituir al proveedor? | [Pact](../../../guide/pact.md) |
 
 Los ejemplos usan un servicio de pedidos con dos operaciones, `GET /orders/{id}` y `POST /orders`.
 
@@ -271,7 +271,7 @@ misma política de reenvío. En Java, `mockServer.trafficValidate(spec)` devuelv
 
 Los dos endpoints anteriores se ejecutan por lotes. Para comprobar cada petición en el momento en que llega, y responder con
 un error a la que incumple la especificación, haz coincidir las peticiones con la especificación mediante un matcher de
-peticiones OpenAPI, o valida el tráfico con proxy con `--validate-openapi` ([OpenAPI y WSDL](openapi.md)).
+peticiones OpenAPI, o valida el tráfico con proxy con `--validate-openapi` ([OpenAPI y WSDL](../../../guide/openapi.md)).
 
 ## Contratos de los consumidores: Pact
 
@@ -285,14 +285,14 @@ Cuando el contrato lo escribe el consumidor, como archivo Pact, el servidor trab
 
 Un equipo consumidor exporta el contrato después de que sus pruebas pasan y lo publica en un Pact Broker; el equipo
 proveedor verifica su servicio, o sus propias simulaciones, contra él; y un equipo que recibe el contrato de un proveedor lo
-importa para simular a ese proveedor. [Pact](pact.md) recorre cada paso, con las reglas de coincidencia, los estados del
+importa para simular a ese proveedor. [Pact](../../../guide/pact.md) recorre cada paso, con las reglas de coincidencia, los estados del
 proveedor y lo que se exporta.
 
 ## Adónde ir después
 
 | Para | Lee |
 | --- | --- |
-| exportar, verificar e importar contratos Pact | [Pact](pact.md) |
-| encontrar dónde un servicio real se ha desviado de tus simulaciones | [Detección de desviaciones](drift-detection.md) |
-| simular un servicio a partir de su especificación OpenAPI | [OpenAPI y WSDL](openapi.md) |
+| exportar, verificar e importar contratos Pact | [Pact](../../../guide/pact.md) |
+| encontrar dónde un servicio real se ha desviado de tus simulaciones | [Detección de desviaciones](../../../guide/drift-detection.md) |
+| simular un servicio a partir de su especificación OpenAPI | [OpenAPI y WSDL](../../../guide/openapi.md) |
 | todos los endpoints del servidor | [Referencia de la API](api.md) |

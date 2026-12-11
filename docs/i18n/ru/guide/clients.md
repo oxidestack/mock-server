@@ -23,10 +23,10 @@ flowchart LR
 
 Библиотека не добавляет ничего, чего не делал бы сервер: каждый вызов — один запрос к control plane, так что всё, что
 отправляет библиотека, может отправить и `curl`, а [Справочник API](api.md) это описывает. Какие версии библиотек
-проверяются на этом сервере в CI, сказано на странице [Совместимость клиентов](client-compatibility.md). Версия библиотек —
+проверяются на этом сервере в CI, сказано на странице [Совместимость клиентов](../../../guide/client-compatibility.md). Версия библиотек —
 `9.2.0`, версия REST API, который обслуживает этот сервер.
 
-Примеры следуют одному сценарию из раздела [Первые шаги](getting-started.md): тестируемый код читает остаток товара 42 из
+Примеры следуют одному сценарию из раздела [Первые шаги](../../../guide/getting-started.md): тестируемый код читает остаток товара 42 из
 сервиса склада, `GET /inventory/42`, а тест имитирует этот сервис.
 
 ## Выбор клиента
@@ -46,7 +46,7 @@ flowchart LR
 
 ## Управление сервером из теста
 
-Когда сервер работает на `localhost:1080` ([Запуск сервера](running.md)), тест через своего клиента делает три вещи:
+Когда сервер работает на `localhost:1080` ([Запуск сервера](../../../guide/running.md)), тест через своего клиента делает три вещи:
 создаёт ожидание до запуска тестируемого кода, затем проверяет, что код запросил товар 42 ровно один раз, и сбрасывает
 сервер для следующего теста.
 
@@ -300,12 +300,12 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 | PHP | бросает `MockServer\Exception\VerificationException` | бросает `MockServer\Exception\ConnectionException` |
 
 Поскольку сбои Java и Python — это `AssertionError`, тестовая среда сообщает о них как о непройденных утверждениях, а не
-как об ошибках. Сообщение и все виды проверок показывает страница [Проверка](verification.md).
+как об ошибках. Сообщение и все виды проверок показывает страница [Проверка](../../../guide/verification.md).
 
 ## Запуск сервера для тестов
 
 Библиотеки обращаются к серверу; ни одна из них не запускает этот. Запускайте mock-server до начала тестов — как образ,
-бинарный файл или модуль Testcontainers ([Запуск сервера](running.md), [Testcontainers](testcontainers.md)) — и направляйте
+бинарный файл или модуль Testcontainers ([Запуск сервера](../../../guide/running.md), [Testcontainers](../../../guide/testcontainers.md)) — и направляйте
 клиента на его хост и порт.
 
 В нескольких библиотеках есть и вызов, который скачивает и запускает собственный комплект сервера: `setupMockServer()` в
@@ -377,7 +377,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | Метод билдера (или метод клиента) | Что делает |
 | --- | --- |
-| `secure(true)` (`withSecure(true)`) | обращается к control plane по HTTPS; сервер принимает HTTP и HTTPS на одном порту ([TLS](tls.md)) |
+| `secure(true)` (`withSecure(true)`) | обращается к control plane по HTTPS; сервер принимает HTTP и HTTPS на одном порту ([TLS](../../../guide/tls.md)) |
 | `controlPlaneJWT(token)` (`withControlPlaneJWT(token)`) | отправляет `Authorization: Bearer <token>` с каждым запросом к control plane; форма с `Supplier<String>` опрашивается заново для каждого запроса, для токена с истекающим сроком |
 | `controlPlaneBasicAuthentication(user, password)` (`withControlPlaneBasicAuthentication(...)`) | отправляет вместо этого имя пользователя и пароль; сервер принимает их только по HTTPS, поэтому задайте и `secure(true)` |
 | `proxyConfiguration(...)` | обращается к серверу через HTTP-прокси |
@@ -395,10 +395,10 @@ MockServerClient mockServer = MockServerClient.builder()
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | создаёт ожидания, построенные как объекты `Expectation`, или заменяет ожидание с тем же `id` |
 | `importExpectations(json)`, `importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | загружает ожидания из JSON, одно или массив, в форме, которую возвращает `retrieveActiveExpectations` |
-| `importDocument(json, format)` | `PUT /mockserver/import` | импортирует документ HAR, Postman, Pact, WireMock, Mountebank или Mockoon как ожидания; пустой `format` позволяет серверу определить его самому ([Импорт ожиданий](importing-expectations.md)) |
+| `importDocument(json, format)` | `PUT /mockserver/import` | импортирует документ HAR, Postman, Pact, WireMock, Mountebank или Mockoon как ожидания; пустой `format` позволяет серверу определить его самому ([Импорт ожиданий](../../../guide/importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` и другие формы `...ById` | `PUT /mockserver/retrieve` | ограничивает получение тем, чему соответствовало одно ожидание |
 | `retrieveMode()`, `setMode(mode)` | `GET` и `PUT /mockserver/mode` | читает и задаёт режим работы |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | останавливает и удаляет сценарий нагрузки ([Нагрузка](load-injection.md)) |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | останавливает и удаляет сценарий нагрузки ([Нагрузка](../../../guide/load-injection.md)) |
 | `replay(request)` | `PUT /mockserver/replay` | повторно отправляет записанный запрос настоящему сервису, для которого он предназначался, и возвращает ответ этого сервиса |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | возвращает счётчики сервера в виде JSON |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | возвращает текст Prometheus, когда на сервере задан `metricsEnabled` |
@@ -478,17 +478,17 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | запускает сервер и регистрирует bean |
 | `mockserver.port` | `0` | порт сервера; `0` берёт свободный, который возвращает `getPort()` у bean |
-| `mockserver.initialization-json` | нет | файл ожиданий, который сервер загружает при запуске ([Инициализация ожиданий](initializing-expectations.md)) |
+| `mockserver.initialization-json` | нет | файл ожиданий, который сервер загружает при запуске ([Инициализация ожиданий](../../../guide/initializing-expectations.md)) |
 | `mockserver.log-level` | нет | уровень журнала сервера: `WARN`, `INFO`, `DEBUG` или `OFF` |
 
 Bean можно внедрять как `MockServerClient` или `ClientAndServer`; ваш собственный bean его заменяет. Стартер запускает
 сервер через `ClientAndServer`, как правило JUnit 4, расширение JUnit 5 и слушатель Spring-тестов: какие зависимости делают
-так, чтобы это был бинарный файл mock-server, сказано на странице [Запуск сервера](running.md).
+так, чтобы это был бинарный файл mock-server, сказано на странице [Запуск сервера](../../../guide/running.md).
 
 ### Артефакты, запускающие сервер
 
 Остальные артефакты `org.mock-server` запускают сервер внутри JVM теста. С этим сервером используется обычная форма
-каждого, с исключённым `mockserver-netty` и добавленным вместо него Java-лаунчером ([Запуск сервера](running.md)); их формы
+каждого, с исключённым `mockserver-netty` и добавленным вместо него Java-лаунчером ([Запуск сервера](../../../guide/running.md)); их формы
 `-no-dependencies` несут сервер на Java внутри jar, и никакое исключение его не убирает.
 
 | Артефакт | Что он даёт | С этим сервером |
@@ -500,7 +500,7 @@ Bean можно внедрять как `MockServerClient` или `ClientAndServ
 | `mockserver-spring-boot-starter` | bean [Spring Boot](#spring-boot) | обычная форма, с лаунчером |
 | `mockserver-integration-testing` | вспомогательные средства утверждений и базовые классы для интеграционных тестов | любая форма |
 | `mockserver-netty:9.2.0:jar-with-dependencies` | сервер, запускаемый как `java -jar` | вместо него бинарный файл mock-server ([Установка](installation.md)) |
-| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | сервер, запускаемый сборкой Maven или развёрнутый в сервлет-контейнере | нет: запустите образ или бинарный файл ([Запуск сервера](running.md)) |
+| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | сервер, запускаемый сборкой Maven или развёрнутый в сервлет-контейнере | нет: запустите образ или бинарный файл ([Запуск сервера](../../../guide/running.md)) |
 
 ## JavaScript
 
@@ -769,7 +769,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-Страницы [Проверка](verification.md), [Очистка и сброс](clearing-and-resetting.md) и [Справочник API](api.md) описывают
+Страницы [Проверка](../../../guide/verification.md), [Очистка и сброс](clearing-and-resetting.md) и [Справочник API](api.md) описывают
 каждый запрос полностью. Сервер также отдаёт описание своего API в OpenAPI 3 по `GET /mockserver/openapi.yaml`:
 
 ```bash

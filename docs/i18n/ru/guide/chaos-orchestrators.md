@@ -95,7 +95,7 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "pay
 
 ### С аутентификацией control plane
 
-Когда control plane требует учётных данных ([Аутентификация control plane](../../../guide/control-plane-auth.md)), их требует и
+Когда control plane требует учётных данных ([Аутентификация control plane](control-plane-auth.md)), их требует и
 `/mockserver/serviceChaos`. Передайте то же, что и в остальных вызовах control plane: клиентский сертификат или
 `Authorization: Bearer <token>`.
 

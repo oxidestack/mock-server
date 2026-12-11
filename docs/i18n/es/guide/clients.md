@@ -23,10 +23,10 @@ flowchart LR
 
 Una biblioteca no añade nada que el servidor no haga: cada llamada es una petición al plano de control, así que todo lo que
 envía una biblioteca también lo puede enviar `curl`, y la [Referencia de la API](api.md) lo documenta. Qué versiones de las
-bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](client-compatibility.md). La versión
+bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](../../../guide/client-compatibility.md). La versión
 de las bibliotecas es `9.2.0`, la versión de la API REST que sirve este servidor.
 
-Los ejemplos siguen un escenario de [Primeros pasos](getting-started.md): el código bajo prueba lee el nivel de existencias
+Los ejemplos siguen un escenario de [Primeros pasos](../../../guide/getting-started.md): el código bajo prueba lee el nivel de existencias
 del artículo 42 de un servicio de inventario, `GET /inventory/42`, y la prueba simula ese servicio.
 
 ## Elige un cliente
@@ -47,7 +47,7 @@ lenguaje.
 
 ## Manejar el servidor desde una prueba
 
-Con el servidor en marcha en `localhost:1080` ([Ejecutar el servidor](running.md)), una prueba hace tres cosas a través de
+Con el servidor en marcha en `localhost:1080` ([Ejecutar el servidor](../../../guide/running.md)), una prueba hace tres cosas a través de
 su cliente: crea la expectativa antes de que se ejecute el código bajo prueba, verifica después que el código pidió el
 artículo 42 exactamente una vez y restablece el servidor para la siguiente prueba.
 
@@ -301,12 +301,12 @@ recibió; cada biblioteca convierte esa respuesta en el fallo propio de su lengu
 | PHP | lanza `MockServer\Exception\VerificationException` | lanza `MockServer\Exception\ConnectionException` |
 
 Como los fallos de Java y Python son `AssertionError`, un framework de pruebas los informa como aserciones fallidas, no como
-errores. [Verificación](verification.md) muestra el mensaje y todos los tipos de verificación.
+errores. [Verificación](../../../guide/verification.md) muestra el mensaje y todos los tipos de verificación.
 
 ## Iniciar el servidor para las pruebas
 
 Las bibliotecas hablan con un servidor; ninguna inicia este. Inicia mock-server antes de que se ejecuten las pruebas, como
-imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](running.md), [Testcontainers](testcontainers.md)),
+imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](../../../guide/running.md), [Testcontainers](../../../guide/testcontainers.md)),
 y apunta el cliente a su host y puerto.
 
 Varias bibliotecas tienen también una llamada que descarga e inicia un paquete de servidor propio: `setupMockServer()` en
@@ -378,7 +378,7 @@ MockServerClient mockServer = MockServerClient.builder()
 
 | Método del builder (o método de un cliente) | Qué hace |
 | --- | --- |
-| `secure(true)` (`withSecure(true)`) | habla HTTPS con el plano de control; el servidor acepta HTTP y HTTPS en el mismo puerto ([TLS](tls.md)) |
+| `secure(true)` (`withSecure(true)`) | habla HTTPS con el plano de control; el servidor acepta HTTP y HTTPS en el mismo puerto ([TLS](../../../guide/tls.md)) |
 | `controlPlaneJWT(token)` (`withControlPlaneJWT(token)`) | envía `Authorization: Bearer <token>` en cada petición al plano de control; la forma con `Supplier<String>` se consulta de nuevo en cada petición, para un token que caduca |
 | `controlPlaneBasicAuthentication(user, password)` (`withControlPlaneBasicAuthentication(...)`) | envía en su lugar un nombre de usuario y una contraseña; el servidor los acepta solo por HTTPS, así que define también `secure(true)` |
 | `proxyConfiguration(...)` | llega al servidor a través de un proxy HTTP |
@@ -396,10 +396,10 @@ envuelve estos endpoints:
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | crea expectativas construidas como objetos `Expectation`, o reemplaza la que tenga el mismo `id` |
 | `importExpectations(json)`, `importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | carga expectativas desde JSON, una o un array, con la forma que devuelve `retrieveActiveExpectations` |
-| `importDocument(json, format)` | `PUT /mockserver/import` | importa como expectativas un documento HAR, Postman, Pact, WireMock, Mountebank o Mockoon; un `format` vacío deja que el servidor lo detecte ([Importar expectativas](importing-expectations.md)) |
+| `importDocument(json, format)` | `PUT /mockserver/import` | importa como expectativas un documento HAR, Postman, Pact, WireMock, Mountebank o Mockoon; un `format` vacío deja que el servidor lo detecte ([Importar expectativas](../../../guide/importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` y las demás formas `...ById` | `PUT /mockserver/retrieve` | limita una recuperación a lo que coincidió con una expectativa |
 | `retrieveMode()`, `setMode(mode)` | `GET` y `PUT /mockserver/mode` | lee y establece el modo de funcionamiento |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | detiene y elimina un escenario de carga ([Inyección de carga](load-injection.md)) |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | detiene y elimina un escenario de carga ([Inyección de carga](../../../guide/load-injection.md)) |
 | `replay(request)` | `PUT /mockserver/replay` | vuelve a enviar una petición grabada al servicio real al que iba dirigida y devuelve la respuesta de ese servicio |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | devuelve los contadores del servidor como JSON |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | devuelve el texto de Prometheus, cuando el servidor tiene `metricsEnabled` definido |
@@ -480,18 +480,18 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | inicia el servidor y registra el bean |
 | `mockserver.port` | `0` | el puerto del servidor; `0` toma uno libre, que devuelve `getPort()` en el bean |
-| `mockserver.initialization-json` | ninguno | un archivo de expectativas que el servidor carga al arrancar ([Inicializar expectativas](initializing-expectations.md)) |
+| `mockserver.initialization-json` | ninguno | un archivo de expectativas que el servidor carga al arrancar ([Inicializar expectativas](../../../guide/initializing-expectations.md)) |
 | `mockserver.log-level` | ninguno | el nivel de log del servidor: `WARN`, `INFO`, `DEBUG` u `OFF` |
 
 El bean se puede inyectar como `MockServerClient` o `ClientAndServer`; un bean tuyo lo reemplaza. El starter inicia el
 servidor mediante `ClientAndServer`, como la regla de JUnit 4, la extensión de JUnit 5 y el listener de pruebas de Spring:
-[Ejecutar el servidor](running.md) indica qué dependencias hacen que ese sea el binario de mock-server.
+[Ejecutar el servidor](../../../guide/running.md) indica qué dependencias hacen que ese sea el binario de mock-server.
 
 ### Artefactos que inician un servidor
 
 Los demás artefactos `org.mock-server` inician un servidor dentro de la JVM de la prueba. Con este servidor se usa la forma
 simple de cada uno, con `mockserver-netty` excluido y el lanzador de Java añadido en su lugar ([Ejecutar el
-servidor](running.md)); sus formas `-no-dependencies` llevan un servidor Java dentro del jar, que ninguna exclusión quita.
+servidor](../../../guide/running.md)); sus formas `-no-dependencies` llevan un servidor Java dentro del jar, que ninguna exclusión quita.
 
 | Artefacto | Qué te da | Con este servidor |
 | --- | --- | --- |
@@ -502,7 +502,7 @@ servidor](running.md)); sus formas `-no-dependencies` llevan un servidor Java de
 | `mockserver-spring-boot-starter` | el bean de [Spring Boot](#spring-boot) | forma simple, con el lanzador |
 | `mockserver-integration-testing` | ayudantes de aserción y clases base para pruebas de integración | cualquiera de las dos formas |
 | `mockserver-netty:9.2.0:jar-with-dependencies` | un servidor ejecutado como `java -jar` | en su lugar, el binario de mock-server ([Instalación](installation.md)) |
-| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | un servidor iniciado por una compilación de Maven, o desplegado en un contenedor de servlets | ninguno: inicia la imagen o el binario ([Ejecutar el servidor](running.md)) |
+| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | un servidor iniciado por una compilación de Maven, o desplegado en un contenedor de servlets | ninguno: inicia la imagen o el binario ([Ejecutar el servidor](../../../guide/running.md)) |
 
 ## JavaScript
 
@@ -771,7 +771,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-[Verificación](verification.md), [Borrar y restablecer](clearing-and-resetting.md) y la [Referencia de la API](api.md) cubren
+[Verificación](../../../guide/verification.md), [Borrar y restablecer](clearing-and-resetting.md) y la [Referencia de la API](api.md) cubren
 cada petición con detalle. El servidor también sirve su descripción de la API, en OpenAPI 3, en
 `GET /mockserver/openapi.yaml`:
 

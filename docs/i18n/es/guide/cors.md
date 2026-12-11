@@ -289,7 +289,7 @@ es de confianza. La regla no detiene a:
 
 Donde pueda ocurrir cualquiera de estos casos, en un portátil con Wi-Fi público o donde se ejecutan páginas no fiables
 en un navegador que llega al servidor, exige además la
-[autenticación del plano de control](../../../guide/control-plane-auth.md).
+[autenticación del plano de control](control-plane-auth.md).
 
 Un preflight a una ruta que sirve la API del servidor (cualquier cosa bajo `/mockserver/`, y una ruta antigua sin prefijo
 como `/reset` con un método que la API sirve allí) se responde bajo esta regla, nunca por una expectativa. Un preflight
@@ -318,7 +318,7 @@ servidor en marcha con `PUT /mockserver/configuration`; las dos del plano de con
 
 | Para | Lee |
 | --- | --- |
-| exigir un token, un certificado de cliente o una contraseña para la API propia del servidor | [Autenticación del plano de control](../../../guide/control-plane-auth.md) |
+| exigir un token, un certificado de cliente o una contraseña para la API propia del servidor | [Autenticación del plano de control](control-plane-auth.md) |
 | servir las simulaciones por HTTPS, como esperan la mayoría de las aplicaciones web | [HTTPS y TLS](../../../guide/tls.md) |
 | simular el flujo de inicio de sesión de una aplicación de navegador | [OAuth2](../../../guide/oauth2.md) |
 | fijar cualquier propiedad y ver cómo se lee su valor | [Configuración](configuration.md) |

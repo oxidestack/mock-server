@@ -51,7 +51,7 @@ docker run --rm -p 1080:1080 \
   quay.io/oxidestack/mock-server:9.2.1
 ```
 
-服务器只通过 HTTPS 接受 Basic 凭据，HTTPS 与 HTTP 在同一个端口上提供。以 `ci` 的身份创建一个期望；`-k` 表示接受服务器自己的证书（如何改为信任它，见 [HTTPS 和 TLS](tls.md)）：
+服务器只通过 HTTPS 接受 Basic 凭据，HTTPS 与 HTTP 在同一个端口上提供。以 `ci` 的身份创建一个期望；`-k` 表示接受服务器自己的证书（如何改为信任它，见 [HTTPS 和 TLS](../../../guide/tls.md)）：
 
 ```bash status=201
 curl -sk -o /dev/null -u 'ci:tea-for-two' -X PUT https://localhost:1080/mockserver/expectation -d '{
@@ -226,7 +226,7 @@ Unauthorized for control plane - JWT missing required claims: [scope]
 Unauthorized for control plane - JWT sub claim has value bob, must be ci
 ```
 
-只有设置了 `controlPlaneJWTAuthenticationExpectedAudience` 时才检查受众。客户端发送令牌的方式与上文的 OIDC 相同。若要用被模拟的身份提供方签发测试令牌，请见 [OAuth2](oauth2.md)。
+只有设置了 `controlPlaneJWTAuthenticationExpectedAudience` 时才检查受众。客户端发送令牌的方式与上文的 OIDC 相同。若要用被模拟的身份提供方签发测试令牌，请见 [OAuth2](../../../guide/oauth2.md)。
 
 ## 要求客户端证书
 
@@ -243,7 +243,7 @@ curl -sk --cert ci-runner.pem --key ci-runner.key -X PUT https://localhost:1080/
 ```
 
 没有证书或通过明文 HTTP 发来的请求会得到 `401` 和 `no client certificates found`；带有该 CA 未签发的证书的请求会得到
-`no client certificates can be validated by control plane CA`。如何创建 CA 和客户端证书，见 [HTTPS 和 TLS](tls.md)。服务器只检查客户端用其密钥的那张证书：
+`no client certificates can be validated by control plane CA`。如何创建 CA 和客户端证书，见 [HTTPS 和 TLS](../../../guide/tls.md)。服务器只检查客户端用其密钥的那张证书：
 
 - 它由链中的某个 CA 签发，可以是直接签发，也可以通过客户端在它之后发送的中间 CA 证书；客户端发送的其他证书只用于帮助找到这条路径，自身从不被信任；
 - 它和每张中间证书都在有效期内；
@@ -305,7 +305,7 @@ Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户�
 - 不要把端口暴露给不需要它的网络，或绑定到回环地址；
 - 在测试开始前才启动服务器，测试后就停止；
 - 把浏览器对控制面的访问限制在需要它的来源（[CORS](cors.md)）；
-- 对每个连接都要求客户端证书，包括数据面（[HTTPS 和 TLS](tls.md)）；
+- 对每个连接都要求客户端证书，包括数据面（[HTTPS 和 TLS](../../../guide/tls.md)）；
 - 设置下面的值。
 
 启动时，服务器会对 `localBoundIP`、`attemptToProxyIfNoMatchingExpectation`、`forwardProxyBlockPrivateNetworks` 以及请求解析限制中每个未设置的项发出警告，并指出未来的主版本将默认采用的值。
@@ -326,13 +326,13 @@ Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户�
 | `metricsEnabled` | `false`（默认值） | 完全没有指标端点。 |
 | `velocityDisallowClassLoading` | `true`（默认值） | Velocity 模板不能加载类。 |
 
-`JVM` 信任标准 Java 信任库的根，由本服务器自己的 TLS 库检查（[差异](../../../divergences.md)）。响应模板用 Velocity 或 Mustache 编写；JavaScript 模板不会运行，所以 `javascript*` 设置没有效果（[响应模板](response-templates.md)）。
+`JVM` 信任标准 Java 信任库的根，由本服务器自己的 TLS 库检查（[差异](../../../divergences.md)）。响应模板用 Velocity 或 Mustache 编写；JavaScript 模板不会运行，所以 `javascript*` 设置没有效果（[响应模板](../../../guide/response-templates.md)）。
 
 ### 保护指标抓取端点
 
 除非开启 `metricsEnabled`，否则 `/mockserver/metrics` 是关闭的；开启后它属于控制面，一旦开启认证，抓取器就像其他调用方一样需要凭据。认证关闭时，任何能访问该端口的人都能读取其标签：
-服务器转发到的主机（`upstream_host`，仅主机，最多 500 个不同的值，其余记为 `_other`），以及在使用 [LLM 响应模拟](llm-response-mocking.md)时，令牌和成本序列的提供方与模型。
-要保持关闭，可以不启用它，在网络层面只放行你的抓取器（防火墙规则、Kubernetes `NetworkPolicy`），或者改用 OpenTelemetry（`otelMetricsEnabled`）或 Prometheus 远程写入（`prometheusRemoteWriteEnabled`）主动推送指标，它们不需要端点（[可观测性](observability.md)）。
+服务器转发到的主机（`upstream_host`，仅主机，最多 500 个不同的值，其余记为 `_other`），以及在使用 [LLM 响应模拟](../../../guide/llm-response-mocking.md)时，令牌和成本序列的提供方与模型。
+要保持关闭，可以不启用它，在网络层面只放行你的抓取器（防火墙规则、Kubernetes `NetworkPolicy`），或者改用 OpenTelemetry（`otelMetricsEnabled`）或 Prometheus 远程写入（`prometheusRemoteWriteEnabled`）主动推送指标，它们不需要端点（[可观测性](../../../guide/observability.md)）。
 
 ```bash status=404
 curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metrics
@@ -373,7 +373,7 @@ curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metr
 
 | 目的 | 阅读 |
 | --- | --- |
-| 创建 CA 和客户端证书，并提供 HTTPS | [HTTPS 和 TLS](tls.md) |
+| 创建 CA 和客户端证书，并提供 HTTPS | [HTTPS 和 TLS](../../../guide/tls.md) |
 | 选择哪些网页可以调用控制面 | [CORS](cors.md) |
-| 模拟签发你的令牌的身份提供方 | [OAuth2](oauth2.md) |
+| 模拟签发你的令牌的身份提供方 | [OAuth2](../../../guide/oauth2.md) |
 | 用审计日志记录谁调用了控制面 | [配置](configuration.md) |

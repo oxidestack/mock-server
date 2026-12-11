@@ -62,7 +62,7 @@ Un GPT personalizado puede llamar a la API por sí mismo mediante una **acción*
    acción desde sus propios servidores, así que `localhost` no sirve: use un túnel o un servidor desplegado donde
    ChatGPT pueda llegar.
 4. Ponga **Authentication** en **None**, o en lo que exija su servidor cuando la
-   [autenticación del plano de control](../../../guide/control-plane-auth.md) esté activada.
+   [autenticación del plano de control](control-plane-auth.md) esté activada.
 5. Guarde. El GPT ya puede crear expectativas, verificar solicitudes y restablecer el servidor cuando se lo pida.
 
 > [!WARNING]

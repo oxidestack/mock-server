@@ -352,7 +352,7 @@ la expectativa: los fallos se aplican desde `outageAfterMillis` después de ella
 las respuestas son normales antes y después. Sin `outageDurationMillis` la caída no termina nunca. Una petición recibe un
 fallo solo cuando está dentro de la ventana de tiempo, de la ventana de recuento y de su sorteo de probabilidad.
 
-El tiempo es el reloj controlable del servidor ([Control del reloj](../../../guide/clock-control.md)), así que una prueba puede avanzar
+El tiempo es el reloj controlable del servidor ([Control del reloj](clock-control.md)), así que una prueba puede avanzar
 por la caída sin esperar. Congela el reloj y prepara una caída del artículo 30 que empieza un minuto después de la primera
 petición y dura dos:
 
@@ -739,7 +739,7 @@ curl -s -X PUT http://localhost:1080/mockserver/chaosExperiment -d '{
 Con `"loop": true` vuelve a empezar desde la primera etapa tras la última. Se ejecuta un experimento a la vez: iniciar
 otro detiene el que está en marcha. En Java, `startChaosExperiment(json)` envía el mismo cuerpo y devuelve la respuesta;
 lanza `IllegalArgumentException` con el mensaje del servidor ante un `400`. El caos no necesita ningún ajuste para
-activarse; la autenticación del plano de control ([Autenticación del plano de control](../../../guide/control-plane-auth.md)) es lo
+activarse; la autenticación del plano de control ([Autenticación del plano de control](control-plane-auth.md)) es lo
 único que puede rechazarlo.
 
 ```mermaid
@@ -1162,4 +1162,4 @@ La [Referencia de la API](api.md) tiene sus formas completas de petición y resp
 | ejecutar experimentos desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
 | enviar carga mientras actúan los fallos | [Inyección de carga](../../../guide/load-injection.md) |
 | redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](../../../guide/transparent-interception.md) |
-| controlar el tiempo en las pruebas | [Control del reloj](../../../guide/clock-control.md) |
+| controlar el tiempo en las pruebas | [Control del reloj](clock-control.md) |

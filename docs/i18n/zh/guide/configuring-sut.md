@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/configuring-sut.md: 0342ce7b0e1e -->
 
 要记录或验证你的代码发出的内容，它的请求必须到达 mock-server。本页说明如何把请求送过去：要么让代码把服务器当作该服务来访问，要么把服务器设为
-HTTP 客户端、JVM 或整台机器的代理。它延续[代理入门](proxy.md)中的订单服务，其发往 `localhost:8081` 上库存服务的请求应当经过 `localhost:1080` 上的服务器。
+HTTP 客户端、JVM 或整台机器的代理。它延续[代理入门](../../../guide/proxy.md)中的订单服务，其发往 `localhost:8081` 上库存服务的请求应当经过 `localhost:1080` 上的服务器。
 
 ## 选择流量如何到达
 
@@ -296,7 +296,7 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 ```
 
 内置的 CA 在每份服务器副本中都相同，其私钥是公开的：只在用于测试的机器上信任它。`mock-server run --proxy-setup` 会生成服务器自己的 CA，并打印上面这些变量，可直接粘贴使用；
-[TLS](tls.md) 涵盖所有证书设置。
+[TLS](../../../guide/tls.md) 涵盖所有证书设置。
 
 ## 检查是否生效
 
@@ -306,4 +306,4 @@ java -Djavax.net.ssl.trustStore=mock-server-truststore.p12 -Djavax.net.ssl.trust
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUESTS" -d '{ "path": "/inventory/.*" }'
 ```
 
-空列表（`[]`）表示请求没有经过服务器：客户端绕过了代理（`localhost` 例外、`NO_PROXY`），或者它访问的是另一个地址。请继续阅读[调试被代理的流量](debugging-proxied-traffic.md)。
+空列表（`[]`）表示请求没有经过服务器：客户端绕过了代理（`localhost` 例外、`NO_PROXY`），或者它访问的是另一个地址。请继续阅读[调试被代理的流量](../../../guide/debugging-proxied-traffic.md)。

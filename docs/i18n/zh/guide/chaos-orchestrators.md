@@ -85,7 +85,7 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "pay
 
 ### 启用控制面认证时
 
-当控制面要求凭据（[控制面认证](../../../guide/control-plane-auth.md)）时，`/mockserver/serviceChaos` 同样要求。发送你其他控制面调用所发送的凭据：客户端证书，或
+当控制面要求凭据（[控制面认证](control-plane-auth.md)）时，`/mockserver/serviceChaos` 同样要求。发送你其他控制面调用所发送的凭据：客户端证书，或
 `Authorization: Bearer <token>`。
 
 ## Chaos Toolkit

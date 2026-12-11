@@ -314,7 +314,7 @@ curl -s -X POST http://localhost:1080/graphql -d '{"query": "{ item(sku: \"42\")
 `outageAfterMillis` 和 `outageDurationMillis` 设定一个时间窗口，从期望的第一个匹配请求算起：故障从其后 `outageAfterMillis` 起生效，直到再过 `outageDurationMillis`，
 之前和之后的响应都是正常的。没有 `outageDurationMillis`，中断永不结束。请求只有同时处于时间窗口、计数窗口和自己的概率抽取之内，才会遇到故障。
 
-时间是服务器可控的时钟（[时钟控制](../../../guide/clock-control.md)），所以测试可以不用等待就逐步走过中断。冻结时钟，然后为商品 30 设置一个从第一个请求之后一分钟开始、持续两分钟的中断：
+时间是服务器可控的时钟（[时钟控制](clock-control.md)），所以测试可以不用等待就逐步走过中断。冻结时钟，然后为商品 30 设置一个从第一个请求之后一分钟开始、持续两分钟的中断：
 
 ```bash
 curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "freeze" }'
@@ -654,7 +654,7 @@ curl -s -X PUT http://localhost:1080/mockserver/chaosExperiment -d '{
 ```
 
 设置 `"loop": true` 后，最后一个阶段之后它会从第一个阶段重新开始。同一时间只运行一个实验：启动另一个会停止正在运行的那个。在 Java 中，`startChaosExperiment(json)` 发送相同的请求体并返回应答；
-遇到 `400` 时，它抛出带服务器消息的 `IllegalArgumentException`。混沌不需要任何设置来开启；唯一能拒绝它的是控制面认证（[控制面认证](../../../guide/control-plane-auth.md)）。
+遇到 `400` 时，它抛出带服务器消息的 `IllegalArgumentException`。混沌不需要任何设置来开启；唯一能拒绝它的是控制面认证（[控制面认证](control-plane-auth.md)）。
 
 ```mermaid
 stateDiagram-v2
@@ -1048,4 +1048,4 @@ flowchart TD
 | 从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
 | 在故障运行时发送负载 | [负载注入](../../../guide/load-injection.md) |
 | 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](../../../guide/transparent-interception.md) |
-| 在测试中控制时间 | [时钟控制](../../../guide/clock-control.md) |
+| 在测试中控制时间 | [时钟控制](clock-control.md) |
