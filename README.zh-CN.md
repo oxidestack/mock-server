@@ -10,6 +10,7 @@
 [![CI](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml?query=branch%3Amain)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/oxidestack/mock-server/badge)](https://scorecard.dev/viewer/?uri=github.com/oxidestack/mock-server)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/mock-server)](https://artifacthub.io/packages/helm/mock-server/mock-server)
 
 [MockServer](https://www.mock-server.com) 的直接替代品（drop-in），用 Rust 编写。它像 MockServer 9.2.0 镜像一样响应
 MockServer 的 REST API，并接受其命令行、环境变量和属性，因此驱动 MockServer 的客户端（Java、Node、Python、Ruby、

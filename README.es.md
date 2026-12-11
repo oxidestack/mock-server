@@ -10,6 +10,7 @@
 [![CI](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oxidestack/mock-server/actions/workflows/ci.yml?query=branch%3Amain)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/oxidestack/mock-server/badge)](https://scorecard.dev/viewer/?uri=github.com/oxidestack/mock-server)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/mock-server)](https://artifacthub.io/packages/helm/mock-server/mock-server)
 
 Un sustituto directo (drop-in) de [MockServer](https://www.mock-server.com), escrito en Rust. Responde a la API REST de
 MockServer y acepta su línea de comandos, sus variables de entorno y sus propiedades como lo hace la imagen de
