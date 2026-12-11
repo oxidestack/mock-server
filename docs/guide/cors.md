@@ -1,5 +1,9 @@
 # CORS
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/cors.md) · [中文](../i18n/zh/guide/cors.md) · [Español](../i18n/es/guide/cors.md)
+<!-- languages:end -->
+
 A web application running in a browser can call mock-server only when the server's answers carry the CORS headers
 that browser expects. This page shows how to turn them on for the responses you mock, how to narrow them to one
 origin, and which web pages may use the server's own API, which is protected separately.

@@ -1,5 +1,9 @@
 # CRUD data store
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/crud-data-store.md) · [中文](../i18n/zh/guide/crud-data-store.md) · [Español](../i18n/es/guide/crud-data-store.md)
+<!-- languages:end -->
+
 Some services your code calls are plain stores of records: it creates an order, reads it back, changes it, deletes
 it. Writing an expectation for every step of such a conversation is slow, and the expectations cannot remember what
 was created. A **CRUD resource** does it for you: one request to the control plane registers a base path, and the

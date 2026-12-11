@@ -1,5 +1,9 @@
 # Creating expectations
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/creating-expectations.md) · [中文](../i18n/zh/guide/creating-expectations.md) · [Español](../i18n/es/guide/creating-expectations.md)
+<!-- languages:end -->
+
 An expectation is one rule the server follows: when a request like this arrives, do that. This page shows how to
 create, limit, order, label and replace expectations; the pages it links to have every request matcher and every
 action in detail. Read [Getting started](getting-started.md) first if you have not yet run the server.

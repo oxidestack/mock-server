@@ -1,5 +1,9 @@
 # Dashboard privacy
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/dashboard-privacy.md) · [中文](../i18n/zh/guide/dashboard-privacy.md) · [Español](../i18n/es/guide/dashboard-privacy.md)
+<!-- languages:end -->
+
 The dashboard at `/mockserver/dashboard` has an analytics module that can send anonymous usage events to a
 PostHog-compatible capture endpoint. As shipped, it sends nothing: the binary, the image and the Helm chart set no
 analytics endpoint and no key, and the project has no analytics account. This page says what the module would send if you gave it an endpoint and key
