@@ -797,7 +797,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### promote_recordings
 
-把已记录的流量变成生效的期望：“先记录，再模拟”。机密会被掩码，默认情况下重复的交互会合并为一个可复用的期望，易变的值会被泛化。等同于 `PUT /mockserver/recordings/promote`（[记录与回放](../../../guide/record-and-replay.md)）。
+把已记录的流量变成生效的期望：“先记录，再模拟”。机密会被掩码，默认情况下重复的交互会合并为一个可复用的期望，易变的值会被泛化。等同于 `PUT /mockserver/recordings/promote`（[记录与回放](record-and-replay.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |

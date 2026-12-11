@@ -257,7 +257,7 @@ app:
     storageClass: efs-sc
 ```
 
-[Persistir expectativas](../../../guide/persisting-expectations.md) explica cómo funciona el clustering.
+[Persistir expectativas](persisting-expectations.md) explica cómo funciona el clustering.
 
 ## Una CA para todas las réplicas
 

@@ -103,7 +103,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 
 `times` admite `atLeast`, `atMost` o ambos; `{ "atMost": 0 }` comprueba que una petición nunca llegó. El matcher puede ser
 cualquier cosa por la que una expectativa case, incluidas una operación OpenAPI o el id de una expectativa:
-[Verificación](verification.md) recoge todas las formas, y cómo verificar que el servidor no recibió ninguna petición.
+[Verificación](../../../guide/verification.md) recoge todas las formas, y cómo verificar que el servidor no recibió ninguna petición.
 
 ## Comprobar que una petición llegó al servicio real
 
@@ -472,7 +472,7 @@ verificación sigue casando con los bytes y valores de cabecera reales.
   expectativas del mismo modo ([Configuración](configuration.md)).
 - Las pruebas que comparten un servidor ven las peticiones de las demás. Da a cada prueba sus propias rutas, una cabecera o un
   parámetro de consulta propios en sus matchers, o su propio servidor; evita matchers amplios como un simple `/inventory/.*`.
-  Un `clear` o un `reset` afecta a todas las pruebas del servidor. [Ejecutar pruebas en paralelo](running-tests-in-parallel.md)
+  Un `clear` o un `reset` afecta a todas las pruebas del servidor. [Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)
   explica las opciones.
 - Para ver lo que grabó el servidor mientras depuras una verificación, recupera las peticiones
   ([Grabar y reproducir](record-and-replay.md#recuperar-las-peticiones-grabadas)).

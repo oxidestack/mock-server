@@ -158,7 +158,7 @@ mock_server_callback_sdk::export_callback_classes!(classes());
 
 ## 在重启之间保留期望
 
-加载只是一个往返的一半：设置 `persistExpectations=true` 后，每当期望变化，服务器就把它们写入 `persistedExpectationsPath`。把这两个设置指向同一个文件，通过 API 创建的期望就能在重启后保留（[持久化期望](../../../guide/persisting-expectations.md)）。
+加载只是一个往返的一半：设置 `persistExpectations=true` 后，每当期望变化，服务器就把它们写入 `persistedExpectationsPath`。把这两个设置指向同一个文件，通过 API 创建的期望就能在重启后保留（[持久化期望](persisting-expectations.md)）。
 
 当该文件同时也是启动时加载的文件时，其中无法加载的期望会在第一次保存时丢失。因此在那次保存之前，服务器会把该文件复制一次，保存为它旁边的 `<file>.invalid-entries-<timestamp>.bak`，并记录一条指明该副本的 `WARN`。如果副本无法写入，服务器就不会覆盖保存该文件。
 
@@ -206,5 +206,5 @@ mock-server run -p 1080
 | --- | --- |
 | 在文件中编写期望 | [创建期望](creating-expectations.md) |
 | 从 HAR、Postman、Pact 或 WireMock 文件创建期望 | [导入期望](importing-expectations.md) |
-| 保留通过 API 创建的期望 | [持久化期望](../../../guide/persisting-expectations.md) |
+| 保留通过 API 创建的期望 | [持久化期望](persisting-expectations.md) |
 | 找出已加载的期望为何不匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |

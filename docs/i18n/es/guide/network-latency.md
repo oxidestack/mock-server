@@ -8,7 +8,7 @@
 Cuando un servicio es lento, o lo es de vez en cuando, la primera pregunta es en qué se va el tiempo: en llegar al
 servicio, en que el servicio calcule su respuesta o en la transferencia de esa respuesta. mock-server, situado en la
 ruta como proxy, cronometra cada petición que reenvía y puede señalar las lentas y contarlas en sus métricas. Esta
-página localiza las llamadas lentas del servicio de pedidos de [Primeros pasos con el proxy](../../../guide/proxy.md), cuyo servicio
+página localiza las llamadas lentas del servicio de pedidos de [Primeros pasos con el proxy](proxy.md), cuyo servicio
 de inventario a veces tarda casi un segundo en responder.
 
 <!-- example-env: MOCKSERVER_METRICS_ENABLED=true MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true -->
@@ -41,7 +41,7 @@ docker run --rm -p 1080:1080 \
   quay.io/oxidestack/mock-server:9.2.1
 ```
 
-Para reproducir un servicio lento con el sustituto de [Primeros pasos con el proxy](../../../guide/proxy.md), dale a su respuesta un
+Para reproducir un servicio lento con el sustituto de [Primeros pasos con el proxy](proxy.md), dale a su respuesta un
 retardo de 600 ms y envía una petición a través del proxy (la comprobación de ejemplos no tiene ningún servicio en el
 puerto 8081, así que no ejecuta este bloque):
 

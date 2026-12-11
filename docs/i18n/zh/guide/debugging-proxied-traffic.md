@@ -7,9 +7,9 @@
 
 记录一切的代理是了解系统在网络上究竟做了什么的最快办法：你的代码发出了哪些调用、顺序如何、带着哪些请求头和请求体，
 以及各个服务如何应答。本页说明如何读取这些流量（在仪表盘中实时查看，或通过 API 导出），以及如何用它回答常见的问题。
-它沿用[代理入门](../../../guide/proxy.md)中的订单服务，该服务对库存服务的调用经由 mock-server 转发。
+它沿用[代理入门](proxy.md)中的订单服务，该服务对库存服务的调用经由 mock-server 转发。
 
-若想把同样的流量转成期望，请见[录制与回放](../../../guide/record-and-replay.md)。
+若想把同样的流量转成期望，请见[录制与回放](record-and-replay.md)。
 
 <!-- example-setup
 curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/expectation -d '{"id": "stand-in", "httpRequest": {"path": "/stand-in/inventory/42"}, "httpResponse": {"headers": {"Content-Type": ["application/json"]}, "body": "{\"sku\": \"42\", \"inStock\": 3}"}}'
@@ -44,7 +44,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | `LOG_ENTRIES` | `REQUESTS`、`REQUEST_RESPONSES` | 服务器针对这些流量的日志条目：每条在 `httpRequest` 和 `httpResponse` 中包含带请求体的请求和响应，以及一个按方法和路径或状态码称呼它们的 `message`；转发的响应带有其 `timing`（[网络延迟](network-latency.md)） |
 | `HAR` | `REQUEST_RESPONSES` | 一个 [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) 文件，供浏览器开发者工具和 HTTP 分析工具使用 |
 | `CURL` | `REQUESTS`、`REQUEST_RESPONSES` | 每个请求一条 `curl` 命令，可手动重新发送 |
-| 代码格式（`JAVA`、`PYTHON` 等） | `RECORDED_EXPECTATIONS` | 被代理的请求及其响应，以代码形式表示的期望（[录制与回放](../../../guide/record-and-replay.md)）；与 `REQUESTS` 搭配时，`JAVA` 返回 JSON |
+| 代码格式（`JAVA`、`PYTHON` 等） | `RECORDED_EXPECTATIONS` | 被代理的请求及其响应，以代码形式表示的期望（[录制与回放](record-and-replay.md)）；与 `REQUESTS` 搭配时，`JAVA` 返回 JSON |
 
 保存一个 HAR 文件，以便在开发者工具中打开或附到缺陷报告上：
 
@@ -77,4 +77,4 @@ curl -v 'http://localhost:8081/inventory/42' -H 'Host: localhost:8081' -H 'User-
 | 为什么我的期望没有匹配？ | 把已记录的请求与期望放在一起比对；[匹配故障排查](../../../guide/troubleshooting-matching.md)逐字段展示服务器自己给出的原因。 |
 | 时间花在了哪里？ | 每个转发响应的 `timing` 和延迟指标，见[网络延迟](network-latency.md)。 |
 | 如何分享我看到的内容？ | HAR 文件或 JSON 导出就是完整的交互，可直接附到缺陷报告上。 |
-| 如何把它变成测试？ | [录制与回放](../../../guide/record-and-replay.md)把它变成期望；[验证被代理的请求](../../../guide/proxy-verification.md)对它做断言。 |
+| 如何把它变成测试？ | [录制与回放](record-and-replay.md)把它变成期望；[验证被代理的请求](proxy-verification.md)对它做断言。 |

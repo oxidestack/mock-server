@@ -30,7 +30,7 @@ de inventario cuántas unidades de un artículo hay en stock (`GET /inventory/42
 
 ## Arrancar el servidor y un servicio al que hacer proxy
 
-Arranca el servidor como en [Primeros pasos](getting-started.md):
+Arranca el servidor como en [Primeros pasos](../../../guide/getting-started.md):
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
@@ -233,7 +233,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 Después apunta el cliente a ella, por ejemplo `curl --cacert mock-server-ca.pem -x http://localhost:1080 https://...`, o
 `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` y `REQUESTS_CA_BUNDLE` para la mayoría de los entornos de ejecución. La clave privada
 de la CA incorporada es pública; para cualquier uso compartido, arranca el servidor con `run --proxy-setup` para crear una CA
-propia ([TLS](tls.md)).
+propia ([TLS](../../../guide/tls.md)).
 
 ### HTTP/2
 

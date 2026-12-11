@@ -92,11 +92,11 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 | 匹配对象 | 参见 |
 | --- | --- |
-| 方法、路径、路径参数、查询参数、头、Cookie | [请求匹配器](../../../guide/request-matchers.md) |
-| 协议、TLS、客户端地址、JWT 的声明 | [请求匹配器](../../../guide/request-matchers.md) |
+| 方法、路径、路径参数、查询参数、头、Cookie | [请求匹配器](request-matchers.md) |
+| 协议、TLS、客户端地址、JWT 的声明 | [请求匹配器](request-matchers.md) |
 | 正文：文本、JSON、XML、模式、表单、文件上传、GraphQL | [匹配请求正文](body-matchers.md) |
-| 若干匹配器之一，或 if/then/else | [请求匹配器](../../../guide/request-matchers.md) |
-| OpenAPI 规范的某个操作 | [请求匹配器](../../../guide/request-matchers.md) |
+| 若干匹配器之一，或 if/then/else | [请求匹配器](request-matchers.md) |
+| OpenAPI 规范的某个操作 | [请求匹配器](request-matchers.md) |
 
 同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](../../../guide/verification.md)中、在[检索已记录的请求](debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
 
@@ -106,14 +106,14 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 | 动作 | 字段 | 页面 |
 | --- | --- | --- |
-| 用你描述的响应作答 | `httpResponse` | [响应](../../../guide/response-actions.md) |
+| 用你描述的响应作答 | `httpResponse` | [响应](response-actions.md) |
 | 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](../../../guide/response-templates.md) |
 | 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](../../../guide/forward-actions.md) |
 | 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](../../../guide/forward-actions.md) |
 | 让你的测试代码或插件来决定 | `httpResponseObjectCallback`、`httpResponseClassCallback`，以及它们的转发形式 | [回调](callbacks.md) |
 | 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](../../../guide/error-actions.md) |
-| 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](../../../guide/response-actions.md) |
-| 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](../../../guide/response-actions.md) |
+| 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](response-actions.md) |
+| 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](response-actions.md) |
 | 依次从一组响应中作答 | `httpResponses` | [有状态场景](../../../guide/stateful-scenarios.md) |
 
 ## 限制响应的次数和时长
@@ -301,7 +301,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 需要发生固定次数然后停止的失败，用 `times` 限制（如[入门](../../../guide/getting-started.md)中那样），或用
-[在若干次失败后恢复](../../../guide/response-actions.md)的响应。跨整个服务注入的故障见[混沌测试](chaos-testing.md)。
+[在若干次失败后恢复](response-actions.md)的响应。跨整个服务注入的故障见[混沌测试](chaos-testing.md)。
 
 ## 更改期望：按 id 更新
 
@@ -511,7 +511,7 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 
 | 字段 | 内容 | 默认值 |
 | --- | --- | --- |
-| `httpRequest` | 请求匹配器（[请求匹配器](../../../guide/request-matchers.md)） | 匹配每个请求 |
+| `httpRequest` | 请求匹配器（[请求匹配器](request-matchers.md)） | 匹配每个请求 |
 | 一个动作字段 | 做什么（[选择它做什么](#选择它做什么)） | 必填 |
 | `times` | `{ "remainingTimes": n }`，或 `{ "unlimited": true }` | 不限 |
 | `timeToLive` | `{ "timeUnit": "SECONDS", "timeToLive": n }`；单位从 `NANOSECONDS` 到 `DAYS`，或 `{ "unlimited": true }` | 不限 |
@@ -537,8 +537,8 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 
 | 想要 | 阅读 |
 | --- | --- |
-| 不只按路径匹配 | [请求匹配器](../../../guide/request-matchers.md)、[匹配请求正文](body-matchers.md) |
-| 塑造响应、让它变慢或把它断开 | [响应](../../../guide/response-actions.md)、[错误与断开的连接](../../../guide/error-actions.md) |
+| 不只按路径匹配 | [请求匹配器](request-matchers.md)、[匹配请求正文](body-matchers.md) |
+| 塑造响应、让它变慢或把它断开 | [响应](response-actions.md)、[错误与断开的连接](../../../guide/error-actions.md) |
 | 把请求传给真实服务 | [转发请求](../../../guide/forward-actions.md) |
 | 找出某个请求为何没有匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |
 | 检查你的代码发送了什么 | [验证](../../../guide/verification.md) |

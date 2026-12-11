@@ -27,7 +27,7 @@ sequenceDiagram
 
 ## 启动服务器和要代理的服务
 
-按[快速入门](getting-started.md)的方式启动服务器：
+按[快速入门](../../../guide/getting-started.md)的方式启动服务器：
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
@@ -214,7 +214,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 ```
 
 然后让客户端指向它，例如 `curl --cacert mock-server-ca.pem -x http://localhost:1080 https://...`，或对大多数运行时使用
-`SSL_CERT_FILE`、`NODE_EXTRA_CA_CERTS` 和 `REQUESTS_CA_BUNDLE`。内置 CA 的私钥是公开的；对于任何共享场景，请用 `run --proxy-setup` 启动服务器以生成它自己的 CA（[TLS](tls.md)）。
+`SSL_CERT_FILE`、`NODE_EXTRA_CA_CERTS` 和 `REQUESTS_CA_BUNDLE`。内置 CA 的私钥是公开的；对于任何共享场景，请用 `run --proxy-setup` 启动服务器以生成它自己的 CA（[TLS](../../../guide/tls.md)）。
 
 ### HTTP/2
 

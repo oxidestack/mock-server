@@ -253,7 +253,7 @@ matcher)` y `retrieveRecordedExpectationsAsCode(...)`; el cliente Python
 
 Toda petición que el servidor reenvía, mediante una [acción de reenvío](../../../guide/forward-actions.md) o como proxy, se graba con
 la respuesta que obtuvo, y puede leerse de nuevo como expectativas que responden igual: una forma rápida de construir
-simulaciones de un sistema real ([Grabar y reproducir](../../../guide/record-and-replay.md)). Se devuelven en el orden en que se
+simulaciones de un sistema real ([Grabar y reproducir](record-and-replay.md)). Se devuelven en el orden en que se
 grabaron.
 
 <!-- tabs -->
@@ -455,8 +455,8 @@ fallo que el servidor no pudo clasificar: pon [`logLevel`](configuration.md) en 
 
 ## Recuperar el log grabado
 
-El servidor registra cada paso que da: expectativas creadas, peticiones [con coincidencia](../../../guide/request-matchers.md) o sin
-ella, acciones ejecutadas ([respuesta](../../../guide/response-actions.md), [reenvío](../../../guide/forward-actions.md), callback,
+El servidor registra cada paso que da: expectativas creadas, peticiones [con coincidencia](request-matchers.md) o sin
+ella, acciones ejecutadas ([respuesta](response-actions.md), [reenvío](../../../guide/forward-actions.md), callback,
 [error](../../../guide/error-actions.md)), respuestas devueltas, limpiezas y reinicios. Cuando hace de proxy, la entrada
 `FORWARDED_REQUEST` contiene tanto la petición que envió como la respuesta que obtuvo.
 

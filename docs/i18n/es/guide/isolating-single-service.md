@@ -111,7 +111,7 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-Ambas responden cualquier número de veces mientras el servidor se ejecute. Cada petición se registra por el camino, de modo que el panel de control (`/mockserver/dashboard`) muestra qué envió el navegador a qué servicio, y una prueba puede verificarlo ([Verificar peticiones por proxy](../../../guide/proxy-verification.md)). El plano de control permanece en `/mockserver/` y nunca se reenvía.
+Ambas responden cualquier número de veces mientras el servidor se ejecute. Cada petición se registra por el camino, de modo que el panel de control (`/mockserver/dashboard`) muestra qué envió el navegador a qué servicio, y una prueba puede verificarlo ([Verificar peticiones por proxy](proxy-verification.md)). El plano de control permanece en `/mockserver/` y nunca se reenvía.
 
 Arranca el servidor con su imagen o binario, como en [Primeros pasos](../../../guide/getting-started.md), antes de crear las reglas: no existe un lanzador que lo arranque desde un script de Node.js. Para enrutar más servicios, añade una regla por prefijo de ruta; para cambiar el servicio depurado, borra su regla ([Borrar y reiniciar](clearing-and-resetting.md)) y añade otra.
 
@@ -181,4 +181,4 @@ curl -s http://localhost:1080/mockserver/mode
 {"mode":"SIMULATE","proxyUnmatchedRequests":false}
 ```
 
-`proxyUnmatchedRequests` indica si las peticiones sin coincidencia pasan por el proxy: `true` en `SPY` y `CAPTURE`. `GET` informa del último modo establecido, mientras la propiedad siga concordando con él; un `PUT /mockserver/configuration` también puede cambiar la propiedad. Lo que `CAPTURE` grabó vuelve como expectativas, listas para reproducirse ([Grabar y reproducir](../../../guide/record-and-replay.md)).
+`proxyUnmatchedRequests` indica si las peticiones sin coincidencia pasan por el proxy: `true` en `SPY` y `CAPTURE`. `GET` informa del último modo establecido, mientras la propiedad siga concordando con él; un `PUT /mockserver/configuration` también puede cambiar la propiedad. Lo que `CAPTURE` grabó vuelve como expectativas, listas para reproducirse ([Grabar y reproducir](record-and-replay.md)).

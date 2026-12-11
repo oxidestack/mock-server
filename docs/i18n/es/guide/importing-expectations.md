@@ -125,7 +125,7 @@ Qué conserva una importación HAR:
 
 ### Fusionar peticiones repetidas
 
-El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](../../../guide/stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](../../../guide/record-and-replay.md).
+El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](../../../guide/stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](record-and-replay.md).
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -362,6 +362,6 @@ El enmascarado se aplica a todos los formatos, incluidas las grabaciones.
 | Para | Lee |
 | --- | --- |
 | cargar las expectativas importadas en cada arranque | [Inicializar expectativas](initializing-expectations.md), con la respuesta de `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` guardada en un archivo |
-| grabar en su lugar el tráfico de un servicio real a través del servidor | [Grabar y reproducir](../../../guide/record-and-replay.md) |
+| grabar en su lugar el tráfico de un servicio real a través del servidor | [Grabar y reproducir](record-and-replay.md) |
 | crear expectativas a partir de una especificación OpenAPI | [OpenAPI](openapi.md) |
 | migrar una suite de pruebas, no solo sus stubs | [Migrar desde MockServer](migrating.md) |

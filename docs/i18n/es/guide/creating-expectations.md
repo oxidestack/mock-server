@@ -99,11 +99,11 @@ coincide con cualquier cosa, así que `{}` coincide con todas las peticiones. Un
 
 | Para coincidir con | Ver |
 | --- | --- |
-| método, ruta, parámetros de ruta, parámetros de consulta, cabeceras, cookies | [Matchers de petición](../../../guide/request-matchers.md) |
-| el protocolo, TLS, la dirección del cliente, las claims de un JWT | [Matchers de petición](../../../guide/request-matchers.md) |
+| método, ruta, parámetros de ruta, parámetros de consulta, cabeceras, cookies | [Matchers de petición](request-matchers.md) |
+| el protocolo, TLS, la dirección del cliente, las claims de un JWT | [Matchers de petición](request-matchers.md) |
 | el cuerpo: texto, JSON, XML, un esquema, un formulario, una subida de archivo, GraphQL | [Coincidencia con el cuerpo de la petición](body-matchers.md) |
-| uno de varios matchers, o un if/then/else | [Matchers de petición](../../../guide/request-matchers.md) |
-| una operación de una especificación OpenAPI | [Matchers de petición](../../../guide/request-matchers.md) |
+| uno de varios matchers, o un if/then/else | [Matchers de petición](request-matchers.md) |
+| una operación de una especificación OpenAPI | [Matchers de petición](request-matchers.md) |
 
 El mismo JSON de matcher de petición selecciona peticiones en todos los sitios donde el servidor admite uno: en una
 expectativa, en una [verificación](../../../guide/verification.md), al [recuperar peticiones registradas](debugging.md) y al
@@ -115,14 +115,14 @@ El resto de la expectativa es su **acción**, exactamente uno de estos campos:
 
 | Acción | Campo | Página |
 | --- | --- | --- |
-| Responder con una respuesta que describes | `httpResponse` | [Respuestas](../../../guide/response-actions.md) |
+| Responder con una respuesta que describes | `httpResponse` | [Respuestas](response-actions.md) |
 | Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](../../../guide/response-templates.md) |
 | Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | Dejar que decida el código de tu prueba o un plugin | `httpResponseObjectCallback`, `httpResponseClassCallback` y sus formas de reenvío | [Callbacks](callbacks.md) |
 | Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](../../../guide/error-actions.md) |
-| Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](../../../guide/response-actions.md) |
-| Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](../../../guide/response-actions.md) |
+| Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](response-actions.md) |
+| Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](response-actions.md) |
 | Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](../../../guide/stateful-scenarios.md) |
 
 ## Limitar cuántas veces y durante cuánto tiempo responde
@@ -319,7 +319,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Un fallo que debe ocurrir un número fijo de veces y luego parar es un límite `times` (como en
 [Primeros pasos](../../../guide/getting-started.md)) o una respuesta que
-[se recupera tras algunos fallos](../../../guide/response-actions.md). Los fallos inyectados en todo un servicio están en
+[se recupera tras algunos fallos](response-actions.md). Los fallos inyectados en todo un servicio están en
 [Pruebas de caos](chaos-testing.md).
 
 ## Cambiar una expectativa: actualizarla por id
@@ -545,7 +545,7 @@ Los campos de una expectativa, como JSON:
 
 | Campo | Qué contiene | Por defecto |
 | --- | --- | --- |
-| `httpRequest` | El matcher de petición ([Matchers de petición](../../../guide/request-matchers.md)) | coincide con todas las peticiones |
+| `httpRequest` | El matcher de petición ([Matchers de petición](request-matchers.md)) | coincide con todas las peticiones |
 | un campo de acción | Qué hacer ([Elegir qué hace](#elegir-qué-hace)) | obligatorio |
 | `times` | `{ "remainingTimes": n }`, o `{ "unlimited": true }` | ilimitado |
 | `timeToLive` | `{ "timeUnit": "SECONDS", "timeToLive": n }`; unidades de `NANOSECONDS` a `DAYS`, o `{ "unlimited": true }` | ilimitado |
@@ -571,8 +571,8 @@ Los métodos de cliente que los fijan:
 
 | Para | Lee |
 | --- | --- |
-| coincidir con algo más que una ruta | [Matchers de petición](../../../guide/request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
-| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](../../../guide/response-actions.md), [Errores y conexiones cortadas](../../../guide/error-actions.md) |
+| coincidir con algo más que una ruta | [Matchers de petición](request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
+| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](response-actions.md), [Errores y conexiones cortadas](../../../guide/error-actions.md) |
 | pasar peticiones a un servicio real | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md) |
 | comprobar qué envió tu código | [Verificación](../../../guide/verification.md) |

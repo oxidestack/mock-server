@@ -125,7 +125,7 @@ HAR 导入保留的内容：
 
 ### 合并重复的请求
 
-录制的流量常常多次调用同一个端点。使用 `consolidate=true` 时，形状相同的请求合并为一个期望：`parameterize=true` 会把变化的片段（例如 `/inventory/1`、`/inventory/2`）变成路径参数（`/inventory/{id}`），对同一请求的不同响应则成为一个序列（[有状态场景](../../../guide/stateful-scenarios.md)）。这就是[记录与重放](../../../guide/record-and-replay.md)所用的合并方式。
+录制的流量常常多次调用同一个端点。使用 `consolidate=true` 时，形状相同的请求合并为一个期望：`parameterize=true` 会把变化的片段（例如 `/inventory/1`、`/inventory/2`）变成路径参数（`/inventory/{id}`），对同一请求的不同响应则成为一个序列（[有状态场景](../../../guide/stateful-scenarios.md)）。这就是[记录与重放](record-and-replay.md)所用的合并方式。
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -362,6 +362,6 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | 想要 | 阅读 |
 | --- | --- |
 | 在每次启动时加载导入的期望 | [初始化期望](initializing-expectations.md)，把 `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` 的应答保存到文件 |
-| 改为通过服务器记录真实服务的流量 | [记录与重放](../../../guide/record-and-replay.md) |
+| 改为通过服务器记录真实服务的流量 | [记录与重放](record-and-replay.md) |
 | 从 OpenAPI 规范创建期望 | [OpenAPI](openapi.md) |
 | 迁移整个测试集，而不仅是它的桩 | [从 MockServer 迁移](migrating.md) |

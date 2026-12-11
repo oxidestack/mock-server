@@ -62,7 +62,7 @@ Un archivo para el servicio de inventario, listo para cargar:
 
 ## Convierte el tráfico registrado en expectativas
 
-Con el servidor actuando de proxy hacia un servicio real ([Grabar y reproducir](../../../guide/record-and-replay.md)), *Save Recorded Expectations* recupera lo que registró y lo guarda como un archivo `*.mockserver.json`, o como código Java para pegar en una prueba. Estas son las peticiones que envía:
+Con el servidor actuando de proxy hacia un servicio real ([Grabar y reproducir](record-and-replay.md)), *Save Recorded Expectations* recupera lo que registró y lo guarda como un archivo `*.mockserver.json`, o como código Java para pegar en una prueba. Estas son las peticiones que envía:
 
 ```bash
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=json"

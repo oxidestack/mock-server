@@ -212,4 +212,4 @@ curl -i -X POST http://localhost:1080/inventory/42/reserve
 | `httpResponseClassCallback` | `{ "callbackClass": "..." }` | класс плагина обратных вызовов |
 | `httpForwardClassCallback` | `{ "callbackClass": "..." }` | класс плагина обратных вызовов |
 
-Каждое действие-обратный вызов принимает `delay`: фиксированную или [выбираемую из распределения](../../../guide/response-actions.md).
+Каждое действие-обратный вызов принимает `delay`: фиксированную или [выбираемую из распределения](response-actions.md).

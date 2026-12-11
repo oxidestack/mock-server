@@ -171,7 +171,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/pact?consumer=web-shop&provider
 
 Publique ese JSON en su Pact Broker o PactFlow, y el equipo de pedidos verifica su servicio contra él. Sin `consumer` ni
 `provider`, los nombres son `consumer` y `provider`. Las expectativas grabadas a través del proxy del servidor
-([Grabar y reproducir](../../../guide/record-and-replay.md)) son expectativas como cualquier otra, así que un contrato puede partir de
+([Grabar y reproducir](record-and-replay.md)) son expectativas como cualquier otra, así que un contrato puede partir de
 tráfico real.
 
 ### Qué incluye la exportación

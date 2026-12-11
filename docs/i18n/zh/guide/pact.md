@@ -163,7 +163,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/pact?consumer=web-shop&provider
 }
 ```
 
-把这份 JSON 发布到你的 Pact Broker 或 PactFlow，订单团队就能据此验证他们的服务。没有 `consumer` 和 `provider` 时，名称就是 `consumer` 和 `provider`。通过服务器代理录制的期望（[录制与回放](../../../guide/record-and-replay.md)）与任何其他期望无异，因此契约可以从真实流量开始。
+把这份 JSON 发布到你的 Pact Broker 或 PactFlow，订单团队就能据此验证他们的服务。没有 `consumer` 和 `provider` 时，名称就是 `consumer` 和 `provider`。通过服务器代理录制的期望（[录制与回放](record-and-replay.md)）与任何其他期望无异，因此契约可以从真实流量开始。
 
 ### 导出包含什么
 

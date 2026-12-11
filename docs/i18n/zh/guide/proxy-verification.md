@@ -98,7 +98,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 <!-- /tabs -->
 
 `times` 接受 `atLeast`、`atMost` 或两者；`{ "atMost": 0 }` 用于检查某个请求从未到达。matcher 可以是期望能够匹配的任何内容，包括 OpenAPI 操作或期望的 id：
-所有形式，以及验证服务器完全没有收到任何请求，见[验证](verification.md)。
+所有形式，以及验证服务器完全没有收到任何请求，见[验证](../../../guide/verification.md)。
 
 ## 检查请求是否到达了真实服务
 
@@ -437,5 +437,5 @@ DNS 查询和二进制消息也在日志中，所以 DNS 或二进制请求 matc
 - 日志最多保存 `maxLogEntries` 条（由可用内存推算，最多 250,000），满了就丢弃最旧的。流量很大的长时间运行，可能在测试验证之前就把某个请求挤出日志；
   请提高上限，或在测试之间重置。`maxExpectations`（默认最多 15,000）以同样方式限制期望数量（[配置](configuration.md)）。
 - 共用一个服务器的测试会看到彼此的请求。请给每个测试自己的路径、matcher 中自己的标头或查询参数，或自己的服务器；避免宽泛的 matcher，例如单独的 `/inventory/.*`。
-  `clear` 或 `reset` 会影响服务器上的所有测试。可选方案见[并行运行测试](running-tests-in-parallel.md)。
+  `clear` 或 `reset` 会影响服务器上的所有测试。可选方案见[并行运行测试](../../../guide/running-tests-in-parallel.md)。
 - 调试验证时若想查看服务器录制了什么，请获取这些请求（[录制与回放](record-and-replay.md#获取录制的请求)）。

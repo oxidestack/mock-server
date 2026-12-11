@@ -189,7 +189,7 @@ mock_server_callback_sdk::export_callback_classes!(classes());
 
 Загрузка — половина цикла: при `persistExpectations=true` сервер записывает свои ожидания в `persistedExpectationsPath`
 при каждом изменении. Направьте обе настройки на один и тот же файл, и ожидания, созданные через API, переживут
-перезапуск ([Сохранение ожиданий](../../../guide/persisting-expectations.md)).
+перезапуск ([Сохранение ожиданий](persisting-expectations.md)).
 
 Когда этот файл — тот же, что загружается при запуске, ожидание в нём, которое не удалось загрузить, было бы потеряно при
 первом сохранении. Поэтому перед этим сохранением сервер один раз копирует файл в `<file>.invalid-entries-<timestamp>.bak`
@@ -246,5 +246,5 @@ mock-server run -p 1080
 | --- | --- |
 | написать ожидания в файлах | [Создание ожиданий](creating-expectations.md) |
 | создать ожидания из файлов HAR, Postman, Pact или WireMock | [Импорт ожиданий](importing-expectations.md) |
-| сохранять ожидания, созданные через API | [Сохранение ожиданий](../../../guide/persisting-expectations.md) |
+| сохранять ожидания, созданные через API | [Сохранение ожиданий](persisting-expectations.md) |
 | выяснить, почему загруженное ожидание не срабатывает | [Диагностика сопоставления](../../../guide/troubleshooting-matching.md) |

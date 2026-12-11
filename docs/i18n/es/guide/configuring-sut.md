@@ -7,7 +7,7 @@
 
 Para grabar o verificar lo que envía tu código, sus peticiones deben llegar a mock-server. Esta página muestra cómo
 enviarlas allí: apuntando el código al servidor como si fuera el servicio, o configurando el servidor como proxy de un
-cliente HTTP, de una JVM o de una máquina entera. Continúa el servicio de pedidos de [Primeros pasos con el proxy](../../../guide/proxy.md),
+cliente HTTP, de una JVM o de una máquina entera. Continúa el servicio de pedidos de [Primeros pasos con el proxy](proxy.md),
 cuyas peticiones al servicio de inventario en `localhost:8081` deben pasar por el servidor en `localhost:1080`.
 
 ## Elige cómo llega el tráfico

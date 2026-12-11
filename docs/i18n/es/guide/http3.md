@@ -112,7 +112,7 @@ Todo lo del camino de la petición que no depende de TCP:
 - la comparación de peticiones, todas las acciones (respuestas, plantillas, reenvíos, callbacks, retardos), el registro y la verificación;
 - los [puntos de interrupción](interactive-breakpoints.md) de petición y respuesta, y los perfiles de [caos](chaos-testing.md) a nivel HTTP: latencia, respuestas de error, rampas de degradación;
 - las respuestas en stream: `sseResponse` y `llmResponse` en stream envían sus cabeceras de inmediato y cada evento como su propio marco DATA de HTTP/3, y un evento retrasado solo retiene su propio stream. Una respuesta en stream de un reenvío se retransmite fragmento a fragmento;
-- el reenvío de peticiones no comparadas cuando el servidor actúa como [proxy](../../../guide/proxy.md);
+- el reenvío de peticiones no comparadas cuando el servidor actúa como [proxy](proxy.md);
 - las llamadas [gRPC](grpc.md) unarias, con streaming del servidor y con streaming bidireccional, con `grpc-status` en los trailers;
 - [MCP](mcp-setup.md) sobre Streamable HTTP, con las mismas reglas de autenticación y CORS que sobre TCP;
 - el contexto de traza W3C: `traceparent` y `tracestate` se leen para establecer el span padre; `otelPropagateTraceContext` los copia a la respuesta y `otelGenerateTraceId` crea uno para una petición que no lo trae, como sobre TCP ([Observabilidad](observability.md)).

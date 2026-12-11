@@ -640,7 +640,7 @@ El protocolo Connect (`application/connect+proto`, usado por connectrpc) tiene u
 
 ## Reenviar llamadas a un servidor real y registrarlas
 
-Una expectativa que reenvía envía una llamada gRPC a un servidor real y devuelve su respuesta; también lo hace un servidor que actúa como [proxy](../../../guide/proxy.md) para las llamadas que ninguna expectativa compara. El servidor vuelve a enmarcar la petición, la envía por HTTP/2 y decodifica la respuesta:
+Una expectativa que reenvía envía una llamada gRPC a un servidor real y devuelve su respuesta; también lo hace un servidor que actúa como [proxy](proxy.md) para las llamadas que ninguna expectativa compara. El servidor vuelve a enmarcar la petición, la envía por HTTP/2 y decodifica la respuesta:
 
 <!-- tabs -->
 
@@ -694,7 +694,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 El ejemplo REST no lo ejecuta la comprobación de la página: sustituiría el `GetStock` simulado por un reenvío a un host que no existe.
 
-Con el descriptor cargado, cada intercambio reenviado se registra con su ruta, estado y mensajes como JSON. Recupera el registro como expectativas y cárgalas más tarde para responder sin el servidor real ([Grabar y reproducir](../../../guide/record-and-replay.md)):
+Con el descriptor cargado, cada intercambio reenviado se registra con su ruta, estado y mensajes como JSON. Recupera el registro como expectativas y cárgalas más tarde para responder sin el servidor real ([Grabar y reproducir](record-and-replay.md)):
 
 ```sh nocheck
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" \

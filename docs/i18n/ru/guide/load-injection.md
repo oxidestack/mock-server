@@ -759,7 +759,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/generateFromOpenAPI
 ### По записанному трафику
 
 `PUT /mockserver/loadScenario/generateFromRecording` создаёт сценарий из запросов, которые записал сервер, например из
-настоящего трафика, который он проксировал ([Запись и воспроизведение](../../../guide/record-and-replay.md)): запишите, затем
+настоящего трафика, который он проксировал ([Запись и воспроизведение](record-and-replay.md)): запишите, затем
 воспроизведите форму трафика как нагрузку.
 
 | `mode` | Шаги |

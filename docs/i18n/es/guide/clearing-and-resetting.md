@@ -388,7 +388,7 @@ Un reinicio, `PUT /mockserver/reset`, elimina:
   límite de frecuencia y las métricas.
 
 Deja la configuración y el [reloj](clock-control.md): un reloj congelado sigue congelado. Con las
-[expectativas persistidas](../../../guide/persisting-expectations.md) activadas, el archivo se reescribe sin ellas.
+[expectativas persistidas](persisting-expectations.md) activadas, el archivo se reescribe sin ellas.
 
 Una limpieza nunca toca nada que no sean expectativas y peticiones registradas.
 

@@ -797,7 +797,7 @@ Cambia todo el servidor entre simular y registrar. Es lo mismo que `PUT /mockser
 
 ### promote_recordings
 
-Convierte el tráfico registrado en expectativas activas: «registrar y luego simular». Los secretos se enmascaran y, por defecto, los intercambios repetidos se fusionan en una expectativa reutilizable y los valores volátiles se generalizan. Es lo mismo que `PUT /mockserver/recordings/promote` ([Registrar y reproducir](../../../guide/record-and-replay.md)).
+Convierte el tráfico registrado en expectativas activas: «registrar y luego simular». Los secretos se enmascaran y, por defecto, los intercambios repetidos se fusionan en una expectativa reutilizable y los valores volátiles se generalizan. Es lo mismo que `PUT /mockserver/recordings/promote` ([Registrar y reproducir](record-and-replay.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |

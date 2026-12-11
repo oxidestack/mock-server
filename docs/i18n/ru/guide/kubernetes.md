@@ -257,7 +257,7 @@ app:
     storageClass: efs-sc
 ```
 
-[Сохранение ожиданий](../../../guide/persisting-expectations.md) объясняет, как работает кластеризация.
+[Сохранение ожиданий](persisting-expectations.md) объясняет, как работает кластеризация.
 
 ## Один CA для всех реплик
 

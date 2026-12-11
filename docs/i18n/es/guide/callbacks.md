@@ -213,4 +213,4 @@ misma manera ([Lanzador de Java](../../../java-launcher.md)).
 | `httpResponseClassCallback` | `{ "callbackClass": "..." }` | una clase de un plugin de callbacks |
 | `httpForwardClassCallback` | `{ "callbackClass": "..." }` | una clase de un plugin de callbacks |
 
-Toda acción de callback admite un `delay`, fijo o [obtenido de una distribución](../../../guide/response-actions.md).
+Toda acción de callback admite un `delay`, fijo o [obtenido de una distribución](response-actions.md).

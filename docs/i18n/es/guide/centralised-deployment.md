@@ -298,7 +298,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 
 Todo sigue ejecutándose en un solo servidor, con el punto único de fallo de la opción 1 y sin escalado horizontal, y un
 fallo durante una escritura puede dejar el archivo sin el último cambio hasta la siguiente escritura. [Persistir
-expectativas](../../../guide/persisting-expectations.md) tiene los detalles.
+expectativas](persisting-expectations.md) tiene los detalles.
 
 ## Almacenamiento de blobs en la nube
 
@@ -319,7 +319,7 @@ Los tres almacenes están integrados en el binario, y uno está disponible cuand
 `blobStoreKeyPrefix` permite que varios despliegues compartan un bucket. Sin claves explícitas, S3 usa la cadena de
 credenciales de AWS por defecto (entorno, perfil, rol de instancia o IRSA) y GCS las Application Default Credentials.
 [Configuración del almacén de blobs en la nube](configuration.md) tiene todas las propiedades, y
-[Persistir expectativas](../../../guide/persisting-expectations.md) cómo se almacenan las expectativas persistidas y grabadas.
+[Persistir expectativas](persisting-expectations.md) cómo se almacenan las expectativas persistidas y grabadas.
 
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \

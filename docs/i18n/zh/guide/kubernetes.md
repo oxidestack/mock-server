@@ -233,7 +233,7 @@ app:
     storageClass: efs-sc
 ```
 
-[持久化期望](../../../guide/persisting-expectations.md)说明了集群如何工作。
+[持久化期望](persisting-expectations.md)说明了集群如何工作。
 
 ## 所有副本共用一个 CA
 

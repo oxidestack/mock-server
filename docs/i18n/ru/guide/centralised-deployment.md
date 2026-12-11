@@ -294,7 +294,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 
 Всё по-прежнему работает на одном сервере, с единой точкой отказа варианта 1 и без горизонтального масштабирования, а
 сбой во время записи может оставить файл без последнего изменения до следующей записи. Подробности — в разделе
-[Сохранение ожиданий](../../../guide/persisting-expectations.md).
+[Сохранение ожиданий](persisting-expectations.md).
 
 ## Облачное хранилище объектов
 
@@ -315,7 +315,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 делить корзину. Без явных ключей S3 использует цепочку учётных данных AWS по умолчанию (окружение, профиль, роль
 экземпляра или IRSA), а GCS — Application Default Credentials. Все свойства перечислены в разделе
 [Конфигурация облачного хранилища объектов](configuration.md), а как хранятся сохранённые и записанные ожидания — в
-разделе [Сохранение ожиданий](../../../guide/persisting-expectations.md).
+разделе [Сохранение ожиданий](persisting-expectations.md).
 
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \

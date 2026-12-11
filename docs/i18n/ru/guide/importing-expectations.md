@@ -141,7 +141,7 @@ curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/import?format=har"
 одним ожиданием: `parameterize=true` превращает меняющиеся сегменты, например `/inventory/1`, `/inventory/2`, в параметр
 пути (`/inventory/{id}`), а разные ответы на один запрос становятся последовательностью
 ([Сценарии с состоянием](../../../guide/stateful-scenarios.md)). Это та же консолидация, которую использует
-[Запись и воспроизведение](../../../guide/record-and-replay.md).
+[Запись и воспроизведение](record-and-replay.md).
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -441,6 +441,6 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | Чтобы | Читайте |
 | --- | --- |
 | загружать импортированные ожидания при каждом запуске | [Инициализация ожиданий](initializing-expectations.md), с ответом `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS`, сохранённым в файл |
-| вместо этого записывать трафик настоящего сервиса через сервер | [Запись и воспроизведение](../../../guide/record-and-replay.md) |
+| вместо этого записывать трафик настоящего сервиса через сервер | [Запись и воспроизведение](record-and-replay.md) |
 | создавать ожидания из спецификации OpenAPI | [OpenAPI](openapi.md) |
 | перенести набор тестов, а не только его заглушки | [Переход с MockServer](migrating.md) |

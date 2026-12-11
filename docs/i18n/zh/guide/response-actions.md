@@ -8,7 +8,7 @@
 响应动作 `httpResponse` 用你所描述的响应来回答匹配的请求：它的状态、标头、cookie 和正文，它花多长时间，以及发送过程中连接的行为。本页逐一介绍这些，
 然后介绍以特定类型服务的身份作答的动作：LLM 提供商、WebSocket 服务器、GraphQL 服务器和 REST 资源。
 
-示例模拟的是[快速入门](getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存水平。
+示例模拟的是[快速入门](../../../guide/getting-started.md)中的库存服务：`GET /inventory/42` 返回商品 42 的库存水平。
 
 ## 描述响应
 
@@ -140,7 +140,7 @@ cookie 会变成 `Set-Cookie` 标头。除非你自己设置，JSON 正文的 `C
 ### 提供文件
 
 `FILE` 正文在每次作答时读取服务器磁盘上的文件（绝对路径，或相对于服务器工作目录的路径），因此大的夹具不必放进期望，修改后的文件会立即生效。
-文件按原样发送，字节不变；如果正文上设置了模板引擎，它会先作为[响应模板](response-templates.md)渲染，路径本身也可以是模板，由请求来选择文件。
+文件按原样发送，字节不变；如果正文上设置了模板引擎，它会先作为[响应模板](../../../guide/response-templates.md)渲染，路径本身也可以是模板，由请求来选择文件。
 无法读取的文件会得到 `500` 和消息 `Error reading file for response body`。同样的正文也适用于回调的响应以及转发响应的 `responseOverride`。
 
 ```json expectation
@@ -152,7 +152,7 @@ cookie 会变成 `Set-Cookie` 标头。除非你自己设置，JSON 正文的 `C
 }
 ```
 
-服务器还保留一个内存中的文件存储（`PUT /mockserver/files/store` 及其同类接口），测试和模板可以按名称读回；`FILE` 正文读取的是磁盘，而不是这个存储（[文件存储](file-storage.md)）。
+服务器还保留一个内存中的文件存储（`PUT /mockserver/files/store` 及其同类接口），测试和模板可以按名称读回；`FILE` 正文读取的是磁盘，而不是这个存储（[文件存储](../../../guide/file-storage.md)）。
 
 ### 尾部标头
 
@@ -268,7 +268,7 @@ stdDev)`。每个带延迟的动作都接受分布：转发、错误、模板和
 
 ### 取决于请求的延迟
 
-带有 `templateType`（`VELOCITY` 或 `MUSTACHE`）和 `template` 的延迟，会像渲染[响应模板](response-templates.md)那样根据请求渲染模板，并等待相应的毫秒数。
+带有 `templateType`（`VELOCITY` 或 `MUSTACHE`）和 `template` 的延迟，会像渲染[响应模板](../../../guide/response-templates.md)那样根据请求渲染模板，并等待相应的毫秒数。
 结果为空白或不是整数，或模板失败，则回退到延迟的 `value` 和 `timeUnit`（没有时为零），因此响应永远不会丢失。下面这个对请求正文的每个字符等待 10 毫秒：
 
 ```json expectation
@@ -319,7 +319,7 @@ curl -i http://localhost:1080/inventory/42 [x3]
 ```
 
 `recoverAfter` 属于响应。会失败并恢复的被转发服务，是转发上的混沌配置（[混沌测试](chaos-testing.md)）；固定的不同回答序列是 `httpResponses`
-（[有状态场景](stateful-scenarios.md)），或者带 `times` 的多个期望（[创建期望](creating-expectations.md)）。
+（[有状态场景](../../../guide/stateful-scenarios.md)），或者带 `times` 的多个期望（[创建期望](creating-expectations.md)）。
 
 ## 调整连接行为
 
@@ -353,7 +353,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 time curl -s http://localhost:1080/inventory/slow
 ```
 
-大于正文的 `Content-Length`（`contentLengthHeaderOverride`）会让客户端一直等待永远不会到来的字节，直到连接关闭。若要发送根本不是响应的内容，或重置连接，请使用[错误动作](error-actions.md)。
+大于正文的 `Content-Length`（`contentLengthHeaderOverride`）会让客户端一直等待永远不会到来的字节，直到连接关闭。若要发送根本不是响应的内容，或重置连接，请使用[错误动作](../../../guide/error-actions.md)。
 
 ## 根据请求构建响应
 
@@ -374,7 +374,7 @@ curl -s http://localhost:1080/inventory/7
 stock for /inventory/7
 ```
 
-[响应模板](response-templates.md)介绍了模板语言、它们读取的请求模型以及提供的辅助函数。模板的响应遵守与字面响应相同的规则；失败的模板，或渲染出 `100` 到 `999` 之外状态码的模板，
+[响应模板](../../../guide/response-templates.md)介绍了模板语言、它们读取的请求模型以及提供的辅助函数。模板的响应遵守与字面响应相同的规则；失败的模板，或渲染出 `100` 到 `999` 之外状态码的模板，
 以 `500` 和原因作答（`templateFailureAsServerError`，默认 `true`；设为 `false` 时，请求得到 `404`，就像没有任何匹配一样）。`JAVASCRIPT` 模板需要 JavaScript 引擎，而此服务器没有：
 这种期望所匹配的每个请求都会得到 `500`，`JAVASCRIPT response template failed: JavaScript response templates require the GraalJS engine, which is not on the
 classpath. …`。
@@ -537,5 +537,5 @@ curl -i http://localhost:1080/api/items/2
 | `connectionOptions` | [连接的行为](#调整连接行为) | 无 |
 | `recoverAfter` | `failTimes`、`failResponse`、`idempotencyHeader` | 无 |
 
-本页的其他动作：`httpResponseTemplate`（[响应模板](response-templates.md)）、`httpLlmResponse`（[LLM 响应模拟](llm-response-mocking.md)）、`httpWebSocketResponse`
+本页的其他动作：`httpResponseTemplate`（[响应模板](../../../guide/response-templates.md)）、`httpLlmResponse`（[LLM 响应模拟](llm-response-mocking.md)）、`httpWebSocketResponse`
 （`messages`、`matchers`、`subprotocol`、`graphqlSubscriptionFilter`、`closeConnection`），以及位于 `PUT /mockserver/crud` 的 CRUD 资源。

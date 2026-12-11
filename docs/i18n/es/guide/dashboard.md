@@ -218,7 +218,7 @@ método y el nombre donde va la ruta. Abre una fila para **¿Por qué no coincid
 ### Peticiones reenviadas
 
 Cada petición que el servidor reenvió, tal como se envió, con la respuesta que dio el servicio real: el lugar donde
-mirar cuando el servidor está delante de un servicio real ([Primeros pasos con el proxy](../../../guide/proxy.md)). Sus filas tienen
+mirar cuando el servidor está delante de un servicio real ([Primeros pasos con el proxy](proxy.md)). Sus filas tienen
 los mismos botones, menos los dos de las peticiones sin coincidencia.
 
 ## Averiguar por qué una petición no coincidió
@@ -893,7 +893,7 @@ coincidir hasta que se suben de nuevo los descriptores. Un enlace abre una pesta
 Los nodos que comparten el estado de este servidor: **Este nodo**, el **Coordinador** y una tabla de los miembros con su
 rol, con el local marcado. Un servidor solo dice **Servidor único**, y nombra el ajuste que comparte expectativas y logs
 con otros nodos; con un backend de estado compartido, se muestran todos los miembros ([Persistir
-expectativas](../../../guide/persisting-expectations.md)). La vista se actualiza cada cinco segundos.
+expectativas](persisting-expectations.md)). La vista se actualiza cada cinco segundos.
 
 ## Adónde ir después
 
@@ -901,6 +901,6 @@ expectativas](../../../guide/persisting-expectations.md)). La vista se actualiza
 | --- | --- |
 | hacer desde el código de pruebas lo que el panel hace a mano | [Crear expectativas](creating-expectations.md), [Verificación](../../../guide/verification.md) |
 | entender una petición que no coincidió | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
-| poner el servidor delante de un servicio real y observar el tráfico | [Primeros pasos con el proxy](../../../guide/proxy.md), [Grabar y reproducir](../../../guide/record-and-replay.md) |
+| poner el servidor delante de un servicio real y observar el tráfico | [Primeros pasos con el proxy](proxy.md), [Grabar y reproducir](record-and-replay.md) |
 | limitar el panel a usuarios autorizados | [Autorización del plano de control](control-plane-auth.md) |
 | elegir qué envía el panel sobre su propio uso | [Privacidad del panel](dashboard-privacy.md) |

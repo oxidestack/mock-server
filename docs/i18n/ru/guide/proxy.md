@@ -30,7 +30,7 @@ sequenceDiagram
 
 ## Запуск сервера и сервиса для проксирования
 
-Запустите сервер, как в [Начале работы](getting-started.md):
+Запустите сервер, как в [Начале работы](../../../guide/getting-started.md):
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
@@ -234,7 +234,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 
 Затем укажите его клиенту, например `curl --cacert mock-server-ca.pem -x http://localhost:1080 https://...` или
 `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` и `REQUESTS_CA_BUNDLE` для большинства сред выполнения. Закрытый ключ встроенного CA
-общеизвестен; для всего общего запустите сервер с `run --proxy-setup`, чтобы создать собственный CA ([TLS](tls.md)).
+общеизвестен; для всего общего запустите сервер с `run --proxy-setup`, чтобы создать собственный CA ([TLS](../../../guide/tls.md)).
 
 ### HTTP/2
 

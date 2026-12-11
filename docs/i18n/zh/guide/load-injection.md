@@ -715,7 +715,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/generateFromOpenAPI
 
 ### 由录制的流量生成
 
-`PUT /mockserver/loadScenario/generateFromRecording` 根据服务器已录制的请求生成场景，例如它代理的真实流量（[录制与回放](../../../guide/record-and-replay.md)）：
+`PUT /mockserver/loadScenario/generateFromRecording` 根据服务器已录制的请求生成场景，例如它代理的真实流量（[录制与回放](record-and-replay.md)）：
 先录制，再把流量的形态作为负载回放。
 
 | `mode` | 步骤 |

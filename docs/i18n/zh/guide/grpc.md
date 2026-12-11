@@ -654,7 +654,7 @@ Connect 协议（`application/connect+proto`，connectrpc 使用）是另一种�
 
 ## 把调用转发到真实服务器并记录
 
-带转发的期望会把 gRPC 调用发给真实服务器，并返回其响应；作为[代理](../../../guide/proxy.md)运行的服务器对没有期望匹配的调用也是如此。服务器重新为请求分帧，通过 HTTP/2 发送，并解码响应：
+带转发的期望会把 gRPC 调用发给真实服务器，并返回其响应；作为[代理](proxy.md)运行的服务器对没有期望匹配的调用也是如此。服务器重新为请求分帧，通过 HTTP/2 发送，并解码响应：
 
 <!-- tabs -->
 
@@ -708,7 +708,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 REST 示例不会被本页的检查运行：它会把已模拟的 `GetStock` 替换为转发到一个不存在的主机。
 
-加载了描述符后，每次转发的交互都会连同其路径、状态和消息以 JSON 形式记录下来。把记录检索为期望，之后加载它们，即可在没有真实服务器的情况下作答（[记录与重放](../../../guide/record-and-replay.md)）：
+加载了描述符后，每次转发的交互都会连同其路径、状态和消息以 JSON 形式记录下来。把记录检索为期望，之后加载它们，即可在没有真实服务器的情况下作答（[记录与重放](record-and-replay.md)）：
 
 ```sh nocheck
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" \

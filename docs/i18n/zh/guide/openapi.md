@@ -256,7 +256,7 @@ jq -n --rawfile spec orders.yaml \
   | curl -i -X PUT http://localhost:1080/mockserver/verify --data-binary @-
 ```
 
-没有 `operationId` 时，匹配器接受任何操作的请求。[创建期望](../../../guide/request-matchers.md)中给出了各客户端里的匹配器，[验证](../../../guide/verification.md)介绍验证。
+没有 `operationId` 时，匹配器接受任何操作的请求。[创建期望](request-matchers.md)中给出了各客户端里的匹配器，[验证](../../../guide/verification.md)介绍验证。
 
 ## 根据规范测试运行中的服务
 
@@ -411,7 +411,7 @@ curl -i -X POST http://localhost:1080/soap/stock -H 'Content-Type: text/xml' \
 
 | 想要 | 阅读 |
 | --- | --- |
-| 在所有客户端中按操作匹配请求 | [创建期望](../../../guide/request-matchers.md) |
+| 在所有客户端中按操作匹配请求 | [创建期望](request-matchers.md) |
 | 验证你的代码发送的请求 | [验证](../../../guide/verification.md) |
 | 对照规范校验被代理的流量 | [契约测试](contract-testing.md) |
 | 从 HAR、Postman 或 Pact 文件创建期望 | [导入期望](importing-expectations.md) |

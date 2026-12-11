@@ -261,7 +261,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
-一切仍然运行在一个服务器上，有方案 1 的单点故障，也无法横向扩展；写入过程中发生崩溃，可能使文件缺少最近的更改，直到下一次写入。详情见[持久化期望](../../../guide/persisting-expectations.md)。
+一切仍然运行在一个服务器上，有方案 1 的单点故障，也无法横向扩展；写入过程中发生崩溃，可能使文件缺少最近的更改，直到下一次写入。详情见[持久化期望](persisting-expectations.md)。
 
 ## 云 blob 存储
 
@@ -276,7 +276,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 
 这三种存储都内置于二进制文件中，只要 [`blobStoreModules`](configuration.md) 列出其中一种，它就可用；否则云端 `blobStoreType` 会使启动中止。`blobStoreKeyPrefix` 让多个部署可以共用一个存储桶。
 没有显式密钥时，S3 使用默认的 AWS 凭证链（环境、配置文件、实例角色或 IRSA 角色），GCS 使用应用默认凭据。全部属性见[云 blob 存储配置](configuration.md)，
-持久化和录制的期望如何存放见[持久化期望](../../../guide/persisting-expectations.md)。
+持久化和录制的期望如何存放见[持久化期望](persisting-expectations.md)。
 
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \

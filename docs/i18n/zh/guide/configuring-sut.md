@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/configuring-sut.md: 0342ce7b0e1e -->
 
 要记录或验证你的代码发出的内容，它的请求必须到达 mock-server。本页说明如何把请求送过去：要么让代码把服务器当作该服务来访问，要么把服务器设为
-HTTP 客户端、JVM 或整台机器的代理。它延续[代理入门](../../../guide/proxy.md)中的订单服务，其发往 `localhost:8081` 上库存服务的请求应当经过 `localhost:1080` 上的服务器。
+HTTP 客户端、JVM 或整台机器的代理。它延续[代理入门](proxy.md)中的订单服务，其发往 `localhost:8081` 上库存服务的请求应当经过 `localhost:1080` 上的服务器。
 
 ## 选择流量如何到达
 

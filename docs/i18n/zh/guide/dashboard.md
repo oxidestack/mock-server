@@ -189,7 +189,7 @@ curl -i http://localhost:1080/inventory/7
 ### 被代理的请求
 
 服务器转发的每个请求，按它被送出时的样子显示，并附上真实服务给出的响应：服务器位于真实服务之前时该看的地方
-（[代理入门](../../../guide/proxy.md)）。它的行有同样的按钮，只是没有用于未匹配请求的那两个。
+（[代理入门](proxy.md)）。它的行有同样的按钮，只是没有用于未匹配请求的那两个。
 
 ## 查明请求为何没有匹配
 
@@ -718,7 +718,7 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 ### 集群
 
 共享此服务器状态的节点：**本节点**、**协调者**，以及成员表，带其角色，本地的那个被标出。单独运行的服务器会显示 **单机服务器**，
-并指出与其他节点共享期望和日志的设置；使用共享状态后端时，会显示每个成员（[持久化期望](../../../guide/persisting-expectations.md)）。该视图每五秒刷新一次。
+并指出与其他节点共享期望和日志的设置；使用共享状态后端时，会显示每个成员（[持久化期望](persisting-expectations.md)）。该视图每五秒刷新一次。
 
 ## 接下来去哪里
 
@@ -726,6 +726,6 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 | --- | --- |
 | 在测试代码中完成仪表盘手动做的事 | [创建期望](creating-expectations.md)、[验证](../../../guide/verification.md) |
 | 理解一个没有匹配的请求 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
-| 把服务器放在真实服务之前并观察流量 | [代理入门](../../../guide/proxy.md)、[录制与回放](../../../guide/record-and-replay.md) |
+| 把服务器放在真实服务之前并观察流量 | [代理入门](proxy.md)、[录制与回放](record-and-replay.md) |
 | 让仪表盘只对已授权的用户开放 | [控制面授权](control-plane-auth.md) |
 | 选择仪表盘就自身使用情况发送什么 | [仪表盘隐私](dashboard-privacy.md) |

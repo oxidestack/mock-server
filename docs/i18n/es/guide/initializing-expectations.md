@@ -158,7 +158,7 @@ No hay un plugin de Maven para arrancar este servidor y, por tanto, tampoco una 
 
 ## Conservar las expectativas entre reinicios
 
-Cargar es la mitad de un viaje de ida y vuelta: con `persistExpectations=true`, el servidor escribe sus expectativas en `persistedExpectationsPath` cada vez que cambian. Apunta ambos ajustes al mismo archivo y las expectativas creadas mediante la API sobreviven a un reinicio ([Persistir expectativas](../../../guide/persisting-expectations.md)).
+Cargar es la mitad de un viaje de ida y vuelta: con `persistExpectations=true`, el servidor escribe sus expectativas en `persistedExpectationsPath` cada vez que cambian. Apunta ambos ajustes al mismo archivo y las expectativas creadas mediante la API sobreviven a un reinicio ([Persistir expectativas](persisting-expectations.md)).
 
 Cuando ese archivo es también el que se carga al arrancar, una expectativa suya que no se pudo cargar se perdería en el primer guardado. Por eso, antes de ese guardado el servidor copia el archivo, una sola vez, a `<file>.invalid-entries-<timestamp>.bak` a su lado, y registra un `WARN` que nombra la copia. Si no se puede escribir la copia, el servidor no guarda sobre el archivo.
 
@@ -206,5 +206,5 @@ Cada una se establece como propiedad del sistema (`-Dmockserver.initializationJs
 | --- | --- |
 | escribir las expectativas en los archivos | [Crear expectativas](creating-expectations.md) |
 | crear expectativas a partir de archivos HAR, Postman, Pact o WireMock | [Importar expectativas](importing-expectations.md) |
-| conservar las expectativas hechas mediante la API | [Persistir expectativas](../../../guide/persisting-expectations.md) |
+| conservar las expectativas hechas mediante la API | [Persistir expectativas](persisting-expectations.md) |
 | averiguar por qué una expectativa cargada no coincide | [Solucionar problemas de comparación](../../../guide/troubleshooting-matching.md) |

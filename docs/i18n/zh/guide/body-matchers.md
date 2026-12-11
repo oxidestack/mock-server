@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/body-matchers.md: 33632491d9ff -->
 
 请求匹配器的 `body` 用来检验请求携带的内容：文本、JSON、XML、表单、文件上传、二进制数据或 GraphQL 查询。本页依次介绍每种请求体匹配器，然后说明服务器在匹配之前如何读取请求体。
-匹配器的其他字段见[请求匹配器](../../../guide/request-matchers.md)。
+匹配器的其他字段见[请求匹配器](request-matchers.md)。
 
 示例模拟一个订单服务：被测代码用 `POST /orders` 和 JSON 请求体 `{"sku": "42", "qty": 2}` 为商品 42 下单。
 
@@ -214,7 +214,7 @@ curl -i -X POST http://localhost:1080/orders -H 'Content-Type: application/json'
 ## 比较请求体中的日期
 
 带有 `dateTime` 字段的 `JSON_PATH` 或 `XPATH` 匹配器，把表达式选中的内容当作日期时间来比较，支持 `before`、`after` 和 `equalToDateTime` 比较以及
-[日期时间值](../../../guide/request-matchers.md)的可选字段。下面这个匹配 `deliverBy` 在未来的订单：
+[日期时间值](request-matchers.md)的可选字段。下面这个匹配 `deliverBy` 在未来的订单：
 
 ```json expectation
 {
@@ -328,7 +328,7 @@ Java 客户端可以从类路径资源读取模式（`xmlSchemaFromResource(...)
 
 ## 匹配表单或文件上传
 
-`PARAMETERS` 匹配器把 `application/x-www-form-urlencoded` 请求体读作字段，匹配方式与[查询参数](../../../guide/request-matchers.md)相同：允许出现它没有列出的字段，值的形式也相同。
+`PARAMETERS` 匹配器把 `application/x-www-form-urlencoded` 请求体读作字段，匹配方式与[查询参数](request-matchers.md)相同：允许出现它没有列出的字段，值的形式也相同。
 
 ```json expectation
 {
@@ -410,9 +410,9 @@ curl -i -X POST http://localhost:1080/inventory/42/photo -F 'caption=front view'
 | `variablesSchema` | 请求的 `variables` 必须满足的 JSON Schema |
 | `selectionSetMatchType` | `NORMALISED_STRING`（默认）：整个查询，经过规范化。`AST_EXACT`：操作类型、名称和顶层字段集合相同，不论它们的参数和子字段如何。`AST_SUBSET`：匹配器的顶层字段包含在请求的顶层字段之中 |
 | `fields` | `AST_` 模式使用的顶层字段名；缺省时从 `query` 读取 |
-| `schema` | GraphQL 模式（SDL 或内省结果）：服务器据此构建响应（[响应](../../../guide/response-actions.md)） |
+| `schema` | GraphQL 模式（SDL 或内省结果）：服务器据此构建响应（[响应](response-actions.md)） |
 
-基于 WebSocket 的订阅见[响应](../../../guide/response-actions.md)；[GraphQL](../../../guide/graphql.md) 整体介绍 GraphQL 模拟。
+基于 WebSocket 的订阅见[响应](response-actions.md)；[GraphQL](../../../guide/graphql.md) 整体介绍 GraphQL 模拟。
 
 ## 组合与取反请求体匹配器
 
@@ -446,7 +446,7 @@ curl -i -X POST http://localhost:1080/inventory/42/photo -F 'caption=front view'
 }
 ```
 
-若要在几种请求体中任意一种符合时匹配请求，请用 [`anyOf`](../../../guide/request-matchers.md) 组合整个请求匹配器。
+若要在几种请求体中任意一种符合时匹配请求，请用 [`anyOf`](request-matchers.md) 组合整个请求匹配器。
 
 ## 服务器如何读取请求体
 

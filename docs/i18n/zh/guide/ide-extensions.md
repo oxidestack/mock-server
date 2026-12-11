@@ -62,7 +62,7 @@ flowchart LR
 
 ## 把记录的流量变成期望
 
-当服务器代理一个真实服务时（[记录与重放](../../../guide/record-and-replay.md)），*Save Recorded Expectations* 会取回它记录的内容，保存为 `*.mockserver.json` 文件，或保存为可粘贴到测试中的 Java 代码。它发送的请求如下：
+当服务器代理一个真实服务时（[记录与重放](record-and-replay.md)），*Save Recorded Expectations* 会取回它记录的内容，保存为 `*.mockserver.json` 文件，或保存为可粘贴到测试中的 Java 代码。它发送的请求如下：
 
 ```bash
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=json"

@@ -197,4 +197,4 @@ JSON。[回调插件](../../../callback-plugins.md)说明了如何编写和构�
 | `httpResponseClassCallback` | `{ "callbackClass": "..." }` | 回调插件的类 |
 | `httpForwardClassCallback` | `{ "callbackClass": "..." }` | 回调插件的类 |
 
-每个回调动作都接受 `delay`，可以是固定值，也可以是[按分布抽取](../../../guide/response-actions.md)。
+每个回调动作都接受 `delay`，可以是固定值，也可以是[按分布抽取](response-actions.md)。

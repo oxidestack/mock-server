@@ -764,7 +764,7 @@ responde `400`.
 ### A partir del tráfico grabado
 
 `PUT /mockserver/loadScenario/generateFromRecording` crea un escenario a partir de las peticiones que el servidor ha
-grabado, como el tráfico real que proxificó ([Grabar y reproducir](../../../guide/record-and-replay.md)): graba y luego reproduce la
+grabado, como el tráfico real que proxificó ([Grabar y reproducir](record-and-replay.md)): graba y luego reproduce la
 forma del tráfico como carga.
 
 | `mode` | Pasos |
