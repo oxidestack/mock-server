@@ -76,6 +76,7 @@ release's at the root and every release's under its version; the same pages, as 
 - [API reference](docs/guide/api.md) — the control plane, health, metrics, the dashboard and the other protocols
 - [Operations](docs/guide/operations.md) — the container, health checks, memory, logging, metrics, TLS, plugins
 - [Troubleshooting](docs/guide/troubleshooting.md) — symptoms, what each means and what to do
+- [Client compatibility](docs/guide/client-compatibility.md) — which clients and versions work, measured, and how to reset between tests
 - [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) — requests a second and memory against
   MockServer's image, from the committed results of `bench/run.sh`
 - [Changelog](CHANGELOG.md) — what each release changed

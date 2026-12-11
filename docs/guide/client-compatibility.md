@@ -1,5 +1,9 @@
 # Client compatibility
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/client-compatibility.md) · [中文](../i18n/zh/guide/client-compatibility.md) · [Español](../i18n/es/guide/client-compatibility.md)
+<!-- languages:end -->
+
 mock-server answers the REST API that MockServer's client libraries speak, so a suite keeps its client when it
 moves. This page says which clients and versions this project's CI runs against this server, how the API itself is
 held to MockServer's, and how to wire a client into each language's test framework so that every test starts with a
@@ -20,10 +24,48 @@ The API under the clients is held to MockServer's directly: every build replays 
 MockServer's 9.2.0 image, pinned by digest, and compares this server's answers with the recorded ones. A client in
 any language that sends those requests gets those answers.
 
-Not run against this server, and so untested: the Node, Python, Ruby, Go, .NET, Rust and PHP clients, their
-Testcontainers modules, and every client version other than 9.2.0. They send the same REST API, and nothing known
-keeps them from working; [`docs/divergences.md`](../divergences.md) lists every known difference in the server's
-answers, whichever client sends the request.
+### The client versions
+
+A second set of runs takes each client library and each Testcontainers module, at several versions, through one
+small scenario: reset the server, create an expectation, send a matching request with the language's own HTTP
+client, verify it, clear it, reset. The scenario runs against this project's image and, as a control, against
+MockServer 9.2.0's image, each on a fresh container, on a GitHub-hosted amd64 runner
+([`tools/clients/`](../../tools/clients/README.md); the workflow is `.github/workflows/clients.yml`, started by hand
+and weekly). Each cell reads `this image / MockServer's image`; `pass` means the scenario completed, `fail` that it
+did not, and a dash that the client has no release of that line.
+
+| Client | 5.x | 9.1.0 | 9.2.0 | 9.4.1 |
+| --- | --- | --- | --- | --- |
+| Java client, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | pass / pass | fail / fail |
+| `mockserver-testcontainers` | — | fail / fail | pass / pass | fail / fail |
+| Testcontainers 1.x module, `org.testcontainers:mockserver` 1.21.4 | — | — | pass / pass | — |
+| Testcontainers 2.x module, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | pass / pass | — |
+| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass |
+| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass |
+
+The two Testcontainers modules of Testcontainers itself start the container and are driven here by the 9.2.0 Java
+client. Measured on 2026-12-10 and 2026-12-11 by runs of the `Clients` workflow: 48647189623 for every cell, then,
+after the scenarios' own faults were fixed, 48695533906 (Ruby 5.3.0), 48695912641 (the Testcontainers 1.x and 2.x
+modules) and 48703850227 (`mockserver-testcontainers` 9.2.0).
+
+Every cell where MockServer's image passes, this image passes. Every `fail` is a `fail` of the control too, so none
+is a difference between the two servers:
+
+- **The Java client checks the server's version.** Client 5.15.0, 9.1.0 and 9.4.1, and the
+  `mockserver-testcontainers` module of the same versions, refuse a server of another major and minor version with
+  `Client version "…" major and minor versions do not match server version "9.2.0"`. MockServer 9.2.0's own image
+  answers the same, and so does this one: it reports 9.2.0, as the image it replaces does. A suite that pins another
+  client version, such as 5.15.0, needs the matching 9.2.0 client, or a server image of its own line.
+
+The other clients send the same REST API and do not check the version; [`docs/divergences.md`](../divergences.md)
+lists every known difference in the server's answers, whichever client sends the request. A cell proves that the
+scenario's calls (reset, expectation, request, verify, clear) work, not every call the client has; the checks in the first table
+and the recorded scenarios cover the API wider.
 
 ```mermaid
 flowchart TD
@@ -39,7 +81,8 @@ flowchart TD
 
 ## Versions
 
-A client of version 9.2.0 matches the server: the release this server's version names. The Java test integrations
+A client of version 9.2.0 matches the server: the release this server's version names. The Java client refuses any other
+major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
 ([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).
 

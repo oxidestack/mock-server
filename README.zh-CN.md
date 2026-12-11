@@ -72,6 +72,7 @@ curl -i localhost:1080/hello                              # 200, world
 - [API 参考](docs/i18n/zh/guide/api.md)——控制面、健康检查、指标、仪表盘和其他协议
 - [运维](docs/i18n/zh/guide/operations.md)——容器、健康检查、内存、日志、指标、TLS、插件
 - [故障排除](docs/i18n/zh/guide/troubleshooting.md)——各种症状、其含义以及应对方法
+- [客户端兼容性](docs/i18n/zh/guide/client-compatibility.md)——哪些客户端和版本可用（实测），以及如何在测试之间重置
 - [基准测试](https://oxidestack.github.io/mock-server/benchmarks/)——与 MockServer 镜像对比的每秒请求数和内存，
   数据来自已提交的 `bench/run.sh` 结果（英文）
 - [Changelog](CHANGELOG.md)——每个版本的变更

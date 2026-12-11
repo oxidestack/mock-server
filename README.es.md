@@ -84,6 +84,7 @@ versión en la raíz y cada versión bajo su número; las mismas páginas, tal c
 - [Operación](docs/i18n/es/guide/operations.md) — el contenedor, las comprobaciones de salud, la memoria, los
   registros, las métricas, TLS, los plugins
 - [Solución de problemas](docs/i18n/es/guide/troubleshooting.md) — síntomas, qué significa cada uno y qué hacer
+- [Compatibilidad con clientes](docs/i18n/es/guide/client-compatibility.md) — qué clientes y versiones funcionan, medido, y cómo reiniciar entre pruebas
 - [Pruebas de rendimiento](https://oxidestack.github.io/mock-server/benchmarks/) — peticiones por segundo y memoria
   frente a la imagen de MockServer, a partir de los resultados confirmados de `bench/run.sh` (en inglés)
 - [Changelog](CHANGELOG.md) — qué cambió cada versión
