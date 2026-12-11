@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/stateful-scenarios.md) · [Русский](../../ru/guide/stateful-scenarios.md) · [中文](../../zh/guide/stateful-scenarios.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/stateful-scenarios.md: cc61d7b39eae -->
+<!-- translation of docs/guide/stateful-scenarios.md: 24f82973faa3 -->
 
 Algunos servicios responden de forma distinta a la misma petición con el paso del tiempo: un pedido está pendiente hasta
 que se paga, un proveedor de pagos falla dos veces y luego funciona, un trabajo termina unos segundos después de empezar.

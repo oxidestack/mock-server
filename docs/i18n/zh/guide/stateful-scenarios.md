@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/stateful-scenarios.md) · [Русский](../../ru/guide/stateful-scenarios.md) · **中文** · [Español](../../es/guide/stateful-scenarios.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/stateful-scenarios.md: cc61d7b39eae -->
+<!-- translation of docs/guide/stateful-scenarios.md: 24f82973faa3 -->
 
 有些服务对同一个请求的应答会随时间变化：订单在付款之前处于待处理状态，支付提供商先失败两次然后成功，作业在启动几秒后完成。本页展示如何让
 mock-server 做到同样的事，以便测试轮询、重试或遵循多步流程的代码。

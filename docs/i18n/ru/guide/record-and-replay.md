@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/record-and-replay.md) · **Русский** · [中文](../../zh/guide/record-and-replay.md) · [Español](../../es/guide/record-and-replay.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/record-and-replay.md: 6b2f731bf8df -->
+<!-- translation of docs/guide/record-and-replay.md: 5f6446a93fcb -->
 
 Запишите один раз, что отвечает настоящий сервис, а затем пусть mock-server отвечает на те же запросы по записи, при
 выключенном сервисе. Воспроизведённая запись быстра, работает офлайн и даёт одни и те же ответы при каждом прогоне, что бы ни

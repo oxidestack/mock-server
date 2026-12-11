@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/stateful-scenarios.md) · **Русский** · [中文](../../zh/guide/stateful-scenarios.md) · [Español](../../es/guide/stateful-scenarios.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/stateful-scenarios.md: cc61d7b39eae -->
+<!-- translation of docs/guide/stateful-scenarios.md: 24f82973faa3 -->
 
 Некоторые сервисы отвечают на один и тот же запрос по-разному с течением времени: заказ в ожидании, пока его не
 оплатят; платёжный провайдер дважды отказывает, а потом срабатывает; задача завершается через несколько секунд после

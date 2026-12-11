@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · **中文** · [Español](../../es/guide/grpc.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: 680305cf7fe1 -->
+<!-- translation of docs/guide/grpc.md: a0bee03d2b67 -->
 
 mock-server 在它通常的端口上响应 gRPC 调用，依据用 JSON 编写的期望（expectation）。把你的服务的 proto 描述符交给它，它就会把每次调用的
 protobuf 消息转换成 JSON，像匹配任何 HTTP 请求一样匹配它，并把你作为响应给出的 JSON 重新编码为 protobuf。一元调用、服务端流、客户端流和双向流都能工作，

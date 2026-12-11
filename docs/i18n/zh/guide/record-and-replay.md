@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/record-and-replay.md) · [Русский](../../ru/guide/record-and-replay.md) · **中文** · [Español](../../es/guide/record-and-replay.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/record-and-replay.md: 6b2f731bf8df -->
+<!-- translation of docs/guide/record-and-replay.md: 5f6446a93fcb -->
 
 只需录制一次真实服务的回答，之后在服务关闭的情况下，让 mock-server 根据录制内容回答相同的请求。回放录制内容速度快、可离线工作，
 并且无论服务或其数据发生什么变化，每次运行都给出相同的回答。由于录制内容是一组普通的期望，以 JSON 或你的客户端代码的形式存在，

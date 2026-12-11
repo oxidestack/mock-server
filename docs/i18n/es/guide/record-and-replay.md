@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/record-and-replay.md) · [Русский](../../ru/guide/record-and-replay.md) · [中文](../../zh/guide/record-and-replay.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/record-and-replay.md: 6b2f731bf8df -->
+<!-- translation of docs/guide/record-and-replay.md: 5f6446a93fcb -->
 
 Graba una vez lo que responde un servicio real y deja que mock-server responda a las mismas peticiones a partir de la
 grabación, con el servicio apagado. Una grabación reproducida es rápida, funciona sin conexión y da las mismas respuestas en

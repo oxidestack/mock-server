@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · **Русский** · [中文](../../zh/guide/grpc.md) · [Español](../../es/guide/grpc.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: 680305cf7fe1 -->
+<!-- translation of docs/guide/grpc.md: a0bee03d2b67 -->
 
 mock-server отвечает на вызовы gRPC на своём обычном порту, по ожиданиям, записанным в JSON. Передайте ему
 proto-дескрипторы вашего сервиса, и он превратит сообщение protobuf каждого вызова в JSON, сопоставит его как любой
