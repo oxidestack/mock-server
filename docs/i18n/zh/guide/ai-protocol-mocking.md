@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/ai-protocol-mocking.md: bfff5a992817 -->
 
-AI 应用很少只与模型对话。它会调用 MCP 服务器上的工具，通过 A2A 把工作委托给其他智能体，还会读取以服务器发送事件（server-sent events）流式返回或通过 WebSocket 推送的响应。为了测试它，服务器扮演这些协议中的另一端：一个带有你编排的工具的 MCP 服务器，一个带有你所选技能和响应的 A2A 智能体，一个按你设定的节奏发出的事件流。本页讲的是模拟*你的*应用所连接的服务器；服务器自身的 MCP 端点（让助手来操作它）见 [MCP 设置](../../../guide/mcp-setup.md)，而模拟模型提供商本身见 [LLM 响应模拟](../../../guide/llm-response-mocking.md)。
+AI 应用很少只与模型对话。它会调用 MCP 服务器上的工具，通过 A2A 把工作委托给其他智能体，还会读取以服务器发送事件（server-sent events）流式返回或通过 WebSocket 推送的响应。为了测试它，服务器扮演这些协议中的另一端：一个带有你编排的工具的 MCP 服务器，一个带有你所选技能和响应的 A2A 智能体，一个按你设定的节奏发出的事件流。本页讲的是模拟*你的*应用所连接的服务器；服务器自身的 MCP 端点（让助手来操作它）见 [MCP 设置](mcp-setup.md)，而模拟模型提供商本身见 [LLM 响应模拟](../../../guide/llm-response-mocking.md)。
 
 ```mermaid
 flowchart TD

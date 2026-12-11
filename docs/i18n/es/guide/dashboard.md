@@ -736,7 +736,7 @@ el tiempo de vaciado restante; **Detener** lo termina ([Pruebas de caos en Kuber
 
 ### Rendimiento
 
-Construye, ejecuta y vigila escenarios de carga que el servidor envía a un destino ([Inyección de carga](../../../guide/load-injection.md)),
+Construye, ejecuta y vigila escenarios de carga que el servidor envía a un destino ([Inyección de carga](load-injection.md)),
 una vez que `loadGenerationEnabled` está activado. Hasta entonces la vista dice **La generación de carga está
 desactivada**, y **Activar la generación de carga** la activa hasta que el servidor se reinicia.
 

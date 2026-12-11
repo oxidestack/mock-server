@@ -68,7 +68,7 @@ Un GPT personalizado puede llamar a la API por sí mismo mediante una **acción*
 > [!WARNING]
 > Una acción necesita que el plano de control sea accesible desde internet, y cualquiera que llegue a él puede cambiar
 > sus mocks. Active la autenticación del plano de control antes de exponerlo, o use en su lugar el
-> [endpoint MCP](../../../guide/mcp-setup.md) en localhost.
+> [endpoint MCP](mcp-setup.md) en localhost.
 
 ## MCP u OpenAPI
 
@@ -81,4 +81,4 @@ Un GPT personalizado puede llamar a la API por sí mismo mediante una **acción*
 | Configuración | una vez, en la configuración del asistente | por conversación, o una acción |
 | Funciona con | Claude Code, Cursor, Windsurf, Cline, Continue, OpenCode, bibliotecas cliente de MCP | cualquier asistente que lea un archivo |
 
-Use [MCP](../../../guide/mcp-setup.md) donde su asistente lo admita; el documento es la vía de entrada para los que no.
+Use [MCP](mcp-setup.md) donde su asistente lo admita; el documento es la vía de entrada para los que no.

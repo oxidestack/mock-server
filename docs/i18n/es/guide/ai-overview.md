@@ -27,7 +27,7 @@ expectativas, verifican solicitudes y explican fallos cuando se lo pide con sus 
 
 | Para | Lea |
 | --- | --- |
-| conectar su asistente al servidor | [Configuración de MCP](../../../guide/mcp-setup.md) |
+| conectar su asistente al servidor | [Configuración de MCP](mcp-setup.md) |
 | consultar todas las herramientas, prompts y recursos que ofrece el endpoint | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | averiguar por qué falló una llamada o una solicitud no coincidió | [Depuración con IA](ai-debugging.md) |
 | comprobar el tráfico o un servicio en ejecución contra un contrato OpenAPI | [Verificación de contratos con IA](ai-verification.md) |

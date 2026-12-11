@@ -786,7 +786,7 @@ curl -s -X DELETE http://localhost:1080/mockserver/chaosExperiment
 
 ## 检查服务级别目标
 
-设置 `sloTrackingEnabled=true` 后，服务器会记录它转发的每个请求的延迟和结果，包括负载测试流量（[负载注入](../../../guide/load-injection.md)）。`PUT /mockserver/verifySLO` 针对这些记录的一个窗口检查各项目标，
+设置 `sloTrackingEnabled=true` 后，服务器会记录它转发的每个请求的延迟和结果，包括负载测试流量（[负载注入](load-injection.md)）。`PUT /mockserver/verifySLO` 针对这些记录的一个窗口检查各项目标，
 并给出判定，其状态码让 CI 步骤无需读取响应体就能知道结果：
 
 ```bash
@@ -1046,6 +1046,6 @@ flowchart TD
 | --- | --- |
 | 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](chaos-kubernetes.md) |
 | 从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
-| 在故障运行时发送负载 | [负载注入](../../../guide/load-injection.md) |
+| 在故障运行时发送负载 | [负载注入](load-injection.md) |
 | 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](../../../guide/transparent-interception.md) |
 | 在测试中控制时间 | [时钟控制](clock-control.md) |

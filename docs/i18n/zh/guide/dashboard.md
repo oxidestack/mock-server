@@ -603,7 +603,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 
 ### 性能
 
-构建、运行并观察由服务器发往目标的负载场景（[负载注入](../../../guide/load-injection.md)），需要 `loadGenerationEnabled` 开启。在此之前，视图显示 **负载生成已关闭**，
+构建、运行并观察由服务器发往目标的负载场景（[负载注入](load-injection.md)），需要 `loadGenerationEnabled` 开启。在此之前，视图显示 **负载生成已关闭**，
 **开启负载生成** 会将其开启，直到服务器重启。
 
 **已注册的场景** 列出它们及其状态、已发送和失败的请求、p95 和结论，每个都有 **启动**、**停止**、**编辑** 和 **删除**，

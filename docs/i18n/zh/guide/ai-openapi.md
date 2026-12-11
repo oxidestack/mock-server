@@ -52,7 +52,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 5. 保存。现在 GPT 可以根据你的要求创建期望、验证请求并重置服务器。
 
 > [!WARNING]
-> action 需要控制面可从互联网访问，而任何能访问它的人都可以修改你的模拟。暴露之前请先开启控制面认证，或者改在 localhost 上使用 [MCP 端点](../../../guide/mcp-setup.md)。
+> action 需要控制面可从互联网访问，而任何能访问它的人都可以修改你的模拟。暴露之前请先开启控制面认证，或者改在 localhost 上使用 [MCP 端点](mcp-setup.md)。
 
 ## MCP 还是 OpenAPI
 
@@ -65,4 +65,4 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 | 设置 | 一次，在助手的配置中 | 每次对话一次，或一个 action |
 | 适用于 | Claude Code、Cursor、Windsurf、Cline、Continue、OpenCode、MCP 客户端库 | 任何能读取文件的助手 |
 
-助手支持 [MCP](../../../guide/mcp-setup.md) 时请使用 MCP；这份文档是为不支持 MCP 的助手准备的入口。
+助手支持 [MCP](mcp-setup.md) 时请使用 MCP；这份文档是为不支持 MCP 的助手准备的入口。

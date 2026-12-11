@@ -398,7 +398,7 @@ MockServerClient mockServer = MockServerClient.builder()
 | `importDocument(json, format)` | `PUT /mockserver/import` | импортирует документ HAR, Postman, Pact, WireMock, Mountebank или Mockoon как ожидания; пустой `format` позволяет серверу определить его самому ([Импорт ожиданий](../../../guide/importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` и другие формы `...ById` | `PUT /mockserver/retrieve` | ограничивает получение тем, чему соответствовало одно ожидание |
 | `retrieveMode()`, `setMode(mode)` | `GET` и `PUT /mockserver/mode` | читает и задаёт режим работы |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | останавливает и удаляет сценарий нагрузки ([Нагрузка](../../../guide/load-injection.md)) |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | останавливает и удаляет сценарий нагрузки ([Нагрузка](load-injection.md)) |
 | `replay(request)` | `PUT /mockserver/replay` | повторно отправляет записанный запрос настоящему сервису, для которого он предназначался, и возвращает ответ этого сервиса |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | возвращает счётчики сервера в виде JSON |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | возвращает текст Prometheus, когда на сервере задан `metricsEnabled` |

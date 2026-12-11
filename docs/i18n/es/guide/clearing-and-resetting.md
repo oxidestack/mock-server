@@ -383,7 +383,7 @@ Un reinicio, `PUT /mockserver/reset`, elimina:
 - los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
   ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
-  experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](../../../guide/load-injection.md), los
+  experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](load-injection.md), los
   [puntos de interrupción](../../../guide/interactive-breakpoints.md), los informes de [deriva](../../../guide/drift-detection.md), los contadores de
   límite de frecuencia y las métricas.
 

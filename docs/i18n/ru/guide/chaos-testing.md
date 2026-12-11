@@ -874,7 +874,7 @@ curl -s -X DELETE http://localhost:1080/mockserver/chaosExperiment
 ## Проверить цель уровня сервиса
 
 При `sloTrackingEnabled=true` сервер записывает задержку и исход каждого пересылаемого запроса, включая трафик
-нагрузочного тестирования ([Внедрение нагрузки](../../../guide/load-injection.md)). `PUT /mockserver/verifySLO` проверяет цели по окну
+нагрузочного тестирования ([Внедрение нагрузки](load-injection.md)). `PUT /mockserver/verifySLO` проверяет цели по окну
 этих записей и отвечает вердиктом; его код статуса сообщает шагу CI результат без чтения тела:
 
 ```bash
@@ -1147,6 +1147,6 @@ flowchart TD
 | --- | --- |
 | поставить mock-server между сервисами в кластере | [Chaos-прокси в Kubernetes](chaos-kubernetes.md) |
 | запускать эксперименты из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
-| давать нагрузку, пока действуют сбои | [Внедрение нагрузки](../../../guide/load-injection.md) |
+| давать нагрузку, пока действуют сбои | [Внедрение нагрузки](load-injection.md) |
 | перенаправить настоящий трафик на mock-server | [Прозрачный прокси](../../../guide/transparent-proxy.md), [Прозрачный перехват](../../../guide/transparent-interception.md) |
 | управлять временем в тестах | [Управление часами](clock-control.md) |

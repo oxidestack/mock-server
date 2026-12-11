@@ -10,7 +10,7 @@ agentes mediante A2A y lee respuestas transmitidas como server-sent events o env
 el servidor hace de la otra parte de cada uno de estos protocolos: un servidor MCP con las herramientas que usted
 define, un agente A2A con las habilidades y respuestas que elija, un flujo de eventos al ritmo que establezca. Esta
 página trata de simular los servidores a los que se conecta *su* aplicación; el propio endpoint MCP del servidor, que
-permite a un asistente manejarlo, es [Configuración de MCP](../../../guide/mcp-setup.md), y simular los propios proveedores de modelos
+permite a un asistente manejarlo, es [Configuración de MCP](mcp-setup.md), y simular los propios proveedores de modelos
 es [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md).
 
 ```mermaid

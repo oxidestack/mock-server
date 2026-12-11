@@ -13,11 +13,11 @@ control dirige toda la prueba.
 
 | Página | Pregunta que responde |
 | --- | --- |
-| [Rendimiento](performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
+| [Rendimiento](../../../guide/performance.md) | ¿Cuánto tráfico puede **servir** una instancia como simulación? |
 | Inyección de carga (esta página) | ¿Cómo **envío** carga desde el servidor? |
-| [Rendimiento de la inyección de carga](load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
+| [Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md) | ¿Cuánta carga puede **enviar** el servidor y cómo escala? |
 
-Los ejemplos de esta página hacen una prueba de carga del servicio de inventario de [Primeros pasos](getting-started.md):
+Los ejemplos de esta página hacen una prueba de carga del servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
 su `GET /inventory/42` responde con el stock del artículo 42. Aquí mock-server también hace de servicio, así que los
 ejemplos funcionan en una sola máquina; en una prueba real los pasos nombran tu servicio
 ([Apunta los pasos a tu servicio](#apunta-los-pasos-a-tu-servicio)).
@@ -249,7 +249,7 @@ mock-server no envía, o una gran flota coordinada de inyectores.
 | añadir latencia, errores y caídas mientras corre la carga | sí, el [caos](chaos-testing.md) en el mismo servidor | un inyector de fallos aparte |
 | un veredicto de superado o fallido sobre los presupuestos de latencia y errores | sí: umbrales, `verifySLO`, un informe JUnit | integrado, o con scripts |
 | las métricas del inyector junto a las del servicio | `mock_server_load_*` por Prometheus y OpenTelemetry | una cadena de métricas que montar |
-| muchos inyectores | varias instancias iniciadas a la vez ([Rendimiento de la inyección de carga](load-injection-performance.md)) | un modo en clúster, o el mismo patrón |
+| muchos inyectores | varias instancias iniciadas a la vez ([Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md)) | un modo en clúster, o el mismo patrón |
 
 ## Apunta los pasos a tu servicio
 
@@ -410,7 +410,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/stop -d '{ "all": t
 El `path`, el `body` y los valores de cabecera de cada paso se renderizan como plantillas en cada iteración, de modo que
 cada petición puede llevar datos distintos. `templateType` fija el motor para todo el escenario: `VELOCITY` (por defecto,
 `$iteration.index`) o `MUSTACHE` (`{{iteration.index}}`); `JAVASCRIPT` se rechaza con `400`. Un campo sin plantilla se
-envía tal cual. [Plantillas de respuesta](response-templates.md) describe ambos motores. Cada iteración tiene:
+envía tal cual. [Plantillas de respuesta](../../../guide/response-templates.md) describe ambos motores. Cada iteración tiene:
 
 | Variable | Velocity | Mustache | Valor |
 | --- | --- | --- | --- |
@@ -727,7 +727,7 @@ antes de iniciarlo. Ninguno envía nada, y ambos funcionan con la generación de
 ### A partir de una especificación OpenAPI
 
 `PUT /mockserver/loadScenario/generateFromOpenAPI` crea un paso por cada operación de una especificación, con un cuerpo
-de ejemplo y su `Content-Type` para una operación que recibe cuerpo, igual que [OpenAPI y WSDL](openapi.md) crea
+de ejemplo y su `Content-Type` para una operación que recibe cuerpo, igual que [OpenAPI y WSDL](../../../guide/openapi.md) crea
 expectativas a partir de ella.
 
 | Campo | Obligatorio | Significado |
@@ -764,7 +764,7 @@ responde `400`.
 ### A partir del tráfico grabado
 
 `PUT /mockserver/loadScenario/generateFromRecording` crea un escenario a partir de las peticiones que el servidor ha
-grabado, como el tráfico real que proxificó ([Grabar y reproducir](record-and-replay.md)): graba y luego reproduce la
+grabado, como el tráfico real que proxificó ([Grabar y reproducir](../../../guide/record-and-replay.md)): graba y luego reproduce la
 forma del tráfico como carga.
 
 | `mode` | Pasos |
@@ -835,7 +835,7 @@ dos formas en que exporta sus demás métricas:
 | OpenTelemetry | `otelEndpoint` (el colector, `http://collector:4318`) y `otelMetricsEnabled=true` | se envían cada `otelMetricsExportIntervalSeconds` (60 por defecto) a cualquier backend OTLP |
 
 Represéntalas junto a las métricas propias de tu servicio, para poder distinguir si un pico de latencia o de errores es
-del inyector o del servicio. [Observabilidad](observability.md) configura ambos canales.
+del inyector o del servicio. [Observabilidad](../../../guide/observability.md) configura ambos canales.
 
 ```bash
 curl -s http://localhost:1080/mockserver/metrics | grep '^mock_server_load_requests_total'
@@ -919,7 +919,7 @@ del servidor se recibe y se registra como cualquier otra.
 La generación de carga está acotada, para que un escenario no pueda sobrecargar el servidor que lo envía ni su máquina.
 Un escenario que pide más que un límite se rechaza con `400` y un mensaje que nombra el límite; los límites de envío
 retienen peticiones y las cuentan como descartadas y limitadas. Sube un límite a propósito, en una instancia que no
-haga nada más ([Rendimiento de la inyección de carga](load-injection-performance.md)).
+haga nada más ([Rendimiento de la inyección de carga](../../../guide/load-injection-performance.md)).
 
 | Límite | Propiedad | Por defecto | Cuándo se aplica |
 | --- | --- | --- | --- |

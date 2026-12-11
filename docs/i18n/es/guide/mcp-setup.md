@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Inicia el servidor
 
-Sirve cualquier forma de ejecutar el servidor ([Ejecutar el servidor](running.md)); el endpoint está activado por defecto:
+Sirve cualquier forma de ejecutar el servidor ([Ejecutar el servidor](../../../guide/running.md)); el endpoint está activado por defecto:
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
@@ -146,7 +146,7 @@ Pídele a tu asistente:
 
 > Crea una simulación en mock-server que responda a GET /inventory/42 con 200 y el JSON {"sku": "42", "inStock": 3}.
 
-Llama a la herramienta [`create_expectation`](mcp-tools.md), y el servidor ya responde a esa petición. El bloque de abajo
+Llama a la herramienta [`create_expectation`](../../../guide/mcp-tools.md), y el servidor ya responde a esa petición. El bloque de abajo
 hace la misma llamada a mano, para que la petición posterior encuentre una expectativa aunque no haya ningún asistente
 conectado:
 
@@ -232,7 +232,7 @@ Y termina la sesión cuando acabes:
 curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat session.txt)"
 ```
 
-[Herramientas MCP](mcp-tools.md) muestra cómo vuelve el resultado de una herramienta.
+[Herramientas MCP](../../../guide/mcp-tools.md) muestra cómo vuelve el resultado de una herramienta.
 
 ## Cómo se comporta el endpoint
 
@@ -266,7 +266,7 @@ dondequiera que el servidor se ejecute en una máquina compartida ([Verificació
 
 | Para | Lee |
 | --- | --- |
-| ver todas las herramientas, indicaciones y recursos, con sus parámetros | [Herramientas MCP](mcp-tools.md) |
+| ver todas las herramientas, indicaciones y recursos, con sus parámetros | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | averiguar por qué falló una petición o no coincidió | [Depuración con IA](ai-debugging.md) |
 | comprobar tráfico o un servicio frente a un contrato OpenAPI | [Verificación de contratos con IA](ai-verification.md) |
 | grabar a través del servidor el tráfico LLM de un agente | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |

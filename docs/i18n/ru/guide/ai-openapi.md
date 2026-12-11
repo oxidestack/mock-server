@@ -66,7 +66,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 > [!WARNING]
 > Действию нужен control plane, доступный из интернета, а любой, кто до него дотянется, сможет менять ваши моки.
 > Включите аутентификацию control plane, прежде чем открывать его наружу, или используйте
-> [конечную точку MCP](../../../guide/mcp-setup.md) на localhost.
+> [конечную точку MCP](mcp-setup.md) на localhost.
 
 ## MCP или OpenAPI
 
@@ -79,4 +79,4 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-openapi.yam
 | Настройка | один раз, в конфигурации ассистента | для каждого разговора или одно действие |
 | Работает с | Claude Code, Cursor, Windsurf, Cline, Continue, OpenCode, клиентскими библиотеками MCP | любым ассистентом, который читает файл |
 
-Используйте [MCP](../../../guide/mcp-setup.md), если ваш ассистент его поддерживает; документ — путь для тех, кто не поддерживает.
+Используйте [MCP](mcp-setup.md), если ваш ассистент его поддерживает; документ — путь для тех, кто не поддерживает.

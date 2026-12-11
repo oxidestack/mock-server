@@ -378,7 +378,7 @@ MockServerClient mockServer = MockServerClient.builder()
 | `importDocument(json, format)` | `PUT /mockserver/import` | 把 HAR、Postman、Pact、WireMock、Mountebank 或 Mockoon 文档导入为期望；`format` 留空则由服务器自行检测（[导入期望](../../../guide/importing-expectations.md)） |
 | `retrieveActiveExpectationsById(id)`、`retrieveRecordedRequestsById(id)` 及其他 `...ById` 形式 | `PUT /mockserver/retrieve` | 把检索限定为某一个期望所匹配的内容 |
 | `retrieveMode()`、`setMode(mode)` | `GET` 和 `PUT /mockserver/mode` | 读取和设置运行模式 |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | 停止并删除一个负载场景（[负载注入](../../../guide/load-injection.md)） |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | 停止并删除一个负载场景（[负载注入](load-injection.md)） |
 | `replay(request)` | `PUT /mockserver/replay` | 把一个已记录的请求再次发送到它原本要访问的真实服务，并返回该服务的响应 |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | 以 JSON 形式返回服务器的计数器 |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | 在服务器设置了 `metricsEnabled` 时返回 Prometheus 文本 |

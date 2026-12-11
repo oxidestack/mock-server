@@ -399,7 +399,7 @@ envuelve estos endpoints:
 | `importDocument(json, format)` | `PUT /mockserver/import` | importa como expectativas un documento HAR, Postman, Pact, WireMock, Mountebank o Mockoon; un `format` vacío deja que el servidor lo detecte ([Importar expectativas](../../../guide/importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` y las demás formas `...ById` | `PUT /mockserver/retrieve` | limita una recuperación a lo que coincidió con una expectativa |
 | `retrieveMode()`, `setMode(mode)` | `GET` y `PUT /mockserver/mode` | lee y establece el modo de funcionamiento |
-| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | detiene y elimina un escenario de carga ([Inyección de carga](../../../guide/load-injection.md)) |
+| `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | detiene y elimina un escenario de carga ([Inyección de carga](load-injection.md)) |
 | `replay(request)` | `PUT /mockserver/replay` | vuelve a enviar una petición grabada al servicio real al que iba dirigida y devuelve la respuesta de ese servicio |
 | `retrieveMetrics()` | `PUT /mockserver/retrieve?type=METRICS` | devuelve los contadores del servidor como JSON |
 | `scrapeMetrics()` | `GET /mockserver/metrics` | devuelve el texto de Prometheus, cuando el servidor tiene `metricsEnabled` definido |

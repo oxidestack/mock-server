@@ -7,7 +7,7 @@
 
 Una prueba falló: el código bajo prueba recibió un `404` donde esperaba un nivel de existencias, una verificación dice
 que una solicitud nunca llegó, o una llamada reenviada devolvió `502`. Con su asistente conectado al servidor
-([Configuración de MCP](../../../guide/mcp-setup.md)), describa el fallo con sus propias palabras; el asistente consulta al servidor,
+([Configuración de MCP](mcp-setup.md)), describa el fallo con sus propias palabras; el asistente consulta al servidor,
 que conoce cada solicitud que recibió y por qué respondió como lo hizo, e informa del campo que difiere y del cambio
 que lo arregla.
 
