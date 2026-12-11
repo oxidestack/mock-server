@@ -47,6 +47,8 @@ In a clone made without `--recursive`, run `git submodule update --init` once.
   and Spanish; `?lang=en-XA` shows a pseudo-locale in `npm run dev`), `npm run size` holds the build to
   `budgets.json`, and `npm run test:browser` runs its browser tests against `target/release/mock-server` (or
   `MOCK_SERVER_BIN`) built with it embedded (`npx playwright install chromium` once).
+  `make dashboard-screenshots` rewrites the guide's screenshots (`site/src/assets/dashboard/<lang>/<view>.png`) from
+  a server seeded by `dashboard-ui/scripts/screenshots-seed.json`, with the same binary and Chromium.
 
 ## Testing
 

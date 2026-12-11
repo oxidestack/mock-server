@@ -1,7 +1,7 @@
 IMAGE ?= mock-server
 include oracle.env
 
-.PHONY: cluster-tests test image image-quickstart oracle oracle-stop record conformance container-tests bench plugins dashboard broker-tests blob-tests proxy-resolver-e2e webhook-image java-launcher
+.PHONY: cluster-tests test image image-quickstart oracle oracle-stop record conformance container-tests bench plugins dashboard dashboard-screenshots broker-tests blob-tests proxy-resolver-e2e webhook-image java-launcher
 
 test:
 	cargo test
@@ -124,6 +124,13 @@ site-versions:
 # the bundle is current (FORCE=1 rebuilds). The image builds the UI in its own stage and does not need this.
 dashboard:
 	scripts/build-dashboard.sh
+
+# The dashboard's screenshots for the guide, from nothing: a seeded server (dashboard-ui/scripts/screenshots-seed.json) and
+# Chromium, native to this host, one PNG per view and language under site/src/assets/dashboard/<lang>/. The server is
+# target/release/mock-server with the dashboard embedded (`cargo build --release`, or MOCK_SERVER_BIN); SCREENSHOT_ARGS picks
+# languages, themes and views: `make dashboard-screenshots SCREENSHOT_ARGS="--lang en --theme light,dark --view traffic"`.
+dashboard-screenshots:
+	cd dashboard-ui && npm ci --no-audit --no-fund && npx playwright install chromium && node scripts/screenshots.mjs $(SCREENSHOT_ARGS)
 
 # The commit goes in as a build argument (the build context has no `.git`), for `mock_server_native_build_info{git_hash}`.
 # The `clustered` target is the same image with upstream's clustered distribution value, tagged as upstream tags it.

@@ -1,0 +1,57 @@
+{
+  "comment": "The inventory service of docs/guide/getting-started.md. `expectations` are PUT to /mockserver/expectation with the ids below; `requests` are sent to the server in this order, one after the other; the forward expectation sends /warehouse/* on to the stand-in upstream the script starts, which answers `upstreamBody`. \"@UPSTREAM@\" stands for the upstream's port.",
+  "port": 1080,
+  "upstreamPort": 18081,
+  "upstreamBody": "{\"sku\": \"7\", \"warehouse\": \"north\", \"inStock\": 0}",
+  "expectations": [
+    {
+      "id": "11111111-1111-4111-8111-111111111142",
+      "httpRequest": { "method": "GET", "path": "/inventory/42" },
+      "httpResponse": {
+        "statusCode": 200,
+        "headers": { "Content-Type": ["application/json"] },
+        "body": "{\"sku\": \"42\", \"inStock\": 3}"
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111200",
+      "priority": 10,
+      "httpRequest": { "method": "GET", "path": "/inventory", "queryStringParameters": { "limit": ["[0-9]+"] } },
+      "httpResponse": {
+        "statusCode": 200,
+        "headers": { "Content-Type": ["application/json"] },
+        "body": "[{\"sku\": \"42\", \"inStock\": 3}, {\"sku\": \"43\", \"inStock\": 11}]"
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111301",
+      "scenarioName": "reservation",
+      "scenarioState": "Started",
+      "newScenarioState": "Reserved",
+      "httpRequest": { "method": "POST", "path": "/inventory/42/reserve" },
+      "httpResponse": { "statusCode": 201, "body": "{\"reserved\": true}" }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111302",
+      "scenarioName": "reservation",
+      "scenarioState": "Reserved",
+      "newScenarioState": "Started",
+      "httpRequest": { "method": "DELETE", "path": "/inventory/42/reserve" },
+      "httpResponse": { "statusCode": 204 }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111400",
+      "httpRequest": { "method": "GET", "path": "/warehouse/.*" },
+      "httpForward": { "host": "127.0.0.1", "port": "@UPSTREAM@", "scheme": "HTTP" }
+    }
+  ],
+  "requests": [
+    { "method": "GET", "path": "/inventory/42" },
+    { "method": "GET", "path": "/inventory/7" },
+    { "method": "GET", "path": "/inventory?limit=2" },
+    { "method": "POST", "path": "/inventory/42/reserve" },
+    { "method": "GET", "path": "/warehouse/stock/7" },
+    { "method": "GET", "path": "/inventory/42" },
+    { "method": "DELETE", "path": "/inventory/9" }
+  ]
+}
