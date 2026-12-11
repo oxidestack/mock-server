@@ -1,5 +1,9 @@
 # Drift detection
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/drift-detection.md) · [中文](../i18n/zh/guide/drift-detection.md) · [Español](../i18n/es/guide/drift-detection.md)
+<!-- languages:end -->
+
 A mock is a copy of what a service answered when someone wrote it down. When the service changes, a field renamed, a
 number turned into a string, and the mock does not, your tests go on passing against an answer the service no longer
 gives. mock-server notices this **drift** whenever it forwards a request to the real service for which you also have

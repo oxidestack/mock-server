@@ -1,5 +1,9 @@
 # Forwarding requests
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/forward-actions.md) · [中文](../i18n/zh/guide/forward-actions.md) · [Español](../i18n/es/guide/forward-actions.md)
+<!-- languages:end -->
+
 A forward action sends a matched request on to another service and returns that service's answer. Use it to mock some
 endpoints of a service while the rest reach the real one, to point a request at another environment, or to change a
 request or its answer on the way through. This page covers forwarding as received, with changes, through a template,

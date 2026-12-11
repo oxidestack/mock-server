@@ -1,5 +1,9 @@
 # Errors and broken connections
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/error-actions.md) · [中文](../i18n/zh/guide/error-actions.md) · [Español](../i18n/es/guide/error-actions.md)
+<!-- languages:end -->
+
 An error action, `httpError`, answers a matched request with something other than a valid response: a closed
 connection, a TCP reset, a reset HTTP/2 or HTTP/3 stream, or bytes that are not HTTP. Use it to test that the code
 under test copes with a dependency that fails below the level of status codes: its retries, timeouts and error

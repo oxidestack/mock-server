@@ -1,5 +1,9 @@
 # Getting started
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/getting-started.md) · [中文](../i18n/zh/guide/getting-started.md) · [Español](../i18n/es/guide/getting-started.md)
+<!-- languages:end -->
+
 mock-server stands in for the HTTP services your code depends on. You tell it what to answer, point your code at it
 instead of the real service, and afterwards ask it what your code sent. This page takes you through that loop once,
 with `curl` and then from test code, in about ten minutes.

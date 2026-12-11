@@ -1,5 +1,9 @@
 # Examples
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/examples.md) · [中文](../i18n/zh/guide/examples.md) · [Español](../i18n/es/guide/examples.md)
+<!-- languages:end -->
+
 Short recipes for the things tests most often need from a mock, each one a set of `curl` commands you can paste
 against a server on `localhost:1080` ([Getting started](getting-started.md) starts one), followed by where to find
 runnable example programs for every client.

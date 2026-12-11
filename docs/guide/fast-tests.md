@@ -1,5 +1,9 @@
 # Fast tests
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/fast-tests.md) · [中文](../i18n/zh/guide/fast-tests.md) · [Español](../i18n/es/guide/fast-tests.md)
+<!-- languages:end -->
+
 A test suite that uses mock-server is fast when it starts the server once and resets it between tests: the reset takes
 milliseconds, a start takes as long as Docker needs to create a container. This page shows that pattern for Java,
 JavaScript and Python, how to keep a server across local runs, how to bound its memory, and how Java tests can run it

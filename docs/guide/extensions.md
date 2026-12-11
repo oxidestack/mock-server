@@ -1,5 +1,9 @@
 # Extending the server
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/extensions.md) · [中文](../i18n/zh/guide/extensions.md) · [Español](../i18n/es/guide/extensions.md)
+<!-- languages:end -->
+
 Some test set-ups need behaviour that no expectation describes: code that computes a response, rules applied to all
 traffic, operations of your own. This page lists what mock-server loads to extend it, and what to use for each kind of
 extension a JVM-based server would take as a Java class on its class path. mock-server runs no Java, so it loads no

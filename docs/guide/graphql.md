@@ -1,5 +1,9 @@
 # Mocking GraphQL
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/graphql.md) · [中文](../i18n/zh/guide/graphql.md) · [Español](../i18n/es/guide/graphql.md)
+<!-- languages:end -->
+
 A GraphQL API is one endpoint, usually `POST /graphql`, that answers every operation with a JSON document. mock-server
 mocks it in two ways that work together: give it the API's schema and it answers any query with data of the right
 shape, then add expectations for the operations a test cares about, with the data that test needs. Subscriptions are

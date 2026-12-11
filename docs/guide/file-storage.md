@@ -1,5 +1,9 @@
 # File storage
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/file-storage.md) · [中文](../i18n/zh/guide/file-storage.md) · [Español](../i18n/es/guide/file-storage.md)
+<!-- languages:end -->
+
 The server keeps a small store of named files in memory. A test uploads a file once, by name, and any test, process
 or tool that can reach the control plane reads it back later: a fixture that several test classes share, a
 certificate one step of a pipeline produces and another needs, a large sample document you would rather not paste
