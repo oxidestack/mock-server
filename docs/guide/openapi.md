@@ -1,5 +1,8 @@
 # OpenAPI and WSDL
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/openapi.md) · [中文](../i18n/zh/guide/openapi.md) · [Español](../i18n/es/guide/openapi.md)
+<!-- languages:end -->
 When a service is described by an OpenAPI specification, you need not write its expectations: give the server the
 specification, and it creates one expectation per operation, answering with the specification's examples or with
 values generated from its schemas. The same specification can then check what your code sends, and test whether a

@@ -1,5 +1,8 @@
 # Observability
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/observability.md) · [中文](../i18n/zh/guide/observability.md) · [Español](../i18n/es/guide/observability.md)
+<!-- languages:end -->
 <!-- example-env: MOCKSERVER_METRICS_ENABLED=true -->
 
 How to watch the server from outside: Prometheus metrics it serves or pushes, OpenTelemetry metrics and GenAI spans it

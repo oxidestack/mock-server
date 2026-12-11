@@ -1,5 +1,8 @@
 # Mock an OpenID Connect provider
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/oidc-provider.md) · [中文](../i18n/zh/guide/oidc-provider.md) · [Español](../i18n/es/guide/oidc-provider.md)
+<!-- languages:end -->
 Code that logs users in or checks bearer tokens needs an identity provider to talk to. One request,
 `PUT /mockserver/oidc`, turns mock-server into one: it publishes a discovery document and a signing key, and answers
 the authorization, token, userinfo, introspection, revocation, logout and device endpoints. The tokens it issues are

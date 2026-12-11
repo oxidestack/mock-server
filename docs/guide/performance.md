@@ -1,5 +1,8 @@
 # Performance
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/performance.md) · [中文](../i18n/zh/guide/performance.md) · [Español](../i18n/es/guide/performance.md)
+<!-- languages:end -->
 How much traffic one mock-server serves, what it costs in CPU and memory, and what to change when an instance is shared
 by many suites, sits under a load test, or records large bodies. The measured figures are on the
 [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page, with the machine, the load and the raw output

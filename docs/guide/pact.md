@@ -1,5 +1,8 @@
 # Pact
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/pact.md) · [中文](../i18n/zh/guide/pact.md) · [Español](../i18n/es/guide/pact.md)
+<!-- languages:end -->
 [Pact](https://docs.pact.io/) contracts record what a consumer expects of a provider, one interaction per request.
 mock-server writes such a contract from the expectations your consumer tests already use, checks its expectations
 against a contract someone else wrote, and turns a contract into expectations, so a provider's contract can stand in
