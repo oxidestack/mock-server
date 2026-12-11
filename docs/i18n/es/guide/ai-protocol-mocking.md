@@ -10,8 +10,8 @@ agentes mediante A2A y lee respuestas transmitidas como server-sent events o env
 el servidor hace de la otra parte de cada uno de estos protocolos: un servidor MCP con las herramientas que usted
 define, un agente A2A con las habilidades y respuestas que elija, un flujo de eventos al ritmo que establezca. Esta
 página trata de simular los servidores a los que se conecta *su* aplicación; el propio endpoint MCP del servidor, que
-permite a un asistente manejarlo, es [Configuración de MCP](mcp-setup.md), y simular los propios proveedores de modelos
-es [Simulación de respuestas de LLM](llm-response-mocking.md).
+permite a un asistente manejarlo, es [Configuración de MCP](../../../guide/mcp-setup.md), y simular los propios proveedores de modelos
+es [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md).
 
 ```mermaid
 flowchart TD
@@ -222,7 +222,7 @@ cualquier otro método con el error JSON-RPC `-32601`, que un constructor no añ
 
 ### Comprobar el mock contra el protocolo
 
-La herramienta [`run_mcp_contract_test`](mcp-tools.md#run_mcp_contract_test) comprueba que un endpoint MCP responde a
+La herramienta [`run_mcp_contract_test`](../../../guide/mcp-tools.md#run_mcp_contract_test) comprueba que un endpoint MCP responde a
 los métodos básicos como quiere el protocolo. Ejecutada contra el mock de la pestaña REST, con `toolName` en
 `check_stock`, supera las seis comprobaciones: `initialize`, `notifications/initialized`, `ping`, `tools/list`, el
 rechazo de un método desconocido y un `tools/call`. La misma herramienta comprueba un servidor MCP real que haya
@@ -550,7 +550,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inv
 Para responder con el id del propio llamante, como debe hacer un servidor JSON-RPC, responda con una plantilla de
 respuesta y `$!{request.jsonRpcRawId}`, como en los ejemplos de MCP y A2A anteriores. Para coincidir con el valor de un
 parámetro en lugar de con su forma, use un matcher `JSON_PATH`,
-`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`. [Matchers de cuerpo](body-matchers.md) los tiene
+`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`. [Matchers de cuerpo](../../../guide/body-matchers.md) los tiene
 todos.
 
 ## Transmitir server-sent events
@@ -667,7 +667,7 @@ tras el último evento; sin ella, la conexión permanece abierta. `delay` en el 
 respuesta.
 
 **Eventos a partir de la solicitud.** Con `templateType` en `VELOCITY` o `MUSTACHE`, el `data` de cada evento es una
-[plantilla de respuesta](response-templates.md) renderizada contra la solicitud, con todo lo que puede usar una plantilla
+[plantilla de respuesta](../../../guide/response-templates.md) renderizada contra la solicitud, con todo lo que puede usar una plantilla
 de respuesta: campos de la solicitud, rutas JSON, ayudantes, datos falsos, estado de escenario. Sin ello, los eventos
 salen exactamente como están escritos. Este flujo nombra el artículo que se haya pedido:
 
@@ -784,14 +784,14 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 Un cliente que se conecta recibe `101 Switching Protocols` con `sec-websocket-protocol: graphql-transport-ws`, el
 acuse de recibo, el cambio medio segundo después y un cierre. Igual que con SSE, `templateType` (`VELOCITY` o
 `MUSTACHE`) renderiza cada mensaje de texto como una plantilla contra la solicitud de actualización; los mensajes
-binarios se envían siempre tal cual. [GraphQL](graphql.md) trata de las suscripciones que responden solo a las
+binarios se envían siempre tal cual. [GraphQL](../../../guide/graphql.md) trata de las suscripciones que responden solo a las
 operaciones con las que coinciden.
 
 ## Adónde ir después
 
 | Para | Lea |
 | --- | --- |
-| responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](llm-response-mocking.md) |
-| dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](mcp-tools.md) |
+| responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
+| dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | registrar un servidor MCP o un agente reales y reproducirlo | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
-| simular flujos gRPC o API orientadas a eventos | [gRPC](grpc.md), [AsyncAPI](asyncapi.md) |
+| simular flujos gRPC o API orientadas a eventos | [gRPC](../../../guide/grpc.md), [AsyncAPI](../../../guide/asyncapi.md) |

@@ -27,8 +27,8 @@ Claude Code, Cursor, Windsurf, Cline, Continue и OpenCode подключают�
 
 | Чтобы | Читайте |
 | --- | --- |
-| подключить ассистента к серверу | [Настройка MCP](mcp-setup.md) |
-| найти все инструменты, подсказки и ресурсы, которые предлагает конечная точка | [Инструменты MCP](mcp-tools.md) |
+| подключить ассистента к серверу | [Настройка MCP](../../../guide/mcp-setup.md) |
+| найти все инструменты, подсказки и ресурсы, которые предлагает конечная точка | [Инструменты MCP](../../../guide/mcp-tools.md) |
 | выяснить, почему вызов не удался или запрос не совпал | [Отладка с помощью ИИ](ai-debugging.md) |
 | сверить трафик или работающий сервис с контрактом OpenAPI | [Проверка контрактов с помощью ИИ](ai-verification.md) |
 | пользоваться сервером из ассистента без MCP, через документ OpenAPI REST API | [OpenAPI для ИИ](ai-openapi.md) |
@@ -41,7 +41,7 @@ Claude Code, Cursor, Windsurf, Cline, Continue и OpenCode подключают�
 
 | Чтобы | Читайте |
 | --- | --- |
-| отвечать как OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama и другие провайдеры | [Имитация ответов LLM](llm-response-mocking.md) |
+| отвечать как OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama и другие провайдеры | [Имитация ответов LLM](../../../guide/llm-response-mocking.md) |
 | быть MCP-сервером или A2A-агентом, к которому подключается ваше приложение | [Имитация MCP и A2A](ai-protocol-mocking.md) |
 
 ## Наблюдение и измерение агента

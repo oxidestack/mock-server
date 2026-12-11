@@ -36,7 +36,7 @@ Cuentan dos tipos de tráfico, y se pueden mezclar:
 - **Llamadas reales**, reenviadas o enviadas por proxy al proveedor. Encamine el agente por el servidor como muestra
   [Inspección del tráfico de agentes](ai-traffic-inspection.md): como proxy HTTPS, o con la URL base del agente
   apuntando al servidor.
-- **Llamadas simuladas**, respondidas por una expectativa de LLM ([Simulación de respuestas de LLM](llm-response-mocking.md)).
+- **Llamadas simuladas**, respondidas por una expectativa de LLM ([Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)).
   Útiles para probar el informe o para medir una conversación que usted haya escrito.
 
 El servidor reconoce una llamada a un modelo por la ruta de la API del proveedor, sea cual sea el host. Aquí tres
@@ -125,7 +125,7 @@ Sus secciones, en orden:
    ediciones concretas.
 
 El mismo informe lo obtiene su asistente mediante la herramienta
-[`export_optimisation_report`](mcp-tools.md#export_optimisation_report), y la pantalla **LLM Optimise** del panel, que
+[`export_optimisation_report`](../../../guide/mcp-tools.md#export_optimisation_report), y la pantalla **LLM Optimise** del panel, que
 muestra el veredicto, los totales, los hallazgos y las llamadas, y copia el informe o el veredicto al portapapeles o
 descarga el JSON.
 
@@ -228,7 +228,7 @@ curl -s -X PUT http://localhost:1080/mockserver/llm/diffRuns -d '{
 
 Cada ejecución se selecciona como el informe, por `session`, `host` y `provider`. Las llamadas anteriores fueron a
 `localhost`, así que ambas son la sesión `host:localhost` y nada cambió; una ejecución enviada por proxy a OpenAI es
-`host:api.openai.com`. [`diff_agent_runs`](mcp-tools.md#diff_agent_runs) muestra una ejecución cuyo prompt de sistema
+`host:api.openai.com`. [`diff_agent_runs`](../../../guide/mcp-tools.md#diff_agent_runs) muestra una ejecución cuyo prompt de sistema
 cambió. Aquí tampoco llama el servidor a ningún modelo, y enmascara el texto que parece una credencial.
 
 ## Exportar los datos

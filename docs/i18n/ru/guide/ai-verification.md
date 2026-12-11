@@ -23,9 +23,9 @@ flowchart TD
 
 | Проверка | Инструмент | Отправляет запросы? | Отвечает на вопрос |
 | --- | --- | --- | --- |
-| Записанный трафик | [`verify_traffic_against_openapi`](mcp-tools.md#verify_traffic_against_openapi) | нет | соблюдали ли контракт запросы и ответы, прошедшие через сервер? |
-| Контрактный тест | [`run_contract_test`](mcp-tools.md#run_contract_test) | один корректный запрос на операцию | отвечает ли сервис на корректный запрос так, как сказано в контракте? |
-| Тест устойчивости | [`run_resiliency_test`](mcp-tools.md#run_resiliency_test) | несколько некорректных запросов на операцию | отклоняет ли сервис плохой ввод кодом 4xx? |
+| Записанный трафик | [`verify_traffic_against_openapi`](../../../guide/mcp-tools.md#verify_traffic_against_openapi) | нет | соблюдали ли контракт запросы и ответы, прошедшие через сервер? |
+| Контрактный тест | [`run_contract_test`](../../../guide/mcp-tools.md#run_contract_test) | один корректный запрос на операцию | отвечает ли сервис на корректный запрос так, как сказано в контракте? |
+| Тест устойчивости | [`run_resiliency_test`](../../../guide/mcp-tools.md#run_resiliency_test) | несколько некорректных запросов на операцию | отклоняет ли сервис плохой ввод кодом 4xx? |
 
 ## Контракт
 
@@ -235,7 +235,7 @@ paths:
 тоже. В этом их назначение, но из этого следует, что тот, кто может обратиться к конечной точке MCP, может заставить
 сервер отправлять запросы на любой доступный ему хост. Если сервер доступен не только с вашей машины:
 
-- включите [аутентификацию control plane](control-plane-auth.md) (JWT, mTLS или OIDC), которой конечная точка MCP
+- включите [аутентификацию control plane](../../../guide/control-plane-auth.md) (JWT, mTLS или OIDC), которой конечная точка MCP
   требует так же, как REST API;
 - держите порт control plane за межсетевым экраном или сетевой политикой;
 - задайте [`forwardProxyBlockPrivateNetworks`](configuration.md), и эти инструменты не будут ничего отправлять на
@@ -251,5 +251,5 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 ## Без ассистента
 
 Те же проверки можно запускать из REST API и из CI: конечные точки описаны в разделе
-[Контрактное тестирование](contract-testing.md), а имитация сервиса по его контракту — в разделе
-[OpenAPI и WSDL](openapi.md).
+[Контрактное тестирование](../../../guide/contract-testing.md), а имитация сервиса по его контракту — в разделе
+[OpenAPI и WSDL](../../../guide/openapi.md).

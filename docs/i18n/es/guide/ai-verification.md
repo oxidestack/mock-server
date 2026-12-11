@@ -23,9 +23,9 @@ flowchart TD
 
 | Comprobación | Herramienta | ¿Envía solicitudes? | Responde |
 | --- | --- | --- | --- |
-| Tráfico registrado | [`verify_traffic_against_openapi`](mcp-tools.md#verify_traffic_against_openapi) | no | ¿las solicitudes y respuestas que pasaron por el servidor cumplieron el contrato? |
-| Prueba de contrato | [`run_contract_test`](mcp-tools.md#run_contract_test) | una solicitud válida por operación | ¿el servicio responde a una solicitud correcta como dice el contrato? |
-| Prueba de resiliencia | [`run_resiliency_test`](mcp-tools.md#run_resiliency_test) | varias solicitudes no válidas por operación | ¿el servicio rechaza la entrada incorrecta con un 4xx? |
+| Tráfico registrado | [`verify_traffic_against_openapi`](../../../guide/mcp-tools.md#verify_traffic_against_openapi) | no | ¿las solicitudes y respuestas que pasaron por el servidor cumplieron el contrato? |
+| Prueba de contrato | [`run_contract_test`](../../../guide/mcp-tools.md#run_contract_test) | una solicitud válida por operación | ¿el servicio responde a una solicitud correcta como dice el contrato? |
+| Prueba de resiliencia | [`run_resiliency_test`](../../../guide/mcp-tools.md#run_resiliency_test) | varias solicitudes no válidas por operación | ¿el servicio rechaza la entrada incorrecta con un 4xx? |
 
 ## El contrato
 
@@ -238,7 +238,7 @@ válido.
 hacer que el servidor envíe solicitudes a cualquier host al que llegue. Donde el servidor sea accesible más allá de su
 propia máquina:
 
-- active la [autenticación del plano de control](control-plane-auth.md) (JWT, mTLS u OIDC), que el endpoint MCP exige
+- active la [autenticación del plano de control](../../../guide/control-plane-auth.md) (JWT, mTLS u OIDC), que el endpoint MCP exige
   igual que la API REST;
 - mantenga el puerto del plano de control detrás de un cortafuegos o una política de red;
 - configure [`forwardProxyBlockPrivateNetworks`](configuration.md) y estas herramientas no enviarán nada a una
@@ -254,5 +254,5 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 
 ## Sin un asistente
 
-Las mismas comprobaciones se ejecutan desde la API REST y desde CI: [Pruebas de contrato](contract-testing.md) tiene los
-endpoints, y [OpenAPI y WSDL](openapi.md) trata de simular un servicio a partir de su contrato.
+Las mismas comprobaciones se ejecutan desde la API REST y desde CI: [Pruebas de contrato](../../../guide/contract-testing.md) tiene los
+endpoints, y [OpenAPI y WSDL](../../../guide/openapi.md) trata de simular un servicio a partir de su contrato.

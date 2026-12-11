@@ -62,13 +62,13 @@ Un GPT personalizado puede llamar a la API por sí mismo mediante una **acción*
    acción desde sus propios servidores, así que `localhost` no sirve: use un túnel o un servidor desplegado donde
    ChatGPT pueda llegar.
 4. Ponga **Authentication** en **None**, o en lo que exija su servidor cuando la
-   [autenticación del plano de control](control-plane-auth.md) esté activada.
+   [autenticación del plano de control](../../../guide/control-plane-auth.md) esté activada.
 5. Guarde. El GPT ya puede crear expectativas, verificar solicitudes y restablecer el servidor cuando se lo pida.
 
 > [!WARNING]
 > Una acción necesita que el plano de control sea accesible desde internet, y cualquiera que llegue a él puede cambiar
 > sus mocks. Active la autenticación del plano de control antes de exponerlo, o use en su lugar el
-> [endpoint MCP](mcp-setup.md) en localhost.
+> [endpoint MCP](../../../guide/mcp-setup.md) en localhost.
 
 ## MCP u OpenAPI
 
@@ -81,4 +81,4 @@ Un GPT personalizado puede llamar a la API por sí mismo mediante una **acción*
 | Configuración | una vez, en la configuración del asistente | por conversación, o una acción |
 | Funciona con | Claude Code, Cursor, Windsurf, Cline, Continue, OpenCode, bibliotecas cliente de MCP | cualquier asistente que lea un archivo |
 
-Use [MCP](mcp-setup.md) donde su asistente lo admita; el documento es la vía de entrada para los que no.
+Use [MCP](../../../guide/mcp-setup.md) donde su asistente lo admita; el documento es la vía de entrada para los que no.

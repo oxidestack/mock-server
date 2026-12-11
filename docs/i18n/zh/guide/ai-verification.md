@@ -20,9 +20,9 @@ flowchart TD
 
 | 检查 | 工具 | 是否发送请求？ | 回答的问题 |
 | --- | --- | --- | --- |
-| 已记录的流量 | [`verify_traffic_against_openapi`](mcp-tools.md#verify_traffic_against_openapi) | 否 | 经过服务器的请求和响应是否遵守了契约？ |
-| 契约测试 | [`run_contract_test`](mcp-tools.md#run_contract_test) | 每个操作一个有效请求 | 服务对正确的请求，其响应是否符合契约所述？ |
-| 韧性测试 | [`run_resiliency_test`](mcp-tools.md#run_resiliency_test) | 每个操作多个无效请求 | 服务是否会用 4xx 拒绝错误的输入？ |
+| 已记录的流量 | [`verify_traffic_against_openapi`](../../../guide/mcp-tools.md#verify_traffic_against_openapi) | 否 | 经过服务器的请求和响应是否遵守了契约？ |
+| 契约测试 | [`run_contract_test`](../../../guide/mcp-tools.md#run_contract_test) | 每个操作一个有效请求 | 服务对正确的请求，其响应是否符合契约所述？ |
+| 韧性测试 | [`run_resiliency_test`](../../../guide/mcp-tools.md#run_resiliency_test) | 每个操作多个无效请求 | 服务是否会用 4xx 拒绝错误的输入？ |
 
 ## 契约
 
@@ -213,7 +213,7 @@ paths:
 
 `run_contract_test` 和 `run_resiliency_test` 会向给定的任何地址发送请求，`run_mcp_contract_test` 也是如此。这正是它们的用途，但这意味着，任何能调用 MCP 端点的人，都能让服务器向它能够访问的任何主机发送请求。如果服务器在你自己的机器之外也可访问：
 
-- 开启[控制面认证](control-plane-auth.md)（JWT、mTLS 或 OIDC），MCP 端点与 REST API 一样需要它；
+- 开启[控制面认证](../../../guide/control-plane-auth.md)（JWT、mTLS 或 OIDC），MCP 端点与 REST API 一样需要它；
 - 把控制面的端口放在防火墙或网络策略之后；
 - 设置 [`forwardProxyBlockPrivateNetworks`](configuration.md)，这些工具就不会向回环地址、私有地址或云元数据地址发送任何内容：调用会返回一个指明被阻止地址的错误。
 
@@ -225,4 +225,4 @@ MCP run_contract_test sending requests to external target:http://localhost:8080
 
 ## 不使用助手
 
-同样的检查也可以通过 REST API 和 CI 运行：[契约测试](contract-testing.md)介绍了端点，[OpenAPI 与 WSDL](openapi.md)介绍了如何根据契约模拟服务。
+同样的检查也可以通过 REST API 和 CI 运行：[契约测试](../../../guide/contract-testing.md)介绍了端点，[OpenAPI 与 WSDL](../../../guide/openapi.md)介绍了如何根据契约模拟服务。

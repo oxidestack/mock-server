@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/ai-protocol-mocking.md: bfff5a992817 -->
 
-AI 应用很少只与模型对话。它会调用 MCP 服务器上的工具，通过 A2A 把工作委托给其他智能体，还会读取以服务器发送事件（server-sent events）流式返回或通过 WebSocket 推送的响应。为了测试它，服务器扮演这些协议中的另一端：一个带有你编排的工具的 MCP 服务器，一个带有你所选技能和响应的 A2A 智能体，一个按你设定的节奏发出的事件流。本页讲的是模拟*你的*应用所连接的服务器；服务器自身的 MCP 端点（让助手来操作它）见 [MCP 设置](mcp-setup.md)，而模拟模型提供商本身见 [LLM 响应模拟](llm-response-mocking.md)。
+AI 应用很少只与模型对话。它会调用 MCP 服务器上的工具，通过 A2A 把工作委托给其他智能体，还会读取以服务器发送事件（server-sent events）流式返回或通过 WebSocket 推送的响应。为了测试它，服务器扮演这些协议中的另一端：一个带有你编排的工具的 MCP 服务器，一个带有你所选技能和响应的 A2A 智能体，一个按你设定的节奏发出的事件流。本页讲的是模拟*你的*应用所连接的服务器；服务器自身的 MCP 端点（让助手来操作它）见 [MCP 设置](../../../guide/mcp-setup.md)，而模拟模型提供商本身见 [LLM 响应模拟](../../../guide/llm-response-mocking.md)。
 
 ```mermaid
 flowchart TD
@@ -204,7 +204,7 @@ curl -s http://localhost:1080/mcp -H 'Content-Type: application/json' \
 
 ### 对照协议检查模拟
 
-工具 [`run_mcp_contract_test`](mcp-tools.md#run_mcp_contract_test) 检查 MCP 端点对核心方法的响应是否符合协议要求。针对 REST 标签页中的模拟、把 `toolName` 设为 `check_stock` 来运行，它会通过全部六项检查：`initialize`、`notifications/initialized`、`ping`、`tools/list`、对未知方法的拒绝，以及一次 `tools/call`。同一个工具也可以检查你自己构建的真实 MCP 服务器。
+工具 [`run_mcp_contract_test`](../../../guide/mcp-tools.md#run_mcp_contract_test) 检查 MCP 端点对核心方法的响应是否符合协议要求。针对 REST 标签页中的模拟、把 `toolName` 设为 `check_stock` 来运行，它会通过全部六项检查：`initialize`、`notifications/initialized`、`ping`、`tools/list`、对未知方法的拒绝，以及一次 `tools/call`。同一个工具也可以检查你自己构建的真实 MCP 服务器。
 
 ## 模拟 A2A 智能体
 
@@ -515,7 +515,7 @@ curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 5, "method": "inv
 curl -s http://localhost:1080/rpc -d '{"jsonrpc": "2.0", "id": 6, "method": "inventory.reserve", "params": {"sku": "42"}}'
 ```
 
-若要像 JSON-RPC 服务器所必须的那样，用调用方自己的 id 作答，请使用响应模板和 `$!{request.jsonRpcRawId}`，就像上面的 MCP 和 A2A 示例那样。若要按参数的值而不是其形状来匹配，请使用 `JSON_PATH` 匹配器，`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`。所有匹配器见[请求体匹配器](body-matchers.md)。
+若要像 JSON-RPC 服务器所必须的那样，用调用方自己的 id 作答，请使用响应模板和 `$!{request.jsonRpcRawId}`，就像上面的 MCP 和 A2A 示例那样。若要按参数的值而不是其形状来匹配，请使用 `JSON_PATH` 匹配器，`$[?(@.method == 'tools/call' && @.params.name == 'check_stock')]`。所有匹配器见[请求体匹配器](../../../guide/body-matchers.md)。
 
 ## 流式发送服务器发送事件
 
@@ -624,7 +624,7 @@ data: line 2
 
 跨多行的数据会按 SSE 的要求作为多个 `data:` 行发出。`closeConnection` 在最后一个事件之后结束流；不设置它，连接会保持打开。`httpSseResponse` 自身的 `delay` 会推迟整个响应。
 
-**根据请求生成事件。** 当 `templateType` 设为 `VELOCITY` 或 `MUSTACHE` 时，每个事件的 `data` 是针对请求渲染的[响应模板](response-templates.md)，响应模板可用的一切都可以使用：请求字段、JSON 路径、辅助函数、伪造数据、场景状态。不设置时，事件会原样发出。下面这个流会指出所请求的任何商品：
+**根据请求生成事件。** 当 `templateType` 设为 `VELOCITY` 或 `MUSTACHE` 时，每个事件的 `data` 是针对请求渲染的[响应模板](../../../guide/response-templates.md)，响应模板可用的一切都可以使用：请求字段、JSON 路径、辅助函数、伪造数据、场景状态。不设置时，事件会原样发出。下面这个流会指出所请求的任何商品：
 
 ```bash status=201
 curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
@@ -732,13 +732,13 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-连接上来的客户端会得到带有 `sec-websocket-protocol: graphql-transport-ws` 的 `101 Switching Protocols`、确认消息、半秒后的变更，以及一次关闭。与 SSE 一样，`templateType`（`VELOCITY` 或 `MUSTACHE`）会针对升级请求把每条文本消息作为模板渲染；二进制消息始终原样发送。只对其匹配的操作作答的订阅见 [GraphQL](graphql.md)。
+连接上来的客户端会得到带有 `sec-websocket-protocol: graphql-transport-ws` 的 `101 Switching Protocols`、确认消息、半秒后的变更，以及一次关闭。与 SSE 一样，`templateType`（`VELOCITY` 或 `MUSTACHE`）会针对升级请求把每条文本消息作为模板渲染；二进制消息始终原样发送。只对其匹配的操作作答的订阅见 [GraphQL](../../../guide/graphql.md)。
 
 ## 接下来读什么
 
 | 想要 | 阅读 |
 | --- | --- |
-| 以 LLM 提供商的身份作答，包括流和工具调用 | [LLM 响应模拟](llm-response-mocking.md) |
-| 让助手替你创建并检查这些模拟 | [MCP 工具](mcp-tools.md) |
+| 以 LLM 提供商的身份作答，包括流和工具调用 | [LLM 响应模拟](../../../guide/llm-response-mocking.md) |
+| 让助手替你创建并检查这些模拟 | [MCP 工具](../../../guide/mcp-tools.md) |
 | 记录真实的 MCP 服务器或智能体并回放 | [检查智能体流量](ai-traffic-inspection.md) |
-| 模拟 gRPC 流或事件驱动的 API | [gRPC](grpc.md)、[AsyncAPI](asyncapi.md) |
+| 模拟 gRPC 流或事件驱动的 API | [gRPC](../../../guide/grpc.md)、[AsyncAPI](../../../guide/asyncapi.md) |

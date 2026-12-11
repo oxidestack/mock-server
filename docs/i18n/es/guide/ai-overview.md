@@ -27,8 +27,8 @@ expectativas, verifican solicitudes y explican fallos cuando se lo pide con sus 
 
 | Para | Lea |
 | --- | --- |
-| conectar su asistente al servidor | [Configuración de MCP](mcp-setup.md) |
-| consultar todas las herramientas, prompts y recursos que ofrece el endpoint | [Herramientas MCP](mcp-tools.md) |
+| conectar su asistente al servidor | [Configuración de MCP](../../../guide/mcp-setup.md) |
+| consultar todas las herramientas, prompts y recursos que ofrece el endpoint | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | averiguar por qué falló una llamada o una solicitud no coincidió | [Depuración con IA](ai-debugging.md) |
 | comprobar el tráfico o un servicio en ejecución contra un contrato OpenAPI | [Verificación de contratos con IA](ai-verification.md) |
 | usar el servidor desde un asistente sin MCP, mediante el documento OpenAPI de la API REST | [OpenAPI para IA](ai-openapi.md) |
@@ -41,7 +41,7 @@ y hace de la otra parte en los protocolos de agentes.
 
 | Para | Lea |
 | --- | --- |
-| responder como OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama y otros proveedores | [Simulación de respuestas de LLM](llm-response-mocking.md) |
+| responder como OpenAI, Anthropic, Gemini, Bedrock, Azure OpenAI, Ollama y otros proveedores | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
 | ser el servidor MCP o el agente A2A al que se conecta su aplicación | [Simulación de MCP y A2A](ai-protocol-mocking.md) |
 
 ## Observar y medir un agente

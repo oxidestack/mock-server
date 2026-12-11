@@ -50,7 +50,7 @@ Está listo cuando responde su estado:
 curl -i -X PUT http://localhost:1080/mockserver/status
 ```
 
-[Ejecución del servidor](running.md) trata de las demás formas de ejecutarlo, entre ellas en Kubernetes y desde las
+[Ejecución del servidor](../../../guide/running.md) trata de las demás formas de ejecutarlo, entre ellas en Kubernetes y desde las
 pruebas.
 
 ## Confiar en su autoridad de certificación
@@ -89,7 +89,7 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 > Sin `--proxy-setup`, el servidor usa una CA predeterminada cuya clave privada es pública. Cualquiera que pueda llegar
 > al proxy podría entonces suplantar cualquier sitio HTTPS ante un cliente que confíe en esa CA. Use la CA
 > predeterminada solo en su propia máquina, con el puerto cerrado a los demás; `usingDefaultCa` indica qué CA se está
-> usando. [TLS](tls.md) trata la CA, y cómo añadirla a los almacenes de confianza, con todo detalle.
+> usando. [TLS](../../../guide/tls.md) trata la CA, y cómo añadirla a los almacenes de confianza, con todo detalle.
 
 ## Encaminar su agente por el servidor
 
@@ -99,7 +99,7 @@ Hay dos formas de entrar:
   cambiar código, y las llamadas siguen llegando al proveedor real, de modo que registra tráfico real.
 - **Por la URL base.** Donde el SDK permita fijar su URL base, apúntela a `http://localhost:1080`. HTTP simple hacia el
   servidor, sin necesidad de CA. El servidor responde en lugar del proveedor: desde mocks
-  ([Simulación de respuestas de LLM](llm-response-mocking.md)), o reenviando al proveedor con una expectativa de
+  ([Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)), o reenviando al proveedor con una expectativa de
   reenvío.
 
 ### Claude Code y OpenCode
@@ -180,7 +180,7 @@ interceptar. Para ver el tráfico MCP, use un servidor que hable HTTP.
 
 ## Leer las conversaciones
 
-El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado ([Panel](dashboard.md)):
+El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado ([Panel](../../../guide/dashboard.md)):
 
 - **Traffic** enumera cada solicitud con su respuesta, simulada o reenviada. Seleccione una para abrir sus detalles.
   Para una llamada a un modelo, una franja sobre los detalles muestra el proveedor, el modelo, los tokens de entrada y
@@ -201,7 +201,7 @@ El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado
 - **Sessions** agrupa las llamadas de las conversaciones aisladas por sesión en carriles, uno por sesión
   (`stock-agent / agent-A`), con una ficha por turno. Las llamadas sin sesión se reúnen bajo **Unscoped requests**. Los
   carriles necesitan expectativas de conversación con una clave de aislamiento
-  ([`create_llm_conversation`](mcp-tools.md#create_llm_conversation)).
+  ([`create_llm_conversation`](../../../guide/mcp-tools.md#create_llm_conversation)).
 - **Library**, y luego **Export**, descarga las solicitudes registradas o las expectativas como el JSON del servidor,
   HAR, OpenAPI 3, una colección de Postman 2.1 o una colección de Bruno.
 
@@ -357,7 +357,7 @@ servidor, sin clave, sin red, sin coste y con la misma respuesta cada vez.
 
 1. **Registrar.** Ejecute el agente a través del servidor, como arriba, contra el proveedor real.
 2. **Guardar.** Pida a su asistente que la guarde, o llame usted mismo a
-   [`record_llm_fixtures`](mcp-tools.md#record_llm_fixtures). El fixture es un array JSON de expectativas. Las
+   [`record_llm_fixtures`](../../../guide/mcp-tools.md#record_llm_fixtures). El fixture es un array JSON de expectativas. Las
    respuestas en streaming se convierten en respuestas en streaming que se reproducen evento a evento, con 50 ms de
    separación; un flujo que se registró truncado se convierte en una respuesta simple, con una cabecera de
    advertencia.
@@ -376,7 +376,7 @@ servidor, sin clave, sin red, sin coste y con la misma respuesta cada vez.
    ```
 
    (`initializationJsonPath` es la propiedad, `--init` su opción), o cárguelo en un servidor en ejecución con
-   [`load_expectations_from_file`](mcp-tools.md#load_expectations_from_file):
+   [`load_expectations_from_file`](../../../guide/mcp-tools.md#load_expectations_from_file):
 
    ```json
    { "path": "/tmp/fixtures/stock-agent.json", "strict": true, "normalizeRequestBodyFields": ["metadata"] }
@@ -402,7 +402,7 @@ Cada solicitud registrada se compara tal como se registró, cabeceras incluidas,
 cabeceras del `httpRequest` del fixture, o conserve solo `method`, `path` y `body`.
 
 Cuando el proveedor cambia la forma de sus respuestas, un fixture queda obsoleto.
-[`detect_llm_drift`](mcp-tools.md#detect_llm_drift) reproduce un fixture contra el proveedor real e informa de los
+[`detect_llm_drift`](../../../guide/mcp-tools.md#detect_llm_drift) reproduce un fixture contra el proveedor real e informa de los
 campos que aparecieron, desaparecieron o cambiaron de tipo; llama al proveedor, así que ejecútelo de forma programada
 en lugar de en cada commit.
 

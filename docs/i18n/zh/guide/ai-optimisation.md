@@ -29,7 +29,7 @@ sequenceDiagram
 有两类流量会被计入，可以混合使用：
 
 - **真实调用**，被转发或代理到提供商。按[检查智能体流量](ai-traffic-inspection.md)所示，让智能体经过服务器：作为 HTTPS 代理，或把智能体的基础 URL 指向服务器。
-- **模拟调用**，由 LLM 期望应答（[LLM 响应模拟](llm-response-mocking.md)）。适合用来试用报告，或度量你编写好的一段对话。
+- **模拟调用**，由 LLM 期望应答（[LLM 响应模拟](../../../guide/llm-response-mocking.md)）。适合用来试用报告，或度量你编写好的一段对话。
 
 服务器根据提供商的 API 路径识别对模型的调用，不论主机是什么。下面对模拟的 OpenAI 模型的三次调用，每次都发送相同的系统提示词和相同的两个工具，而智能体从未使用其中任何一个：
 
@@ -103,7 +103,7 @@ curl -s "http://localhost:1080/mockserver/llm/optimisationReport?format=markdown
 5. **发现的优化机会**，每项都带有受影响的调用、估算的节省、建议和修复方法；
 6. **对话和工具定义**的附录，已做脱敏，作为具体修改的素材。
 
-同样的报告可以通过助手使用工具 [`export_optimisation_report`](mcp-tools.md#export_optimisation_report) 得到，也可以从仪表盘的 **LLM Optimise** 页面得到，该页面显示结论、总计、发现项和调用，并能把报告或结论复制到剪贴板，或下载 JSON。
+同样的报告可以通过助手使用工具 [`export_optimisation_report`](../../../guide/mcp-tools.md#export_optimisation_report) 得到，也可以从仪表盘的 **LLM Optimise** 页面得到，该页面显示结论、总计、发现项和调用，并能把报告或结论复制到剪贴板，或下载 JSON。
 
 ## 结论
 
@@ -183,7 +183,7 @@ curl -s -X PUT http://localhost:1080/mockserver/llm/diffRuns -d '{
 }
 ```
 
-每次运行像报告一样，通过 `session`、`host` 和 `provider` 选择。上面的调用发往 `localhost`，所以两者都是会话 `host:localhost`，没有任何变化；被代理到 OpenAI 的运行是 `host:api.openai.com`。[`diff_agent_runs`](mcp-tools.md#diff_agent_runs) 展示了一个系统提示词发生了变化的运行。这里服务器同样不调用任何模型，并会对看起来像凭据的文本做脱敏。
+每次运行像报告一样，通过 `session`、`host` 和 `provider` 选择。上面的调用发往 `localhost`，所以两者都是会话 `host:localhost`，没有任何变化；被代理到 OpenAI 的运行是 `host:api.openai.com`。[`diff_agent_runs`](../../../guide/mcp-tools.md#diff_agent_runs) 展示了一个系统提示词发生了变化的运行。这里服务器同样不调用任何模型，并会对看起来像凭据的文本做脱敏。
 
 ## 导出数据
 
