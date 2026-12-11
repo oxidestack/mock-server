@@ -1,5 +1,9 @@
 # Mocking OAuth2 flows
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/oauth2.md) · [中文](../i18n/zh/guide/oauth2.md) · [Español](../i18n/es/guide/oauth2.md)
+<!-- languages:end -->
+
 Code that calls an OAuth2-protected API first asks an authorization server for an access token, then sends that token
 with every call. This page mocks both sides with ordinary expectations, so your tests decide which token is issued,
 which calls it opens, and when it expires or is refused.

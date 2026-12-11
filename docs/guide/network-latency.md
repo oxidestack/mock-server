@@ -1,5 +1,9 @@
 # Network latency
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/network-latency.md) · [中文](../i18n/zh/guide/network-latency.md) · [Español](../i18n/es/guide/network-latency.md)
+<!-- languages:end -->
+
 When a service is slow, or slow now and then, the first question is where the time goes: in reaching the service, in
 the service working out its answer, or in the answer's transfer. mock-server, in the path as a proxy, times every
 request it forwards and can flag the slow ones and count them in its metrics. This page finds the slow calls of the

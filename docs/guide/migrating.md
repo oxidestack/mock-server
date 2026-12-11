@@ -1,5 +1,9 @@
 # Moving from MockServer
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/migrating.md) · [中文](../i18n/zh/guide/migrating.md) · [Español](../i18n/es/guide/migrating.md)
+<!-- languages:end -->
+
 This page is for a team that runs MockServer today and wants this server in its place. For most suites the move is
 one changed image name: mock-server answers as MockServer 9.2.0 does, on the same port, with the same API,
 configuration and clients. The first part says how to move and what to check before you do; the second lists what
