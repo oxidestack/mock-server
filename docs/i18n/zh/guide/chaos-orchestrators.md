@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/chaos-orchestrators.md: 4271090cccb0 -->
 
-混沌实验会故意破坏一个依赖，并检查你的应用能否应对。当 mock-server 位于通往该依赖的路径上（[Kubernetes 中的混沌代理](chaos-kubernetes.md)）时，
+混沌实验会故意破坏一个依赖，并检查你的应用能否应对。当 mock-server 位于通往该依赖的路径上（[Kubernetes 中的混沌代理](../../../guide/chaos-kubernetes.md)）时，
 一次 HTTP 调用即可破坏它，另一次调用即可恢复它，因此任何能发送 HTTP 请求或运行 shell 步骤的工具都可以执行实验：Chaos Toolkit、AWS Fault
 Injection Service、Azure Chaos Studio、LitmusChaos、CI 流水线或 cron 作业。时间线由工具掌控，故障由 mock-server 施加。
 
@@ -80,12 +80,12 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "pay
 
 ### 一次调用管整个集群
 
-当 mock-server 以状态复制的集群方式运行（[集中式部署](centralised-deployment.md)）时，在任一节点注册的配置会在所有节点生效，删除它或其存活时间到期后，它会在所有节点消失。
+当 mock-server 以状态复制的集群方式运行（[集中式部署](../../../guide/centralised-deployment.md)）时，在任一节点注册的配置会在所有节点生效，删除它或其存活时间到期后，它会在所有节点消失。
 编排器只需调用一个节点。
 
 ### 启用控制面认证时
 
-当控制面要求凭据（[控制面认证](control-plane-auth.md)）时，`/mockserver/serviceChaos` 同样要求。发送你其他控制面调用所发送的凭据：客户端证书，或
+当控制面要求凭据（[控制面认证](../../../guide/control-plane-auth.md)）时，`/mockserver/serviceChaos` 同样要求。发送你其他控制面调用所发送的凭据：客户端证书，或
 `Authorization: Bearer <token>`。
 
 ## Chaos Toolkit
@@ -290,7 +290,7 @@ curl -s http://localhost:1080/mockserver/serviceChaos
 
 启用 `metricsEnabled=true` 后，仪表（gauge）`mock_server_active_service_chaos` 按所注入的故障统计生效的配置，其标签 `fault_type` 取 `error`、`latency`、
 `drop`、`slow`、`truncate`、`malformed`、`quota` 和 `graphql` 之一。同时含错误和延迟的配置会在两个序列中各计一次。随着配置被删除或到期，每个序列都会回到 0，因此
-`sum(mock_server_active_service_chaos) > 0` 可以作为仍在运行的实验的告警。[仪表盘](dashboard.md)的 Chaos 标签页显示同样的配置，并可手动注册和删除。
+`sum(mock_server_active_service_chaos) > 0` 可以作为仍在运行的实验的告警。[仪表盘](../../../guide/dashboard.md)的 Chaos 标签页显示同样的配置，并可手动注册和删除。
 
 在最后一个示例之后清理：
 

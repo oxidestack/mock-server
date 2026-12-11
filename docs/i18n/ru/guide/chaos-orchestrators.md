@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/chaos-orchestrators.md: 4271090cccb0 -->
 
 Эксперимент по хаос-тестированию намеренно ломает зависимость и проверяет, справляется ли с этим ваше приложение. Если
-mock-server стоит на пути к зависимости ([Chaos-прокси в Kubernetes](chaos-kubernetes.md)), один HTTP-вызов ломает её,
+mock-server стоит на пути к зависимости ([Chaos-прокси в Kubernetes](../../../guide/chaos-kubernetes.md)), один HTTP-вызов ломает её,
 а другой чинит, поэтому эксперимент может вести любой инструмент, умеющий отправить HTTP-запрос или выполнить шаг в
 оболочке: Chaos Toolkit, AWS Fault Injection Service, Azure Chaos Studio, LitmusChaos, конвейер CI или задание cron.
 Расписание ведёт инструмент; сбой применяет mock-server.
@@ -89,13 +89,13 @@ curl -sf -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "host": "pay
 
 ### Один вызов на кластер
 
-Когда mock-server работает кластером с реплицируемым состоянием ([Централизованное развёртывание](centralised-deployment.md)),
+Когда mock-server работает кластером с реплицируемым состоянием ([Централизованное развёртывание](../../../guide/centralised-deployment.md)),
 профиль, зарегистрированный на любом узле, действует на всех, а его удаление или истечение времени жизни убирает его
 везде. Оркестратор обращается к одному узлу.
 
 ### С аутентификацией control plane
 
-Когда control plane требует учётных данных ([Аутентификация control plane](control-plane-auth.md)), их требует и
+Когда control plane требует учётных данных ([Аутентификация control plane](../../../guide/control-plane-auth.md)), их требует и
 `/mockserver/serviceChaos`. Передайте то же, что и в остальных вызовах control plane: клиентский сертификат или
 `Authorization: Bearer <token>`.
 
@@ -309,7 +309,7 @@ curl -s http://localhost:1080/mockserver/serviceChaos
 внедряемому сбою; его метка `fault_type` принимает одно из значений `error`, `latency`, `drop`, `slow`, `truncate`,
 `malformed`, `quota` и `graphql`. Профиль и с ошибкой, и с задержкой учитывается в двух сериях. Каждая серия возвращается
 к 0, когда профили удаляются или истекают, поэтому `sum(mock_server_active_service_chaos) > 0` годится как оповещение об
-эксперименте, который всё ещё идёт. Вкладка Chaos в [панели управления](dashboard.md) показывает те же профили и
+эксперименте, который всё ещё идёт. Вкладка Chaos в [панели управления](../../../guide/dashboard.md) показывает те же профили и
 позволяет регистрировать и удалять их вручную.
 
 Уберите за собой после последнего примера:

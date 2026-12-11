@@ -14,7 +14,7 @@ conexiones TCP en bruto, ejecutar un experimento temporizado en varias etapas e 
 de nivel de servicio.
 
 Los ejemplos de esta página rompen un servicio de inventario al que el código bajo prueba llama como
-`GET /inventory/<sku>`, como en [Primeros pasos](getting-started.md); cada sección usa un artículo propio.
+`GET /inventory/<sku>`, como en [Primeros pasos](../../../guide/getting-started.md); cada sección usa un artículo propio.
 
 <!-- example-env: MOCKSERVER_SLO_TRACKING_ENABLED=true MOCKSERVER_METRICS_ENABLED=true -->
 
@@ -145,7 +145,7 @@ lo está toda petición. Así:
 - **falla solo la N-ésima petición**: `succeedFirst: N-1`, `failRequestCount: 1`.
 
 Todos los fallos de esta página respetan la ventana, la latencia incluida. Una respuesta simulada que solo necesita
-fallar un número de veces también puede usar el `recoverAfter` propio de su respuesta ([Crear expectativas](creating-expectations.md)).
+fallar un número de veces también puede usar el `recoverAfter` propio de su respuesta ([Crear expectativas](../../../guide/creating-expectations.md)).
 
 ## Hacer fallar una parte de las peticiones
 
@@ -209,7 +209,7 @@ que el total la corta. Este hace que el artículo 19 tarde dos segundos:
 
 Úsala para ver cómo un cliente agota su tiempo, un plazo (deadline) propagado por una cadena de llamadas o una página que
 muestra su estado de carga. Un retraso que varía (uniforme, log-normal, gaussiano) es el `delay` propio de la acción con
-una distribución ([Crear expectativas](creating-expectations.md)).
+una distribución ([Crear expectativas](../../../guide/creating-expectations.md)).
 
 ## Cortar la conexión
 
@@ -352,7 +352,7 @@ la expectativa: los fallos se aplican desde `outageAfterMillis` después de ella
 las respuestas son normales antes y después. Sin `outageDurationMillis` la caída no termina nunca. Una petición recibe un
 fallo solo cuando está dentro de la ventana de tiempo, de la ventana de recuento y de su sorteo de probabilidad.
 
-El tiempo es el reloj controlable del servidor ([Control del reloj](clock-control.md)), así que una prueba puede avanzar
+El tiempo es el reloj controlable del servidor ([Control del reloj](../../../guide/clock-control.md)), así que una prueba puede avanzar
 por la caída sin esperar. Congela el reloj y prepara una caída del artículo 30 que empieza un minuto después de la primera
 petición y dura dos:
 
@@ -436,9 +436,9 @@ caos** entre tu código y la dependencia. Aquí cada petición al servicio de in
 ```
 
 El código bajo prueba llama a mock-server y mock-server llama al servicio: apunta el código a él con su URL base, con su
-`HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](transparent-proxy.md).
-[Proxy de caos en Kubernetes](chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
-[Aislar un único servicio](isolating-single-service.md) las configuraciones de proxy en general.
+`HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](../../../guide/transparent-proxy.md).
+[Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
+[Aislar un único servicio](../../../guide/isolating-single-service.md) las configuraciones de proxy en general.
 
 Tres cosas introducen fallos en el tráfico reenviado:
 
@@ -501,7 +501,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
   `set_service_chaos`, `remove_service_chaos`, `clear_service_chaos`, `service_chaos_status`. Los asistentes de IA usan la
   herramienta MCP `manage_service_chaos`, con `action` `register`, `remove` o `clear`.
 - **La pestaña Chaos del panel** registra un host con un código de error, una probabilidad de error, una probabilidad de
-  corte, una latencia y un TTL, lista los perfiles con sus cuentas atrás y los elimina ([Panel](dashboard.md)).
+  corte, una latencia y un TTL, lista los perfiles con sus cuentas atrás y los elimina ([Panel](../../../guide/dashboard.md)).
 
 [Orquestadores de caos](chaos-orchestrators.md) maneja estas llamadas desde Chaos Toolkit, AWS FIS, Azure Chaos Studio y
 LitmusChaos.
@@ -590,7 +590,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": true
 
 ## Romper llamadas gRPC
 
-Para los servicios [gRPC](grpc.md) que simula el servidor, un **perfil de caos de gRPC** por servicio responde a las
+Para los servicios [gRPC](../../../guide/grpc.md) que simula el servidor, un **perfil de caos de gRPC** por servicio responde a las
 llamadas con un estado gRPC, tarde, por encima de una cuota o con tráilers rotos, antes de que la llamada se trate como de
 costumbre. Los reintentos, plazos y cortacircuitos de un cliente gRPC son suyos y reaccionan a estados gRPC, no HTTP. Este
 hace fallar el 30 % de las llamadas al servicio de inventario con `UNAVAILABLE` y retrasa todas 200 ms:
@@ -612,7 +612,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{
   valor: un cliente debería tratar la llamada como fallida, no como exitosa.
 - `customTrailers` añade al fallo tráilers propios, como `x-ratelimit-remaining: 0`.
 
-Esto es independiente de la respuesta del servicio de salud, que fija `PUT /mockserver/grpc/health` ([gRPC](grpc.md)) y
+Esto es independiente de la respuesta del servicio de salud, que fija `PUT /mockserver/grpc/health` ([gRPC](../../../guide/grpc.md)) y
 que decide si pasa una sonda de disponibilidad. La [referencia](#campos-del-perfil-de-caos-de-grpc) enumera todos los
 campos.
 
@@ -622,7 +622,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'
 
 ## Romper un proveedor de LLM
 
-Una respuesta de LLM simulada (`httpLlmResponse`, [Simulación de respuestas de LLM](llm-response-mocking.md)) admite un
+Una respuesta de LLM simulada (`httpLlmResponse`, [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md)) admite un
 perfil de caos propio que conoce el streaming: errores del proveedor con `Retry-After`, un flujo cortado a medias, un
 evento malformado y una cuota. Este chat completion simulado falla el 30 % de las veces con `529`, corta su flujo tras la
 mitad de sus eventos, incluye un evento roto y permite 100 llamadas por minuto:
@@ -739,7 +739,7 @@ curl -s -X PUT http://localhost:1080/mockserver/chaosExperiment -d '{
 Con `"loop": true` vuelve a empezar desde la primera etapa tras la última. Se ejecuta un experimento a la vez: iniciar
 otro detiene el que está en marcha. En Java, `startChaosExperiment(json)` envía el mismo cuerpo y devuelve la respuesta;
 lanza `IllegalArgumentException` con el mensaje del servidor ante un `400`. El caos no necesita ningún ajuste para
-activarse; la autenticación del plano de control ([Autenticación del plano de control](control-plane-auth.md)) es lo
+activarse; la autenticación del plano de control ([Autenticación del plano de control](../../../guide/control-plane-auth.md)) es lo
 único que puede rechazarlo.
 
 ```mermaid
@@ -887,7 +887,7 @@ lista, guarda el experimento actual como uno de ellos y aplica o elimina los gua
 ## Comprobar un objetivo de nivel de servicio
 
 Con `sloTrackingEnabled=true`, el servidor registra la latencia y el resultado de cada petición que reenvía, el tráfico de
-pruebas de carga incluido ([Inyección de carga](load-injection.md)). `PUT /mockserver/verifySLO` comprueba objetivos sobre
+pruebas de carga incluido ([Inyección de carga](../../../guide/load-injection.md)). `PUT /mockserver/verifySLO` comprueba objetivos sobre
 una ventana de esos registros y responde con un veredicto, cuyo código de estado indica el resultado a un paso de CI sin
 leer el cuerpo:
 
@@ -999,7 +999,7 @@ sum(mock_server_active_service_chaos) > 0
 mock_server_chaos_auto_halt_total > 0
 ```
 
-- Con la exportación de métricas OTLP activada ([Observabilidad](observability.md)), el gauge se exporta para todos los
+- Con la exportación de métricas OTLP activada ([Observabilidad](../../../guide/observability.md)), el gauge se exporta para todos los
   tipos de fallo y el counter para `drop`, `error` y `latency`.
 - El caos TCP y el caos gRPC no se cuentan.
 - La vista Metrics del panel tiene una sección *HTTP Chaos Faults*, con una cifra por tipo de fallo y gráficos del counter
@@ -1008,7 +1008,7 @@ mock_server_chaos_auto_halt_total > 0
 
 ## En un clúster
 
-Con estado replicado ([Despliegue centralizado](centralised-deployment.md)), los perfiles de host, de TCP y de gRPC están
+Con estado replicado ([Despliegue centralizado](../../../guide/centralised-deployment.md)), los perfiles de host, de TCP y de gRPC están
 en todos los nodos: registrados o eliminados en uno, se aplican o terminan en todos, y su tiempo de vida y un reinicio
 actúan sobre todos. Los experimentos guardados también se replican. Sin ello, cada nodo tiene los suyos.
 
@@ -1158,8 +1158,8 @@ La [Referencia de la API](api.md) tiene sus formas completas de petición y resp
 
 | Para | Lee |
 | --- | --- |
-| poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](chaos-kubernetes.md) |
+| poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md) |
 | ejecutar experimentos desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
-| enviar carga mientras actúan los fallos | [Inyección de carga](load-injection.md) |
-| redirigir tráfico real a mock-server | [Proxy transparente](transparent-proxy.md), [Interceptación transparente](transparent-interception.md) |
-| controlar el tiempo en las pruebas | [Control del reloj](clock-control.md) |
+| enviar carga mientras actúan los fallos | [Inyección de carga](../../../guide/load-injection.md) |
+| redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](../../../guide/transparent-interception.md) |
+| controlar el tiempo en las pruebas | [Control del reloj](../../../guide/clock-control.md) |

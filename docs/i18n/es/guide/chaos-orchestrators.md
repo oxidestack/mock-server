@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/chaos-orchestrators.md: 4271090cccb0 -->
 
 Un experimento de caos rompe una dependencia a propósito y comprueba que tu aplicación lo soporta. Cuando mock-server
-está en el camino hacia esa dependencia ([Proxy de caos en Kubernetes](chaos-kubernetes.md)), una llamada HTTP la rompe
+está en el camino hacia esa dependencia ([Proxy de caos en Kubernetes](../../../guide/chaos-kubernetes.md)), una llamada HTTP la rompe
 y otra la repara, así que cualquier herramienta capaz de enviar una petición HTTP o ejecutar un paso de shell puede
 llevar el experimento: Chaos Toolkit, AWS Fault Injection Service, Azure Chaos Studio, LitmusChaos, un pipeline de CI o
 un trabajo de cron. La herramienta es dueña de la cronología; mock-server aplica el fallo.
@@ -89,13 +89,13 @@ abajo lo fijan.
 
 ### Una llamada para todo un clúster
 
-Cuando mock-server se ejecuta como clúster con estado replicado ([Despliegue centralizado](centralised-deployment.md)),
+Cuando mock-server se ejecuta como clúster con estado replicado ([Despliegue centralizado](../../../guide/centralised-deployment.md)),
 un perfil registrado en cualquier nodo se aplica en todos, y eliminarlo, o que expire su tiempo de vida, lo elimina en
 todas partes. El orquestador llama a un solo nodo.
 
 ### Con autenticación del plano de control
 
-Cuando el plano de control exige credenciales ([Autenticación del plano de control](control-plane-auth.md)),
+Cuando el plano de control exige credenciales ([Autenticación del plano de control](../../../guide/control-plane-auth.md)),
 `/mockserver/serviceChaos` también las exige. Envía lo mismo que en tus otras llamadas al plano de control: un
 certificado de cliente o `Authorization: Bearer <token>`.
 
@@ -309,7 +309,7 @@ Con `metricsEnabled=true`, el indicador (gauge) `mock_server_active_service_chao
 fallo que inyectan; su etiqueta `fault_type` es una de `error`, `latency`, `drop`, `slow`, `truncate`, `malformed`,
 `quota` y `graphql`. Un perfil con un error y una latencia cuenta en dos series. Cada serie vuelve a 0 cuando los
 perfiles se eliminan o expiran, así que `sum(mock_server_active_service_chaos) > 0` sirve de alerta para un experimento
-que sigue en marcha. La pestaña Chaos del [panel](dashboard.md) muestra los mismos perfiles y permite registrarlos y
+que sigue en marcha. La pestaña Chaos del [panel](../../../guide/dashboard.md) muestra los mismos perfiles y permite registrarlos y
 eliminarlos a mano.
 
 Limpia después del último ejemplo:

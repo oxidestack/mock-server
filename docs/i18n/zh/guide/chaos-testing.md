@@ -9,7 +9,7 @@
 并且按真实服务出故障的方式来破坏：错误状态码、迟到的响应、被丢弃的连接、被截断或被弄乱的响应体、一点点渗出的响应体、限流、会自行恢复的中断。它还可以破坏整个主机、gRPC 服务和原始 TCP 连接，
 把一次定时实验分成若干阶段运行，并告诉你服务级别目标是否得到满足。
 
-本页的示例破坏一个库存服务，被测代码以 `GET /inventory/<sku>` 调用它，与[快速入门](getting-started.md)中相同；每一节使用各自的商品。
+本页的示例破坏一个库存服务，被测代码以 `GET /inventory/<sku>` 调用它，与[快速入门](../../../guide/getting-started.md)中相同；每一节使用各自的商品。
 
 <!-- example-env: MOCKSERVER_SLO_TRACKING_ENABLED=true MOCKSERVER_METRICS_ENABLED=true -->
 
@@ -134,7 +134,7 @@ content-length: 73
 - **成功 N 次，然后一直失败**：`succeedFirst: N`；
 - **只让第 N 个请求失败**：`succeedFirst: N-1`，`failRequestCount: 1`。
 
-本页的每种故障都遵守这个窗口，延迟也不例外。只需失败若干次的模拟响应，也可以使用响应自带的 `recoverAfter`（[创建期望](creating-expectations.md)）。
+本页的每种故障都遵守这个窗口，延迟也不例外。只需失败若干次的模拟响应，也可以使用响应自带的 `recoverAfter`（[创建期望](../../../guide/creating-expectations.md)）。
 
 ## 让一部分请求失败
 
@@ -186,7 +186,7 @@ content-length: 73
 }
 ```
 
-用它来观察客户端超时、沿调用链向下传递的截止时间，或者页面显示加载状态。会变化的延迟（均匀、对数正态、高斯）则是动作自身带分布的 `delay`（[创建期望](creating-expectations.md)）。
+用它来观察客户端超时、沿调用链向下传递的截止时间，或者页面显示加载状态。会变化的延迟（均匀、对数正态、高斯）则是动作自身带分布的 `delay`（[创建期望](../../../guide/creating-expectations.md)）。
 
 ## 丢弃连接
 
@@ -314,7 +314,7 @@ curl -s -X POST http://localhost:1080/graphql -d '{"query": "{ item(sku: \"42\")
 `outageAfterMillis` 和 `outageDurationMillis` 设定一个时间窗口，从期望的第一个匹配请求算起：故障从其后 `outageAfterMillis` 起生效，直到再过 `outageDurationMillis`，
 之前和之后的响应都是正常的。没有 `outageDurationMillis`，中断永不结束。请求只有同时处于时间窗口、计数窗口和自己的概率抽取之内，才会遇到故障。
 
-时间是服务器可控的时钟（[时钟控制](clock-control.md)），所以测试可以不用等待就逐步走过中断。冻结时钟，然后为商品 30 设置一个从第一个请求之后一分钟开始、持续两分钟的中断：
+时间是服务器可控的时钟（[时钟控制](../../../guide/clock-control.md)），所以测试可以不用等待就逐步走过中断。冻结时钟，然后为商品 30 设置一个从第一个请求之后一分钟开始、持续两分钟的中断：
 
 ```bash
 curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "freeze" }'
@@ -390,8 +390,8 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 }
 ```
 
-被测代码调用 mock-server，mock-server 调用服务：用基础 URL、`HTTP_PROXY` 或 `proxyRemoteHost` 把代码指向它，或者用[透明代理](transparent-proxy.md)重定向其流量。
-[Kubernetes 中的混沌代理](chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](isolating-single-service.md)则介绍代理的总体设置。
+被测代码调用 mock-server，mock-server 调用服务：用基础 URL、`HTTP_PROXY` 或 `proxyRemoteHost` 把代码指向它，或者用[透明代理](../../../guide/transparent-proxy.md)重定向其流量。
+[Kubernetes 中的混沌代理](../../../guide/chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](../../../guide/isolating-single-service.md)则介绍代理的总体设置。
 
 有三种方式把故障放入被转发的流量：
 
@@ -446,7 +446,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{
 - **客户端**有相同的调用：Java 中是 `setServiceChaos(host, chaos)`（或带 TTL 的版本）、`removeServiceChaos`、`clearServiceChaos`、`serviceChaosStatus`；Node 中名称相同；
   Python 中是 `set_service_chaos`、`remove_service_chaos`、`clear_service_chaos`、`service_chaos_status`。AI 助手使用 MCP 工具 `manage_service_chaos`，其 `action` 为
   `register`、`remove` 或 `clear`。
-- **仪表盘**的 Chaos 标签页可以用错误状态码、错误概率、丢弃概率、延迟和 TTL 注册主机，列出带倒计时的配置，并删除它们（[仪表盘](dashboard.md)）。
+- **仪表盘**的 Chaos 标签页可以用错误状态码、错误概率、丢弃概率、延迟和 TTL 注册主机，列出带倒计时的配置，并删除它们（[仪表盘](../../../guide/dashboard.md)）。
 
 [混沌编排器](chaos-orchestrators.md)展示了如何从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 和 LitmusChaos 驱动这些调用。
 
@@ -524,7 +524,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": true
 
 ## 破坏 gRPC 调用
 
-对于服务器所模拟的 [gRPC](grpc.md) 服务，按服务设置的 **gRPC 混沌配置**会在调用照常处理之前，用 gRPC 状态、延迟、超出配额或损坏的 trailer 来回应调用。gRPC 客户端的重试、截止时间和熔断器是它自己的，
+对于服务器所模拟的 [gRPC](../../../guide/grpc.md) 服务，按服务设置的 **gRPC 混沌配置**会在调用照常处理之前，用 gRPC 状态、延迟、超出配额或损坏的 trailer 来回应调用。gRPC 客户端的重试、截止时间和熔断器是它自己的，
 对 gRPC 状态而不是 HTTP 状态作出反应。下面的配置让对库存服务的 30% 调用以 `UNAVAILABLE` 失败，并把所有调用延迟 200 毫秒：
 
 ```bash
@@ -540,7 +540,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{
 - `omitGrpcStatus: true` 完全不发送 `grpc-status` trailer，`corruptGrpcStatus: true` 则把 `malformed` 作为它的值发送：客户端应当把这次调用视为失败而不是成功。
 - `customTrailers` 为故障添加你自己的 trailer，例如 `x-ratelimit-remaining: 0`。
 
-这与健康服务的应答是分开的，后者由 `PUT /mockserver/grpc/health` 设置（[gRPC](grpc.md)），并决定就绪探针是否通过。[参考](#grpc-混沌配置字段)列出了每个字段。
+这与健康服务的应答是分开的，后者由 `PUT /mockserver/grpc/health` 设置（[gRPC](../../../guide/grpc.md)），并决定就绪探针是否通过。[参考](#grpc-混沌配置字段)列出了每个字段。
 
 ```bash
 curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'
@@ -548,7 +548,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'
 
 ## 破坏 LLM 提供方
 
-被模拟的 LLM 响应（`httpLlmResponse`，[LLM 响应模拟](llm-response-mocking.md)）有自己的、了解流式传输的混沌配置：带 `Retry-After` 的提供方错误、流在中途被截断、损坏的事件，以及配额。
+被模拟的 LLM 响应（`httpLlmResponse`，[LLM 响应模拟](../../../guide/llm-response-mocking.md)）有自己的、了解流式传输的混沌配置：带 `Retry-After` 的提供方错误、流在中途被截断、损坏的事件，以及配额。
 下面这个被模拟的聊天补全 30% 的时候以 `529` 失败，在发送一半事件后截断它的流，包含一个损坏的事件，并允许每分钟 100 次调用：
 
 ```json expectation
@@ -654,7 +654,7 @@ curl -s -X PUT http://localhost:1080/mockserver/chaosExperiment -d '{
 ```
 
 设置 `"loop": true` 后，最后一个阶段之后它会从第一个阶段重新开始。同一时间只运行一个实验：启动另一个会停止正在运行的那个。在 Java 中，`startChaosExperiment(json)` 发送相同的请求体并返回应答；
-遇到 `400` 时，它抛出带服务器消息的 `IllegalArgumentException`。混沌不需要任何设置来开启；唯一能拒绝它的是控制面认证（[控制面认证](control-plane-auth.md)）。
+遇到 `400` 时，它抛出带服务器消息的 `IllegalArgumentException`。混沌不需要任何设置来开启；唯一能拒绝它的是控制面认证（[控制面认证](../../../guide/control-plane-auth.md)）。
 
 ```mermaid
 stateDiagram-v2
@@ -786,7 +786,7 @@ curl -s -X DELETE http://localhost:1080/mockserver/chaosExperiment
 
 ## 检查服务级别目标
 
-设置 `sloTrackingEnabled=true` 后，服务器会记录它转发的每个请求的延迟和结果，包括负载测试流量（[负载注入](load-injection.md)）。`PUT /mockserver/verifySLO` 针对这些记录的一个窗口检查各项目标，
+设置 `sloTrackingEnabled=true` 后，服务器会记录它转发的每个请求的延迟和结果，包括负载测试流量（[负载注入](../../../guide/load-injection.md)）。`PUT /mockserver/verifySLO` 针对这些记录的一个窗口检查各项目标，
 并给出判定，其状态码让 CI 步骤无需读取响应体就能知道结果：
 
 ```bash
@@ -892,14 +892,14 @@ sum(mock_server_active_service_chaos) > 0
 mock_server_chaos_auto_halt_total > 0
 ```
 
-- 启用 OTLP 指标导出时（[可观测性](observability.md)），gauge 会针对每种故障类型导出，counter 则针对 `drop`、`error` 和 `latency` 导出。
+- 启用 OTLP 指标导出时（[可观测性](../../../guide/observability.md)），gauge 会针对每种故障类型导出，counter 则针对 `drop`、`error` 和 `latency` 导出。
 - TCP 混沌和 gRPC 混沌不计数。
 - 仪表盘的 Metrics 视图有一个 *HTTP Chaos Faults* 部分，一旦其中任何一个有数据，就会显示每种故障类型的数字，以及 counter 和 gauge 的图表。它的期望编辑器有一个 *Inject fault / chaos* 开关，可以为期望添加配置，
   其期望列表会标出带有配置的期望。
 
 ## 在集群中
 
-启用状态复制（[集中式部署](centralised-deployment.md)）后，主机配置、TCP 配置和 gRPC 配置在每个节点上都有：在一个节点上注册或删除，会在所有节点上生效或结束，它们的存活时间和重置也作用于所有节点。
+启用状态复制（[集中式部署](../../../guide/centralised-deployment.md)）后，主机配置、TCP 配置和 gRPC 配置在每个节点上都有：在一个节点上注册或删除，会在所有节点上生效或结束，它们的存活时间和重置也作用于所有节点。
 已保存的实验同样会被复制。没有复制时，每个节点各自独立。
 
 ## 如何选择故障
@@ -1044,8 +1044,8 @@ flowchart TD
 
 | 想要 | 阅读 |
 | --- | --- |
-| 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](chaos-kubernetes.md) |
+| 把 mock-server 放在集群中的服务之间 | [Kubernetes 中的混沌代理](../../../guide/chaos-kubernetes.md) |
 | 从 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
-| 在故障运行时发送负载 | [负载注入](load-injection.md) |
-| 把真实流量重定向到 mock-server | [透明代理](transparent-proxy.md)、[透明拦截](transparent-interception.md) |
-| 在测试中控制时间 | [时钟控制](clock-control.md) |
+| 在故障运行时发送负载 | [负载注入](../../../guide/load-injection.md) |
+| 把真实流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md)、[透明拦截](../../../guide/transparent-interception.md) |
+| 在测试中控制时间 | [时钟控制](../../../guide/clock-control.md) |

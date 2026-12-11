@@ -113,7 +113,7 @@ curl -s http://localhost:1080/prices/42
 -->
 
 Un reinicio responde `200` y no admite cuerpo; si se envía uno, se ignora. En un servidor que comparten varias suites a
-la vez, no reinicies: limpia tus propias expectativas ([Ejecutar pruebas en paralelo](running-tests-in-parallel.md)). Los
+la vez, no reinicies: limpia tus propias expectativas ([Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)). Los
 ejemplos siguientes parten de nuevo de las expectativas y peticiones del catálogo de arriba.
 
 ## Olvidar las peticiones, conservar las expectativas
@@ -263,7 +263,7 @@ curl -i -X PUT http://localhost:1080/mockserver/clear -d '{ "id": "price-43" }'
 ## Limpiar por espacio de nombres (multiinquilino)
 
 Una expectativa puede llevar un **espacio de nombres** (namespace), de modo que responda solo a las peticiones de una
-prueba o de un equipo que comparte el servidor ([Ejecutar pruebas en paralelo](running-tests-in-parallel.md)).
+prueba o de un equipo que comparte el servidor ([Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)).
 `namespace=` en una limpieza elimina las expectativas de ese espacio de nombres y nada más:
 
 <!-- example-setup
@@ -299,7 +299,7 @@ expectativas y dejan las peticiones registradas, incluso con `type=all`; con `ty
 
 ### Limpiar por metadatos
 
-Los metadatos son el objeto JSON que puede llevar una expectativa ([Crear expectativas](creating-expectations.md)). Esto
+Los metadatos son el objeto JSON que puede llevar una expectativa ([Crear expectativas](../../../guide/creating-expectations.md)). Esto
 limpia todas las expectativas de las que es dueño `team-catalogue`:
 
 <!-- tabs -->
@@ -377,18 +377,18 @@ Los valores se toman tal cual: un valor que empieza por `!` o `?` no es un crite
 
 Un reinicio, `PUT /mockserver/reset`, elimina:
 
-- todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](stateful-scenarios.md),
-  y los criterios recordados que permiten [verificar por el id](verification.md) de una expectativa eliminada;
+- todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](../../../guide/stateful-scenarios.md),
+  y los criterios recordados que permiten [verificar por el id](../../../guide/verification.md) de una expectativa eliminada;
 - todas las peticiones, respuestas y entradas de registro;
-- los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](file-storage.md);
+- los [recursos CRUD](../../../guide/crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
-  ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](scim.md)), las [reglas WebAssembly](wasm-rules.md), los
-  experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](load-injection.md), los
-  [puntos de interrupción](interactive-breakpoints.md), los informes de [deriva](drift-detection.md), los contadores de
+  ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
+  experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](../../../guide/load-injection.md), los
+  [puntos de interrupción](../../../guide/interactive-breakpoints.md), los informes de [deriva](../../../guide/drift-detection.md), los contadores de
   límite de frecuencia y las métricas.
 
-Deja la configuración y el [reloj](clock-control.md): un reloj congelado sigue congelado. Con las
-[expectativas persistidas](persisting-expectations.md) activadas, el archivo se reescribe sin ellas.
+Deja la configuración y el [reloj](../../../guide/clock-control.md): un reloj congelado sigue congelado. Con las
+[expectativas persistidas](../../../guide/persisting-expectations.md) activadas, el archivo se reescribe sin ellas.
 
 Una limpieza nunca toca nada que no sean expectativas y peticiones registradas.
 
