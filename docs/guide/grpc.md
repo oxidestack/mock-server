@@ -1,5 +1,9 @@
 # Mocking gRPC
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/grpc.md) · [中文](../i18n/zh/guide/grpc.md) · [Español](../i18n/es/guide/grpc.md)
+<!-- languages:end -->
+
 mock-server answers gRPC calls on its usual port, from expectations written in JSON. Give it your service's proto
 descriptors, and it turns each call's protobuf message into JSON, matches it like any HTTP request, and encodes the
 JSON you answer with back into protobuf. Unary calls, server streaming, client streaming and bidirectional streaming

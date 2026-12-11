@@ -1,5 +1,9 @@
 # Interactive breakpoints
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/interactive-breakpoints.md) · [中文](../i18n/zh/guide/interactive-breakpoints.md) · [Español](../i18n/es/guide/interactive-breakpoints.md)
+<!-- languages:end -->
+
 A breakpoint holds an exchange in the middle: the request before it is answered or forwarded, the response before it
 is written, or a single frame of a stream. Your test code or the dashboard sees it, then lets it go on unchanged,
 changes it, or ends it. Use it to see what an integration really sends, to turn a good answer into a failure at the

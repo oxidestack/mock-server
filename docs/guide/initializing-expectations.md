@@ -1,5 +1,9 @@
 # Initializing expectations
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/initializing-expectations.md) · [中文](../i18n/zh/guide/initializing-expectations.md) · [Español](../i18n/es/guide/initializing-expectations.md)
+<!-- languages:end -->
+
 Instead of sending expectations once the server is up, you can give it files to load as it starts: JSON files of
 expectations, OpenAPI specifications, or both. The server is then ready to answer from its first request, which suits
 a server started by Docker Compose or Kubernetes for a whole test suite, and a mock environment kept for manual

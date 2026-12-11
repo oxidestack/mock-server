@@ -1,5 +1,9 @@
 # Importing expectations
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/importing-expectations.md) · [中文](../i18n/zh/guide/importing-expectations.md) · [Español](../i18n/es/guide/importing-expectations.md)
+<!-- languages:end -->
+
 You may already have the responses your tests need, in another shape: traffic a browser recorded as a HAR file, a
 Postman collection with saved examples, a Pact contract, or the stubs of another mock server (WireMock, Mountebank,
 Mockoon). `PUT /mockserver/import` turns any of them into expectations in one request, so you can start from what you

@@ -1,5 +1,9 @@
 # IDE extensions
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ide-extensions.md) · [中文](../i18n/zh/guide/ide-extensions.md) · [Español](../i18n/es/guide/ide-extensions.md)
+<!-- languages:end -->
+
 Two editor extensions let you work with a running server without leaving the IDE: one for VS Code and the editors
 built on it, one for IntelliJ IDEA and the other JetBrains IDEs. They check expectation files as you type, send them
 to the server, show the dashboard in a panel, and turn recorded traffic into expectation files. They talk to the

@@ -1,5 +1,9 @@
 # HTTP/3
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/http3.md) · [中文](../i18n/zh/guide/http3.md) · [Español](../i18n/es/guide/http3.md)
+<!-- languages:end -->
+
 mock-server can answer HTTP/3 requests, carried over QUIC on a UDP port, with the same expectations that answer
 HTTP/1.1 and HTTP/2 on its TCP port. Turn it on when the code under test is an HTTP/3 client, or when it should
 discover HTTP/3 through an `Alt-Svc` header and switch to it. HTTP/3 support is **experimental**: it is off until you

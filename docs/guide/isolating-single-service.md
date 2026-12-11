@@ -1,5 +1,9 @@
 # Isolating a single service
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/isolating-single-service.md) · [中文](../i18n/zh/guide/isolating-single-service.md) · [Español](../i18n/es/guide/isolating-single-service.md)
+<!-- languages:end -->
+
 Sometimes you want to run one service on your machine, in a debugger, while everything it talks to and everything that
 talks to it stays in a shared environment. mock-server can sit in front of that environment and route by request:
 the requests for your service go to the copy on your machine, every other request goes on to the environment. This
