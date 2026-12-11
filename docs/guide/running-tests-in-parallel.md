@@ -1,5 +1,9 @@
 # Running tests in parallel
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/running-tests-in-parallel.md) · [中文](../i18n/zh/guide/running-tests-in-parallel.md) · [Español](../i18n/es/guide/running-tests-in-parallel.md)
+<!-- languages:end -->
+
 Tests that run at the same time against one server see each other: one test's expectation can answer another test's
 request, one test's requests count in another's verification, and a reset in one wipes out the others' setup. This
 page shows the three ways to keep parallel tests apart, from the simplest to the most economical.

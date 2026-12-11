@@ -1,5 +1,9 @@
 # Running the server
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/running.md) · [中文](../i18n/zh/guide/running.md) · [Español](../i18n/es/guide/running.md)
+<!-- languages:end -->
+
 mock-server is one executable that serves everything on one port, `1080` unless you choose another: the requests it
 mocks or proxies, and the REST API under `/mockserver/` that tests use to control it. This page shows each way to
 start it, from a container on your laptop to a server that a Java test starts for itself, and ends with the full

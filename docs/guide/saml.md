@@ -1,5 +1,9 @@
 # Mock a SAML identity provider
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/saml.md) · [中文](../i18n/zh/guide/saml.md) · [Español](../i18n/es/guide/saml.md)
+<!-- languages:end -->
+
 An application that signs users in with SAML 2.0 is a **service provider**: it sends the user's browser to an
 **identity provider**, and accepts the signed assertion the browser brings back. One request,
 `PUT /mockserver/saml`, makes mock-server that identity provider. It publishes metadata with its signing certificate,

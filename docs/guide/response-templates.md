@@ -1,5 +1,9 @@
 # Response templates
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/response-templates.md) · [中文](../i18n/zh/guide/response-templates.md) · [Español](../i18n/es/guide/response-templates.md)
+<!-- languages:end -->
+
 A fixed response answers every matching request the same way. A **response template** builds the response when the
 request arrives, so one expectation can echo an id from the path, return the customer named in the body, stamp a fresh
 order number or set an `Expires` header an hour ahead. This page shows how to write one, how to test it before you use
