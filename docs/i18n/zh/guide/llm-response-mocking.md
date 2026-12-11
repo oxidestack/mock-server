@@ -653,7 +653,7 @@ Mistral 和 AI21 Jamba 及其 token，以及上述 Gemini 和 Llama 模型的成
 
 客户端用 `llmMock(path)`（一个应答）、`conversation()`（多轮）和 `llmFailover()`（先失败后成功）来构建它们：Java 中来自 `org.mockserver.client.Llm` 和 `LlmMockBuilder`，
 JavaScript 中来自 `mockserver-client/llm` 的 `mockWithLLM`，Python 中来自 `mockserver` 的 `apply_to`。在 Java 中，`httpLlmResponse` 也可以按常规方式发送：
-`.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`。对 AI 助手，MCP 工具 `mock_llm_completion` 和 `create_llm_conversation` 做同样的事（[MCP 工具](../../../guide/mcp-tools.md)）。
+`.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`。对 AI 助手，MCP 工具 `mock_llm_completion` 和 `create_llm_conversation` 做同样的事（[MCP 工具](mcp-tools.md)）。
 
 ## 下一步
 

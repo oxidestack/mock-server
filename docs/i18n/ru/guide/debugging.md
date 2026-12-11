@@ -445,7 +445,7 @@ curl -s -X PUT 'http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 
 Ошибка HTTP/2 от upstream или ответ, который не удаётся декодировать, называется так же. Пустое тело означает сбой,
 который сервер не смог классифицировать: задайте [`logLevel`](configuration.md) равным `TRACE`, чтобы его увидеть.
-MCP-инструмент `explain_forward_failure` даёт ИИ-ассистенту те же причины ([MCP-инструменты](../../../guide/mcp-tools.md)).
+MCP-инструмент `explain_forward_failure` даёт ИИ-ассистенту те же причины ([MCP-инструменты](mcp-tools.md)).
 
 ## Получение записанного журнала
 

@@ -7,7 +7,7 @@
 
 服务器的 MCP 端点 `/mockserver/mcp`（[MCP 设置](mcp-setup.md)）提供 46 个工具、5 个提示词、5 个资源和一个采样方法。本页是它们的参考：每个工具做什么、它的参数，以及一个示例调用和服务器给出的结果。你的助手会从 `tools/list` 读取同样的描述并自行选择工具；你需要本页，是为了知道该请求什么、检查助手做了什么，或从脚本中调用某个工具。
 
-示例围绕一个库存服务展开，服务器模拟它的库存量，与[入门](getting-started.md)中一致。ID 和时间戳每次运行都不同；结果有时经过缩短，并会注明。
+示例围绕一个库存服务展开，服务器模拟它的库存量，与[入门](../../../guide/getting-started.md)中一致。ID 和时间戳每次运行都不同；结果有时经过缩短，并会注明。
 
 ## 手动调用工具
 
@@ -198,7 +198,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### create_expectation_from_openapi
 
-为 OpenAPI 契约的每个操作创建一个期望，用它的示例响应应答（[OpenAPI 与 WSDL](openapi.md)）。
+为 OpenAPI 契约的每个操作创建一个期望，用它的示例响应应答（[OpenAPI 与 WSDL](../../../guide/openapi.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |
@@ -423,7 +423,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### verify_request
 
-检查某个请求被收到了多少次（[验证请求](verification.md)）。
+检查某个请求被收到了多少次（[验证请求](../../../guide/verification.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |
@@ -747,7 +747,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### test_template
 
-用服务器自己的引擎、沙箱和时间限制，针对一个示例请求渲染 Velocity、Mustache 或 JavaScript 模板，且不创建期望（[响应模板](response-templates.md)）。它返回模板渲染的结果，或带有行号和列号的错误，并对每个渲染为空的引用以及每个 `scenario.set`（只报告，绝不应用）给出警告。不会向日志写入任何内容。它会运行发给它的代码，所以需要修改角色，`PUT /mockserver/template/test` 也是如此。
+用服务器自己的引擎、沙箱和时间限制，针对一个示例请求渲染 Velocity、Mustache 或 JavaScript 模板，且不创建期望（[响应模板](../../../guide/response-templates.md)）。它返回模板渲染的结果，或带有行号和列号的错误，并对每个渲染为空的引用以及每个 `scenario.set`（只报告，绝不应用）给出警告。不会向日志写入任何内容。它会运行发给它的代码，所以需要修改角色，`PUT /mockserver/template/test` 也是如此。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |
@@ -797,7 +797,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### promote_recordings
 
-把已记录的流量变成生效的期望：“先记录，再模拟”。机密会被掩码，默认情况下重复的交互会合并为一个可复用的期望，易变的值会被泛化。等同于 `PUT /mockserver/recordings/promote`（[记录与回放](record-and-replay.md)）。
+把已记录的流量变成生效的期望：“先记录，再模拟”。机密会被掩码，默认情况下重复的交互会合并为一个可复用的期望，易变的值会被泛化。等同于 `PUT /mockserver/recordings/promote`（[记录与回放](../../../guide/record-and-replay.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |

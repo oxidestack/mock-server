@@ -201,7 +201,7 @@ El panel, en `http://localhost:1080/mockserver/dashboard`, muestra lo registrado
 - **Sessions** agrupa las llamadas de las conversaciones aisladas por sesión en carriles, uno por sesión
   (`stock-agent / agent-A`), con una ficha por turno. Las llamadas sin sesión se reúnen bajo **Unscoped requests**. Los
   carriles necesitan expectativas de conversación con una clave de aislamiento
-  ([`create_llm_conversation`](../../../guide/mcp-tools.md#create_llm_conversation)).
+  ([`create_llm_conversation`](mcp-tools.md)).
 - **Library**, y luego **Export**, descarga las solicitudes registradas o las expectativas como el JSON del servidor,
   HAR, OpenAPI 3, una colección de Postman 2.1 o una colección de Bruno.
 
@@ -357,7 +357,7 @@ servidor, sin clave, sin red, sin coste y con la misma respuesta cada vez.
 
 1. **Registrar.** Ejecute el agente a través del servidor, como arriba, contra el proveedor real.
 2. **Guardar.** Pida a su asistente que la guarde, o llame usted mismo a
-   [`record_llm_fixtures`](../../../guide/mcp-tools.md#record_llm_fixtures). El fixture es un array JSON de expectativas. Las
+   [`record_llm_fixtures`](mcp-tools.md). El fixture es un array JSON de expectativas. Las
    respuestas en streaming se convierten en respuestas en streaming que se reproducen evento a evento, con 50 ms de
    separación; un flujo que se registró truncado se convierte en una respuesta simple, con una cabecera de
    advertencia.
@@ -376,7 +376,7 @@ servidor, sin clave, sin red, sin coste y con la misma respuesta cada vez.
    ```
 
    (`initializationJsonPath` es la propiedad, `--init` su opción), o cárguelo en un servidor en ejecución con
-   [`load_expectations_from_file`](../../../guide/mcp-tools.md#load_expectations_from_file):
+   [`load_expectations_from_file`](mcp-tools.md):
 
    ```json
    { "path": "/tmp/fixtures/stock-agent.json", "strict": true, "normalizeRequestBodyFields": ["metadata"] }
@@ -402,7 +402,7 @@ Cada solicitud registrada se compara tal como se registró, cabeceras incluidas,
 cabeceras del `httpRequest` del fixture, o conserve solo `method`, `path` y `body`.
 
 Cuando el proveedor cambia la forma de sus respuestas, un fixture queda obsoleto.
-[`detect_llm_drift`](../../../guide/mcp-tools.md#detect_llm_drift) reproduce un fixture contra el proveedor real e informa de los
+[`detect_llm_drift`](mcp-tools.md) reproduce un fixture contra el proveedor real e informa de los
 campos que aparecieron, desaparecieron o cambiaron de tipo; llama al proveedor, así que ejecútelo de forma programada
 en lugar de en cada commit.
 

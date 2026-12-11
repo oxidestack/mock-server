@@ -48,7 +48,7 @@ Pregunte:
 
 > Mi prueba recibió un 404 de mock-server. ¿Por qué?
 
-El asistente llama a [`explain_unmatched_requests`](../../../guide/mcp-tools.md#explain_unmatched_requests). No necesita nada de
+El asistente llama a [`explain_unmatched_requests`](mcp-tools.md). No necesita nada de
 usted: el servidor enumera las solicitudes recientes que no coincidieron con ninguna expectativa, la más nueva primero,
 cada una con las expectativas que más se acercaron, los campos que difieren y una pista. El mismo informe por REST:
 
@@ -92,7 +92,7 @@ x-mockserver-closest-match-hint: expectation 96ae2af6-…: path did not match (�
 ```
 
 Cuando conoce la solicitud pero nunca llegó al servidor, o quiere probar una, el asistente usa en su lugar
-[`debug_request_mismatch`](../../../guide/mcp-tools.md#debug_request_mismatch): usted describe la solicitud (método, ruta, cabeceras,
+[`debug_request_mismatch`](mcp-tools.md): usted describe la solicitud (método, ruta, cabeceras,
 cuerpo) y el servidor la compara con cada expectativa activa. El recurso MCP `mockserver://unmatched` contiene el mismo
 informe que `explain_unmatched_requests`, para un asistente que lee recursos.
 
@@ -103,9 +103,9 @@ Pregunte:
 > Arregla mi expectativa de mock-server para que GET /inventory/42/ coincida. Muéstrame primero el cambio.
 
 El asistente sigue el prompt ya preparado del servidor, `fix_my_expectation`: llama a
-[`suggest_expectation_fix`](../../../guide/mcp-tools.md#suggest_expectation_fix), que propone, para cada expectativa cercana, un parche
+[`suggest_expectation_fix`](mcp-tools.md), que propone, para cada expectativa cercana, un parche
 JSON que haría que coincidiera, le muestra el cambio y solo cuando usted está de acuerdo envía la expectativa
-parcheada con [`raw_expectation`](../../../guide/mcp-tools.md#raw_expectation), conservando su `id` para que sustituya a la anterior.
+parcheada con [`raw_expectation`](mcp-tools.md), conservando su `id` para que sustituya a la anterior.
 La sugerencia por REST:
 
 ```bash
@@ -158,8 +158,8 @@ La respuesta es `{"inStock": 3}`. Pregunte:
 > ¿Por qué GET /inventory/42?warehouse=east recibió de mock-server la respuesta general de existencias?
 
 El asistente encuentra el **id de correlación** de la solicitud, el id que une todo lo que el servidor registró sobre
-una solicitud, con [`retrieve_logs`](../../../guide/mcp-tools.md#retrieve_logs), y se lo pasa a
-[`explain_request`](../../../guide/mcp-tools.md#explain_request). El servidor dice qué expectativa responde a la solicitud, por qué
+una solicitud, con [`retrieve_logs`](mcp-tools.md), y se lo pasa a
+[`explain_request`](mcp-tools.md). El servidor dice qué expectativa responde a la solicitud, por qué
 perdió cada expectativa que iba por delante (campos que difieren, otro espacio de nombres, agotada, un estado de
 escenario, un porcentaje) y cuáles oculta. Por REST:
 
@@ -184,10 +184,10 @@ Pregunte, nombrando la solicitud que buscaba la verificación:
 > La verificación de GET /inventory/7 falló. ¿Mi código envió la solicitud equivocada o la verificación es incorrecta?
 
 El prompt `why_did_verify_fail` guía al asistente: repite la verificación con
-[`verify_request`](../../../guide/mcp-tools.md#verify_request) (o [`raw_verify`](../../../guide/mcp-tools.md#raw_verify) cuando también coincidían
+[`verify_request`](mcp-tools.md) (o [`raw_verify`](mcp-tools.md) cuando también coincidían
 cabeceras o un cuerpo), enumera lo que llegó con
-[`retrieve_recorded_requests`](../../../guide/mcp-tools.md#retrieve_recorded_requests) y comprueba que el servidor está activo con
-[`get_status`](../../../guide/mcp-tools.md#get_status) cuando no llegó nada en absoluto. El mensaje de fallo termina con un resumen de
+[`retrieve_recorded_requests`](mcp-tools.md) y comprueba que el servidor está activo con
+[`get_status`](mcp-tools.md) cuando no llegó nada en absoluto. El mensaje de fallo termina con un resumen de
 las solicitudes más cercanas:
 
 ```text
@@ -208,7 +208,7 @@ Una expectativa reenvía `/payments/...` a un servicio de pagos que no está en 
 
 > ¿Por qué mi solicitud a /payments/7 a través de mock-server recibió un 502?
 
-El asistente llama a [`explain_forward_failure`](../../../guide/mcp-tools.md#explain_forward_failure) (el prompt `why_forward_failed`
+El asistente llama a [`explain_forward_failure`](mcp-tools.md) (el prompt `why_forward_failed`
 lo encadena con el destino de la expectativa de reenvío). El servidor guarda cada reenvío fallido con la causa que
 encontró:
 
@@ -239,7 +239,7 @@ Pregunte:
 
 > ¿Está definido maxExpectations en mi mock-server y de dónde viene su valor?
 
-[`diagnose_config`](../../../guide/mcp-tools.md#diagnose_config) enumera cada propiedad que no tiene su valor predeterminado, con su
+[`diagnose_config`](mcp-tools.md) enumera cada propiedad que no tiene su valor predeterminado, con su
 valor y su origen (`system-property`, `properties-file`, `environment-variable`, `runtime-set`) o, si se le da un
 nombre, cada propiedad que lo cumpla, incluidas las predeterminadas. Una variable `MOCKSERVER_...` mal escrita aparece
 en `unrecognised`, con la propiedad que probablemente se quería escribir. Las credenciales siempre se enmascaran. Los
@@ -261,7 +261,7 @@ curl -s http://localhost:1080/mockserver/config | jq '.[] | select(.name == "moc
 
 Dos herramientas comprueban aquello en lo que está a punto de confiar:
 
-- [`lint_expectations`](../../../guide/mcp-tools.md#lint_expectations) encuentra expectativas que nunca pueden coincidir o nunca
+- [`lint_expectations`](mcp-tools.md) encuentra expectativas que nunca pueden coincidir o nunca
   responden: una oculta por otra anterior, `times` o un tiempo de vida de 0, una ruta sin la barra inicial, un método
   mal escrito, un id duplicado. Comprueba las expectativas activas, o las que usted le pase sin almacenarlas:
 
@@ -277,7 +277,7 @@ Dos herramientas comprueban aquello en lo que está a punto de confiar:
   {"rule":"METHOD_TYPO","message":"\"GTE\" is not an HTTP method; did you mean GET?"}
   ```
 
-- [`test_template`](../../../guide/mcp-tools.md#test_template) renderiza una plantilla de respuesta o de reenvío contra una solicitud
+- [`test_template`](mcp-tools.md) renderiza una plantilla de respuesta o de reenvío contra una solicitud
   de ejemplo sin crear una expectativa, e informa de la línea y la columna de un error, o de una referencia que se
   renderizó vacía.
 
@@ -288,12 +288,12 @@ ponga el servidor en medio:
 
 > Reenvía todo lo que haya bajo /prices/ a prices.example.com por HTTPS a través de mock-server, y regístralo.
 
-Llama a [`create_forward_expectation`](../../../guide/mcp-tools.md#create_forward_expectation); apunte el código bajo prueba al
+Llama a [`create_forward_expectation`](mcp-tools.md); apunte el código bajo prueba al
 servidor, ejecute el escenario y pregunte:
 
 > Muéstrame las solicitudes y respuestas a /prices/42. ¿Por qué falló la última?
 
-[`retrieve_request_responses`](../../../guide/mcp-tools.md#retrieve_request_responses) le da al asistente cada solicitud con la
+[`retrieve_request_responses`](mcp-tools.md) le da al asistente cada solicitud con la
 respuesta que envió el servicio real, con su estado, cabeceras y cuerpo.
 
 A un cliente de LLM se le apunta al servidor mediante su URL base, de modo que se registre cada llamada al modelo. Con
@@ -317,11 +317,11 @@ servicio real:
 > Convierte en mocks lo que registraste de /prices/ y muéstramelos antes de añadirlos.
 
 El asistente llama a
-[`create_expectations_from_recorded_traffic`](../../../guide/mcp-tools.md#create_expectations_from_recorded_traffic) con `preview`
+[`create_expectations_from_recorded_traffic`](mcp-tools.md) con `preview`
 en `true`, le muestra las expectativas y vuelve a llamarla sin `preview` para añadirlas. O usa
-[`promote_recordings`](../../../guide/mcp-tools.md#promote_recordings), que además enmascara los secretos y fusiona los intercambios
+[`promote_recordings`](mcp-tools.md), que además enmascara los secretos y fusiona los intercambios
 repetidos en un solo mock reutilizable. Para registrar sin escribir antes expectativas de reenvío,
-[`set_operating_mode`](../../../guide/mcp-tools.md#set_operating_mode) cambia todo el servidor: `SPY` responde desde los mocks y
+[`set_operating_mode`](mcp-tools.md) cambia todo el servidor: `SPY` responde desde los mocks y
 reenvía y registra el resto, `CAPTURE` reenvía y registra todo, `SIMULATE` vuelve a solo mocks.
 
 ## Los prompts ya preparados
@@ -339,7 +339,7 @@ interpretación, para que usted pueda distinguir una de otra.
 | `why_forward_failed` | `method`, `path` | una solicitud reenviada o por proxy que recibió un 502 |
 | `create_mock_from_description` | `description` | una expectativa a partir de una frase que describe el endpoint |
 
-[Herramientas MCP](../../../guide/mcp-tools.md) tiene sus pasos completos.
+[Herramientas MCP](mcp-tools.md) tiene sus pasos completos.
 
 ## Cómo preguntar bien
 

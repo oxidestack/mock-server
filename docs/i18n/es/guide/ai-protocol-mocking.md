@@ -222,7 +222,7 @@ cualquier otro método con el error JSON-RPC `-32601`, que un constructor no añ
 
 ### Comprobar el mock contra el protocolo
 
-La herramienta [`run_mcp_contract_test`](../../../guide/mcp-tools.md#run_mcp_contract_test) comprueba que un endpoint MCP responde a
+La herramienta [`run_mcp_contract_test`](mcp-tools.md) comprueba que un endpoint MCP responde a
 los métodos básicos como quiere el protocolo. Ejecutada contra el mock de la pestaña REST, con `toolName` en
 `check_stock`, supera las seis comprobaciones: `initialize`, `notifications/initialized`, `ping`, `tools/list`, el
 rechazo de un método desconocido y un `tools/call`. La misma herramienta comprueba un servidor MCP real que haya
@@ -792,6 +792,6 @@ operaciones con las que coinciden.
 | Para | Lea |
 | --- | --- |
 | responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](llm-response-mocking.md) |
-| dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](../../../guide/mcp-tools.md) |
+| dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](mcp-tools.md) |
 | registrar un servidor MCP o un agente reales y reproducirlo | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
 | simular flujos gRPC o API orientadas a eventos | [gRPC](grpc.md), [AsyncAPI](asyncapi.md) |

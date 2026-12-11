@@ -24,7 +24,7 @@ Claude Code、Cursor、Windsurf、Cline、Continue 和 OpenCode 连接到端点 
 | 想要 | 阅读 |
 | --- | --- |
 | 将助手连接到服务器 | [MCP 设置](mcp-setup.md) |
-| 查阅该端点提供的所有工具、提示词和资源 | [MCP 工具](../../../guide/mcp-tools.md) |
+| 查阅该端点提供的所有工具、提示词和资源 | [MCP 工具](mcp-tools.md) |
 | 让它查明调用为何失败或请求为何未匹配 | [用 AI 调试](ai-debugging.md) |
 | 让它对照 OpenAPI 契约检查流量或正在运行的服务 | [用 AI 做契约验证](ai-verification.md) |
 | 在不使用 MCP 的助手中，通过 REST API 的 OpenAPI 文档使用服务器 | [面向 AI 的 OpenAPI](ai-openapi.md) |

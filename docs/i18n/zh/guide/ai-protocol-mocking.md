@@ -204,7 +204,7 @@ curl -s http://localhost:1080/mcp -H 'Content-Type: application/json' \
 
 ### 对照协议检查模拟
 
-工具 [`run_mcp_contract_test`](../../../guide/mcp-tools.md#run_mcp_contract_test) 检查 MCP 端点对核心方法的响应是否符合协议要求。针对 REST 标签页中的模拟、把 `toolName` 设为 `check_stock` 来运行，它会通过全部六项检查：`initialize`、`notifications/initialized`、`ping`、`tools/list`、对未知方法的拒绝，以及一次 `tools/call`。同一个工具也可以检查你自己构建的真实 MCP 服务器。
+工具 [`run_mcp_contract_test`](mcp-tools.md) 检查 MCP 端点对核心方法的响应是否符合协议要求。针对 REST 标签页中的模拟、把 `toolName` 设为 `check_stock` 来运行，它会通过全部六项检查：`initialize`、`notifications/initialized`、`ping`、`tools/list`、对未知方法的拒绝，以及一次 `tools/call`。同一个工具也可以检查你自己构建的真实 MCP 服务器。
 
 ## 模拟 A2A 智能体
 
@@ -739,6 +739,6 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 想要 | 阅读 |
 | --- | --- |
 | 以 LLM 提供商的身份作答，包括流和工具调用 | [LLM 响应模拟](llm-response-mocking.md) |
-| 让助手替你创建并检查这些模拟 | [MCP 工具](../../../guide/mcp-tools.md) |
+| 让助手替你创建并检查这些模拟 | [MCP 工具](mcp-tools.md) |
 | 记录真实的 MCP 服务器或智能体并回放 | [检查智能体流量](ai-traffic-inspection.md) |
 | 模拟 gRPC 流或事件驱动的 API | [gRPC](grpc.md)、[AsyncAPI](asyncapi.md) |

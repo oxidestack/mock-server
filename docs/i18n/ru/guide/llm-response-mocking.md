@@ -719,7 +719,7 @@ AI21 Jamba с их токенами и стоимость для перечис�
 Java из `org.mockserver.client.Llm` и `LlmMockBuilder`, в JavaScript из `mockserver-client/llm` с `mockWithLLM`, в Python
 из `mockserver` с `apply_to`. В Java `httpLlmResponse` можно отправить и обычным способом:
 `.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`. Для ИИ-ассистентов то же делают инструменты MCP
-`mock_llm_completion` и `create_llm_conversation` ([Инструменты MCP](../../../guide/mcp-tools.md)).
+`mock_llm_completion` и `create_llm_conversation` ([Инструменты MCP](mcp-tools.md)).
 
 ## Что дальше
 

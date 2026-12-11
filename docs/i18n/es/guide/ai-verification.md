@@ -23,9 +23,9 @@ flowchart TD
 
 | Comprobación | Herramienta | ¿Envía solicitudes? | Responde |
 | --- | --- | --- | --- |
-| Tráfico registrado | [`verify_traffic_against_openapi`](../../../guide/mcp-tools.md#verify_traffic_against_openapi) | no | ¿las solicitudes y respuestas que pasaron por el servidor cumplieron el contrato? |
-| Prueba de contrato | [`run_contract_test`](../../../guide/mcp-tools.md#run_contract_test) | una solicitud válida por operación | ¿el servicio responde a una solicitud correcta como dice el contrato? |
-| Prueba de resiliencia | [`run_resiliency_test`](../../../guide/mcp-tools.md#run_resiliency_test) | varias solicitudes no válidas por operación | ¿el servicio rechaza la entrada incorrecta con un 4xx? |
+| Tráfico registrado | [`verify_traffic_against_openapi`](mcp-tools.md) | no | ¿las solicitudes y respuestas que pasaron por el servidor cumplieron el contrato? |
+| Prueba de contrato | [`run_contract_test`](mcp-tools.md) | una solicitud válida por operación | ¿el servicio responde a una solicitud correcta como dice el contrato? |
+| Prueba de resiliencia | [`run_resiliency_test`](mcp-tools.md) | varias solicitudes no válidas por operación | ¿el servicio rechaza la entrada incorrecta con un 4xx? |
 
 ## El contrato
 

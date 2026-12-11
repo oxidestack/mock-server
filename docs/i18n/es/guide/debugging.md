@@ -451,7 +451,7 @@ Si no se pudo establecer una conexión, el cuerpo nunca nombra el host ni la dir
 
 Un error HTTP/2 del upstream o una respuesta que no se puede decodificar se nombra del mismo modo. Un cuerpo vacío es un
 fallo que el servidor no pudo clasificar: pon [`logLevel`](configuration.md) en `TRACE` para verlo. La herramienta MCP
-`explain_forward_failure` da a un asistente de IA los mismos motivos ([Herramientas MCP](../../../guide/mcp-tools.md)).
+`explain_forward_failure` da a un asistente de IA los mismos motivos ([Herramientas MCP](mcp-tools.md)).
 
 ## Recuperar el log grabado
 

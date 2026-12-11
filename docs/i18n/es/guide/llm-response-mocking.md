@@ -733,7 +733,7 @@ Los clientes los construyen con `llmMock(path)` (una respuesta), `conversation()
 luego éxito): en Java desde `org.mockserver.client.Llm` y `LlmMockBuilder`, en JavaScript desde `mockserver-client/llm`
 con `mockWithLLM`, en Python desde `mockserver` con `apply_to`. En Java, una `httpLlmResponse` también se puede enviar de
 la forma habitual: `.respond(llmResponse().withProvider(Provider.OPENAI).withCompletion(...))`. Para los asistentes de
-IA, las herramientas MCP `mock_llm_completion` y `create_llm_conversation` hacen lo mismo ([Herramientas MCP](../../../guide/mcp-tools.md)).
+IA, las herramientas MCP `mock_llm_completion` y `create_llm_conversation` hacen lo mismo ([Herramientas MCP](mcp-tools.md)).
 
 ## Siguientes pasos
 

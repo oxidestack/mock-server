@@ -167,7 +167,7 @@ result = await Runner.run(agent, "How many of item 42 are in stock?")
 
 - **Conversation** 以聊天形式展示这次交互：系统提示词作为横幅，你的消息在左侧，模型的消息在右侧，每个工具调用和工具结果都在各自带标签的气泡中。
 - **SSE Timeline** 列出流式响应的每个事件及其距第一个事件的时间，由此可看出流在哪里停滞，并显示这些事件拼成的消息。
-- **Sessions** 把按会话隔离的对话的调用分到泳道中，每个会话一条（`stock-agent / agent-A`），每一轮一个标签。不属于任何会话的调用归在 **Unscoped requests** 下。泳道需要带有隔离键的对话期望（[`create_llm_conversation`](../../../guide/mcp-tools.md#create_llm_conversation)）。
+- **Sessions** 把按会话隔离的对话的调用分到泳道中，每个会话一条（`stock-agent / agent-A`），每一轮一个标签。不属于任何会话的调用归在 **Unscoped requests** 下。泳道需要带有隔离键的对话期望（[`create_llm_conversation`](mcp-tools.md)）。
 - **Library**，然后 **Export**，可以把已记录的请求或期望下载为服务器的 JSON、HAR、OpenAPI 3、Postman 2.1 集合或 Bruno 集合。
 
 [智能体优化](ai-optimisation.md)读取同样的记录，查找成本和设计方面的问题，并把它们导出为评估和微调数据集。
@@ -295,7 +295,7 @@ curl -X PUT "http://localhost:1080/mockserver/import?format=recording" --data-bi
 一段已记录的对话可以做成测试夹具：由服务器回放提供商的响应，无需密钥、无需网络、没有成本，而且每次得到相同的响应。
 
 1. **记录。** 如上所述，让智能体通过服务器对真实提供商运行。
-2. **保存。** 让你的助手保存它，或者自己调用 [`record_llm_fixtures`](../../../guide/mcp-tools.md#record_llm_fixtures)。夹具是由期望组成的 JSON 数组。流式响应会变成逐个事件回放的流式响应，事件间隔 50 毫秒；被截断记录的流会变成普通响应，并带有警告响应头。
+2. **保存。** 让你的助手保存它，或者自己调用 [`record_llm_fixtures`](mcp-tools.md)。夹具是由期望组成的 JSON 数组。流式响应会变成逐个事件回放的流式响应，事件间隔 50 毫秒；被截断记录的流会变成普通响应，并带有警告响应头。
 
    ```json
    { "path": "/tmp/fixtures/stock-agent.json", "requestPath": "/v1/messages" }
@@ -309,7 +309,7 @@ curl -X PUT "http://localhost:1080/mockserver/import?format=recording" --data-bi
    target/release/mock-server run -p 1080 --init ./fixtures/stock-agent.json
    ```
 
-   （`initializationJsonPath` 是属性，`--init` 是它的命令行参数），或者用 [`load_expectations_from_file`](../../../guide/mcp-tools.md#load_expectations_from_file) 把它加载到运行中的服务器：
+   （`initializationJsonPath` 是属性，`--init` 是它的命令行参数），或者用 [`load_expectations_from_file`](mcp-tools.md) 把它加载到运行中的服务器：
 
    ```json
    { "path": "/tmp/fixtures/stock-agent.json", "strict": true, "normalizeRequestBodyFields": ["metadata"] }
@@ -324,7 +324,7 @@ curl -X PUT "http://localhost:1080/mockserver/import?format=recording" --data-bi
 
 每个已记录的请求都按记录时的样子进行匹配，包括它的请求头，其中的密钥值为 `***REDACTED***`。如果测试发送的请求头与记录时不同（真实的密钥、另一个 `Host`），请从夹具的 `httpRequest` 中删除这些请求头，或者只保留 `method`、`path` 和 `body`。
 
-当提供商改变响应的结构时，夹具就会过时。[`detect_llm_drift`](../../../guide/mcp-tools.md#detect_llm_drift) 会针对真实的提供商回放夹具，并报告出现、消失或类型变化的字段；它会调用提供商，所以应按计划运行，而不是每次提交都运行。
+当提供商改变响应的结构时，夹具就会过时。[`detect_llm_drift`](mcp-tools.md) 会针对真实的提供商回放夹具，并报告出现、消失或类型变化的字段；它会调用提供商，所以应按计划运行，而不是每次提交都运行。
 
 ## 为请求生成桩
 

@@ -436,7 +436,7 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 
 来自上游的 HTTP/2 错误或无法解码的响应，也以同样的方式给出名称。响应体为空表示服务器无法归类的失败：
 把 [`logLevel`](configuration.md) 设为 `TRACE` 即可看到它。MCP 工具 `explain_forward_failure`
-向 AI 助手提供同样的原因（[MCP 工具](../../../guide/mcp-tools.md)）。
+向 AI 助手提供同样的原因（[MCP 工具](mcp-tools.md)）。
 
 ## 检索已记录的日志
 

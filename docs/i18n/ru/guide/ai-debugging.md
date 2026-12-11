@@ -47,7 +47,7 @@ curl -i http://localhost:1080/inventory/42/
 
 > Мой тест получил 404 от mock-server. Почему?
 
-Ассистент вызывает [`explain_unmatched_requests`](../../../guide/mcp-tools.md#explain_unmatched_requests). От вас ему ничего не нужно:
+Ассистент вызывает [`explain_unmatched_requests`](mcp-tools.md). От вас ему ничего не нужно:
 сервер перечисляет последние запросы, не совпавшие ни с одним ожиданием, начиная с новейшего, и для каждого указывает
 ближайшие ожидания, отличающиеся поля и подсказку. Тот же отчёт через REST:
 
@@ -91,7 +91,7 @@ x-mockserver-closest-match-hint: expectation 96ae2af6-…: path did not match (�
 ```
 
 Если вы знаете запрос, но он так и не дошёл до сервера, или хотите опробовать запрос, ассистент использует вместо
-этого [`debug_request_mismatch`](../../../guide/mcp-tools.md#debug_request_mismatch): вы описываете запрос (метод, путь, заголовки,
+этого [`debug_request_mismatch`](mcp-tools.md): вы описываете запрос (метод, путь, заголовки,
 тело), а сервер сравнивает его с каждым действующим ожиданием. Ресурс MCP `mockserver://unmatched` содержит тот же
 отчёт, что и `explain_unmatched_requests`, для ассистента, который читает ресурсы.
 
@@ -102,9 +102,9 @@ x-mockserver-closest-match-hint: expectation 96ae2af6-…: path did not match (�
 > Исправь моё ожидание mock-server так, чтобы GET /inventory/42/ совпадал. Сначала покажи изменение.
 
 Ассистент следует готовой подсказке сервера `fix_my_expectation`: вызывает
-[`suggest_expectation_fix`](../../../guide/mcp-tools.md#suggest_expectation_fix), который для каждого близкого ожидания предлагает
+[`suggest_expectation_fix`](mcp-tools.md), который для каждого близкого ожидания предлагает
 JSON-патч, после которого оно совпало бы, показывает вам изменение и только с вашего согласия отправляет исправленное
-ожидание через [`raw_expectation`](../../../guide/mcp-tools.md#raw_expectation), сохраняя его `id`, чтобы оно заменило старое.
+ожидание через [`raw_expectation`](mcp-tools.md), сохраняя его `id`, чтобы оно заменило старое.
 Предложение через REST:
 
 ```bash
@@ -156,8 +156,8 @@ curl -s "http://localhost:1080/inventory/42?warehouse=east"
 > Почему GET /inventory/42?warehouse=east получил от mock-server общий ответ о запасах?
 
 Ассистент находит **идентификатор корреляции** запроса, то есть идентификатор, связывающий всё, что сервер записал об
-одном запросе, с помощью [`retrieve_logs`](../../../guide/mcp-tools.md#retrieve_logs) и передаёт его в
-[`explain_request`](../../../guide/mcp-tools.md#explain_request). Сервер сообщает, какое ожидание отвечает на запрос, почему проиграло
+одном запросе, с помощью [`retrieve_logs`](mcp-tools.md) и передаёт его в
+[`explain_request`](mcp-tools.md). Сервер сообщает, какое ожидание отвечает на запрос, почему проиграло
 каждое ожидание перед ним (отличающиеся поля, другое пространство имён, исчерпано, состояние сценария, процент) и
 какие ожидания оно перекрывает. Через REST:
 
@@ -182,10 +182,10 @@ curl -s -X PUT "http://localhost:1080/mockserver/explain?correlationId=$ID" | jq
 > Проверка GET /inventory/7 не прошла. Мой код отправил не тот запрос или сама проверка неверна?
 
 Ассистенту помогает подсказка `why_did_verify_fail`: он повторяет проверку через
-[`verify_request`](../../../guide/mcp-tools.md#verify_request) (или [`raw_verify`](../../../guide/mcp-tools.md#raw_verify), если сопоставлялись ещё
+[`verify_request`](mcp-tools.md) (или [`raw_verify`](mcp-tools.md), если сопоставлялись ещё
 и заголовки или тело), перечисляет пришедшие запросы через
-[`retrieve_recorded_requests`](../../../guide/mcp-tools.md#retrieve_recorded_requests) и проверяет, что сервер работает, через
-[`get_status`](../../../guide/mcp-tools.md#get_status), если не пришло вообще ничего. Сообщение о сбое заканчивается сводкой самых
+[`retrieve_recorded_requests`](mcp-tools.md) и проверяет, что сервер работает, через
+[`get_status`](mcp-tools.md), если не пришло вообще ничего. Сообщение о сбое заканчивается сводкой самых
 близких запросов:
 
 ```text
@@ -206,7 +206,7 @@ verification summary:
 
 > Почему мой запрос к /payments/7 через mock-server получил 502?
 
-Ассистент вызывает [`explain_forward_failure`](../../../guide/mcp-tools.md#explain_forward_failure) (подсказка `why_forward_failed`
+Ассистент вызывает [`explain_forward_failure`](mcp-tools.md) (подсказка `why_forward_failed`
 связывает его с целью пересылающего ожидания). Сервер хранит каждую неудачную пересылку с найденной причиной:
 
 ```json
@@ -236,7 +236,7 @@ verification summary:
 
 > Задан ли maxExpectations на моём mock-server и откуда взято его значение?
 
-[`diagnose_config`](../../../guide/mcp-tools.md#diagnose_config) перечисляет каждое свойство, заданное не по умолчанию, с его
+[`diagnose_config`](mcp-tools.md) перечисляет каждое свойство, заданное не по умолчанию, с его
 значением и источником (`system-property`, `properties-file`, `environment-variable`, `runtime-set`) или, если указать
 имя, каждое подходящее свойство, включая значения по умолчанию. Неверно написанная переменная `MOCKSERVER_...`
 попадёт в `unrecognised` вместе со свойством, которое, вероятно, имелось в виду. Учётные данные всегда маскируются.
@@ -258,7 +258,7 @@ curl -s http://localhost:1080/mockserver/config | jq '.[] | select(.name == "moc
 
 Два инструмента проверяют то, на что вы собираетесь полагаться:
 
-- [`lint_expectations`](../../../guide/mcp-tools.md#lint_expectations) находит ожидания, которые никогда не совпадут или никогда не
+- [`lint_expectations`](mcp-tools.md) находит ожидания, которые никогда не совпадут или никогда не
   ответят: перекрытое более ранним, с `times` или временем жизни 0, путь без начальной косой черты, неверно
   написанный метод, повторяющийся идентификатор. Он проверяет действующие ожидания или переданные вами, не сохраняя
   их:
@@ -275,7 +275,7 @@ curl -s http://localhost:1080/mockserver/config | jq '.[] | select(.name == "moc
   {"rule":"METHOD_TYPO","message":"\"GTE\" is not an HTTP method; did you mean GET?"}
   ```
 
-- [`test_template`](../../../guide/mcp-tools.md#test_template) отображает шаблон ответа или пересылки на примере запроса, не создавая
+- [`test_template`](mcp-tools.md) отображает шаблон ответа или пересылки на примере запроса, не создавая
   ожидания, и сообщает строку и столбец ошибки или ссылку, которая отобразилась пустой.
 
 ## Запись настоящего трафика
@@ -285,12 +285,12 @@ curl -s http://localhost:1080/mockserver/config | jq '.[] | select(.name == "moc
 
 > Перенаправляй всё под /prices/ на prices.example.com по HTTPS через mock-server и записывай.
 
-Он вызывает [`create_forward_expectation`](../../../guide/mcp-tools.md#create_forward_expectation); направьте тестируемый код на
+Он вызывает [`create_forward_expectation`](mcp-tools.md); направьте тестируемый код на
 сервер, выполните сценарий и спросите:
 
 > Покажи запросы и ответы к /prices/42. Почему последний не удался?
 
-[`retrieve_request_responses`](../../../guide/mcp-tools.md#retrieve_request_responses) отдаёт ассистенту каждый запрос вместе с
+[`retrieve_request_responses`](mcp-tools.md) отдаёт ассистенту каждый запрос вместе с
 ответом настоящего сервиса, включая статус, заголовки и тело.
 
 LLM-клиент направляют на сервер через базовый URL, чтобы записывался каждый вызов модели. С LangChain:
@@ -311,11 +311,11 @@ llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:1080/v1", api_key="s
 
 > Преврати то, что ты записал с /prices/, в моки и покажи их, прежде чем добавлять.
 
-Ассистент вызывает [`create_expectations_from_recorded_traffic`](../../../guide/mcp-tools.md#create_expectations_from_recorded_traffic)
+Ассистент вызывает [`create_expectations_from_recorded_traffic`](mcp-tools.md)
 с `preview`, равным `true`, показывает вам ожидания и вызывает его снова без `preview`, чтобы добавить их. Либо
-использует [`promote_recordings`](../../../guide/mcp-tools.md#promote_recordings), который заодно маскирует секреты и сливает
+использует [`promote_recordings`](mcp-tools.md), который заодно маскирует секреты и сливает
 повторяющиеся обмены в один переиспользуемый мок. Чтобы записывать, не создавая заранее ожиданий пересылки, весь
-сервер переключает [`set_operating_mode`](../../../guide/mcp-tools.md#set_operating_mode): `SPY` отвечает из моков, а остальное
+сервер переключает [`set_operating_mode`](mcp-tools.md): `SPY` отвечает из моков, а остальное
 пересылает и записывает, `CAPTURE` пересылает и записывает всё, `SIMULATE` возвращает режим только моков.
 
 ## Готовые подсказки
@@ -333,7 +333,7 @@ llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:1080/v1", api_key="s
 | `why_forward_failed` | `method`, `path` | пересылаемый или проксируемый запрос, получивший 502 |
 | `create_mock_from_description` | `description` | ожидание по фразе, описывающей конечную точку |
 
-Полные шаги подсказок приведены в разделе [Инструменты MCP](../../../guide/mcp-tools.md).
+Полные шаги подсказок приведены в разделе [Инструменты MCP](mcp-tools.md).
 
 ## Как спрашивать
 

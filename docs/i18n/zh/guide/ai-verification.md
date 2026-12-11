@@ -20,9 +20,9 @@ flowchart TD
 
 | 检查 | 工具 | 是否发送请求？ | 回答的问题 |
 | --- | --- | --- | --- |
-| 已记录的流量 | [`verify_traffic_against_openapi`](../../../guide/mcp-tools.md#verify_traffic_against_openapi) | 否 | 经过服务器的请求和响应是否遵守了契约？ |
-| 契约测试 | [`run_contract_test`](../../../guide/mcp-tools.md#run_contract_test) | 每个操作一个有效请求 | 服务对正确的请求，其响应是否符合契约所述？ |
-| 韧性测试 | [`run_resiliency_test`](../../../guide/mcp-tools.md#run_resiliency_test) | 每个操作多个无效请求 | 服务是否会用 4xx 拒绝错误的输入？ |
+| 已记录的流量 | [`verify_traffic_against_openapi`](mcp-tools.md) | 否 | 经过服务器的请求和响应是否遵守了契约？ |
+| 契约测试 | [`run_contract_test`](mcp-tools.md) | 每个操作一个有效请求 | 服务对正确的请求，其响应是否符合契约所述？ |
+| 韧性测试 | [`run_resiliency_test`](mcp-tools.md) | 每个操作多个无效请求 | 服务是否会用 4xx 拒绝错误的输入？ |
 
 ## 契约
 

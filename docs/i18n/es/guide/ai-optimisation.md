@@ -125,7 +125,7 @@ Sus secciones, en orden:
    ediciones concretas.
 
 El mismo informe lo obtiene su asistente mediante la herramienta
-[`export_optimisation_report`](../../../guide/mcp-tools.md#export_optimisation_report), y la pantalla **LLM Optimise** del panel, que
+[`export_optimisation_report`](mcp-tools.md), y la pantalla **LLM Optimise** del panel, que
 muestra el veredicto, los totales, los hallazgos y las llamadas, y copia el informe o el veredicto al portapapeles o
 descarga el JSON.
 
@@ -228,7 +228,7 @@ curl -s -X PUT http://localhost:1080/mockserver/llm/diffRuns -d '{
 
 Cada ejecución se selecciona como el informe, por `session`, `host` y `provider`. Las llamadas anteriores fueron a
 `localhost`, así que ambas son la sesión `host:localhost` y nada cambió; una ejecución enviada por proxy a OpenAI es
-`host:api.openai.com`. [`diff_agent_runs`](../../../guide/mcp-tools.md#diff_agent_runs) muestra una ejecución cuyo prompt de sistema
+`host:api.openai.com`. [`diff_agent_runs`](mcp-tools.md) muestra una ejecución cuyo prompt de sistema
 cambió. Aquí tampoco llama el servidor a ningún modelo, y enmascara el texto que parece una credencial.
 
 ## Exportar los datos

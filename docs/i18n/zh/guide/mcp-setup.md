@@ -139,7 +139,7 @@ agent = create_react_agent(model, tools)
 
 > 在 mock-server 上创建一个模拟：对 GET /inventory/42 返回 200 和 JSON {"sku": "42", "inStock": 3}。
 
-它会调用 [`create_expectation`](../../../guide/mcp-tools.md) 工具，服务器随即就会响应该请求。下面的代码块手动发出同样的调用，
+它会调用 [`create_expectation`](mcp-tools.md) 工具，服务器随即就会响应该请求。下面的代码块手动发出同样的调用，
 这样即使没有连接助手，随后的请求也能找到期望：
 
 <!-- example-setup
@@ -221,7 +221,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat session.txt)"
 ```
 
-[MCP 工具](../../../guide/mcp-tools.md)展示了工具的结果如何返回。
+[MCP 工具](mcp-tools.md)展示了工具的结果如何返回。
 
 ## 端点的行为
 
@@ -250,7 +250,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 
 | 想要 | 阅读 |
 | --- | --- |
-| 查看所有工具、提示和资源及其参数 | [MCP 工具](../../../guide/mcp-tools.md) |
+| 查看所有工具、提示和资源及其参数 | [MCP 工具](mcp-tools.md) |
 | 找出请求为何失败或未匹配 | [用 AI 调试](ai-debugging.md) |
 | 对照 OpenAPI 契约检查流量或服务 | [用 AI 验证契约](ai-verification.md) |
 | 通过服务器录制智能体的 LLM 流量 | [检查智能体流量](ai-traffic-inspection.md) |

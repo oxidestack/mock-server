@@ -7,7 +7,7 @@
 
 El endpoint MCP del servidor, `/mockserver/mcp` ([Configuración de MCP](mcp-setup.md)), ofrece 46 herramientas, 5 prompts, 5 recursos y un método de muestreo. Esta página es su referencia: qué hace cada herramienta, sus parámetros y un ejemplo de llamada con el resultado que da el servidor. Su asistente lee las mismas descripciones de `tools/list` y elige las herramientas por sí mismo; usted necesita esta página para saber qué pedir, para comprobar lo que hizo un asistente o para llamar a una herramienta desde un script.
 
-Los ejemplos siguen un servicio de inventario cuyas existencias simula el servidor, como en [Primeros pasos](getting-started.md). Los ids y las marcas de tiempo cambian de una ejecución a otra; los resultados a veces están abreviados, y se indica.
+Los ejemplos siguen un servicio de inventario cuyas existencias simula el servidor, como en [Primeros pasos](../../../guide/getting-started.md). Los ids y las marcas de tiempo cambian de una ejecución a otra; los resultados a veces están abreviados, y se indica.
 
 ## Llamar a una herramienta a mano
 
@@ -198,7 +198,7 @@ Crea una expectativa que reenvía a otro host las peticiones cuya ruta coincide,
 
 ### create_expectation_from_openapi
 
-Crea una expectativa para cada operación de un contrato OpenAPI, respondiendo con su respuesta de ejemplo ([OpenAPI y WSDL](openapi.md)).
+Crea una expectativa para cada operación de un contrato OpenAPI, respondiendo con su respuesta de ejemplo ([OpenAPI y WSDL](../../../guide/openapi.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |
@@ -423,7 +423,7 @@ El `data` del resultado contiene el texto, aquí las expectativas como código d
 
 ### verify_request
 
-Comprueba cuántas veces se recibió una petición ([Verificar peticiones](verification.md)).
+Comprueba cuántas veces se recibió una petición ([Verificar peticiones](../../../guide/verification.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |
@@ -747,7 +747,7 @@ Encuentra expectativas que nunca pueden coincidir o nunca pueden responder: una 
 
 ### test_template
 
-Renderiza una plantilla Velocity, Mustache o JavaScript contra una petición de muestra, con los motores, el sandbox y el límite de tiempo del propio servidor, y sin crear una expectativa ([Plantillas de respuesta](response-templates.md)). Devuelve lo que renderiza la plantilla, o el error con su línea y columna, además de una advertencia por cada referencia que se renderizó vacía y por cada `scenario.set` (se informa, nunca se aplica). Nada llega al registro. Ejecuta el código que se le envía, así que necesita el rol de modificación, como `PUT /mockserver/template/test`.
+Renderiza una plantilla Velocity, Mustache o JavaScript contra una petición de muestra, con los motores, el sandbox y el límite de tiempo del propio servidor, y sin crear una expectativa ([Plantillas de respuesta](../../../guide/response-templates.md)). Devuelve lo que renderiza la plantilla, o el error con su línea y columna, además de una advertencia por cada referencia que se renderizó vacía y por cada `scenario.set` (se informa, nunca se aplica). Nada llega al registro. Ejecuta el código que se le envía, así que necesita el rol de modificación, como `PUT /mockserver/template/test`.
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |
@@ -797,7 +797,7 @@ Cambia todo el servidor entre simular y registrar. Es lo mismo que `PUT /mockser
 
 ### promote_recordings
 
-Convierte el tráfico registrado en expectativas activas: «registrar y luego simular». Los secretos se enmascaran y, por defecto, los intercambios repetidos se fusionan en una expectativa reutilizable y los valores volátiles se generalizan. Es lo mismo que `PUT /mockserver/recordings/promote` ([Registrar y reproducir](record-and-replay.md)).
+Convierte el tráfico registrado en expectativas activas: «registrar y luego simular». Los secretos se enmascaran y, por defecto, los intercambios repetidos se fusionan en una expectativa reutilizable y los valores volátiles se generalizan. Es lo mismo que `PUT /mockserver/recordings/promote` ([Registrar y reproducir](../../../guide/record-and-replay.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |
