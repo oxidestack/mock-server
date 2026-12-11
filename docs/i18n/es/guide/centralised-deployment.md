@@ -47,7 +47,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 
 Las suites que comparten el servidor al mismo tiempo no deben responder a las peticiones de las demás: pon un
 identificador de la ejecución (un UUID) en el matcher de petición de cada expectativa, como cabecera o cookie, o dale a
-cada suite un [espacio de nombres](configuration.md) ([Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)).
+cada suite un [espacio de nombres](configuration.md) ([Ejecutar pruebas en paralelo](running-tests-in-parallel.md)).
 
 | | |
 | --- | --- |

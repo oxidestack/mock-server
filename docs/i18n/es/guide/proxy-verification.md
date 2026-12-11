@@ -472,7 +472,7 @@ verificación sigue casando con los bytes y valores de cabecera reales.
   expectativas del mismo modo ([Configuración](configuration.md)).
 - Las pruebas que comparten un servidor ven las peticiones de las demás. Da a cada prueba sus propias rutas, una cabecera o un
   parámetro de consulta propios en sus matchers, o su propio servidor; evita matchers amplios como un simple `/inventory/.*`.
-  Un `clear` o un `reset` afecta a todas las pruebas del servidor. [Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)
+  Un `clear` o un `reset` afecta a todas las pruebas del servidor. [Ejecutar pruebas en paralelo](running-tests-in-parallel.md)
   explica las opciones.
 - Para ver lo que grabó el servidor mientras depuras una verificación, recupera las peticiones
   ([Grabar y reproducir](record-and-replay.md#recuperar-las-peticiones-grabadas)).

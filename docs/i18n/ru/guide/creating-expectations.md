@@ -115,7 +115,7 @@ JSON одинаков, каким бы клиентом он ни отправл
 | Действие | Поле | Страница |
 | --- | --- | --- |
 | Ответить описанным вами ответом | `httpResponse` | [Ответы](response-actions.md) |
-| Ответить ответом, который шаблон строит из запроса | `httpResponseTemplate` | [Шаблоны ответов](../../../guide/response-templates.md) |
+| Ответить ответом, который шаблон строит из запроса | `httpResponseTemplate` | [Шаблоны ответов](response-templates.md) |
 | Передать запрос настоящему сервису | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Перенаправление запросов](../../../guide/forward-actions.md) |
 | Перенаправить и ответить запасным ответом, если сервис не справился | `httpForwardWithFallback` | [Перенаправление запросов](../../../guide/forward-actions.md) |
 | Позволить решить коду теста или плагину | `httpResponseObjectCallback`, `httpResponseClassCallback` и их формы для перенаправления | [Обратные вызовы](callbacks.md) |
@@ -468,7 +468,7 @@ curl -i http://localhost:1080/inventory/42
 
 Каждый набор может затем удалять только свои ожидания и запросы
 ([Очистка и сброс](clearing-and-resetting.md)); см. также
-[Параллельный запуск тестов](../../../guide/running-tests-in-parallel.md).
+[Параллельный запуск тестов](running-tests-in-parallel.md).
 
 ## Метки ожиданий: metadata
 

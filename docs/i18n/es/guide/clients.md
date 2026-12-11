@@ -47,7 +47,7 @@ lenguaje.
 
 ## Manejar el servidor desde una prueba
 
-Con el servidor en marcha en `localhost:1080` ([Ejecutar el servidor](../../../guide/running.md)), una prueba hace tres cosas a través de
+Con el servidor en marcha en `localhost:1080` ([Ejecutar el servidor](running.md)), una prueba hace tres cosas a través de
 su cliente: crea la expectativa antes de que se ejecute el código bajo prueba, verifica después que el código pidió el
 artículo 42 exactamente una vez y restablece el servidor para la siguiente prueba.
 
@@ -306,7 +306,7 @@ errores. [Verificación](../../../guide/verification.md) muestra el mensaje y to
 ## Iniciar el servidor para las pruebas
 
 Las bibliotecas hablan con un servidor; ninguna inicia este. Inicia mock-server antes de que se ejecuten las pruebas, como
-imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](../../../guide/running.md), [Testcontainers](../../../guide/testcontainers.md)),
+imagen, como binario o como módulo de Testcontainers ([Ejecutar el servidor](running.md), [Testcontainers](../../../guide/testcontainers.md)),
 y apunta el cliente a su host y puerto.
 
 Varias bibliotecas tienen también una llamada que descarga e inicia un paquete de servidor propio: `setupMockServer()` en
@@ -485,13 +485,13 @@ mockserver.port=1080
 
 El bean se puede inyectar como `MockServerClient` o `ClientAndServer`; un bean tuyo lo reemplaza. El starter inicia el
 servidor mediante `ClientAndServer`, como la regla de JUnit 4, la extensión de JUnit 5 y el listener de pruebas de Spring:
-[Ejecutar el servidor](../../../guide/running.md) indica qué dependencias hacen que ese sea el binario de mock-server.
+[Ejecutar el servidor](running.md) indica qué dependencias hacen que ese sea el binario de mock-server.
 
 ### Artefactos que inician un servidor
 
 Los demás artefactos `org.mock-server` inician un servidor dentro de la JVM de la prueba. Con este servidor se usa la forma
 simple de cada uno, con `mockserver-netty` excluido y el lanzador de Java añadido en su lugar ([Ejecutar el
-servidor](../../../guide/running.md)); sus formas `-no-dependencies` llevan un servidor Java dentro del jar, que ninguna exclusión quita.
+servidor](running.md)); sus formas `-no-dependencies` llevan un servidor Java dentro del jar, que ninguna exclusión quita.
 
 | Artefacto | Qué te da | Con este servidor |
 | --- | --- | --- |
@@ -502,7 +502,7 @@ servidor](../../../guide/running.md)); sus formas `-no-dependencies` llevan un s
 | `mockserver-spring-boot-starter` | el bean de [Spring Boot](#spring-boot) | forma simple, con el lanzador |
 | `mockserver-integration-testing` | ayudantes de aserción y clases base para pruebas de integración | cualquiera de las dos formas |
 | `mockserver-netty:9.2.0:jar-with-dependencies` | un servidor ejecutado como `java -jar` | en su lugar, el binario de mock-server ([Instalación](installation.md)) |
-| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | un servidor iniciado por una compilación de Maven, o desplegado en un contenedor de servlets | ninguno: inicia la imagen o el binario ([Ejecutar el servidor](../../../guide/running.md)) |
+| `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | un servidor iniciado por una compilación de Maven, o desplegado en un contenedor de servlets | ninguno: inicia la imagen o el binario ([Ejecutar el servidor](running.md)) |
 
 ## JavaScript
 

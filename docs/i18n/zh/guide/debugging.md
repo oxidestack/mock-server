@@ -581,8 +581,8 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 
 ### 在 Java 测试中
 
-通过 [Java 启动器](../../../java-launcher.md)、[JUnit 4 规则](../../../guide/running.md)、[JUnit 5 扩展](../../../guide/running.md)和
-[`ClientAndServer`](../../../guide/running.md)，服务器作为一个进程启动。它的日志就是它的控制台，启动器会把它复制到测试 JVM 的标准输出，
+通过 [Java 启动器](../../../java-launcher.md)、[JUnit 4 规则](running.md)、[JUnit 5 扩展](running.md)和
+[`ClientAndServer`](running.md)，服务器作为一个进程启动。它的日志就是它的控制台，启动器会把它复制到测试 JVM 的标准输出，
 或追加到 `mockServer.log` 系统属性所指定的文件；它的级别是 `mockserver.logLevel`，与每个 `mockserver.*` 属性一样会被传递下去：
 
 ```text
@@ -604,5 +604,5 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 
 ### 其他启动器
 
-Maven 插件以及 `mockserver-node` npm 模块和 Grunt 任务启动的是另一个服务器，而不是这一个：请按[运行服务器](../../../guide/running.md)所述启动本服务器，
+Maven 插件以及 `mockserver-node` npm 模块和 Grunt 任务启动的是另一个服务器，而不是这一个：请按[运行服务器](running.md)所述启动本服务器，
 并用 `MOCKSERVER_LOG_LEVEL` 或 `-l` 设置其级别。

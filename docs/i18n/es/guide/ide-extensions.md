@@ -27,7 +27,7 @@ flowchart LR
 Ambas extensiones pueden arrancar un servidor por ti, y por defecto arrancan uno que no es este: su comando Docker ejecuta otra imagen y su comando sin Docker descarga un paquete Java. Elige en su lugar una de dos maneras:
 
 - **Deja que la extensión ejecute esta imagen.** Establece su ajuste **Docker image** en `quay.io/oxidestack/mock-server:9.2.1` y usa su comando *Start (Docker)*. Docker debe estar instalado.
-- **Arranca el servidor tú mismo** ([Ejecutar el servidor](../../../guide/running.md)), con la imagen o el binario, y establece el **Port** de la extensión en el puerto en el que escucha, `1080` por defecto. Los demás comandos de la extensión actúan entonces sobre él.
+- **Arranca el servidor tú mismo** ([Ejecutar el servidor](running.md)), con la imagen o el binario, y establece el **Port** de la extensión en el puerto en el que escucha, `1080` por defecto. Los demás comandos de la extensión actúan entonces sobre él.
 
 El comando *Start (binary, no Docker)* de cualquiera de las dos extensiones no sirve aquí: no existe un paquete de este servidor que pueda descargar, y no puede arrancar un binario que hayas compilado o descargado.
 

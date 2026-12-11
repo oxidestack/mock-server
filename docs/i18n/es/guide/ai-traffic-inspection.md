@@ -50,7 +50,7 @@ Está listo cuando responde su estado:
 curl -i -X PUT http://localhost:1080/mockserver/status
 ```
 
-[Ejecución del servidor](../../../guide/running.md) trata de las demás formas de ejecutarlo, entre ellas en Kubernetes y desde las
+[Ejecución del servidor](running.md) trata de las demás formas de ejecutarlo, entre ellas en Kubernetes y desde las
 pruebas.
 
 ## Confiar en su autoridad de certificación

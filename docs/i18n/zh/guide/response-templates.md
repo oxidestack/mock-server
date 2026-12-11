@@ -603,7 +603,7 @@ XML 解析器拒绝 DOCTYPE 和外部实体。对于不是良构（well-formed�
 #### `scenario`
 
 `$scenario.get('Order1001')` 读取场景的状态或捕获的值，`$scenario.set('Order1001', 'Paid')` 推进场景，`$scenario.matches('Order1001', 'Paid')` 测试它；
-Mustache 有 `{{#scenario.get}}Order1001{{/scenario.get}}`（[有状态场景](stateful-scenarios.md)）。
+Mustache 有 `{{#scenario.get}}Order1001{{/scenario.get}}`（[有状态场景](../../../guide/stateful-scenarios.md)）。
 
 #### `ext`
 
@@ -661,7 +661,7 @@ Mustache 有 `{{#scenario.get}}Order1001{{/scenario.get}}`（[有状态场景](s
 
 | 想要 | 阅读 |
 | --- | --- |
-| 把一个请求中的值带入之后的模板 | [有状态场景](stateful-scenarios.md) |
+| 把一个请求中的值带入之后的模板 | [有状态场景](../../../guide/stateful-scenarios.md) |
 | 在作答之前或之后发送一个由模板构造的请求 | [响应前后的动作](before-and-after-actions.md) |
 | 冻结模板所见的时间 | [时钟控制](clock-control.md) |
 | 设置时间限制和辅助对象的设置 | [配置](configuration.md) |

@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Inicia el servidor
 
-Sirve cualquier forma de ejecutar el servidor ([Ejecutar el servidor](../../../guide/running.md)); el endpoint está activado por defecto:
+Sirve cualquier forma de ejecutar el servidor ([Ejecutar el servidor](running.md)); el endpoint está activado por defecto:
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

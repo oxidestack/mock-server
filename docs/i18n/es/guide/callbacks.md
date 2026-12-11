@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/callbacks.md: 75e3b9cf7049 -->
 
 Un callback entrega una petición coincidente a código, que decide la respuesta: una función de tu prueba o una clase de
-un plugin de callbacks que el servidor carga. Úsalo cuando ninguna respuesta fija, [plantilla](../../../guide/response-templates.md) o
+un plugin de callbacks que el servidor carga. Úsalo cuando ninguna respuesta fija, [plantilla](response-templates.md) o
 [escenario](../../../guide/stateful-scenarios.md) pueda expresar la respuesta, por ejemplo cuando necesita un estado que guarda tu
 prueba.
 

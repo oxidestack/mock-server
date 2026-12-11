@@ -747,7 +747,7 @@ Encuentra expectativas que nunca pueden coincidir o nunca pueden responder: una 
 
 ### test_template
 
-Renderiza una plantilla Velocity, Mustache o JavaScript contra una petición de muestra, con los motores, el sandbox y el límite de tiempo del propio servidor, y sin crear una expectativa ([Plantillas de respuesta](../../../guide/response-templates.md)). Devuelve lo que renderiza la plantilla, o el error con su línea y columna, además de una advertencia por cada referencia que se renderizó vacía y por cada `scenario.set` (se informa, nunca se aplica). Nada llega al registro. Ejecuta el código que se le envía, así que necesita el rol de modificación, como `PUT /mockserver/template/test`.
+Renderiza una plantilla Velocity, Mustache o JavaScript contra una petición de muestra, con los motores, el sandbox y el límite de tiempo del propio servidor, y sin crear una expectativa ([Plantillas de respuesta](response-templates.md)). Devuelve lo que renderiza la plantilla, o el error con su línea y columna, además de una advertencia por cada referencia que se renderizó vacía y por cada `scenario.set` (se informa, nunca se aplica). Nada llega al registro. Ejecuta el código que se le envía, así que necesita el rol de modificación, como `PUT /mockserver/template/test`.
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |

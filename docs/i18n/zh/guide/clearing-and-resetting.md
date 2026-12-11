@@ -107,7 +107,7 @@ curl -s http://localhost:1080/inventory/7
 curl -s http://localhost:1080/prices/42
 -->
 
-重置返回 `200`，不接受请求体；请求体会被忽略。在多个测试套件同时共用的服务器上，不要重置，而是清除你自己的期望（[并行运行测试](../../../guide/running-tests-in-parallel.md)）。
+重置返回 `200`，不接受请求体；请求体会被忽略。在多个测试套件同时共用的服务器上，不要重置，而是清除你自己的期望（[并行运行测试](running-tests-in-parallel.md)）。
 下面的示例都从上面目录服务的期望和请求重新开始。
 
 ## 忘掉请求，保留期望
@@ -246,7 +246,7 @@ curl -i -X PUT http://localhost:1080/mockserver/clear -d '{ "id": "price-43" }'
 
 ## 按命名空间清除（多租户）
 
-期望可以带有**命名空间**（namespace），使它只应答共用该服务器的某个测试或某个团队的请求（[并行运行测试](../../../guide/running-tests-in-parallel.md)）。清除时的 `namespace=` 只删除该命名空间的期望，其他一概不动：
+期望可以带有**命名空间**（namespace），使它只应答共用该服务器的某个测试或某个团队的请求（[并行运行测试](running-tests-in-parallel.md)）。清除时的 `namespace=` 只删除该命名空间的期望，其他一概不动：
 
 <!-- example-setup
 curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{"namespace": "team-checkout", "httpRequest": {"path": "/cart/17"}, "httpResponse": {"body": "{}"}}'
@@ -351,7 +351,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - 每个期望、[有状态场景](../../../guide/stateful-scenarios.md)的场景状态和计时器，以及让你能够[按 id 验证](../../../guide/verification.md)已删除期望的、被记住的匹配器；
 - 每条已记录的请求、响应和日志条目；
 - [CRUD 资源](crud-data-store.md)和[文件存储](../../../guide/file-storage.md)；
-- 控制面为其他协议和工具所做的设置：被模拟的身份提供方（[OIDC](oidc-provider.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md)）、[WebAssembly 规则](../../../guide/wasm-rules.md)、
+- 控制面为其他协议和工具所做的设置：被模拟的身份提供方（[OIDC](oidc-provider.md)、[SAML](saml.md)、[SCIM](../../../guide/scim.md)）、[WebAssembly 规则](../../../guide/wasm-rules.md)、
   [混沌](chaos-testing.md)实验和[负载注入](load-injection.md)运行、[断点](interactive-breakpoints.md)、[漂移](../../../guide/drift-detection.md)报告、限流计数器和指标。
 
 它保留配置和[时钟](clock-control.md)：被冻结的时钟仍然保持冻结。启用[期望持久化](persisting-expectations.md)时，文件会被改写为不含这些内容。

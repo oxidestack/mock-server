@@ -41,7 +41,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
-同时共用服务器的测试套件不能回答彼此的请求：请在每个期望的请求匹配器中放入本次运行的标识符（UUID），作为请求头或 cookie，或者给每个套件一个[命名空间](configuration.md)（[并行运行测试](../../../guide/running-tests-in-parallel.md)）。
+同时共用服务器的测试套件不能回答彼此的请求：请在每个期望的请求匹配器中放入本次运行的标识符（UUID），作为请求头或 cookie，或者给每个套件一个[命名空间](configuration.md)（[并行运行测试](running-tests-in-parallel.md)）。
 
 | | |
 | --- | --- |

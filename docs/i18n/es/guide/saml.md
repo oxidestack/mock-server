@@ -342,6 +342,6 @@ El cuerpo de `PUT /mockserver/saml`; todos los campos son opcionales. La [refere
 | Para | Lee |
 | --- | --- |
 | simular un proveedor OpenID Connect en su lugar | [Simular un proveedor OpenID Connect](oidc-provider.md) |
-| simular la API de aprovisionamiento de usuarios a la que empuja el proveedor de identidad | [SCIM](scim.md) |
+| simular la API de aprovisionamiento de usuarios a la que empuja el proveedor de identidad | [SCIM](../../../guide/scim.md) |
 | crear el proveedor desde el panel | [Panel](dashboard.md) |
-| iniciar un servidor por cada ejecución de pruebas, en un puerto que elige Docker | [Testcontainers](testcontainers.md) |
+| iniciar un servidor por cada ejecución de pruebas, en un puerto que elige Docker | [Testcontainers](../../../guide/testcontainers.md) |

@@ -374,7 +374,7 @@ cambian el servidor. Cada uno se abre sobre la vista actual y la conserva.
 | Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](../../../guide/graphql.md) |
 | Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](pact.md) |
 | AsyncAPI | **Estado** del mock del broker, **Cargar una especificación**, **Mocks HTTP** a partir de los canales de una especificación, **Verificar mensajes** consumidos en un canal | [AsyncAPI](asyncapi.md) |
-| Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](oauth2.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md) |
+| Proveedor OIDC simulado, Proveedor SAML simulado, Proveedor SCIM simulado | un cuadro para los tres: los endpoints de un proveedor de identidad con sus rutas y tokens, una sección **Fallos** que lo rompe a propósito (tokens y aserciones caducados o manipulados, un emisor o audiencia incorrectos) y **Crear el proveedor** | [OAuth 2](oauth2.md), [SAML](saml.md), [SCIM](../../../guide/scim.md) |
 | Recurso CRUD | una colección REST en una ruta base que conserva lo que se le envía con POST, con elementos iniciales e ids numéricos o UUID | [Almacén de datos CRUD](crud-data-store.md) |
 | Almacén de archivos | archivos que los mocks leen y sirven: **Añadir un archivo** escribiéndolo o desde tu equipo, **Ver** y **Eliminar** | [Almacenamiento de archivos](../../../guide/file-storage.md) |
 | Diferencia entre dos peticiones | los campos en que dos peticiones difieren, dadas como JSON, con cabeceras que omitir | |
@@ -440,7 +440,7 @@ donde solo el servidor puede saberlo, dice que no está seguro.
 que elegiste: el método, la ruta, una cabecera, una cookie, un parámetro de consulta, el cuerpo de la petición, la hora
 actual, un número aleatorio, un UUID, un valor de escenario y un esqueleto de respuesta o petición. Este servidor no
 tiene motor de JavaScript: una plantilla de JavaScript falla cuando se sirve
-([Plantillas de respuesta](../../../guide/response-templates.md)).
+([Plantillas de respuesta](response-templates.md)).
 
 **Probar la plantilla** renderiza la plantilla con una petición de ejemplo sin registrar nada: elige **Petición
 grabada** o escribe una como JSON. Muestra si servir la plantilla funcionaría, el resultado renderizado y, en caso de

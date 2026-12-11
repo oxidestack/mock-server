@@ -102,14 +102,14 @@ Dos cosas de la imagen son distintas:
 `ClientAndServer`, la regla de JUnit 4, la extensión de JUnit 5, el listener `@MockServerTest` de Spring y el starter
 de Spring Boot arrancan un servidor dentro de la JVM de la prueba mediante `mockserver-netty`, que es MockServer en
 Java. Exclúyelo y añade el lanzador Java, un artefacto con las mismas clases que arranca en su lugar el binario de este
-servidor; el código de las pruebas queda como está. [Ejecutar el servidor](../../../guide/running.md) tiene las
+servidor; el código de las pruebas queda como está. [Ejecutar el servidor](running.md) tiene las
 dependencias, cómo encuentra el lanzador el binario y los pocos métodos que no pueden funcionar a través de la frontera
 de un proceso. Usa los artefactos normales, no los `-no-dependencies` con sombreado, que llevan dentro su propio
 `mockserver-netty`.
 
 El plugin de Maven, los WAR, `mockserver-node`, Homebrew y los lanzadores de servidor de los clientes de Node, Python,
 Ruby, Go, .NET y Rust arrancan MockServer en Java y aquí no tienen equivalente.
-[Lanzadores que no arrancan este servidor](../../../guide/running.md) indica el sustituto de
+[Lanzadores que no arrancan este servidor](running.md) indica el sustituto de
 cada uno.
 
 ## Qué cambió en MockServer 9
@@ -700,7 +700,7 @@ control](control-plane-auth.md)).
 
 Los WAR de MockServer (`mockserver-war`, `mockserver-proxy-war`) ignoraban `tlsMutualAuthenticationRequired`, y ahora
 responden `426 Upgrade Required` por HTTP simple y `401` por HTTPS sin un certificado de cliente que el contenedor de
-servlets haya verificado. Este servidor no es un WAR ([Ejecutar el servidor](../../../guide/running.md)); en su propio
+servlets haya verificado. Este servidor no es un WAR ([Ejecutar el servidor](running.md)); en su propio
 listener el ajuste se aplica como dice
 [El mTLS nunca confía en la autoridad de certificación incluida](#el-mtls-nunca-confía-en-la-autoridad-de-certificación-incluida).
 
@@ -787,8 +787,8 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   aún no volcadas.
 - **El plugin de Maven** hace fallar la compilación cuando su servidor no arranca, y **los lanzadores de cliente para
   Windows** (que ejecutan el `mockserver.bat` descargado) entrecomillan su ruta y sus argumentos para `cmd.exe`. Ambos
-  arrancan MockServer en Java, no este servidor ([Plugin de Maven](../../../guide/running.md),
-  [lanzadores de cliente](../../../guide/running.md)).
+  arrancan MockServer en Java, no este servidor ([Plugin de Maven](running.md),
+  [lanzadores de cliente](running.md)).
 
 ## Véase también
 

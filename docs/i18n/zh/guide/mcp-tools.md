@@ -747,7 +747,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### test_template
 
-用服务器自己的引擎、沙箱和时间限制，针对一个示例请求渲染 Velocity、Mustache 或 JavaScript 模板，且不创建期望（[响应模板](../../../guide/response-templates.md)）。它返回模板渲染的结果，或带有行号和列号的错误，并对每个渲染为空的引用以及每个 `scenario.set`（只报告，绝不应用）给出警告。不会向日志写入任何内容。它会运行发给它的代码，所以需要修改角色，`PUT /mockserver/template/test` 也是如此。
+用服务器自己的引擎、沙箱和时间限制，针对一个示例请求渲染 Velocity、Mustache 或 JavaScript 模板，且不创建期望（[响应模板](response-templates.md)）。它返回模板渲染的结果，或带有行号和列号的错误，并对每个渲染为空的引用以及每个 `scenario.set`（只报告，绝不应用）给出警告。不会向日志写入任何内容。它会运行发给它的代码，所以需要修改角色，`PUT /mockserver/template/test` 也是如此。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |

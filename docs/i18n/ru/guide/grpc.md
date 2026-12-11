@@ -454,7 +454,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Чтобы завершить поток ошибкой после нескольких сообщений, задайте в `statusName` имя кода, а в `statusMessage` текст:
 `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` отправляет сообщения, затем этот статус. Сообщение
-может быть [шаблоном ответа](../../../guide/response-templates.md): при `"templateType": "VELOCITY"` или `"MUSTACHE"` его `json`
+может быть [шаблоном ответа](response-templates.md): при `"templateType": "VELOCITY"` или `"MUSTACHE"` его `json`
 сначала рендерится по запросу, так что `"$!jsonPath.find('$.sku')"` подставляет запрошенный товар. У
 `grpcStreamResponse` есть также `headers` ответа, `delay` перед первым сообщением и `closeConnection`.
 

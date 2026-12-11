@@ -23,7 +23,7 @@ sequenceDiagram
 
 ## 启动服务器
 
-任何运行服务器的方式都可以（[运行服务器](../../../guide/running.md)）；该端点默认开启：
+任何运行服务器的方式都可以（[运行服务器](running.md)）；该端点默认开启：
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

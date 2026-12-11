@@ -384,7 +384,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/stop -d '{ "all": t
 
 每个步骤的 `path`、`body` 和请求头的值在每次迭代时都作为模板渲染，因此每个请求可以携带不同的数据。`templateType` 为整个场景设定引擎：
 `VELOCITY`（默认，`$iteration.index`）或 `MUSTACHE`（`{{iteration.index}}`）；`JAVASCRIPT` 会被拒绝并返回 `400`。没有模板的字段
-原样发送。两种引擎见[响应模板](../../../guide/response-templates.md)。每次迭代提供：
+原样发送。两种引擎见[响应模板](response-templates.md)。每次迭代提供：
 
 | 变量 | Velocity | Mustache | 值 |
 | --- | --- | --- | --- |

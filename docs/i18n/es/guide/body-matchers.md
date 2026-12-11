@@ -490,7 +490,7 @@ Para que una petición coincida cuando encaje cualquiera de varios cuerpos, comb
 cuerpo sin `Content-Type` se guarda exactamente como se envió, de modo que se reenvía y se proxya byte a byte. Si sus
 bytes son UTF-8 válido, se lee como texto y todos los matchers de texto funcionan con él. Si no, es binario: un matcher
 `BINARY` compara sus bytes, los matchers de texto lo ven decodificado como UTF-8, y la petición registrada, el panel, las
-[plantillas de respuesta](../../../guide/response-templates.md), los callbacks y las reglas WASM lo muestran en base64. Para que un
+[plantillas de respuesta](response-templates.md), los callbacks y las reglas WASM lo muestran en base64. Para que un
 cuerpo así se lea como texto en otro juego de caracteres, envía un `Content-Type` con un `charset`, como
 `text/plain; charset=ISO-8859-1`.
 

@@ -624,7 +624,7 @@ data: line 2
 
 跨多行的数据会按 SSE 的要求作为多个 `data:` 行发出。`closeConnection` 在最后一个事件之后结束流；不设置它，连接会保持打开。`httpSseResponse` 自身的 `delay` 会推迟整个响应。
 
-**根据请求生成事件。** 当 `templateType` 设为 `VELOCITY` 或 `MUSTACHE` 时，每个事件的 `data` 是针对请求渲染的[响应模板](../../../guide/response-templates.md)，响应模板可用的一切都可以使用：请求字段、JSON 路径、辅助函数、伪造数据、场景状态。不设置时，事件会原样发出。下面这个流会指出所请求的任何商品：
+**根据请求生成事件。** 当 `templateType` 设为 `VELOCITY` 或 `MUSTACHE` 时，每个事件的 `data` 是针对请求渲染的[响应模板](response-templates.md)，响应模板可用的一切都可以使用：请求字段、JSON 路径、辅助函数、伪造数据、场景状态。不设置时，事件会原样发出。下面这个流会指出所请求的任何商品：
 
 ```bash status=201
 curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{

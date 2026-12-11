@@ -667,7 +667,7 @@ tras el último evento; sin ella, la conexión permanece abierta. `delay` en el 
 respuesta.
 
 **Eventos a partir de la solicitud.** Con `templateType` en `VELOCITY` o `MUSTACHE`, el `data` de cada evento es una
-[plantilla de respuesta](../../../guide/response-templates.md) renderizada contra la solicitud, con todo lo que puede usar una plantilla
+[plantilla de respuesta](response-templates.md) renderizada contra la solicitud, con todo lo que puede usar una plantilla
 de respuesta: campos de la solicitud, rutas JSON, ayudantes, datos falsos, estado de escenario. Sin ello, los eventos
 salen exactamente como están escritos. Este flujo nombra el artículo que se haya pedido:
 

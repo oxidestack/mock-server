@@ -640,7 +640,7 @@ secreto.
 
 `$scenario.get('Order1001')` lee el estado de un escenario o un valor capturado, `$scenario.set('Order1001', 'Paid')` mueve un
 escenario, y `$scenario.matches('Order1001', 'Paid')` lo comprueba; Mustache tiene `{{#scenario.get}}Order1001{{/scenario.get}}`
-([Escenarios con estado](stateful-scenarios.md)).
+([Escenarios con estado](../../../guide/stateful-scenarios.md)).
 
 #### `ext`
 
@@ -709,7 +709,7 @@ que quienes no son de confianza creen expectativas con plantilla, activa la
 
 | Para | Lee |
 | --- | --- |
-| llevar un valor de una petición a una plantilla posterior | [Escenarios con estado](stateful-scenarios.md) |
+| llevar un valor de una petición a una plantilla posterior | [Escenarios con estado](../../../guide/stateful-scenarios.md) |
 | enviar una petición antes o después de responder, construida a partir de una plantilla | [Acciones previas y posteriores](before-and-after-actions.md) |
 | congelar la hora que ven las plantillas | [Control del reloj](clock-control.md) |
 | fijar los límites de tiempo y los ajustes de los helpers | [Configuración](configuration.md) |

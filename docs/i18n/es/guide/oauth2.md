@@ -816,7 +816,7 @@ curl -s -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credenti
 Las plantillas Mustache tienen los mismos valores como `{{uuid}}` y `{{now_epoch}}`. Una plantilla `JAVASCRIPT` se acepta
 al crear la expectativa, pero este servidor no tiene motor de JavaScript: una petición con la que coincide se responde
 con `500`, con la cabecera `x-mockserver-template-error: true`. Usa Velocity o Mustache.
-[Plantillas de respuesta](../../../guide/response-templates.md) enumera cada variable y lo que una plantilla puede leer de la petición.
+[Plantillas de respuesta](response-templates.md) enumera cada variable y lo que una plantilla puede leer de la petición.
 
 ## Preparar errores del servidor de autorización
 
@@ -1050,7 +1050,7 @@ expectativa coincidente.
 | --- | --- |
 | levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](oidc-provider.md) |
 | comparar cualquier otra cosa de una petición | [Crear expectativas](creating-expectations.md) |
-| construir respuestas a partir de la petición | [Plantillas de respuesta](../../../guide/response-templates.md) |
+| construir respuestas a partir de la petición | [Plantillas de respuesta](response-templates.md) |
 | servir el endpoint de tokens por HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
 | permitir que una aplicación de navegador llame al endpoint de tokens desde otro origen | [CORS](cors.md) |
 | exigir un JWT en la propia API REST del servidor | [Autenticación del plano de control](control-plane-auth.md) |

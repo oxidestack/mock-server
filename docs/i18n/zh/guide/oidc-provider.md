@@ -580,6 +580,6 @@ curl -s -X POST http://localhost:1080/introspect -d "token=$TOKEN" | jq -c .
 | 想要 | 阅读 |
 | --- | --- |
 | 自己编写提供方的应答，或模拟提供方的单个端点 | [OAuth2](oauth2.md) |
-| 改为模拟 SAML 身份提供方 | [SAML](../../../guide/saml.md) |
+| 改为模拟 SAML 身份提供方 | [SAML](saml.md) |
 | 为每次测试运行在 Docker 选定的端口上启动服务器 | [Testcontainers](../../../guide/testcontainers.md) |
 | 从仪表板创建提供方 | [仪表板](dashboard.md) |

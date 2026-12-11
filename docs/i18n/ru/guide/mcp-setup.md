@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Запуск сервера
 
-Подойдёт любой способ запуска сервера ([Запуск сервера](../../../guide/running.md)); endpoint включён по умолчанию:
+Подойдёт любой способ запуска сервера ([Запуск сервера](running.md)); endpoint включён по умолчанию:
 
 ```sh
 docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1

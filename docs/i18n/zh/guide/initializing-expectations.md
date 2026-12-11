@@ -154,7 +154,7 @@ fn classes() -> Vec<(String, CallbackClass)> {
 mock_server_callback_sdk::export_callback_classes!(classes());
 ```
 
-没有用于启动本服务器的 Maven 插件，因此也没有 Maven 初始化器类：请在测试之前启动镜像或二进制文件（[运行服务器](../../../guide/running.md)），配合 JSON 初始化器，或从测试中发送期望。
+没有用于启动本服务器的 Maven 插件，因此也没有 Maven 初始化器类：请在测试之前启动镜像或二进制文件（[运行服务器](running.md)），配合 JSON 初始化器，或从测试中发送期望。
 
 ## 在重启之间保留期望
 

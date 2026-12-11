@@ -407,7 +407,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/stop -d '{ "all": t
 `path`, `body` и значения заголовков каждого шага рендерятся как шаблоны для каждой итерации, так что каждый запрос
 может нести свои данные. `templateType` задаёт движок для всего сценария: `VELOCITY` (по умолчанию,
 `$iteration.index`) или `MUSTACHE` (`{{iteration.index}}`); `JAVASCRIPT` отклоняется с `400`. Оба движка описаны в
-разделе [Шаблоны ответов](../../../guide/response-templates.md). У каждой итерации есть:
+разделе [Шаблоны ответов](response-templates.md). У каждой итерации есть:
 
 | Переменная | Velocity | Mustache | Значение |
 | --- | --- | --- | --- |

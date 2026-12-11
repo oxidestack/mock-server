@@ -148,7 +148,7 @@ cuerpo, así que `"contentType": "text/plain; charset=utf-16"` envía UTF-16. Lo
 Un cuerpo `FILE` lee el archivo del disco del servidor (una ruta absoluta, o relativa al directorio de trabajo del servidor)
 cada vez que responde, de modo que los fixtures grandes quedan fuera de la expectativa y un archivo editado se sirve de
 inmediato. El archivo se envía tal cual, byte a byte; si el cuerpo tiene un motor de plantillas, se procesa antes como
-[plantilla de respuesta](../../../guide/response-templates.md), y la propia ruta puede ser una plantilla, de modo que la petición elige el
+[plantilla de respuesta](response-templates.md), y la propia ruta puede ser una plantilla, de modo que la petición elige el
 archivo. Un archivo que no puede leerse recibe `500` y el mensaje `Error reading file for response body`. El mismo cuerpo
 funciona en la respuesta de un callback y en el `responseOverride` de una respuesta reenviada.
 
@@ -284,7 +284,7 @@ callbacks.
 ### Un retardo que depende de la petición
 
 Un retardo con `templateType` (`VELOCITY` o `MUSTACHE`) y `template` procesa la plantilla con la petición, como se procesa una
-[plantilla de respuesta](../../../guide/response-templates.md), y espera ese número de milisegundos. Un resultado en blanco o que no es un
+[plantilla de respuesta](response-templates.md), y espera ese número de milisegundos. Un resultado en blanco o que no es un
 número entero, o una plantilla que falla, vuelve al `value` y `timeUnit` del retardo (cero si faltan), de modo que la
 respuesta nunca se pierde. Este espera 10 ms por carácter del cuerpo de la petición:
 
@@ -399,7 +399,7 @@ curl -s http://localhost:1080/inventory/7
 stock for /inventory/7
 ```
 
-[Plantillas de respuesta](../../../guide/response-templates.md) trata los lenguajes de plantilla, el modelo de petición que leen y los
+[Plantillas de respuesta](response-templates.md) trata los lenguajes de plantilla, el modelo de petición que leen y los
 ayudantes que ofrecen. La respuesta de una plantilla obedece las mismas reglas que una literal; una plantilla que falla, o que
 genera un estado fuera de `100` a `999`, responde `500` con el motivo (`templateFailureAsServerError`, por defecto `true`; con
 `false`, la petición recibe `404` como si nada hubiera casado). Las plantillas `JAVASCRIPT` necesitan un motor de
@@ -581,6 +581,6 @@ Los campos de `httpResponse`:
 | `connectionOptions` | [cómo se comporta la conexión](#dar-forma-a-la-conexión) | ninguna |
 | `recoverAfter` | `failTimes`, `failResponse`, `idempotencyHeader` | ninguno |
 
-Las demás acciones de esta página: `httpResponseTemplate` ([Plantillas de respuesta](../../../guide/response-templates.md)),
+Las demás acciones de esta página: `httpResponseTemplate` ([Plantillas de respuesta](response-templates.md)),
 `httpLlmResponse` ([Simulación de respuestas de LLM](llm-response-mocking.md)), `httpWebSocketResponse` (`messages`,
 `matchers`, `subprotocol`, `graphqlSubscriptionFilter`, `closeConnection`) y el recurso CRUD en `PUT /mockserver/crud`.

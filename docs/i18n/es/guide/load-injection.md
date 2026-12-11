@@ -410,7 +410,7 @@ curl -s -X PUT http://localhost:1080/mockserver/loadScenario/stop -d '{ "all": t
 El `path`, el `body` y los valores de cabecera de cada paso se renderizan como plantillas en cada iteración, de modo que
 cada petición puede llevar datos distintos. `templateType` fija el motor para todo el escenario: `VELOCITY` (por defecto,
 `$iteration.index`) o `MUSTACHE` (`{{iteration.index}}`); `JAVASCRIPT` se rechaza con `400`. Un campo sin plantilla se
-envía tal cual. [Plantillas de respuesta](../../../guide/response-templates.md) describe ambos motores. Cada iteración tiene:
+envía tal cual. [Plantillas de respuesta](response-templates.md) describe ambos motores. Cada iteración tiene:
 
 | Variable | Velocity | Mustache | Valor |
 | --- | --- | --- | --- |

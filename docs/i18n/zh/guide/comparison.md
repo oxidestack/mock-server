@@ -68,8 +68,8 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 | MockServer 的功能 | 在 mock-server 上需要什么 |
 | --- | --- |
 | 回调类（`httpResponseClassCallback`、`httpForwardClassCallback`）、`initializationClass`、来自 `/libs` 或 `/extensions` 中 jar 的扩展 | 没有类路径。回调或初始化器是原生或 WASM 的[回调插件](../../../callback-plugins.md)；在你写好它之前，这套测试继续使用 MockServer 的镜像。 |
-| `graaljs` 镜像变体上的 `JAVASCRIPT` 响应模板 | 不附带 JavaScript 引擎（MockServer 的标准镜像也没有）。把这类模板改写为 Velocity 或 Mustache（[响应模板](../../../guide/response-templates.md)）。 |
-| 在测试的 JVM 内运行服务器的 `ClientAndServer` | Java 启动器保留该 API，但把二进制文件作为独立进程运行，该二进制文件必须在机器上（[运行服务器](../../../guide/running.md)）。使用 Testcontainers 时没有任何变化。 |
+| `graaljs` 镜像变体上的 `JAVASCRIPT` 响应模板 | 不附带 JavaScript 引擎（MockServer 的标准镜像也没有）。把这类模板改写为 Velocity 或 Mustache（[响应模板](response-templates.md)）。 |
+| 在测试的 JVM 内运行服务器的 `ClientAndServer` | Java 启动器保留该 API，但把二进制文件作为独立进程运行，该二进制文件必须在机器上（[运行服务器](running.md)）。使用 Testcontainers 时没有任何变化。 |
 | 适用于任何带 JVM 的平台（含 Windows）的 jar，以及用于 Servlet 容器的 WAR | 适用于 amd64 和 arm64 的 Linux 镜像，以及适用于 Linux 和 macOS 的可执行文件。在其他平台上，请从源码构建或运行镜像。 |
 | JVM 指标（`jvm_*` 系列）和 JVM 选项 | 指标端点改为提供标准的 `process_*` 系列（[升级](upgrading.md)）。 |
 

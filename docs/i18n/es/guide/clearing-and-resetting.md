@@ -113,7 +113,7 @@ curl -s http://localhost:1080/prices/42
 -->
 
 Un reinicio responde `200` y no admite cuerpo; si se envía uno, se ignora. En un servidor que comparten varias suites a
-la vez, no reinicies: limpia tus propias expectativas ([Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)). Los
+la vez, no reinicies: limpia tus propias expectativas ([Ejecutar pruebas en paralelo](running-tests-in-parallel.md)). Los
 ejemplos siguientes parten de nuevo de las expectativas y peticiones del catálogo de arriba.
 
 ## Olvidar las peticiones, conservar las expectativas
@@ -263,7 +263,7 @@ curl -i -X PUT http://localhost:1080/mockserver/clear -d '{ "id": "price-43" }'
 ## Limpiar por espacio de nombres (multiinquilino)
 
 Una expectativa puede llevar un **espacio de nombres** (namespace), de modo que responda solo a las peticiones de una
-prueba o de un equipo que comparte el servidor ([Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md)).
+prueba o de un equipo que comparte el servidor ([Ejecutar pruebas en paralelo](running-tests-in-parallel.md)).
 `namespace=` en una limpieza elimina las expectativas de ese espacio de nombres y nada más:
 
 <!-- example-setup
@@ -382,7 +382,7 @@ Un reinicio, `PUT /mockserver/reset`, elimina:
 - todas las peticiones, respuestas y entradas de registro;
 - los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
-  ([OIDC](oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
+  ([OIDC](oidc-provider.md), [SAML](saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
   experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](load-injection.md), los
   [puntos de interrupción](interactive-breakpoints.md), los informes de [deriva](../../../guide/drift-detection.md), los contadores de
   límite de frecuencia y las métricas.

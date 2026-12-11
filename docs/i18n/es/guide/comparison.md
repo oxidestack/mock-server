@@ -81,8 +81,8 @@ La memoria de mock-server crece con su registro de eventos, que acota `MOCKSERVE
 | Función de MockServer | Qué hace falta en mock-server |
 | --- | --- |
 | Clases de callback (`httpResponseClassCallback`, `httpForwardClassCallback`), una `initializationClass`, extensiones desde jars en `/libs` o `/extensions` | No hay classpath. Un callback o un inicializador es un [plugin de callback](../../../callback-plugins.md) nativo o WASM; hasta que lo escribas, el conjunto de pruebas sigue con la imagen de MockServer. |
-| Plantillas de respuesta `JAVASCRIPT`, en la variante de imagen `graaljs` | No se incluye ningún motor de JavaScript (la imagen estándar de MockServer tampoco lo tiene). Reescribe esas plantillas en Velocity o Mustache ([Plantillas de respuesta](../../../guide/response-templates.md)). |
-| `ClientAndServer`, que ejecuta el servidor dentro de la JVM de la prueba | El lanzador de Java conserva esa API pero ejecuta el binario como proceso aparte, que debe estar en la máquina ([Ejecutar el servidor](../../../guide/running.md)). Con Testcontainers no cambia nada. |
+| Plantillas de respuesta `JAVASCRIPT`, en la variante de imagen `graaljs` | No se incluye ningún motor de JavaScript (la imagen estándar de MockServer tampoco lo tiene). Reescribe esas plantillas en Velocity o Mustache ([Plantillas de respuesta](response-templates.md)). |
+| `ClientAndServer`, que ejecuta el servidor dentro de la JVM de la prueba | El lanzador de Java conserva esa API pero ejecuta el binario como proceso aparte, que debe estar en la máquina ([Ejecutar el servidor](running.md)). Con Testcontainers no cambia nada. |
 | Un jar para cualquier plataforma con JVM, Windows incluido, y un WAR para contenedores de servlets | Imágenes Linux para amd64 y arm64, y ejecutables para Linux y macOS. En otra plataforma, compila desde el código fuente o ejecuta la imagen. |
 | Métricas de la JVM (series `jvm_*`) y opciones de la JVM | El endpoint de métricas ofrece en su lugar las series estándar `process_*` ([Actualización](upgrading.md)). |
 

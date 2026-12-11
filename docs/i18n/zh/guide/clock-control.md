@@ -80,7 +80,7 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{
 }
 ```
 
-[响应模板](../../../guide/response-templates.md)会读取停止的时钟。下面这个期望返回检查时间，以及自该时间起一天的有效期：
+[响应模板](response-templates.md)会读取停止的时钟。下面这个期望返回检查时间，以及自该时间起一天的有效期：
 
 ```bash status=201
 curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
@@ -259,12 +259,12 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 
 服务器时钟是以下各项使用的时间：
 
-- [响应模板](../../../guide/response-templates.md)的日期和时间辅助函数：`now`、`now_iso_8601`、`now_epoch`、`now_rfc_1123` 和 `dates`；
+- [响应模板](response-templates.md)的日期和时间辅助函数：`now`、`now_iso_8601`、`now_epoch`、`now_rfc_1123` 和 `dates`；
 - [期望](creating-expectations.md)的存活时间：在冻结的时钟上创建的期望，会在时钟被拨过其结束时刻时过期，而时钟不动时永远不会过期；
 - 转发请求的熔断器，以及[混沌](chaos-testing.md)实验的计时器。
 
 其余一切都使用真实时间：记录的请求和事件日志的时间戳，以及被模拟的身份提供方签发的令牌和断言（[OAuth2 和 OIDC](oauth2.md)、
-[SAML](../../../guide/saml.md)）。
+[SAML](saml.md)）。
 
 每个服务器有一个时钟。在同一个测试进程中启动的两个服务器各有自己的时钟，所以冻结其中一个不会影响另一个继续运行。
 

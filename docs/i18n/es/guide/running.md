@@ -70,7 +70,7 @@ contenedor, mediante Testcontainers, donde sea que funcione Docker; y, para suit
 binario como un proceso detrás de la API Java que ya usan las pruebas de JUnit y Spring.
 
 De cualquier forma, arranca un servidor para toda la suite y reinícialo entre pruebas: un reinicio tarda milisegundos, un servidor nuevo
-mucho más ([Pruebas rápidas](fast-tests.md)).
+mucho más ([Pruebas rápidas](../../../guide/fast-tests.md)).
 
 ### Testcontainers
 
@@ -85,7 +85,7 @@ MockServerContainer mockServer = new MockServerContainer(
 mockServer.start();
 ```
 
-[Testcontainers](testcontainers.md) tiene el módulo, la dependencia y un ejemplo para cada lenguaje.
+[Testcontainers](../../../guide/testcontainers.md) tiene el módulo, la dependencia y un ejemplo para cada lenguaje.
 
 ### El lanzador Java
 
@@ -507,7 +507,7 @@ mock-server [subcommand] [options]
 | `--proxy-setup` | configura el servidor como proxy que intercepta TLS con una autoridad certificadora propia, e imprime los ajustes que necesita un cliente ([Configurar el sistema bajo prueba](configuring-sut.md)) | `proxySetup` |
 | `--print-config` | imprime la configuración efectiva y termina ([más abajo](#ver-la-configuración-efectiva)) | |
 | `-D<key>=<value>` | fija cualquier propiedad, `-Dmockserver.logLevel=WARN`; repetible | cualquiera |
-| `--extensions <classes>` | nombra clases de extensión Java, que este servidor no puede cargar: el arranque falla cuando se nombra alguna ([Extensiones](extensions.md)) | `extensions` |
+| `--extensions <classes>` | nombra clases de extensión Java, que este servidor no puede cargar: el arranque falla cuando se nombra alguna ([Extensiones](../../../guide/extensions.md)) | `extensions` |
 | `-h`, `--help` | imprime el uso | |
 
 Cada propiedad es `mockserver.<name>`, que también fija su variable de entorno `MOCKSERVER_<NAME>`
@@ -536,7 +536,7 @@ checked 2 expectation(s) in 1 file(s): 0 error(s), 1 warning(s), 0 info
 ```
 
 Termina con `0` cuando solo encuentra avisos, con `1` ante un aviso bajo `--strict`, y con `1` cuando un archivo
-no se puede leer o contiene una expectativa no válida. [Solucionar problemas de coincidencia](troubleshooting-matching.md) explica
+no se puede leer o contiene una expectativa no válida. [Solucionar problemas de coincidencia](../../../guide/troubleshooting-matching.md) explica
 cada regla.
 
 `demo` responde a `GET /hello` y `GET /users/{id}`, e imprime la dirección del panel y comandos `curl` para probar.
@@ -644,7 +644,7 @@ que crean las pruebas, o por un inicializador JSON ([Inicializar expectativas](i
 ### Módulo NPM y plugin de Grunt
 
 `mockserver-node` y su tarea de Grunt descargan y arrancan un servidor Java. Desde Node.js, arranca la imagen (con
-el módulo de Node de Testcontainers, [Testcontainers](testcontainers.md)) o el binario como proceso hijo, y usa el cliente
+el módulo de Node de Testcontainers, [Testcontainers](../../../guide/testcontainers.md)) o el binario como proceso hijo, y usa el cliente
 de Node, `mockserver-client`, contra él.
 
 ### Archivo web (WAR)

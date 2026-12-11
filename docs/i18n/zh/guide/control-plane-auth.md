@@ -326,7 +326,7 @@ Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户�
 | `metricsEnabled` | `false`（默认值） | 完全没有指标端点。 |
 | `velocityDisallowClassLoading` | `true`（默认值） | Velocity 模板不能加载类。 |
 
-`JVM` 信任标准 Java 信任库的根，由本服务器自己的 TLS 库检查（[差异](../../../divergences.md)）。响应模板用 Velocity 或 Mustache 编写；JavaScript 模板不会运行，所以 `javascript*` 设置没有效果（[响应模板](../../../guide/response-templates.md)）。
+`JVM` 信任标准 Java 信任库的根，由本服务器自己的 TLS 库检查（[差异](../../../divergences.md)）。响应模板用 Velocity 或 Mustache 编写；JavaScript 模板不会运行，所以 `javascript*` 设置没有效果（[响应模板](response-templates.md)）。
 
 ### 保护指标抓取端点
 

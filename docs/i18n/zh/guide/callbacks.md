@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/callbacks.md: 75e3b9cf7049 -->
 
 回调（callback）把匹配的请求交给代码，由代码决定响应：可以是测试中的一个函数，也可以是服务器加载的回调插件中的一个类。当固定响应、
-[模板](../../../guide/response-templates.md)或[场景](../../../guide/stateful-scenarios.md)都无法表达响应时使用它，例如响应需要依赖测试自己保存的状态。
+[模板](response-templates.md)或[场景](../../../guide/stateful-scenarios.md)都无法表达响应时使用它，例如响应需要依赖测试自己保存的状态。
 
 示例模拟 [快速入门](../../../guide/getting-started.md) 中的库存服务：`POST /inventory/42/reserve` 从库存中取走一件 42 号商品，库存数量由测试保存。
 

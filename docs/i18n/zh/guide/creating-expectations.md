@@ -107,7 +107,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 动作 | 字段 | 页面 |
 | --- | --- | --- |
 | 用你描述的响应作答 | `httpResponse` | [响应](response-actions.md) |
-| 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](../../../guide/response-templates.md) |
+| 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](response-templates.md) |
 | 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](../../../guide/forward-actions.md) |
 | 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](../../../guide/forward-actions.md) |
 | 让你的测试代码或插件来决定 | `httpResponseObjectCallback`、`httpResponseClassCallback`，以及它们的转发形式 | [回调](callbacks.md) |
@@ -442,7 +442,7 @@ curl -i -H 'X-MockServer-Namespace: search-tests' http://localhost:1080/inventor
 curl -i http://localhost:1080/inventory/42
 ```
 
-之后每个套件可以只移除自己的期望和请求（[清除与重置](clearing-and-resetting.md)）；另见[并行运行测试](../../../guide/running-tests-in-parallel.md)。
+之后每个套件可以只移除自己的期望和请求（[清除与重置](clearing-and-resetting.md)）；另见[并行运行测试](running-tests-in-parallel.md)。
 
 ## 给期望加标签：metadata
 

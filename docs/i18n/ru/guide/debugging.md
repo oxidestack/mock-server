@@ -594,8 +594,8 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 
 ### Из Java-тестов
 
-С [Java-лончером](../../../java-launcher.md) сервер как процесс запускают [правило JUnit 4](../../../guide/running.md),
-[расширение JUnit 5](../../../guide/running.md) и [`ClientAndServer`](../../../guide/running.md). Его журнал — это его консоль, которую лончер
+С [Java-лончером](../../../java-launcher.md) сервер как процесс запускают [правило JUnit 4](running.md),
+[расширение JUnit 5](running.md) и [`ClientAndServer`](running.md). Его журнал — это его консоль, которую лончер
 копирует в стандартный вывод JVM теста или дописывает в файл, названный системным свойством `mockServer.log`; его
 уровень — `mockserver.logLevel`, передаваемый дальше, как и каждое свойство `mockserver.*`:
 
@@ -621,4 +621,4 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack
 ### Другие лончеры
 
 Плагин Maven, модуль npm `mockserver-node` и задача Grunt запускают другой сервер, не этот: запускайте этот сервер, как
-описано в разделе [Запуск сервера](../../../guide/running.md), и задавайте его уровень через `MOCKSERVER_LOG_LEVEL` или `-l`.
+описано в разделе [Запуск сервера](running.md), и задавайте его уровень через `MOCKSERVER_LOG_LEVEL` или `-l`.

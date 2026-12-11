@@ -50,7 +50,7 @@ target/release/mock-server run -p 1080 --proxy-setup
 curl -i -X PUT http://localhost:1080/mockserver/status
 ```
 
-Другие способы запуска, в том числе в Kubernetes и из тестов, описаны в разделе [Запуск сервера](../../../guide/running.md).
+Другие способы запуска, в том числе в Kubernetes и из тестов, описаны в разделе [Запуск сервера](running.md).
 
 ## Доверие к его удостоверяющему центру
 

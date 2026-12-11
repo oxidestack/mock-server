@@ -319,6 +319,6 @@ EC 密钥用 `ES256`、`ES384` 或 `ES512`。不属于这些的算法按 `RS256`
 | 想要 | 阅读 |
 | --- | --- |
 | 改为模拟 OpenID Connect 提供者 | [模拟 OpenID Connect 提供者](oidc-provider.md) |
-| 模拟身份提供者推送用户的用户配置 API | [SCIM](scim.md) |
+| 模拟身份提供者推送用户的用户配置 API | [SCIM](../../../guide/scim.md) |
 | 在仪表盘中创建提供者 | [仪表盘](dashboard.md) |
-| 为每次测试运行启动一个服务器，端口由 Docker 选定 | [Testcontainers](testcontainers.md) |
+| 为每次测试运行启动一个服务器，端口由 Docker 选定 | [Testcontainers](../../../guide/testcontainers.md) |

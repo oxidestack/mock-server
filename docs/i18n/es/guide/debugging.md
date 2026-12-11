@@ -602,8 +602,8 @@ nivel, un destino (target) y el puerto ([Operaciones](operations.md)).
 
 ### Desde pruebas Java
 
-Con el [lanzador Java](../../../java-launcher.md), la [regla de JUnit 4](../../../guide/running.md), la [extensión de JUnit 5](../../../guide/running.md) y
-[`ClientAndServer`](../../../guide/running.md) inician el servidor como un proceso. Su log es su consola, que el lanzador copia a la
+Con el [lanzador Java](../../../java-launcher.md), la [regla de JUnit 4](running.md), la [extensión de JUnit 5](running.md) y
+[`ClientAndServer`](running.md) inician el servidor como un proceso. Su log es su consola, que el lanzador copia a la
 salida estándar de la JVM de la prueba, o añade al archivo indicado por la propiedad del sistema `mockServer.log`; su
 nivel es `mockserver.logLevel`, que se transmite como toda propiedad `mockserver.*`:
 
@@ -631,4 +631,4 @@ fuera del servidor con `tcpdump` o con un proxy delante de él.
 ### Otros lanzadores
 
 El plugin de Maven y el módulo npm `mockserver-node` con su tarea de Grunt inician un servidor distinto, no este: inicia
-este servidor como describe [Ejecutar el servidor](../../../guide/running.md), y fija su nivel con `MOCKSERVER_LOG_LEVEL` o `-l`.
+este servidor como describe [Ejecutar el servidor](running.md), y fija su nivel con `MOCKSERVER_LOG_LEVEL` o `-l`.

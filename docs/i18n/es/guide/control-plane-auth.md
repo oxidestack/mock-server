@@ -397,7 +397,7 @@ tomará por defecto una futura versión mayor. Cada uno se define como variable 
 `JVM` confía en las raíces de un almacén de confianza estándar de Java, comprobadas por la propia biblioteca TLS de este
 servidor ([divergencias](../../../divergences.md)). Las plantillas de respuesta se escriben en Velocity o Mustache; una
 plantilla de JavaScript no se ejecuta, así que los ajustes `javascript*` no tienen efecto ([Plantillas de
-respuesta](../../../guide/response-templates.md)).
+respuesta](response-templates.md)).
 
 ### Proteger el endpoint de extracción de métricas
 

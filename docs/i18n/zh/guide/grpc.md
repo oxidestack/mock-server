@@ -427,7 +427,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 Node 客户端的 `respondWith…` 方法只响应一次，除非给出 `times`，所以才有 `{ unlimited: true }`。
 
 要在发送若干消息后以错误结束流，把 `statusName` 设为状态码名称，把 `statusMessage` 设为文本：`"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"`
-会先发送消息，再发送该状态。消息可以是[响应模板](../../../guide/response-templates.md)：设置 `"templateType": "VELOCITY"` 或 `"MUSTACHE"` 时，它的 `json`
+会先发送消息，再发送该状态。消息可以是[响应模板](response-templates.md)：设置 `"templateType": "VELOCITY"` 或 `"MUSTACHE"` 时，它的 `json`
 会先针对请求渲染，因此 `"$!jsonPath.find('$.sku')"` 会回显所请求的商品。`grpcStreamResponse` 还接受响应的 `headers`、第一条消息之前的 `delay`
 以及 `closeConnection`。
 

@@ -42,7 +42,7 @@ flowchart LR
 
 ## 在测试中驱动服务器
 
-服务器在 `localhost:1080` 上运行时（[运行服务器](../../../guide/running.md)），测试通过它的客户端做三件事：在被测代码运行之前创建期望，之后验证代码恰好请求了一次商品 42，并为下一个测试重置服务器。
+服务器在 `localhost:1080` 上运行时（[运行服务器](running.md)），测试通过它的客户端做三件事：在被测代码运行之前创建期望，之后验证代码恰好请求了一次商品 42，并为下一个测试重置服务器。
 
 <!-- tabs -->
 
@@ -296,7 +296,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 
 ## 为测试启动服务器
 
-这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](../../../guide/running.md)、[Testcontainers](../../../guide/testcontainers.md)），并让客户端指向它的主机和端口。
+这些库只与服务器通信，没有一个会启动本服务器。请在测试运行之前启动 mock-server，可以是镜像、二进制文件或 Testcontainers 模块（[运行服务器](running.md)、[Testcontainers](../../../guide/testcontainers.md)），并让客户端指向它的主机和端口。
 
 有几个库还提供了下载并启动它们自带服务器包的调用：JavaScript 中的 `setupMockServer()`（通过 `mockserver-node` 包）、未设置 `MOCKSERVER_HOST` 时的 pytest 夹具 `mockserver`、
 Ruby 中的 `MockServer::BinaryLauncher`、Go 中的 `mockserver.StartServer`、.NET 中的 `MockServerBinaryLauncher.Start`、Rust 中的 `mockserver_client::launcher::start`，以及 PHP 中的 `BinaryLauncher`。
@@ -454,11 +454,11 @@ mockserver.port=1080
 | `mockserver.log-level` | 无 | 服务器的日志级别：`WARN`、`INFO`、`DEBUG` 或 `OFF` |
 
 该 bean 可按 `MockServerClient` 或 `ClientAndServer` 注入；你自己的 bean 会替换它。该 starter 通过 `ClientAndServer` 启动服务器，与 JUnit 4 规则、JUnit 5 扩展和 Spring 测试监听器一样：
-哪些依赖会让它启动 mock-server 二进制文件，见[运行服务器](../../../guide/running.md)。
+哪些依赖会让它启动 mock-server 二进制文件，见[运行服务器](running.md)。
 
 ### 会启动服务器的构件
 
-其他 `org.mock-server` 构件会在测试的 JVM 内启动一个服务器。对于本服务器，使用其中每个的普通形式，排除 `mockserver-netty` 并改为加入 Java 启动器（[运行服务器](../../../guide/running.md)）；
+其他 `org.mock-server` 构件会在测试的 JVM 内启动一个服务器。对于本服务器，使用其中每个的普通形式，排除 `mockserver-netty` 并改为加入 Java 启动器（[运行服务器](running.md)）；
 它们的 `-no-dependencies` 形式在 jar 内带有一个 Java 服务器，任何排除都无法去掉它。
 
 | 构件 | 它提供什么 | 与本服务器配合 |
@@ -470,7 +470,7 @@ mockserver.port=1080
 | `mockserver-spring-boot-starter` | [Spring Boot](#spring-boot) bean | 普通形式，加启动器 |
 | `mockserver-integration-testing` | 集成测试的断言辅助工具和基类 | 两种形式皆可 |
 | `mockserver-netty:9.2.0:jar-with-dependencies` | 以 `java -jar` 运行的服务器 | 改用 mock-server 二进制文件（[安装](installation.md)） |
-| `mockserver-maven-plugin`、`mockserver-war`、`mockserver-proxy-war` | 由 Maven 构建启动或部署在 Servlet 容器中的服务器 | 无：启动镜像或二进制文件（[运行服务器](../../../guide/running.md)） |
+| `mockserver-maven-plugin`、`mockserver-war`、`mockserver-proxy-war` | 由 Maven 构建启动或部署在 Servlet 容器中的服务器 | 无：启动镜像或二进制文件（[运行服务器](running.md)） |
 
 ## JavaScript
 

@@ -451,7 +451,7 @@ curl -i -X POST http://localhost:1080/inventory/42/photo -F 'caption=front view'
 ## 服务器如何读取请求体
 
 **字符集。** 带有指明 `charset` 的 `Content-Type` 的请求体，按该字符集读取。没有 `Content-Type` 的请求体按发送时的原样保存，因此会逐字节转发和代理。如果其字节是有效的 UTF-8，
-就读作文本，所有文本匹配器都可以作用于它。否则它是二进制：`BINARY` 匹配器比较其字节，文本匹配器看到的是按 UTF-8 解码后的内容，而记录的请求、仪表盘、[响应模板](../../../guide/response-templates.md)、
+就读作文本，所有文本匹配器都可以作用于它。否则它是二进制：`BINARY` 匹配器比较其字节，文本匹配器看到的是按 UTF-8 解码后的内容，而记录的请求、仪表盘、[响应模板](response-templates.md)、
 回调和 WASM 规则则以 base64 显示它。若要让这样的请求体按另一种字符集读作文本，请发送带 `charset` 的 `Content-Type`，例如 `text/plain; charset=ISO-8859-1`。
 
 **压缩。** 以 `Content-Encoding` 为 `gzip`、`x-gzip`、`deflate`、`x-deflate`、`snappy` 或 `zstd` 发送的请求体，会在匹配之前解压，适用于 HTTP/1.1、HTTP/2 和 HTTP/3，

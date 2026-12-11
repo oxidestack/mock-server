@@ -811,7 +811,7 @@ curl -s -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credenti
 В шаблонах Mustache те же значения доступны как `{{uuid}}` и `{{now_epoch}}`. Шаблон `JAVASCRIPT` принимается при
 создании ожидания, но в этом сервере нет движка JavaScript: подходящий ему запрос получает ответ `500` с заголовком
 `x-mockserver-template-error: true`. Используйте Velocity или Mustache.
-[Шаблоны ответов](../../../guide/response-templates.md) перечисляют все переменные и то, что шаблон может прочитать из запроса.
+[Шаблоны ответов](response-templates.md) перечисляют все переменные и то, что шаблон может прочитать из запроса.
 
 ## Имитируйте ошибки сервера авторизации
 
@@ -1043,7 +1043,7 @@ curl -s http://localhost:1080/.well-known/jwks.json
 | --- | --- |
 | поднять провайдер с подписанными, проверяемыми токенами | [Имитация провайдера OIDC / OAuth2](oidc-provider.md) |
 | сопоставлять что-либо ещё в запросе | [Создание ожиданий](creating-expectations.md) |
-| строить ответы из запроса | [Шаблоны ответов](../../../guide/response-templates.md) |
+| строить ответы из запроса | [Шаблоны ответов](response-templates.md) |
 | отдавать конечную точку токена по HTTPS | [HTTPS и TLS](../../../guide/tls.md) |
 | дать браузерному приложению вызывать конечную точку токена с другого origin | [CORS](cors.md) |
 | требовать JWT на собственном REST API сервера | [Аутентификация control plane](control-plane-auth.md) |

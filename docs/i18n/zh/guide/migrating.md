@@ -93,10 +93,10 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 `ClientAndServer`、JUnit 4 规则、JUnit 5 扩展、Spring 的 `@MockServerTest` 监听器和 Spring Boot starter，
 都通过 `mockserver-netty`（即 Java 版 MockServer）在测试的 JVM 内启动服务器。把它排除掉，加入 Java 启动器：
 这个制品含有相同的类，但启动的是本服务器的二进制；测试代码保持不变。依赖项、启动器如何找到二进制，
-以及少数无法跨进程边界工作的方法，见 [运行服务器](../../../guide/running.md)。请使用普通制品，而不是带阴影的 `-no-dependencies` 制品，后者自带 `mockserver-netty`。
+以及少数无法跨进程边界工作的方法，见 [运行服务器](running.md)。请使用普通制品，而不是带阴影的 `-no-dependencies` 制品，后者自带 `mockserver-netty`。
 
 Maven 插件、WAR、`mockserver-node`、Homebrew，以及 Node、Python、Ruby、Go、.NET 和 Rust 客户端的服务器启动器，启动的都是 Java 版 MockServer，在这里没有对应物。
-[不启动本服务器的启动器](../../../guide/running.md) 列出了各自的替代方案。
+[不启动本服务器的启动器](running.md) 列出了各自的替代方案。
 
 ## MockServer 9 改了什么
 
@@ -591,7 +591,7 @@ JAAS 配置会指定一个 Java 类，让 Kafka 客户端去加载，所以任�
 ### WAR 强制执行双向 TLS
 
 MockServer 的 WAR（`mockserver-war`、`mockserver-proxy-war`）过去忽略 `tlsMutualAuthenticationRequired`，现在对于没有经 servlet 容器验证的客户端证书的请求，
-在明文 HTTP 上返回 `426 Upgrade Required`，在 HTTPS 上返回 `401`。本服务器不是 WAR（[运行服务器](../../../guide/running.md)）；
+在明文 HTTP 上返回 `426 Upgrade Required`，在 HTTPS 上返回 `401`。本服务器不是 WAR（[运行服务器](running.md)）；
 在它自己的监听器上，该设置的执行方式见 [mTLS 从不信任内置的证书颁发机构](#mtls-从不信任内置的证书颁发机构)。
 
 ## 值得检查的细微变化
@@ -653,7 +653,7 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   基于它的告警不再触发。
 - **事件日志略有滞后。** 条目可能晚至 10 ms 才到达控制台、磁盘捕获或仪表盘，且磁盘捕获分批写入：强制终止可能丢失最多 8 KB 尚未刷新的条目。
 - **Maven 插件**在其服务器无法启动时会让构建失败，**Windows 客户端启动器**（运行下载的 `mockserver.bat`）则针对 `cmd.exe` 为其路径和参数加引号。
-  两者启动的都是 Java 版 MockServer，而不是本服务器（[Maven 插件](../../../guide/running.md)、[客户端启动器](../../../guide/running.md)）。
+  两者启动的都是 Java 版 MockServer，而不是本服务器（[Maven 插件](running.md)、[客户端启动器](running.md)）。
 
 ## 另请参阅
 

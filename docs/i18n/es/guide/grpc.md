@@ -423,7 +423,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Los métodos `respondWith…` del cliente Node responden una sola vez salvo que se les dé un `times`, de ahí el `{ unlimited: true }`.
 
-Para terminar un stream con un error tras algunos mensajes, establece `statusName` con el nombre del código y `statusMessage` con el texto: `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` envía los mensajes y luego ese estado. Un mensaje puede ser una [plantilla de respuesta](../../../guide/response-templates.md): con `"templateType": "VELOCITY"` o `"MUSTACHE"`, su `json` se renderiza primero contra la petición, así que `"$!jsonPath.find('$.sku')"` devuelve el artículo solicitado. Una `grpcStreamResponse` también admite `headers` de respuesta, un `delay` antes del primer mensaje y `closeConnection`.
+Para terminar un stream con un error tras algunos mensajes, establece `statusName` con el nombre del código y `statusMessage` con el texto: `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` envía los mensajes y luego ese estado. Un mensaje puede ser una [plantilla de respuesta](response-templates.md): con `"templateType": "VELOCITY"` o `"MUSTACHE"`, su `json` se renderiza primero contra la petición, así que `"$!jsonPath.find('$.sku')"` devuelve el artículo solicitado. Una `grpcStreamResponse` también admite `headers` de respuesta, un `delay` antes del primer mensaje y `closeConnection`.
 
 ## Recibir un stream del cliente
 

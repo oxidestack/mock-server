@@ -154,7 +154,7 @@ fn classes() -> Vec<(String, CallbackClass)> {
 mock_server_callback_sdk::export_callback_classes!(classes());
 ```
 
-No hay un plugin de Maven para arrancar este servidor y, por tanto, tampoco una clase inicializadora de Maven: arranca la imagen o el binario antes de las pruebas ([Ejecutar el servidor](../../../guide/running.md)), con un inicializador JSON, o envía las expectativas desde las pruebas.
+No hay un plugin de Maven para arrancar este servidor y, por tanto, tampoco una clase inicializadora de Maven: arranca la imagen o el binario antes de las pruebas ([Ejecutar el servidor](running.md)), con un inicializador JSON, o envía las expectativas desde las pruebas.
 
 ## Conservar las expectativas entre reinicios
 

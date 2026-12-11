@@ -44,7 +44,7 @@ target/release/mock-server run -p 1080 --proxy-setup
 curl -i -X PUT http://localhost:1080/mockserver/status
 ```
 
-[运行服务器](../../../guide/running.md)介绍了其他运行方式，包括在 Kubernetes 中以及从测试中运行。
+[运行服务器](running.md)介绍了其他运行方式，包括在 Kubernetes 中以及从测试中运行。
 
 ## 信任它的证书颁发机构
 

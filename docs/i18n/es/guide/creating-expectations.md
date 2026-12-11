@@ -116,7 +116,7 @@ El resto de la expectativa es su **acción**, exactamente uno de estos campos:
 | Acción | Campo | Página |
 | --- | --- | --- |
 | Responder con una respuesta que describes | `httpResponse` | [Respuestas](response-actions.md) |
-| Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](../../../guide/response-templates.md) |
+| Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](response-templates.md) |
 | Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | Dejar que decida el código de tu prueba o un plugin | `httpResponseObjectCallback`, `httpResponseClassCallback` y sus formas de reenvío | [Callbacks](callbacks.md) |
@@ -469,7 +469,7 @@ curl -i http://localhost:1080/inventory/42
 
 Cada suite puede entonces quitar solo sus propias expectativas y peticiones
 ([Limpiar y reiniciar](clearing-and-resetting.md)); mira también
-[Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md).
+[Ejecutar pruebas en paralelo](running-tests-in-parallel.md).
 
 ## Etiquetar expectativas: metadata
 
