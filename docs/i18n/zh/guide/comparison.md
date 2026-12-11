@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · **中文** · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: af2e37f9a820 -->
+<!-- translation of docs/guide/comparison.md: 758d4df7ffc8 -->
 
 mock-server 是用 Rust 重新实现的 MockServer 9.2.0：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
 自己的 9.2.0 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
@@ -80,6 +80,20 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 
 WireMock 有自己的 API 和自己的桩（stub）格式，因此彼此都不能直接替换对方，本项目也没有对它做过基准测试。从 WireMock 迁移到本 API
 的测试套件可以带上自己的桩：`PUT /mockserver/import` 会把 WireMock 映射转换为期望（[导入期望](importing-expectations.md)）。
+
+## 每项说法的依据
+
+本页的每项说法要么是“已证明”：任何人都可以运行命令复现它，并且 CI 会重复运行；要么是“已测量”：一次已发布的运行，
+只连同其条件一起引用。除此之外不作任何声明。
+
+| 说法 | 状态 | 依据 |
+| --- | --- | --- |
+| 驱动 MockServer 9.2.0 的客户端、Testcontainers 模块或 Helm chart，只需更换镜像名称即可驱动 mock-server | 已证明，每次推送都会验证 | 每次构建都会重放录制的场景；在 amd64 和 arm64 上用 MockServer 自带的 Testcontainers 测试检验该镜像；每个已知差异都是 [`docs/divergences.md`](../../../divergences.md) 中的一行 |
+| README 中的快速开始按所写即可运行 | 已证明，每次推送都会验证 | CI 针对刚构建的镜像，在 amd64 和 arm64 上逐字执行其中的命令 |
+| 一个静态可执行文件，无 JVM，提供 amd64 和 arm64 镜像 | 已证明，每次发布都会验证 | `Dockerfile` 与镜像任务 |
+| 每个版本都经过签名，并附带 SBOM 和构建来源证明 | 已证明，每次发布都会验证 | [验证镜像](installation.md#验证镜像) |
+| 与 MockServer 的镜像相比，每秒请求数更多、CPU 和内存更少、p99 延迟更低 | 已测量：在一台 amd64 机器上运行一次 | [基准测试](https://oxidestack.github.io/mock-server/benchmarks/)页面和 `bench/run.sh` |
+| 更快的启动、arm64 上的结果、与 WireMock 的比较 | 未测量 | 不作任何声明 |
 
 ## 自己测一测
 

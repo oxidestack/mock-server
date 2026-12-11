@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · [中文](../../zh/guide/comparison.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: af2e37f9a820 -->
+<!-- translation of docs/guide/comparison.md: 758d4df7ffc8 -->
 
 mock-server es una reimplementación de MockServer 9.2.0 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
 línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.2.0 de MockServer. Esta
@@ -95,6 +95,21 @@ honesta de lo que aún difiere.
 WireMock tiene su propia API y su propio formato de stubs, así que ninguno sustituye al otro directamente, y este proyecto no
 lo ha medido. Un conjunto de pruebas que pase de WireMock a esta API puede llevarse sus stubs: `PUT /mockserver/import`
 convierte los mappings de WireMock en expectativas ([Importar expectativas](importing-expectations.md)).
+
+## En qué se apoya cada afirmación
+
+Cada afirmación de esta página está demostrada, es decir, un comando que cualquiera puede ejecutar la reproduce y la
+CI lo vuelve a ejecutar, o medida, es decir, una sola ejecución publicada que se cita solo junto con sus condiciones.
+No se afirma nada más.
+
+| Afirmación | Estado | Prueba |
+| --- | --- | --- |
+| Un cliente, un módulo de Testcontainers o un chart que maneja MockServer 9.2.0 maneja mock-server cambiando solo el nombre de la imagen | Demostrada, en cada push | Los escenarios grabados que reproduce cada compilación; las pruebas del propio módulo de Testcontainers de MockServer contra la imagen en amd64 y arm64; cada diferencia conocida es una fila de [`docs/divergences.md`](../../../divergences.md) |
+| El inicio rápido del README funciona tal como está escrito | Demostrada, en cada push | La CI ejecuta sus comandos al pie de la letra contra la imagen recién compilada, en amd64 y arm64 |
+| Un ejecutable estático, sin JVM, una imagen para amd64 y arm64 | Demostrada, en cada versión | El `Dockerfile` y el trabajo de la imagen |
+| Cada versión está firmada y lleva SBOM y procedencia | Demostrada, en cada versión | [Verificar una imagen](installation.md#verificar-una-imagen) |
+| Más peticiones por segundo, menos CPU, menos memoria y menor latencia p99 que la imagen de MockServer | Medida: una ejecución en una máquina amd64 | La página de [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) y `bench/run.sh` |
+| Arranque más rápido, resultados en arm64, una comparación con WireMock | No medida | No se afirma nada |
 
 ## Mídelo tú mismo
 

@@ -91,6 +91,20 @@ WireMock has its own API and its own stub format, so neither is a drop-in for th
 benchmarked it. A suite moving from WireMock onto this API can bring its stubs: `PUT /mockserver/import` turns
 WireMock mappings into expectations ([Importing expectations](importing-expectations.md)).
 
+## How each claim is backed
+
+A claim on this page is either proven, which means a command anyone can run reproduces it and CI reruns it, or
+measured, which means one published run, quoted only with its conditions. Nothing else is claimed.
+
+| Claim | Status | Proof |
+| --- | --- | --- |
+| A client, a Testcontainers module or a chart that drives MockServer 9.2.0 drives mock-server with only the image's name changed | Proven, on every push | Recorded scenarios replayed by every build; MockServer's own Testcontainers tests against the image on amd64 and arm64; every known difference is a row of [`docs/divergences.md`](../divergences.md) |
+| The README's quick start works as written | Proven, on every push | CI replays its commands verbatim against the image it has just built, on amd64 and arm64 |
+| One static executable, no JVM, an image for amd64 and arm64 | Proven, on every release | The `Dockerfile` and the image job |
+| Every release is signed and carries SBOMs and provenance | Proven, on every release | [Verifying an image](installation.md#verifying-an-image) |
+| More requests a second, less CPU, less memory and lower p99 latency than MockServer's image | Measured, one run on one amd64 machine | The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page and `bench/run.sh` |
+| Faster start-up, results on arm64, a comparison with WireMock | Not measured | Nothing is claimed |
+
 ## Measure it yourself
 
 The [Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) page lists the run's machine, the images'
