@@ -277,7 +277,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?namespace=team-checkout"
 
 ### 按元数据清除
 
-元数据是期望可以携带的 JSON 对象（[创建期望](../../../guide/creating-expectations.md)）。下面清除 `team-catalogue` 拥有的每个期望：
+元数据是期望可以携带的 JSON 对象（[创建期望](creating-expectations.md)）。下面清除 `team-catalogue` 拥有的每个期望：
 
 <!-- tabs -->
 
@@ -350,7 +350,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 
 - 每个期望、[有状态场景](../../../guide/stateful-scenarios.md)的场景状态和计时器，以及让你能够[按 id 验证](../../../guide/verification.md)已删除期望的、被记住的匹配器；
 - 每条已记录的请求、响应和日志条目；
-- [CRUD 资源](../../../guide/crud-data-store.md)和[文件存储](../../../guide/file-storage.md)；
+- [CRUD 资源](crud-data-store.md)和[文件存储](../../../guide/file-storage.md)；
 - 控制面为其他协议和工具所做的设置：被模拟的身份提供方（[OIDC](../../../guide/oidc-provider.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md)）、[WebAssembly 规则](../../../guide/wasm-rules.md)、
   [混沌](chaos-testing.md)实验和[负载注入](../../../guide/load-injection.md)运行、[断点](../../../guide/interactive-breakpoints.md)、[漂移](../../../guide/drift-detection.md)报告、限流计数器和指标。
 

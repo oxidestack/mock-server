@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/creating-expectations.md: 1175383a18f1 -->
 
 期望是服务器遵循的一条规则：当这样的请求到来时，做那件事。本页展示如何创建、限制、排序、标记和替换期望；它所链接的页面详细列出了所有请求匹配器和所有动作。
-如果你还没有运行过服务器，请先阅读[入门](getting-started.md)。
+如果你还没有运行过服务器，请先阅读[入门](../../../guide/getting-started.md)。
 
 ```mermaid
 flowchart TD
@@ -19,7 +19,7 @@ flowchart TD
     E --> I[id、namespace、metadata：如何再次找到它]
 ```
 
-本页的示例模拟[入门](getting-started.md)中的库存服务：被测代码通过 `GET /inventory/42` 询问商品 42 有多少库存。
+本页的示例模拟[入门](../../../guide/getting-started.md)中的库存服务：被测代码通过 `GET /inventory/42` 询问商品 42 有多少库存。
 
 ## 创建期望
 
@@ -82,7 +82,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 服务器返回 `201 Created`，并以 JSON 数组形式返回它存储的期望，每个都带有分配给它的 `id` 和填入的默认值。要一次创建多个，在一个请求中发送一个期望的 JSON 数组。
 没有动作的期望会被 `400 Bad Request` 拒绝，并附带一条列出缺失内容的消息。
 
-无论由哪个客户端发送，JSON 都是一样的，所以这些页面上的每个示例都可以用 `curl` 发送；[API 参考](api.md)介绍了端点，[客户端](clients.md)说明去哪里获取你所用语言的客户端。
+无论由哪个客户端发送，JSON 都是一样的，所以这些页面上的每个示例都可以用 `curl` 发送；[API 参考](api.md)介绍了端点，[客户端](../../../guide/clients.md)说明去哪里获取你所用语言的客户端。
 没有某个字段的类型化设置方法的客户端，以 JSON 形式接受期望：JavaScript 中用 `mockAnyResponse({...})`，Python 中用
 `upsert(Expectation.from_dict({...}))`。
 
@@ -92,13 +92,13 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 | 匹配对象 | 参见 |
 | --- | --- |
-| 方法、路径、路径参数、查询参数、头、Cookie | [请求匹配器](request-matchers.md) |
-| 协议、TLS、客户端地址、JWT 的声明 | [请求匹配器](request-matchers.md) |
+| 方法、路径、路径参数、查询参数、头、Cookie | [请求匹配器](../../../guide/request-matchers.md) |
+| 协议、TLS、客户端地址、JWT 的声明 | [请求匹配器](../../../guide/request-matchers.md) |
 | 正文：文本、JSON、XML、模式、表单、文件上传、GraphQL | [匹配请求正文](body-matchers.md) |
-| 若干匹配器之一，或 if/then/else | [请求匹配器](request-matchers.md) |
-| OpenAPI 规范的某个操作 | [请求匹配器](request-matchers.md) |
+| 若干匹配器之一，或 if/then/else | [请求匹配器](../../../guide/request-matchers.md) |
+| OpenAPI 规范的某个操作 | [请求匹配器](../../../guide/request-matchers.md) |
 
-同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](verification.md)中、在[检索已记录的请求](debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
+同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](../../../guide/verification.md)中、在[检索已记录的请求](../../../guide/debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
 
 ## 选择它做什么
 
@@ -106,15 +106,15 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 | 动作 | 字段 | 页面 |
 | --- | --- | --- |
-| 用你描述的响应作答 | `httpResponse` | [响应](response-actions.md) |
-| 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](response-templates.md) |
-| 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](forward-actions.md) |
-| 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](forward-actions.md) |
+| 用你描述的响应作答 | `httpResponse` | [响应](../../../guide/response-actions.md) |
+| 用模板根据请求构建的响应作答 | `httpResponseTemplate` | [响应模板](../../../guide/response-templates.md) |
+| 把请求转发给真实服务 | `httpForward`、`httpOverrideForwardedRequest`、`httpForwardTemplate` | [转发请求](../../../guide/forward-actions.md) |
+| 转发，并在服务失败时用后备响应作答 | `httpForwardWithFallback` | [转发请求](../../../guide/forward-actions.md) |
 | 让你的测试代码或插件来决定 | `httpResponseObjectCallback`、`httpResponseClassCallback`，以及它们的转发形式 | [回调](callbacks.md) |
-| 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](error-actions.md) |
-| 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](response-actions.md) |
-| 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](response-actions.md) |
-| 依次从一组响应中作答 | `httpResponses` | [有状态场景](stateful-scenarios.md) |
+| 断开连接或发送不是 HTTP 的字节 | `httpError` | [错误与断开的连接](../../../guide/error-actions.md) |
+| 像 LLM 提供商那样作答 | `httpLlmResponse` | [响应](../../../guide/response-actions.md) |
+| 接受 WebSocket 并交换消息 | `httpWebSocketResponse` | [响应](../../../guide/response-actions.md) |
+| 依次从一组响应中作答 | `httpResponses` | [有状态场景](../../../guide/stateful-scenarios.md) |
 
 ## 限制响应的次数和时长
 
@@ -300,8 +300,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-需要发生固定次数然后停止的失败，用 `times` 限制（如[入门](getting-started.md)中那样），或用
-[在若干次失败后恢复](response-actions.md)的响应。跨整个服务注入的故障见[混沌测试](chaos-testing.md)。
+需要发生固定次数然后停止的失败，用 `times` 限制（如[入门](../../../guide/getting-started.md)中那样），或用
+[在若干次失败后恢复](../../../guide/response-actions.md)的响应。跨整个服务注入的故障见[混沌测试](chaos-testing.md)。
 
 ## 更改期望：按 id 更新
 
@@ -381,7 +381,7 @@ curl -s http://localhost:1080/inventory/42
 {"sku": "42", "inStock": 0}
 ```
 
-id 还可以用来移除某个期望（[清除与重置](clearing-and-resetting.md)），并在[仪表盘](dashboard.md)和日志中找到它。
+id 还可以用来移除某个期望（[清除与重置](clearing-and-resetting.md)），并在[仪表盘](../../../guide/dashboard.md)和日志中找到它。
 
 ## 在团队之间共享一个服务器：命名空间
 
@@ -442,7 +442,7 @@ curl -i -H 'X-MockServer-Namespace: search-tests' http://localhost:1080/inventor
 curl -i http://localhost:1080/inventory/42
 ```
 
-之后每个套件可以只移除自己的期望和请求（[清除与重置](clearing-and-resetting.md)）；另见[并行运行测试](running-tests-in-parallel.md)。
+之后每个套件可以只移除自己的期望和请求（[清除与重置](clearing-and-resetting.md)）；另见[并行运行测试](../../../guide/running-tests-in-parallel.md)。
 
 ## 给期望加标签：metadata
 
@@ -496,14 +496,14 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 用查询参数 `metadataKey`、`metadataValue` 和 `metadataJsonPath`，按 metadata 检索或清除期望
-（[清除与重置](clearing-and-resetting.md)、[日志与调试](debugging.md)）。Metadata 计入服务器为期望允许的内存：请保持它很小，绝不要在其中放入机密。
+（[清除与重置](clearing-and-resetting.md)、[日志与调试](../../../guide/debugging.md)）。Metadata 计入服务器为期望允许的内存：请保持它很小，绝不要在其中放入机密。
 其他客户端也接受它：Go `.WithMetadataEntry(key, value)`、.NET `.WithMetadata(key, value)`、Ruby `.with_metadata(...)`、
 Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 
 ## 随时间变化的响应
 
 期望也可以对每个请求用不同的响应作答（`httpResponses`），或参与一个命名场景，由请求推进该场景的状态（`scenarioName`、`scenarioState`、`newScenarioState`）。
-两者都在[有状态场景](stateful-scenarios.md)中介绍。在响应之前或之后发出的额外调用，例如 webhook，见[前置与后置动作](before-and-after-actions.md)。
+两者都在[有状态场景](../../../guide/stateful-scenarios.md)中介绍。在响应之前或之后发出的额外调用，例如 webhook，见[前置与后置动作](before-and-after-actions.md)。
 
 ## 参考
 
@@ -511,7 +511,7 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 
 | 字段 | 内容 | 默认值 |
 | --- | --- | --- |
-| `httpRequest` | 请求匹配器（[请求匹配器](request-matchers.md)） | 匹配每个请求 |
+| `httpRequest` | 请求匹配器（[请求匹配器](../../../guide/request-matchers.md)） | 匹配每个请求 |
 | 一个动作字段 | 做什么（[选择它做什么](#选择它做什么)） | 必填 |
 | `times` | `{ "remainingTimes": n }`，或 `{ "unlimited": true }` | 不限 |
 | `timeToLive` | `{ "timeUnit": "SECONDS", "timeToLive": n }`；单位从 `NANOSECONDS` 到 `DAYS`，或 `{ "unlimited": true }` | 不限 |
@@ -520,7 +520,7 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 | `id` | 它的标识；带有已有 id 的新期望会替换那一个 | 随机 UUID |
 | `namespace` | 请求必须携带的 `X-MockServer-Namespace` 的值 | 无：全局 |
 | `metadata` | 标签 JSON 对象 | 无 |
-| `httpResponses`、`responseMode`、`scenarioName`、`scenarioState`、`newScenarioState` | 变化的响应（[有状态场景](stateful-scenarios.md)） | 无 |
+| `httpResponses`、`responseMode`、`scenarioName`、`scenarioState`、`newScenarioState` | 变化的响应（[有状态场景](../../../guide/stateful-scenarios.md)） | 无 |
 | `beforeActions`、`afterActions` | 动作前后的额外调用（[前置与后置动作](before-and-after-actions.md)） | 无 |
 
 设置这些字段的客户端方法：
@@ -537,9 +537,9 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 
 | 想要 | 阅读 |
 | --- | --- |
-| 不只按路径匹配 | [请求匹配器](request-matchers.md)、[匹配请求正文](body-matchers.md) |
-| 塑造响应、让它变慢或把它断开 | [响应](response-actions.md)、[错误与断开的连接](error-actions.md) |
-| 把请求传给真实服务 | [转发请求](forward-actions.md) |
-| 找出某个请求为何没有匹配 | [排查匹配问题](troubleshooting-matching.md) |
-| 检查你的代码发送了什么 | [验证](verification.md) |
-| 从文件或 OpenAPI 规范加载期望 | [初始化期望](initializing-expectations.md)、[OpenAPI 和 WSDL](openapi.md) |
+| 不只按路径匹配 | [请求匹配器](../../../guide/request-matchers.md)、[匹配请求正文](body-matchers.md) |
+| 塑造响应、让它变慢或把它断开 | [响应](../../../guide/response-actions.md)、[错误与断开的连接](../../../guide/error-actions.md) |
+| 把请求传给真实服务 | [转发请求](../../../guide/forward-actions.md) |
+| 找出某个请求为何没有匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |
+| 检查你的代码发送了什么 | [验证](../../../guide/verification.md) |
+| 从文件或 OpenAPI 规范加载期望 | [初始化期望](../../../guide/initializing-expectations.md)、[OpenAPI 和 WSDL](../../../guide/openapi.md) |

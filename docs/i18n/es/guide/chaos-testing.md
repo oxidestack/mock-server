@@ -145,7 +145,7 @@ lo está toda petición. Así:
 - **falla solo la N-ésima petición**: `succeedFirst: N-1`, `failRequestCount: 1`.
 
 Todos los fallos de esta página respetan la ventana, la latencia incluida. Una respuesta simulada que solo necesita
-fallar un número de veces también puede usar el `recoverAfter` propio de su respuesta ([Crear expectativas](../../../guide/creating-expectations.md)).
+fallar un número de veces también puede usar el `recoverAfter` propio de su respuesta ([Crear expectativas](creating-expectations.md)).
 
 ## Hacer fallar una parte de las peticiones
 
@@ -209,7 +209,7 @@ que el total la corta. Este hace que el artículo 19 tarde dos segundos:
 
 Úsala para ver cómo un cliente agota su tiempo, un plazo (deadline) propagado por una cadena de llamadas o una página que
 muestra su estado de carga. Un retraso que varía (uniforme, log-normal, gaussiano) es el `delay` propio de la acción con
-una distribución ([Crear expectativas](../../../guide/creating-expectations.md)).
+una distribución ([Crear expectativas](creating-expectations.md)).
 
 ## Cortar la conexión
 

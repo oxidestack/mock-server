@@ -294,7 +294,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?namespace=team-checkout"
 
 ### Очистка по метаданным
 
-Метаданные — это JSON-объект, который может нести ожидание ([Создание ожиданий](../../../guide/creating-expectations.md)). Этот вызов
+Метаданные — это JSON-объект, который может нести ожидание ([Создание ожиданий](creating-expectations.md)). Этот вызов
 очищает все ожидания, которыми владеет `team-catalogue`:
 
 <!-- tabs -->
@@ -375,7 +375,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - все ожидания, состояния сценариев и таймеры [сценариев с состоянием](../../../guide/stateful-scenarios.md), а также запомненные
   матчеры, позволяющие [проверять по id](../../../guide/verification.md) уже удалённого ожидания;
 - все записанные запросы, ответы и записи журнала;
-- [CRUD-ресурсы](../../../guide/crud-data-store.md) и [файловое хранилище](../../../guide/file-storage.md);
+- [CRUD-ресурсы](crud-data-store.md) и [файловое хранилище](../../../guide/file-storage.md);
 - то, что control plane настроил для других протоколов и инструментов: мокированные провайдеры идентификации
   ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), [правила WebAssembly](../../../guide/wasm-rules.md), эксперименты
   [chaos](chaos-testing.md) и запуски [нагрузки](../../../guide/load-injection.md), [точки останова](../../../guide/interactive-breakpoints.md),

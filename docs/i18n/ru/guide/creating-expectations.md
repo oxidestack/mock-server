@@ -8,7 +8,7 @@
 Ожидание — это одно правило, которому следует сервер: когда приходит такой-то запрос, сделать то-то. Эта страница показывает,
 как создавать, ограничивать, упорядочивать, помечать и заменять ожидания; страницы, на которые она ссылается, подробно
 описывают все матчеры запросов и все действия. Если вы ещё не запускали сервер, сначала прочитайте
-[Начало работы](getting-started.md).
+[Начало работы](../../../guide/getting-started.md).
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,7 @@ flowchart TD
     E --> I[id, namespace, metadata: как найти его снова]
 ```
 
-Примеры на этой странице имитируют сервис склада из [Начала работы](getting-started.md): тестируемый код спрашивает
+Примеры на этой странице имитируют сервис склада из [Начала работы](../../../guide/getting-started.md): тестируемый код спрашивает
 запросом `GET /inventory/42`, сколько единиц товара 42 есть в наличии.
 
 ## Создание ожидания
@@ -88,7 +88,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 Ожидание без действия отклоняется ответом `400 Bad Request` с сообщением, перечисляющим недостающее.
 
 JSON одинаков, каким бы клиентом он ни отправлялся, поэтому любой пример на этих страницах можно отправить через `curl`;
-[Справочник API](api.md) описывает точку входа, а [Клиенты](clients.md) подсказывают, где взять клиент для вашего языка.
+[Справочник API](api.md) описывает точку входа, а [Клиенты](../../../guide/clients.md) подсказывают, где взять клиент для вашего языка.
 Клиенты без типизированного сеттера для поля принимают ожидание как JSON: `mockAnyResponse({...})` в JavaScript,
 `upsert(Expectation.from_dict({...}))` в Python.
 
@@ -99,14 +99,14 @@ JSON одинаков, каким бы клиентом он ни отправл
 
 | Что сопоставляется | См. |
 | --- | --- |
-| метод, путь, параметры пути, параметры запроса, заголовки, cookie | [Матчеры запросов](request-matchers.md) |
-| протокол, TLS, адрес клиента, утверждения JWT | [Матчеры запросов](request-matchers.md) |
+| метод, путь, параметры пути, параметры запроса, заголовки, cookie | [Матчеры запросов](../../../guide/request-matchers.md) |
+| протокол, TLS, адрес клиента, утверждения JWT | [Матчеры запросов](../../../guide/request-matchers.md) |
 | тело: текст, JSON, XML, схема, форма, загрузка файла, GraphQL | [Сопоставление тела запроса](body-matchers.md) |
-| один из нескольких матчеров или if/then/else | [Матчеры запросов](request-matchers.md) |
-| операция спецификации OpenAPI | [Матчеры запросов](request-matchers.md) |
+| один из нескольких матчеров или if/then/else | [Матчеры запросов](../../../guide/request-matchers.md) |
+| операция спецификации OpenAPI | [Матчеры запросов](../../../guide/request-matchers.md) |
 
 Один и тот же JSON матчера запроса выбирает запросы везде, где сервер его принимает: в ожидании, в
-[проверке](verification.md), при [получении записанных запросов](debugging.md) и при [очистке](clearing-and-resetting.md).
+[проверке](../../../guide/verification.md), при [получении записанных запросов](../../../guide/debugging.md) и при [очистке](clearing-and-resetting.md).
 
 ## Выбор действия
 
@@ -114,15 +114,15 @@ JSON одинаков, каким бы клиентом он ни отправл
 
 | Действие | Поле | Страница |
 | --- | --- | --- |
-| Ответить описанным вами ответом | `httpResponse` | [Ответы](response-actions.md) |
-| Ответить ответом, который шаблон строит из запроса | `httpResponseTemplate` | [Шаблоны ответов](response-templates.md) |
-| Передать запрос настоящему сервису | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Перенаправление запросов](forward-actions.md) |
-| Перенаправить и ответить запасным ответом, если сервис не справился | `httpForwardWithFallback` | [Перенаправление запросов](forward-actions.md) |
+| Ответить описанным вами ответом | `httpResponse` | [Ответы](../../../guide/response-actions.md) |
+| Ответить ответом, который шаблон строит из запроса | `httpResponseTemplate` | [Шаблоны ответов](../../../guide/response-templates.md) |
+| Передать запрос настоящему сервису | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Перенаправление запросов](../../../guide/forward-actions.md) |
+| Перенаправить и ответить запасным ответом, если сервис не справился | `httpForwardWithFallback` | [Перенаправление запросов](../../../guide/forward-actions.md) |
 | Позволить решить коду теста или плагину | `httpResponseObjectCallback`, `httpResponseClassCallback` и их формы для перенаправления | [Обратные вызовы](callbacks.md) |
-| Оборвать соединение или отправить байты, не являющиеся HTTP | `httpError` | [Ошибки и обрывы соединения](error-actions.md) |
-| Ответить так, как ответил бы провайдер LLM | `httpLlmResponse` | [Ответы](response-actions.md) |
-| Принять WebSocket и обмениваться сообщениями | `httpWebSocketResponse` | [Ответы](response-actions.md) |
-| Отвечать по очереди из списка ответов | `httpResponses` | [Сценарии с состоянием](stateful-scenarios.md) |
+| Оборвать соединение или отправить байты, не являющиеся HTTP | `httpError` | [Ошибки и обрывы соединения](../../../guide/error-actions.md) |
+| Ответить так, как ответил бы провайдер LLM | `httpLlmResponse` | [Ответы](../../../guide/response-actions.md) |
+| Принять WebSocket и обмениваться сообщениями | `httpWebSocketResponse` | [Ответы](../../../guide/response-actions.md) |
+| Отвечать по очереди из списка ответов | `httpResponses` | [Сценарии с состоянием](../../../guide/stateful-scenarios.md) |
 
 ## Ограничение частоты и срока ответов
 
@@ -317,8 +317,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 Отказ, который должен произойти заданное число раз и затем прекратиться, — это ограничение `times` (как в
-[Начале работы](getting-started.md)) или ответ, который
-[восстанавливается после нескольких отказов](response-actions.md). Отказы, внедряемые во весь сервис, описаны в
+[Начале работы](../../../guide/getting-started.md)) или ответ, который
+[восстанавливается после нескольких отказов](../../../guide/response-actions.md). Отказы, внедряемые во весь сервис, описаны в
 [Хаос-тестировании](chaos-testing.md).
 
 ## Изменение ожидания: обновление по id
@@ -401,7 +401,7 @@ curl -s http://localhost:1080/inventory/42
 ```
 
 Id также удаляет одно ожидание ([Очистка и сброс](clearing-and-resetting.md)) и помогает найти его в
-[панели](dashboard.md) и в журналах.
+[панели](../../../guide/dashboard.md) и в журналах.
 
 ## Общий сервер для нескольких команд: пространства имён
 
@@ -468,7 +468,7 @@ curl -i http://localhost:1080/inventory/42
 
 Каждый набор может затем удалять только свои ожидания и запросы
 ([Очистка и сброс](clearing-and-resetting.md)); см. также
-[Параллельный запуск тестов](running-tests-in-parallel.md).
+[Параллельный запуск тестов](../../../guide/running-tests-in-parallel.md).
 
 ## Метки ожиданий: metadata
 
@@ -525,7 +525,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Получайте или очищайте ожидания по их metadata с помощью параметров запроса `metadataKey`, `metadataValue` и
 `metadataJsonPath` ([Очистка и сброс](clearing-and-resetting.md),
-[Журналирование и отладка](debugging.md)). Metadata учитывается в памяти, которую сервер выделяет под ожидания: делайте
+[Журналирование и отладка](../../../guide/debugging.md)). Metadata учитывается в памяти, которую сервер выделяет под ожидания: делайте
 его небольшим и никогда не кладите в него секреты. Остальные клиенты его тоже принимают: Go `.WithMetadataEntry(key, value)`,
 .NET `.WithMetadata(key, value)`, Ruby `.with_metadata(...)`, Rust `.metadata_entry(key, value)`,
 PHP `->withMetadata([...])`.
@@ -534,7 +534,7 @@ PHP `->withMetadata([...])`.
 
 Ожидание может также отвечать разным ответом на каждый запрос (`httpResponses`) или участвовать в именованном сценарии,
 состояние которого запросы продвигают (`scenarioName`, `scenarioState`, `newScenarioState`). То и другое описано в
-[Сценариях с состоянием](stateful-scenarios.md). Дополнительные вызовы до или после ответа, например вебхук, описаны в
+[Сценариях с состоянием](../../../guide/stateful-scenarios.md). Дополнительные вызовы до или после ответа, например вебхук, описаны в
 [Действиях до и после](before-and-after-actions.md).
 
 ## Справочник
@@ -543,7 +543,7 @@ PHP `->withMetadata([...])`.
 
 | Поле | Что содержит | По умолчанию |
 | --- | --- | --- |
-| `httpRequest` | Матчер запроса ([Матчеры запросов](request-matchers.md)) | соответствует любому запросу |
+| `httpRequest` | Матчер запроса ([Матчеры запросов](../../../guide/request-matchers.md)) | соответствует любому запросу |
 | одно поле действия | Что делать ([Выбор действия](#выбор-действия)) | обязательно |
 | `times` | `{ "remainingTimes": n }` или `{ "unlimited": true }` | без ограничения |
 | `timeToLive` | `{ "timeUnit": "SECONDS", "timeToLive": n }`; единицы от `NANOSECONDS` до `DAYS`, либо `{ "unlimited": true }` | без ограничения |
@@ -552,7 +552,7 @@ PHP `->withMetadata([...])`.
 | `id` | Его идентичность; новое ожидание с существующим id заменяет то | случайный UUID |
 | `namespace` | Значение `X-MockServer-Namespace`, которое должен нести запрос | нет: глобальное |
 | `metadata` | JSON-объект меток | нет |
-| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Меняющиеся ответы ([Сценарии с состоянием](stateful-scenarios.md)) | нет |
+| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Меняющиеся ответы ([Сценарии с состоянием](../../../guide/stateful-scenarios.md)) | нет |
 | `beforeActions`, `afterActions` | Дополнительные вызовы вокруг действия ([Действия до и после](before-and-after-actions.md)) | нет |
 
 Методы клиентов, которые их задают:
@@ -569,9 +569,9 @@ PHP `->withMetadata([...])`.
 
 | Чтобы | Читайте |
 | --- | --- |
-| сопоставлять не только по пути | [Матчеры запросов](request-matchers.md), [Сопоставление тела запроса](body-matchers.md) |
-| сформировать ответ, замедлить или оборвать его | [Ответы](response-actions.md), [Ошибки и обрывы соединения](error-actions.md) |
-| передавать запросы настоящему сервису | [Перенаправление запросов](forward-actions.md) |
-| выяснить, почему запрос не совпал | [Разбор сопоставления](troubleshooting-matching.md) |
-| проверить, что отправил ваш код | [Проверка](verification.md) |
-| загрузить ожидания из файлов или из спецификации OpenAPI | [Инициализация ожиданий](initializing-expectations.md), [OpenAPI и WSDL](openapi.md) |
+| сопоставлять не только по пути | [Матчеры запросов](../../../guide/request-matchers.md), [Сопоставление тела запроса](body-matchers.md) |
+| сформировать ответ, замедлить или оборвать его | [Ответы](../../../guide/response-actions.md), [Ошибки и обрывы соединения](../../../guide/error-actions.md) |
+| передавать запросы настоящему сервису | [Перенаправление запросов](../../../guide/forward-actions.md) |
+| выяснить, почему запрос не совпал | [Разбор сопоставления](../../../guide/troubleshooting-matching.md) |
+| проверить, что отправил ваш код | [Проверка](../../../guide/verification.md) |
+| загрузить ожидания из файлов или из спецификации OpenAPI | [Инициализация ожиданий](../../../guide/initializing-expectations.md), [OpenAPI и WSDL](../../../guide/openapi.md) |

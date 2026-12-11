@@ -450,4 +450,4 @@ para los pasos anteriores al responder).
 | construir un webhook o una respuesta a partir de la petición | [Plantillas de respuesta](../../../guide/response-templates.md) |
 | comprobar que los webhooks llegaron a su destino | [Verificación](../../../guide/verification.md) |
 | responder a callbacks desde especificaciones OpenAPI | [OpenAPI](../../../guide/openapi.md) |
-| reenviar una petición a un servicio real en lugar de responder | [Creación de expectativas](../../../guide/creating-expectations.md) |
+| reenviar una petición a un servicio real en lugar de responder | [Creación de expectativas](creating-expectations.md) |

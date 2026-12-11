@@ -299,7 +299,7 @@ expectativas y dejan las peticiones registradas, incluso con `type=all`; con `ty
 
 ### Limpiar por metadatos
 
-Los metadatos son el objeto JSON que puede llevar una expectativa ([Crear expectativas](../../../guide/creating-expectations.md)). Esto
+Los metadatos son el objeto JSON que puede llevar una expectativa ([Crear expectativas](creating-expectations.md)). Esto
 limpia todas las expectativas de las que es dueño `team-catalogue`:
 
 <!-- tabs -->
@@ -380,7 +380,7 @@ Un reinicio, `PUT /mockserver/reset`, elimina:
 - todas las expectativas, los estados de escenario y los temporizadores de los [escenarios con estado](../../../guide/stateful-scenarios.md),
   y los criterios recordados que permiten [verificar por el id](../../../guide/verification.md) de una expectativa eliminada;
 - todas las peticiones, respuestas y entradas de registro;
-- los [recursos CRUD](../../../guide/crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
+- los [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md);
 - lo que el plano de control configuró para otros protocolos y herramientas: los proveedores de identidad simulados
   ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), las [reglas WebAssembly](../../../guide/wasm-rules.md), los
   experimentos de [caos](chaos-testing.md) y las ejecuciones de [inyección de carga](../../../guide/load-injection.md), los

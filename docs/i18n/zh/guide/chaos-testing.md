@@ -134,7 +134,7 @@ content-length: 73
 - **成功 N 次，然后一直失败**：`succeedFirst: N`；
 - **只让第 N 个请求失败**：`succeedFirst: N-1`，`failRequestCount: 1`。
 
-本页的每种故障都遵守这个窗口，延迟也不例外。只需失败若干次的模拟响应，也可以使用响应自带的 `recoverAfter`（[创建期望](../../../guide/creating-expectations.md)）。
+本页的每种故障都遵守这个窗口，延迟也不例外。只需失败若干次的模拟响应，也可以使用响应自带的 `recoverAfter`（[创建期望](creating-expectations.md)）。
 
 ## 让一部分请求失败
 
@@ -186,7 +186,7 @@ content-length: 73
 }
 ```
 
-用它来观察客户端超时、沿调用链向下传递的截止时间，或者页面显示加载状态。会变化的延迟（均匀、对数正态、高斯）则是动作自身带分布的 `delay`（[创建期望](../../../guide/creating-expectations.md)）。
+用它来观察客户端超时、沿调用链向下传递的截止时间，或者页面显示加载状态。会变化的延迟（均匀、对数正态、高斯）则是动作自身带分布的 `delay`（[创建期望](creating-expectations.md)）。
 
 ## 丢弃连接
 

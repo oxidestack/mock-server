@@ -7,7 +7,7 @@
 
 Una expectativa es una regla que sigue el servidor: cuando llega una petición como esta, haz aquello. Esta página muestra
 cómo crear, limitar, ordenar, etiquetar y sustituir expectativas; las páginas a las que enlaza tienen en detalle todos
-los matchers de petición y todas las acciones. Lee primero [Primeros pasos](getting-started.md) si todavía no has
+los matchers de petición y todas las acciones. Lee primero [Primeros pasos](../../../guide/getting-started.md) si todavía no has
 ejecutado el servidor.
 
 ```mermaid
@@ -21,7 +21,7 @@ flowchart TD
     E --> I[id, namespace, metadata: cómo volver a encontrarla]
 ```
 
-Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](getting-started.md): el código bajo
+Los ejemplos de esta página simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): el código bajo
 prueba pregunta con `GET /inventory/42` cuántas unidades del artículo 42 hay en existencias.
 
 ## Crear una expectativa
@@ -88,7 +88,7 @@ dio y los valores por defecto que rellenó. Para crear varias a la vez, envía u
 petición. Una expectativa sin acción se rechaza con `400 Bad Request` y un mensaje que enumera lo que falta.
 
 El JSON es el mismo lo envíe el cliente que lo envíe, así que cada ejemplo de estas páginas se puede enviar con `curl`;
-la [referencia de la API](api.md) tiene el endpoint, y [Clientes](clients.md) dice dónde conseguir el cliente de tu
+la [referencia de la API](api.md) tiene el endpoint, y [Clientes](../../../guide/clients.md) dice dónde conseguir el cliente de tu
 lenguaje. Los clientes sin un setter tipado para un campo toman la expectativa como JSON: `mockAnyResponse({...})` en
 JavaScript, `upsert(Expectation.from_dict({...}))` en Python.
 
@@ -99,14 +99,14 @@ coincide con cualquier cosa, así que `{}` coincide con todas las peticiones. Un
 
 | Para coincidir con | Ver |
 | --- | --- |
-| método, ruta, parámetros de ruta, parámetros de consulta, cabeceras, cookies | [Matchers de petición](request-matchers.md) |
-| el protocolo, TLS, la dirección del cliente, las claims de un JWT | [Matchers de petición](request-matchers.md) |
+| método, ruta, parámetros de ruta, parámetros de consulta, cabeceras, cookies | [Matchers de petición](../../../guide/request-matchers.md) |
+| el protocolo, TLS, la dirección del cliente, las claims de un JWT | [Matchers de petición](../../../guide/request-matchers.md) |
 | el cuerpo: texto, JSON, XML, un esquema, un formulario, una subida de archivo, GraphQL | [Coincidencia con el cuerpo de la petición](body-matchers.md) |
-| uno de varios matchers, o un if/then/else | [Matchers de petición](request-matchers.md) |
-| una operación de una especificación OpenAPI | [Matchers de petición](request-matchers.md) |
+| uno de varios matchers, o un if/then/else | [Matchers de petición](../../../guide/request-matchers.md) |
+| una operación de una especificación OpenAPI | [Matchers de petición](../../../guide/request-matchers.md) |
 
 El mismo JSON de matcher de petición selecciona peticiones en todos los sitios donde el servidor admite uno: en una
-expectativa, en una [verificación](verification.md), al [recuperar peticiones registradas](debugging.md) y al
+expectativa, en una [verificación](../../../guide/verification.md), al [recuperar peticiones registradas](../../../guide/debugging.md) y al
 [limpiar](clearing-and-resetting.md).
 
 ## Elegir qué hace
@@ -115,15 +115,15 @@ El resto de la expectativa es su **acción**, exactamente uno de estos campos:
 
 | Acción | Campo | Página |
 | --- | --- | --- |
-| Responder con una respuesta que describes | `httpResponse` | [Respuestas](response-actions.md) |
-| Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](response-templates.md) |
-| Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](forward-actions.md) |
-| Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](forward-actions.md) |
+| Responder con una respuesta que describes | `httpResponse` | [Respuestas](../../../guide/response-actions.md) |
+| Responder con una respuesta que una plantilla construye a partir de la petición | `httpResponseTemplate` | [Plantillas de respuesta](../../../guide/response-templates.md) |
+| Enviar la petición a un servicio real | `httpForward`, `httpOverrideForwardedRequest`, `httpForwardTemplate` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
+| Reenviar y responder con una alternativa cuando el servicio falla | `httpForwardWithFallback` | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | Dejar que decida el código de tu prueba o un plugin | `httpResponseObjectCallback`, `httpResponseClassCallback` y sus formas de reenvío | [Callbacks](callbacks.md) |
-| Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](error-actions.md) |
-| Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](response-actions.md) |
-| Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](response-actions.md) |
-| Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](stateful-scenarios.md) |
+| Cortar la conexión o enviar bytes que no son HTTP | `httpError` | [Errores y conexiones cortadas](../../../guide/error-actions.md) |
+| Responder como lo haría un proveedor de LLM | `httpLlmResponse` | [Respuestas](../../../guide/response-actions.md) |
+| Aceptar un WebSocket e intercambiar mensajes | `httpWebSocketResponse` | [Respuestas](../../../guide/response-actions.md) |
+| Responder por turnos desde una lista de respuestas | `httpResponses` | [Escenarios con estado](../../../guide/stateful-scenarios.md) |
 
 ## Limitar cuántas veces y durante cuánto tiempo responde
 
@@ -318,8 +318,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 <!-- /tabs -->
 
 Un fallo que debe ocurrir un número fijo de veces y luego parar es un límite `times` (como en
-[Primeros pasos](getting-started.md)) o una respuesta que
-[se recupera tras algunos fallos](response-actions.md). Los fallos inyectados en todo un servicio están en
+[Primeros pasos](../../../guide/getting-started.md)) o una respuesta que
+[se recupera tras algunos fallos](../../../guide/response-actions.md). Los fallos inyectados en todo un servicio están en
 [Pruebas de caos](chaos-testing.md).
 
 ## Cambiar una expectativa: actualizarla por id
@@ -402,7 +402,7 @@ curl -s http://localhost:1080/inventory/42
 ```
 
 El id también quita una expectativa ([Limpiar y reiniciar](clearing-and-resetting.md)) y la encuentra en el
-[panel](dashboard.md) y en los registros.
+[panel](../../../guide/dashboard.md) y en los registros.
 
 ## Compartir un servidor entre equipos: namespaces
 
@@ -469,7 +469,7 @@ curl -i http://localhost:1080/inventory/42
 
 Cada suite puede entonces quitar solo sus propias expectativas y peticiones
 ([Limpiar y reiniciar](clearing-and-resetting.md)); mira también
-[Ejecutar pruebas en paralelo](running-tests-in-parallel.md).
+[Ejecutar pruebas en paralelo](../../../guide/running-tests-in-parallel.md).
 
 ## Etiquetar expectativas: metadata
 
@@ -527,7 +527,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Recupera o limpia expectativas por su metadata con los parámetros de consulta `metadataKey`, `metadataValue` y
 `metadataJsonPath` ([Limpiar y reiniciar](clearing-and-resetting.md),
-[Registro y depuración](debugging.md)). La metadata cuenta para la memoria que el servidor permite para expectativas:
+[Registro y depuración](../../../guide/debugging.md)). La metadata cuenta para la memoria que el servidor permite para expectativas:
 mantenla pequeña y nunca pongas secretos en ella. Los demás clientes también la admiten: Go
 `.WithMetadataEntry(key, value)`, .NET `.WithMetadata(key, value)`, Ruby `.with_metadata(...)`, Rust
 `.metadata_entry(key, value)`, PHP `->withMetadata([...])`.
@@ -536,7 +536,7 @@ mantenla pequeña y nunca pongas secretos en ella. Los demás clientes también 
 
 Una expectativa también puede responder con una respuesta distinta a cada petición (`httpResponses`), o participar en un
 escenario con nombre cuyo estado hacen avanzar las peticiones (`scenarioName`, `scenarioState`, `newScenarioState`).
-Ambos están en [Escenarios con estado](stateful-scenarios.md). Las llamadas adicionales antes o después de la respuesta,
+Ambos están en [Escenarios con estado](../../../guide/stateful-scenarios.md). Las llamadas adicionales antes o después de la respuesta,
 como un webhook, son [Acciones antes y después](before-and-after-actions.md).
 
 ## Referencia
@@ -545,7 +545,7 @@ Los campos de una expectativa, como JSON:
 
 | Campo | Qué contiene | Por defecto |
 | --- | --- | --- |
-| `httpRequest` | El matcher de petición ([Matchers de petición](request-matchers.md)) | coincide con todas las peticiones |
+| `httpRequest` | El matcher de petición ([Matchers de petición](../../../guide/request-matchers.md)) | coincide con todas las peticiones |
 | un campo de acción | Qué hacer ([Elegir qué hace](#elegir-qué-hace)) | obligatorio |
 | `times` | `{ "remainingTimes": n }`, o `{ "unlimited": true }` | ilimitado |
 | `timeToLive` | `{ "timeUnit": "SECONDS", "timeToLive": n }`; unidades de `NANOSECONDS` a `DAYS`, o `{ "unlimited": true }` | ilimitado |
@@ -554,7 +554,7 @@ Los campos de una expectativa, como JSON:
 | `id` | Su identidad; una expectativa nueva con un id existente sustituye a esa | un UUID aleatorio |
 | `namespace` | El valor de `X-MockServer-Namespace` que debe llevar una petición | ninguno: global |
 | `metadata` | Un objeto JSON de etiquetas | ninguna |
-| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Respuestas cambiantes ([Escenarios con estado](stateful-scenarios.md)) | ninguno |
+| `httpResponses`, `responseMode`, `scenarioName`, `scenarioState`, `newScenarioState` | Respuestas cambiantes ([Escenarios con estado](../../../guide/stateful-scenarios.md)) | ninguno |
 | `beforeActions`, `afterActions` | Llamadas adicionales alrededor de la acción ([Acciones antes y después](before-and-after-actions.md)) | ninguno |
 
 Los métodos de cliente que los fijan:
@@ -571,9 +571,9 @@ Los métodos de cliente que los fijan:
 
 | Para | Lee |
 | --- | --- |
-| coincidir con algo más que una ruta | [Matchers de petición](request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
-| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](response-actions.md), [Errores y conexiones cortadas](error-actions.md) |
-| pasar peticiones a un servicio real | [Reenvío de peticiones](forward-actions.md) |
-| averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](troubleshooting-matching.md) |
-| comprobar qué envió tu código | [Verificación](verification.md) |
-| cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](initializing-expectations.md), [OpenAPI y WSDL](openapi.md) |
+| coincidir con algo más que una ruta | [Matchers de petición](../../../guide/request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
+| dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](../../../guide/response-actions.md), [Errores y conexiones cortadas](../../../guide/error-actions.md) |
+| pasar peticiones a un servicio real | [Reenvío de peticiones](../../../guide/forward-actions.md) |
+| averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md) |
+| comprobar qué envió tu código | [Verificación](../../../guide/verification.md) |
+| cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](../../../guide/initializing-expectations.md), [OpenAPI y WSDL](../../../guide/openapi.md) |
