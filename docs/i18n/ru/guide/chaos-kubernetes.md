@@ -465,4 +465,4 @@ mock-server ломает HTTP-запросы и ответы, а также TCP-
 | запустить эксперимент из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
 | перенаправить трафик на mock-server, не меняя приложение | [Прозрачный прокси](../../../guide/transparent-proxy.md) |
 | измерить время каждого запроса через тот же прокси | [Сетевая задержка](network-latency.md) |
-| поставить mock-server перед одним сервисом, чтобы отладить его | [Изоляция одного сервиса](../../../guide/isolating-single-service.md) |
+| поставить mock-server перед одним сервисом, чтобы отладить его | [Изоляция одного сервиса](isolating-single-service.md) |

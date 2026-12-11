@@ -20,7 +20,7 @@ flowchart TD
     R --> E[201 Created с сохранёнными ожиданиями]
 ```
 
-Примеры импортируют сервис остатков из раздела [Быстрый старт](getting-started.md) из каждого формата. Каждый пример
+Примеры импортируют сервис остатков из раздела [Быстрый старт](../../../guide/getting-started.md) из каждого формата. Каждый пример
 записывает импортируемый файл, так что его можно вставить как есть.
 
 ## Импорт трафика, записанного как HAR
@@ -140,8 +140,8 @@ curl -s -o /dev/null -X PUT "http://localhost:1080/mockserver/import?format=har"
 Записанный трафик часто обращается к одному endpoint-у много раз. С `consolidate=true` запросы одной формы становятся
 одним ожиданием: `parameterize=true` превращает меняющиеся сегменты, например `/inventory/1`, `/inventory/2`, в параметр
 пути (`/inventory/{id}`), а разные ответы на один запрос становятся последовательностью
-([Сценарии с состоянием](stateful-scenarios.md)). Это та же консолидация, которую использует
-[Запись и воспроизведение](record-and-replay.md).
+([Сценарии с состоянием](../../../guide/stateful-scenarios.md)). Это та же консолидация, которую использует
+[Запись и воспроизведение](../../../guide/record-and-replay.md).
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -221,7 +221,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 - **Состояния провайдера.** Взаимодействие с состоянием провайдера отвечает, только пока сценарий `pact-provider-state`
   находится в этом состоянии, так что тест задаёт состояние так, как это сделал бы обработчик состояний провайдера.
   В примере выше запрос получает `404`, пока состояние не задано, а затем — ответ «распродано»
-  ([Сценарии с состоянием](stateful-scenarios.md)).
+  ([Сценарии с состоянием](../../../guide/stateful-scenarios.md)).
 - **Правила сопоставления** в `matchingRules.request` взаимодействия (`path`, `query`, `header`) расширяют значение:
 
 | Правило | Значение подходит |
@@ -233,7 +233,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 
 `PUT /mockserver/pact/import` принимает только Pact; `PUT /mockserver/import?format=pact` делает то же самое. Вызов
 клиентов — `pactImport(json)` в Java и JavaScript, `pact_import(json)` в Python. Обратное, контракт, созданный из
-ожиданий, описано на странице [Pact](pact.md).
+ожиданий, описано на странице [Pact](../../../guide/pact.md).
 
 ## Переход с WireMock, Mountebank или Mockoon
 
@@ -289,10 +289,10 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
 | `fixedDelayMilliseconds`, `delayDistribution` (`fixed`, `uniform`, `lognormal`) | задержка или распределение задержки; логнормальное сохраняет медиану и 99-й процентиль |
 | `chunkedDribbleDelay` | ответ по частям с паузой между частями |
 | `transformers: ["response-template"]` | шаблон Mustache, если он использует только простые ссылки (ниже) |
-| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | соединение закрывается без ответа; те же байты, затем закрытие (только закрытие, по HTTP/2); сброс TCP ([Создание ожиданий](error-actions.md)) |
+| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | соединение закрывается без ответа; те же байты, затем закрытие (только закрытие, по HTTP/2); сброс TCP ([Создание ожиданий](../../../guide/error-actions.md)) |
 | `proxyBaseUrl` | перенаправление на этот хост |
 | `postServeActions`, веб-хуки `serveEventListeners` | [последействия](before-and-after-actions.md) с их задержкой |
-| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [сценарий](stateful-scenarios.md), начинающийся в `Started` |
+| `scenarioName`, `requiredScenarioState`, `newScenarioState` | [сценарий](../../../guide/stateful-scenarios.md), начинающийся в `Started` |
 | `priority` | `priority`, наоборот: у WireMock наивысший приоритет — `1` |
 
 - **Шаблоны.** Заглушка с `response-template` становится шаблоном Mustache, когда каждое `{{...}}` в её теле и
@@ -317,7 +317,7 @@ curl -s -X PUT http://localhost:1080/mockserver/import --data-binary @wiremock-m
   шаблон объекта `matchesJsonPath`, заполнители `equalToXml`, верхний предел `maxValue` логнормального распределения,
   собственные трансформеры и `transformerParameters`, слушатели событий обслуживания, кроме веб-хуков, `metadata`
   заглушки и `persistent` (используйте `persistExpectations`). Собственный трансформер или фильтр запросов может стать
-  [расширением](extensions.md), которое применяется ко всем запросам, а не к выбранным заглушкам.
+  [расширением](../../../guide/extensions.md), которое применяется ко всем запросам, а не к выбранным заглушкам.
 
 ### Mountebank
 
@@ -441,6 +441,6 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | Чтобы | Читайте |
 | --- | --- |
 | загружать импортированные ожидания при каждом запуске | [Инициализация ожиданий](initializing-expectations.md), с ответом `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS`, сохранённым в файл |
-| вместо этого записывать трафик настоящего сервиса через сервер | [Запись и воспроизведение](record-and-replay.md) |
-| создавать ожидания из спецификации OpenAPI | [OpenAPI](openapi.md) |
+| вместо этого записывать трафик настоящего сервиса через сервер | [Запись и воспроизведение](../../../guide/record-and-replay.md) |
+| создавать ожидания из спецификации OpenAPI | [OpenAPI](../../../guide/openapi.md) |
 | перенести набор тестов, а не только его заглушки | [Переход с MockServer](migrating.md) |

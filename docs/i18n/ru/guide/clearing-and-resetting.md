@@ -378,7 +378,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - [CRUD-ресурсы](crud-data-store.md) и [файловое хранилище](../../../guide/file-storage.md);
 - то, что control plane настроил для других протоколов и инструментов: мокированные провайдеры идентификации
   ([OIDC](../../../guide/oidc-provider.md), [SAML](../../../guide/saml.md), [SCIM](../../../guide/scim.md)), [правила WebAssembly](../../../guide/wasm-rules.md), эксперименты
-  [chaos](chaos-testing.md) и запуски [нагрузки](load-injection.md), [точки останова](../../../guide/interactive-breakpoints.md),
+  [chaos](chaos-testing.md) и запуски [нагрузки](load-injection.md), [точки останова](interactive-breakpoints.md),
   отчёты о [дрейфе](../../../guide/drift-detection.md), счётчики ограничения частоты и метрики.
 
 Он сохраняет конфигурацию и [часы](clock-control.md): замороженные часы остаются замороженными. Если включено

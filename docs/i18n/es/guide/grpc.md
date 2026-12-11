@@ -423,7 +423,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 Los métodos `respondWith…` del cliente Node responden una sola vez salvo que se les dé un `times`, de ahí el `{ unlimited: true }`.
 
-Para terminar un stream con un error tras algunos mensajes, establece `statusName` con el nombre del código y `statusMessage` con el texto: `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` envía los mensajes y luego ese estado. Un mensaje puede ser una [plantilla de respuesta](response-templates.md): con `"templateType": "VELOCITY"` o `"MUSTACHE"`, su `json` se renderiza primero contra la petición, así que `"$!jsonPath.find('$.sku')"` devuelve el artículo solicitado. Una `grpcStreamResponse` también admite `headers` de respuesta, un `delay` antes del primer mensaje y `closeConnection`.
+Para terminar un stream con un error tras algunos mensajes, establece `statusName` con el nombre del código y `statusMessage` con el texto: `"statusName": "UNAVAILABLE", "statusMessage": "warehouse offline"` envía los mensajes y luego ese estado. Un mensaje puede ser una [plantilla de respuesta](../../../guide/response-templates.md): con `"templateType": "VELOCITY"` o `"MUSTACHE"`, su `json` se renderiza primero contra la petición, así que `"$!jsonPath.find('$.sku')"` devuelve el artículo solicitado. Una `grpcStreamResponse` también admite `headers` de respuesta, un `delay` antes del primer mensaje y `closeConnection`.
 
 ## Recibir un stream del cliente
 
@@ -554,7 +554,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 <!-- /tabs -->
 
-Aquí una plantilla se renderiza contra el mensaje del cliente, así que también puede avanzar un [escenario](stateful-scenarios.md) con `$scenario.set(...)`. Las plantillas son opcionales, y `VELOCITY` y `MUSTACHE` son los motores que admite un stream bidireccional.
+Aquí una plantilla se renderiza contra el mensaje del cliente, así que también puede avanzar un [escenario](../../../guide/stateful-scenarios.md) con `$scenario.set(...)`. Las plantillas son opcionales, y `VELOCITY` y `MUSTACHE` son los motores que admite un stream bidireccional.
 
 Cada mensaje y la respuesta de cada regla pueden tener su propio `delay`; se envían en orden, cada uno tras su retardo. Un `delay` en la propia `grpcBidiResponse` retiene las cabeceras de la respuesta. La llamada se registra, y puede verificarse, como cualquier otra; `times` limita a cuántas llamadas responde la expectativa. Un cliente que se va sin cerrar su lado libera la expectativa.
 
@@ -640,7 +640,7 @@ El protocolo Connect (`application/connect+proto`, usado por connectrpc) tiene u
 
 ## Reenviar llamadas a un servidor real y registrarlas
 
-Una expectativa que reenvía envía una llamada gRPC a un servidor real y devuelve su respuesta; también lo hace un servidor que actúa como [proxy](proxy.md) para las llamadas que ninguna expectativa compara. El servidor vuelve a enmarcar la petición, la envía por HTTP/2 y decodifica la respuesta:
+Una expectativa que reenvía envía una llamada gRPC a un servidor real y devuelve su respuesta; también lo hace un servidor que actúa como [proxy](../../../guide/proxy.md) para las llamadas que ninguna expectativa compara. El servidor vuelve a enmarcar la petición, la envía por HTTP/2 y decodifica la respuesta:
 
 <!-- tabs -->
 
@@ -694,7 +694,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 
 El ejemplo REST no lo ejecuta la comprobación de la página: sustituiría el `GetStock` simulado por un reenvío a un host que no existe.
 
-Con el descriptor cargado, cada intercambio reenviado se registra con su ruta, estado y mensajes como JSON. Recupera el registro como expectativas y cárgalas más tarde para responder sin el servidor real ([Grabar y reproducir](record-and-replay.md)):
+Con el descriptor cargado, cada intercambio reenviado se registra con su ruta, estado y mensajes como JSON. Recupera el registro como expectativas y cárgalas más tarde para responder sin el servidor real ([Grabar y reproducir](../../../guide/record-and-replay.md)):
 
 ```sh nocheck
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON" \

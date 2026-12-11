@@ -27,7 +27,7 @@ flowchart LR
 Ambas extensiones pueden arrancar un servidor por ti, y por defecto arrancan uno que no es este: su comando Docker ejecuta otra imagen y su comando sin Docker descarga un paquete Java. Elige en su lugar una de dos maneras:
 
 - **Deja que la extensión ejecute esta imagen.** Establece su ajuste **Docker image** en `quay.io/oxidestack/mock-server:9.2.1` y usa su comando *Start (Docker)*. Docker debe estar instalado.
-- **Arranca el servidor tú mismo** ([Ejecutar el servidor](running.md)), con la imagen o el binario, y establece el **Port** de la extensión en el puerto en el que escucha, `1080` por defecto. Los demás comandos de la extensión actúan entonces sobre él.
+- **Arranca el servidor tú mismo** ([Ejecutar el servidor](../../../guide/running.md)), con la imagen o el binario, y establece el **Port** de la extensión en el puerto en el que escucha, `1080` por defecto. Los demás comandos de la extensión actúan entonces sobre él.
 
 El comando *Start (binary, no Docker)* de cualquiera de las dos extensiones no sirve aquí: no existe un paquete de este servidor que pueda descargar, y no puede arrancar un binario que hayas compilado o descargado.
 
@@ -62,14 +62,14 @@ Un archivo para el servicio de inventario, listo para cargar:
 
 ## Convierte el tráfico registrado en expectativas
 
-Con el servidor actuando de proxy hacia un servicio real ([Grabar y reproducir](record-and-replay.md)), *Save Recorded Expectations* recupera lo que registró y lo guarda como un archivo `*.mockserver.json`, o como código Java para pegar en una prueba. Estas son las peticiones que envía:
+Con el servidor actuando de proxy hacia un servicio real ([Grabar y reproducir](../../../guide/record-and-replay.md)), *Save Recorded Expectations* recupera lo que registró y lo guarda como un archivo `*.mockserver.json`, o como código Java para pegar en una prueba. Estas son las peticiones que envía:
 
 ```bash
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=json"
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
 ```
 
-*Generate Expectations From OpenAPI Spec* crea expectativas a partir de un archivo de especificación y las carga en un solo paso ([OpenAPI y WSDL](openapi.md)).
+*Generate Expectations From OpenAPI Spec* crea expectativas a partir de un archivo de especificación y las carga en un solo paso ([OpenAPI y WSDL](../../../guide/openapi.md)).
 
 ## Reinicia el servidor entre ejecuciones
 
@@ -100,10 +100,10 @@ Su panel lateral en la Activity Bar agrupa todos los comandos; un elemento de la
 | *Generate Expectations From OpenAPI Spec* | crea y carga expectativas a partir de una especificación |
 | *Send Test Request* | envía la petición descrita en el archivo `*.mockserver-request.json` abierto y muestra la respuesta |
 | *View Request Log* | muestra el registro del servidor en un panel de salida |
-| *Show Drift Report*, *Show Drift as Diagnostics* | la [deriva](drift-detection.md) entre las expectativas y el servicio real, como informe o como marcas en el archivo |
+| *Show Drift Report*, *Show Drift as Diagnostics* | la [deriva](../../../guide/drift-detection.md) entre las expectativas y el servicio real, como informe o como marcas en el archivo |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | las peticiones que llevan un ID de traza, y esa traza en tu backend de trazas |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [reglas WASM](wasm-rules.md) en el servidor |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [reglas WASM](../../../guide/wasm-rules.md) en el servidor |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [puntos de interrupción interactivos](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | un [experimento de caos](chaos-testing.md) en ejecución |
 | *Run OpenAPI Contract Test* | una [prueba de contrato](contract-testing.md) contra una especificación |

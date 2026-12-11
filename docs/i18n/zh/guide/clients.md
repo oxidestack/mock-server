@@ -375,7 +375,7 @@ MockServerClient mockServer = MockServerClient.builder()
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | 创建以 `Expectation` 对象构建的期望，或替换具有相同 `id` 的期望 |
 | `importExpectations(json)`、`importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | 从 JSON（一个或一个数组）加载期望，格式与 `retrieveActiveExpectations` 返回的一致 |
-| `importDocument(json, format)` | `PUT /mockserver/import` | 把 HAR、Postman、Pact、WireMock、Mountebank 或 Mockoon 文档导入为期望；`format` 留空则由服务器自行检测（[导入期望](../../../guide/importing-expectations.md)） |
+| `importDocument(json, format)` | `PUT /mockserver/import` | 把 HAR、Postman、Pact、WireMock、Mountebank 或 Mockoon 文档导入为期望；`format` 留空则由服务器自行检测（[导入期望](importing-expectations.md)） |
 | `retrieveActiveExpectationsById(id)`、`retrieveRecordedRequestsById(id)` 及其他 `...ById` 形式 | `PUT /mockserver/retrieve` | 把检索限定为某一个期望所匹配的内容 |
 | `retrieveMode()`、`setMode(mode)` | `GET` 和 `PUT /mockserver/mode` | 读取和设置运行模式 |
 | `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | 停止并删除一个负载场景（[负载注入](load-injection.md)） |
@@ -450,7 +450,7 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | 启动服务器并注册 bean |
 | `mockserver.port` | `0` | 服务器的端口；`0` 表示取一个空闲端口，bean 上的 `getPort()` 会返回它 |
-| `mockserver.initialization-json` | 无 | 服务器启动时加载的期望文件（[初始化期望](../../../guide/initializing-expectations.md)） |
+| `mockserver.initialization-json` | 无 | 服务器启动时加载的期望文件（[初始化期望](initializing-expectations.md)） |
 | `mockserver.log-level` | 无 | 服务器的日志级别：`WARN`、`INFO`、`DEBUG` 或 `OFF` |
 
 该 bean 可按 `MockServerClient` 或 `ClientAndServer` 注入；你自己的 bean 会替换它。该 starter 通过 `ClientAndServer` 启动服务器，与 JUnit 4 规则、JUnit 5 扩展和 Spring 测试监听器一样：

@@ -395,7 +395,7 @@ MockServerClient mockServer = MockServerClient.builder()
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | создаёт ожидания, построенные как объекты `Expectation`, или заменяет ожидание с тем же `id` |
 | `importExpectations(json)`, `importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | загружает ожидания из JSON, одно или массив, в форме, которую возвращает `retrieveActiveExpectations` |
-| `importDocument(json, format)` | `PUT /mockserver/import` | импортирует документ HAR, Postman, Pact, WireMock, Mountebank или Mockoon как ожидания; пустой `format` позволяет серверу определить его самому ([Импорт ожиданий](../../../guide/importing-expectations.md)) |
+| `importDocument(json, format)` | `PUT /mockserver/import` | импортирует документ HAR, Postman, Pact, WireMock, Mountebank или Mockoon как ожидания; пустой `format` позволяет серверу определить его самому ([Импорт ожиданий](importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` и другие формы `...ById` | `PUT /mockserver/retrieve` | ограничивает получение тем, чему соответствовало одно ожидание |
 | `retrieveMode()`, `setMode(mode)` | `GET` и `PUT /mockserver/mode` | читает и задаёт режим работы |
 | `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | останавливает и удаляет сценарий нагрузки ([Нагрузка](load-injection.md)) |
@@ -478,7 +478,7 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | запускает сервер и регистрирует bean |
 | `mockserver.port` | `0` | порт сервера; `0` берёт свободный, который возвращает `getPort()` у bean |
-| `mockserver.initialization-json` | нет | файл ожиданий, который сервер загружает при запуске ([Инициализация ожиданий](../../../guide/initializing-expectations.md)) |
+| `mockserver.initialization-json` | нет | файл ожиданий, который сервер загружает при запуске ([Инициализация ожиданий](initializing-expectations.md)) |
 | `mockserver.log-level` | нет | уровень журнала сервера: `WARN`, `INFO`, `DEBUG` или `OFF` |
 
 Bean можно внедрять как `MockServerClient` или `ClientAndServer`; ваш собственный bean его заменяет. Стартер запускает

@@ -438,7 +438,7 @@ caos** entre tu código y la dependencia. Aquí cada petición al servicio de in
 El código bajo prueba llama a mock-server y mock-server llama al servicio: apunta el código a él con su URL base, con su
 `HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](../../../guide/transparent-proxy.md).
 [Proxy de caos en Kubernetes](chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
-[Aislar un único servicio](../../../guide/isolating-single-service.md) las configuraciones de proxy en general.
+[Aislar un único servicio](isolating-single-service.md) las configuraciones de proxy en general.
 
 Tres cosas introducen fallos en el tráfico reenviado:
 
@@ -590,7 +590,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": true
 
 ## Romper llamadas gRPC
 
-Para los servicios [gRPC](../../../guide/grpc.md) que simula el servidor, un **perfil de caos de gRPC** por servicio responde a las
+Para los servicios [gRPC](grpc.md) que simula el servidor, un **perfil de caos de gRPC** por servicio responde a las
 llamadas con un estado gRPC, tarde, por encima de una cuota o con tráilers rotos, antes de que la llamada se trate como de
 costumbre. Los reintentos, plazos y cortacircuitos de un cliente gRPC son suyos y reaccionan a estados gRPC, no HTTP. Este
 hace fallar el 30 % de las llamadas al servicio de inventario con `UNAVAILABLE` y retrasa todas 200 ms:
@@ -612,7 +612,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{
   valor: un cliente debería tratar la llamada como fallida, no como exitosa.
 - `customTrailers` añade al fallo tráilers propios, como `x-ratelimit-remaining: 0`.
 
-Esto es independiente de la respuesta del servicio de salud, que fija `PUT /mockserver/grpc/health` ([gRPC](../../../guide/grpc.md)) y
+Esto es independiente de la respuesta del servicio de salud, que fija `PUT /mockserver/grpc/health` ([gRPC](grpc.md)) y
 que decide si pasa una sonda de disponibilidad. La [referencia](#campos-del-perfil-de-caos-de-grpc) enumera todos los
 campos.
 

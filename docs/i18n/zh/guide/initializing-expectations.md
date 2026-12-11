@@ -19,7 +19,7 @@ flowchart TD
 
 ## 从 JSON 文件加载期望
 
-把期望写成 JSON 数组，与发送给 `PUT /mockserver/expectation` 的内容完全一样。下面这个文件 `expectations/inventory.json` 模拟[快速开始](getting-started.md)中的库存服务：
+把期望写成 JSON 数组，与发送给 `PUT /mockserver/expectation` 的内容完全一样。下面这个文件 `expectations/inventory.json` 模拟[快速开始](../../../guide/getting-started.md)中的库存服务：
 
 ```json
 [
@@ -86,7 +86,7 @@ JSON Schema Store 把文件名 `mockserverInitialization.json`、`*mockserver*In
 
 - 校验失败的期望，例如 `statusCode` 为 `2000`，会被跳过，并给出一条指明其位置和路径的 `WARN`；文件的其余部分照常加载。
 - 不存在或不是 JSON 的文件会被跳过，并给出一条 `WARN`。
-- 每个加载成功的文件都会经过[检查（lint）](troubleshooting-matching.md)：一条 `WARN` 列出永远无法匹配的期望，例如路径缺少开头的 `/`，或被更早的期望遮蔽。它们按原样加载。
+- 每个加载成功的文件都会经过[检查（lint）](../../../guide/troubleshooting-matching.md)：一条 `WARN` 列出永远无法匹配的期望，例如路径缺少开头的 `/`，或被更早的期望遮蔽。它们按原样加载。
 - 两个 `id` 相同的期望，无论在同一个文件还是不同文件中，都会保留后一个，并放在前一个的位置上，与 `PUT /mockserver/expectation` 的行为相同。日志和 `mockserver lint` 把它报告为 `DUPLICATE_ID`。
 
 当只加载一半的服务器比没有还糟时，例如在 CI 中，请设置 `failOnInitializationError=true`：任何被跳过的期望或文件都会让服务器停止，并以状态 `1` 退出。
@@ -109,7 +109,7 @@ curl -s http://localhost:1080/orders/1001
 }
 ```
 
-两个设置可以一起使用：先加载 JSON 文件，再加载规范。[OpenAPI](openapi.md) 说明了操作如何变成期望，以及如何选择响应。
+两个设置可以一起使用：先加载 JSON 文件，再加载规范。[OpenAPI](../../../guide/openapi.md) 说明了操作如何变成期望，以及如何选择响应。
 
 ## 文件变化时重新加载
 
@@ -154,11 +154,11 @@ fn classes() -> Vec<(String, CallbackClass)> {
 mock_server_callback_sdk::export_callback_classes!(classes());
 ```
 
-没有用于启动本服务器的 Maven 插件，因此也没有 Maven 初始化器类：请在测试之前启动镜像或二进制文件（[运行服务器](running.md)），配合 JSON 初始化器，或从测试中发送期望。
+没有用于启动本服务器的 Maven 插件，因此也没有 Maven 初始化器类：请在测试之前启动镜像或二进制文件（[运行服务器](../../../guide/running.md)），配合 JSON 初始化器，或从测试中发送期望。
 
 ## 在重启之间保留期望
 
-加载只是一个往返的一半：设置 `persistExpectations=true` 后，每当期望变化，服务器就把它们写入 `persistedExpectationsPath`。把这两个设置指向同一个文件，通过 API 创建的期望就能在重启后保留（[持久化期望](persisting-expectations.md)）。
+加载只是一个往返的一半：设置 `persistExpectations=true` 后，每当期望变化，服务器就把它们写入 `persistedExpectationsPath`。把这两个设置指向同一个文件，通过 API 创建的期望就能在重启后保留（[持久化期望](../../../guide/persisting-expectations.md)）。
 
 当该文件同时也是启动时加载的文件时，其中无法加载的期望会在第一次保存时丢失。因此在那次保存之前，服务器会把该文件复制一次，保存为它旁边的 `<file>.invalid-entries-<timestamp>.bak`，并记录一条指明该副本的 `WARN`。如果副本无法写入，服务器就不会覆盖保存该文件。
 
@@ -206,5 +206,5 @@ mock-server run -p 1080
 | --- | --- |
 | 在文件中编写期望 | [创建期望](creating-expectations.md) |
 | 从 HAR、Postman、Pact 或 WireMock 文件创建期望 | [导入期望](importing-expectations.md) |
-| 保留通过 API 创建的期望 | [持久化期望](persisting-expectations.md) |
-| 找出已加载的期望为何不匹配 | [排查匹配问题](troubleshooting-matching.md) |
+| 保留通过 API 创建的期望 | [持久化期望](../../../guide/persisting-expectations.md) |
+| 找出已加载的期望为何不匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |

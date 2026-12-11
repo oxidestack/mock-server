@@ -27,7 +27,7 @@ flowchart LR
 两个扩展都可以替你启动服务器，但默认启动的并不是本服务器：它们的 Docker 命令运行另一个镜像，不使用 Docker 的命令则下载一个 Java 包。请改用以下两种方式之一：
 
 - **让扩展运行本镜像。** 把它的 **Docker image** 设置为 `quay.io/oxidestack/mock-server:9.2.1`，并使用它的 *Start (Docker)* 命令。必须已安装 Docker。
-- **自己启动服务器**（[运行服务器](running.md)），用镜像或二进制文件均可，然后把扩展的 **Port** 设为它监听的端口，默认是 `1080`。扩展的其他命令随后就作用于它。
+- **自己启动服务器**（[运行服务器](../../../guide/running.md)），用镜像或二进制文件均可，然后把扩展的 **Port** 设为它监听的端口，默认是 `1080`。扩展的其他命令随后就作用于它。
 
 两个扩展的 *Start (binary, no Docker)* 命令在这里没有用处：不存在供它下载的本服务器的包，它也无法启动你自己构建或下载的二进制文件。
 
@@ -62,14 +62,14 @@ flowchart LR
 
 ## 把记录的流量变成期望
 
-当服务器代理一个真实服务时（[记录与重放](record-and-replay.md)），*Save Recorded Expectations* 会取回它记录的内容，保存为 `*.mockserver.json` 文件，或保存为可粘贴到测试中的 Java 代码。它发送的请求如下：
+当服务器代理一个真实服务时（[记录与重放](../../../guide/record-and-replay.md)），*Save Recorded Expectations* 会取回它记录的内容，保存为 `*.mockserver.json` 文件，或保存为可粘贴到测试中的 Java 代码。它发送的请求如下：
 
 ```bash
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=json"
 curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=java"
 ```
 
-*Generate Expectations From OpenAPI Spec* 从规范文件创建期望，并一步完成加载（[OpenAPI 与 WSDL](openapi.md)）。
+*Generate Expectations From OpenAPI Spec* 从规范文件创建期望，并一步完成加载（[OpenAPI 与 WSDL](../../../guide/openapi.md)）。
 
 ## 在两次运行之间重置服务器
 
@@ -100,10 +100,10 @@ code --install-extension mockserver.mockserver
 | *Generate Expectations From OpenAPI Spec* | 从规范创建并加载期望 |
 | *Send Test Request* | 发送已打开的 `*.mockserver-request.json` 文件中描述的请求并显示响应 |
 | *View Request Log* | 在输出面板中显示服务器的日志 |
-| *Show Drift Report*, *Show Drift as Diagnostics* | 期望与真实服务之间的[偏差](drift-detection.md)，以报告形式或在文件上加标记 |
+| *Show Drift Report*, *Show Drift as Diagnostics* | 期望与真实服务之间的[偏差](../../../guide/drift-detection.md)，以报告形式或在文件上加标记 |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | 带有追踪 ID 的请求，以及该追踪在你的追踪后端中的视图 |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | 服务器上的 [WASM 规则](wasm-rules.md) |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | 服务器上的 [WASM 规则](../../../guide/wasm-rules.md) |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [交互式断点](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | 正在运行的[混沌实验](chaos-testing.md) |
 | *Run OpenAPI Contract Test* | 针对规范的[契约测试](contract-testing.md) |

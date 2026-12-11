@@ -32,7 +32,7 @@ flowchart LR
 
 - **Пусть расширение запускает этот образ.** Задайте в его настройке **Docker image** значение
   `quay.io/oxidestack/mock-server:9.2.1` и используйте его команду *Start (Docker)*. Docker должен быть установлен.
-- **Запустите сервер сами** ([Запуск сервера](running.md)), образом или бинарным файлом, и задайте в **Port**
+- **Запустите сервер сами** ([Запуск сервера](../../../guide/running.md)), образом или бинарным файлом, и задайте в **Port**
   расширения порт, который он слушает, по умолчанию `1080`. Остальные команды расширения будут тогда действовать на
   него.
 
@@ -76,7 +76,7 @@ flowchart LR
 
 ## Превратите записанный трафик в ожидания
 
-Когда сервер проксирует настоящий сервис ([Запись и воспроизведение](record-and-replay.md)), *Save Recorded
+Когда сервер проксирует настоящий сервис ([Запись и воспроизведение](../../../guide/record-and-replay.md)), *Save Recorded
 Expectations* забирает записанное и сохраняет его как файл `*.mockserver.json` или как код Java, который можно вставить
 в тест. Вот запросы, которые оно отправляет:
 
@@ -86,7 +86,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=RECORDED_EXPECTAT
 ```
 
 *Generate Expectations From OpenAPI Spec* создаёт ожидания из файла спецификации и загружает их за один шаг
-([OpenAPI и WSDL](openapi.md)).
+([OpenAPI и WSDL](../../../guide/openapi.md)).
 
 ## Сбрасывайте сервер между запусками
 
@@ -119,10 +119,10 @@ code --install-extension mockserver.mockserver
 | *Generate Expectations From OpenAPI Spec* | создаёт и загружает ожидания из спецификации |
 | *Send Test Request* | отправляет запрос, описанный в открытом файле `*.mockserver-request.json`, и показывает ответ |
 | *View Request Log* | показывает журнал сервера в панели вывода |
-| *Show Drift Report*, *Show Drift as Diagnostics* | [расхождение](drift-detection.md) между ожиданиями и настоящим сервисом, отчётом или пометками в файле |
+| *Show Drift Report*, *Show Drift as Diagnostics* | [расхождение](../../../guide/drift-detection.md) между ожиданиями и настоящим сервисом, отчётом или пометками в файле |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | запросы с идентификатором трассировки и эта трассировка в вашем бэкенде трассировки |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [правила WASM](wasm-rules.md) на сервере |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [правила WASM](../../../guide/wasm-rules.md) на сервере |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [интерактивные точки останова](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | идущий [chaos-эксперимент](chaos-testing.md) |
 | *Run OpenAPI Contract Test* | [контрактный тест](contract-testing.md) по спецификации |

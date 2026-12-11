@@ -574,4 +574,4 @@ PHP `->withMetadata([...])`.
 | передавать запросы настоящему сервису | [Перенаправление запросов](../../../guide/forward-actions.md) |
 | выяснить, почему запрос не совпал | [Разбор сопоставления](../../../guide/troubleshooting-matching.md) |
 | проверить, что отправил ваш код | [Проверка](../../../guide/verification.md) |
-| загрузить ожидания из файлов или из спецификации OpenAPI | [Инициализация ожиданий](../../../guide/initializing-expectations.md), [OpenAPI и WSDL](../../../guide/openapi.md) |
+| загрузить ожидания из файлов или из спецификации OpenAPI | [Инициализация ожиданий](initializing-expectations.md), [OpenAPI и WSDL](../../../guide/openapi.md) |

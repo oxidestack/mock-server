@@ -349,8 +349,8 @@ muestra.
 
 | Control | Qué hace | Más |
 | --- | --- | --- |
-| Modo de funcionamiento | una lista desplegable: `SIMULATE` responde solo a partir de expectativas, y una petición que nada cumple recibe `404`; `SPY` responde a partir de expectativas y reenvía toda otra petición a su host real; `CAPTURE` reenvía las peticiones sin coincidencia y graba cada intercambio como una expectativa | [Aislar un solo servicio](../../../guide/isolating-single-service.md) |
-| `HTTP/3 · 2` | con HTTP/3 activado, un chip con las conexiones abiertas; pasa el cursor por encima para ver el puerto UDP | [HTTP/3](../../../guide/http3.md) |
+| Modo de funcionamiento | una lista desplegable: `SIMULATE` responde solo a partir de expectativas, y una petición que nada cumple recibe `404`; `SPY` responde a partir de expectativas y reenvía toda otra petición a su host real; `CAPTURE` reenvía las peticiones sin coincidencia y graba cada intercambio como una expectativa | [Aislar un solo servicio](isolating-single-service.md) |
+| `HTTP/3 · 2` | con HTTP/3 activado, un chip con las conexiones abiertas; pasa el cursor por encima para ver el puerto UDP | [HTTP/3](http3.md) |
 | Seguir o pausar | ajusta todos los paneles en vivo en pantalla a seguir o pausar | |
 | Conexión | el estado de la conexión en vivo; pasa el cursor por encima para ver la dirección | |
 | Borrar (icono de papelera) | borra los logs o las expectativas, o restablece el servidor | |
@@ -404,7 +404,7 @@ muestra**), y puedes quitar uno. **Tipo** elige lo que crea el formulario Avanza
 | Tipo | Simula |
 | --- | --- |
 | **HTTP** | cualquier respuesta HTTP, reenvío u otra acción |
-| **gRPC** | un método gRPC, elegido entre los servicios que conoce el servidor: el matcher es `POST` en la ruta del método, y un cuerpo JSON se convierte en el mensaje de respuesta; **Subir un conjunto de descriptores** añade servicios ([gRPC](../../../guide/grpc.md)) |
+| **gRPC** | un método gRPC, elegido entre los servicios que conoce el servidor: el matcher es `POST` en la ruta del método, y un cuerpo JSON se convierte en el mensaje de respuesta; **Subir un conjunto de descriptores** añade servicios ([gRPC](grpc.md)) |
 | **DNS** | una respuesta DNS: el nombre, el tipo y la clase de registro, el código de respuesta, y los registros de respuesta, autoridad y adicionales, uno por línea ([DNS](dns.md)) |
 | **Conversación LLM** | una conversación guionizada de varios turnos con un proveedor de LLM ([Simulación de respuestas LLM](../../../guide/llm-response-mocking.md)) |
 | **Herramientas MCP** | lista los mocks que responden con una respuesta como herramientas ofrecidas a clientes MCP, para elegir y editar ([Herramientas MCP](../../../guide/mcp-tools.md)) |
@@ -477,7 +477,7 @@ ya hay. Da el documento como **Pegar**, **URL** o **Archivo**, y elige el **Form
 
 Las opciones incluyen **Unir duplicados**, **Convertir los ids de las rutas en patrones** y **Ocultar secretos (tokens,
 contraseñas)** donde el formato las tiene. El resultado dice cuántas expectativas se crearon, lista lo que el importador
-dejó fuera y muestra **N avisos de revisión** cuando corresponde. [Importar expectativas](../../../guide/importing-expectations.md)
+dejó fuera y muestra **N avisos de revisión** cuando corresponde. [Importar expectativas](importing-expectations.md)
 cubre cada formato.
 
 ### Escenarios
@@ -498,7 +498,7 @@ Lista los servicios gRPC que describen los descriptores cargados: cada método c
 salida y su clase (unario, streaming del servidor, streaming del cliente, streaming bidireccional), y el estado de
 salud del servicio. **Subir un conjunto de descriptores** añade servicios; también lo hace la pestaña **Descriptores
 gRPC** de la [Biblioteca](#biblioteca), `PUT /mockserver/grpc/descriptors`, o un directorio fijado al arrancar
-([gRPC](../../../guide/grpc.md)). La vista se actualiza cada cinco segundos.
+([gRPC](grpc.md)). La vista se actualiza cada cinco segundos.
 
 ### Asíncrono
 
@@ -792,7 +792,7 @@ p95 supera el umbral se marca como lento, uno con llamadas fallidas se marca com
 ### Puntos de interrupción
 
 Pausa peticiones, respuestas y tramas de flujo mientras pasan por el servidor, para examinarlas y decidir qué ocurre a
-continuación ([Puntos de interrupción interactivos](../../../guide/interactive-breakpoints.md)). Tres pestañas:
+continuación ([Puntos de interrupción interactivos](interactive-breakpoints.md)). Tres pestañas:
 
 - **Condiciones (N)**: qué pausar (**Método**, **Ruta (expresión regular)**, **Cabeceras**, **Parámetros de consulta**,
   **Cookies**, un rango de estado de **Estado mínimo** a **Estado máximo** que se comprueba cuando la respuesta está

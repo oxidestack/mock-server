@@ -17,7 +17,7 @@ flowchart TD
     R --> E[201 Created, con las expectativas almacenadas]
 ```
 
-Los ejemplos importan desde cada formato el servicio de inventario de [Primeros pasos](getting-started.md). Cada uno escribe el archivo que importa, así que puedes pegarlo tal cual.
+Los ejemplos importan desde cada formato el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md). Cada uno escribe el archivo que importa, así que puedes pegarlo tal cual.
 
 ## Importar tráfico grabado como HAR
 
@@ -125,7 +125,7 @@ Qué conserva una importación HAR:
 
 ### Fusionar peticiones repetidas
 
-El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](record-and-replay.md).
+El tráfico grabado suele llamar muchas veces a un mismo endpoint. Con `consolidate=true`, las peticiones de la misma forma se convierten en una expectativa: `parameterize=true` convierte los segmentos que varían, como `/inventory/1`, `/inventory/2`, en un parámetro de ruta (`/inventory/{id}`), y las respuestas distintas a una misma petición se convierten en una secuencia ([Escenarios con estado](../../../guide/stateful-scenarios.md)). Esta es la consolidación que usa [Grabar y reproducir](../../../guide/record-and-replay.md).
 
 ```bash status=201
 curl -i -X PUT "http://localhost:1080/mockserver/import?format=har&consolidate=true&parameterize=true" --data-binary @inventory.har
@@ -198,7 +198,7 @@ curl -i -X PUT http://localhost:1080/mockserver/scenario/pact-provider-state -d 
 curl -i "http://localhost:1080/inventory/42?warehouse=south"
 ```
 
-- **Estados del proveedor.** Una interacción con un estado del proveedor solo responde mientras el escenario `pact-provider-state` esté en ese estado, de modo que una prueba establece el estado como lo haría el manejador de estados de un proveedor. En el ejemplo anterior, la petición recibe `404` hasta que se establece el estado, y después la respuesta de agotado ([Escenarios con estado](stateful-scenarios.md)).
+- **Estados del proveedor.** Una interacción con un estado del proveedor solo responde mientras el escenario `pact-provider-state` esté en ese estado, de modo que una prueba establece el estado como lo haría el manejador de estados de un proveedor. En el ejemplo anterior, la petición recibe `404` hasta que se establece el estado, y después la respuesta de agotado ([Escenarios con estado](../../../guide/stateful-scenarios.md)).
 - Las **reglas de comparación** bajo `matchingRules.request` de la interacción (`path`, `query`, `header`) amplían un valor:
 
 | Regla | El valor coincide |
@@ -208,7 +208,7 @@ curl -i "http://localhost:1080/inventory/42?warehouse=south"
 | `type`, `number`, `integer`, `decimal`, `boolean` | cualquier valor que no esté vacío |
 | cualquier otra, o ninguna | con el ejemplo del contrato, exactamente |
 
-`PUT /mockserver/pact/import` solo acepta Pact; `PUT /mockserver/import?format=pact` hace lo mismo. La llamada de los clientes es `pactImport(json)` en Java y JavaScript, `pact_import(json)` en Python. Lo inverso, un contrato hecho a partir de expectativas, está en [Pact](pact.md).
+`PUT /mockserver/pact/import` solo acepta Pact; `PUT /mockserver/import?format=pact` hace lo mismo. La llamada de los clientes es `pactImport(json)` en Java y JavaScript, `pact_import(json)` en Python. Lo inverso, un contrato hecho a partir de expectativas, está en [Pact](../../../guide/pact.md).
 
 ## Migrar una suite desde WireMock, Mountebank o Mockoon
 
@@ -260,16 +260,16 @@ La importación admite un stub, una exportación `{"mappings": [...]}` (`GET /__
 | `fixedDelayMilliseconds`, `delayDistribution` (`fixed`, `uniform`, `lognormal`) | un retardo, o una distribución de retardo; una lognormal conserva su mediana y su percentil 99 |
 | `chunkedDribbleDelay` | una respuesta fragmentada con una pausa entre fragmentos |
 | `transformers: ["response-template"]` | una plantilla Mustache, cuando solo usa referencias simples (abajo) |
-| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | la conexión cerrada sin respuesta; los mismos bytes y luego cerrada (solo cerrada, sobre HTTP/2); un reinicio TCP ([Crear expectativas](error-actions.md)) |
+| `fault`: `EMPTY_RESPONSE`; `MALFORMED_RESPONSE_CHUNK`, `RANDOM_DATA_THEN_CLOSE`; `CONNECTION_RESET_BY_PEER` | la conexión cerrada sin respuesta; los mismos bytes y luego cerrada (solo cerrada, sobre HTTP/2); un reinicio TCP ([Crear expectativas](../../../guide/error-actions.md)) |
 | `proxyBaseUrl` | un reenvío a ese host |
 | `postServeActions`, webhooks de `serveEventListeners` | [acciones posteriores](before-and-after-actions.md), con su retardo |
-| `scenarioName`, `requiredScenarioState`, `newScenarioState` | un [escenario](stateful-scenarios.md), que empieza en `Started` |
+| `scenarioName`, `requiredScenarioState`, `newScenarioState` | un [escenario](../../../guide/stateful-scenarios.md), que empieza en `Started` |
 | `priority` | `priority`, invertida: el `1` de WireMock es el más alto |
 
 - **Plantillas.** Un stub con `response-template` se convierte en una plantilla Mustache cuando cada `{{...}}` de su cuerpo y sus cabeceras es uno de `request.method`, `request.path`, `request.body`, `request.query.<name>`, `request.headers.<name>` (con `.[n]` para un valor posterior), `request.cookies.<name>`, `request.path.<name>` para un stub con `urlPathTemplate`, o `request.pathSegments.[n]` para una ruta exacta. Los helpers como `{{now}}`, `{{jsonPath ...}}` o `{{#if}}`, y las llaves triples, no se convierten: el cuerpo se sirve tal como está escrito, con una advertencia que enumera lo que hay que reescribir. Un valor de petición que termina en una barra invertida rompe la respuesta renderizada, y la importación lo advierte para cada plantilla que renderiza valores de la petición. Sin el transformador, `{{...}}` se sirve tal como está escrito, como lo sirve WireMock.
 - **Webhooks.** `{{originalRequest.method}}`, `{{originalRequest.headers.<name>}}`, `{{originalRequest.query.<name>}}` y `{{jsonPath originalRequest.body '$.a.b'}}` se convierten; cualquier otra referencia se envía tal como está escrita, con una advertencia.
 - **Archivos de cuerpo.** Pasa el directorio `__files` de WireMock, tal como está en la máquina que ejecuta el servidor: `PUT /mockserver/import?format=wiremock&filesDirectory=/wiremock/__files`. Un archivo ausente, o un nombre o enlace que lleva fuera del directorio, da una advertencia; sin `filesDirectory`, cada `bodyFileName` da una y el stub no tiene cuerpo. La importación puede servir cualquier archivo que el servidor pueda leer en ese directorio, así que protege el plano de control ([Autenticación del plano de control](control-plane-auth.md)) donde lleguen llamantes no confiables. Para responder a las peticiones `GET` y `HEAD` no comparadas desde `__files` como lo hace WireMock, arranca el servidor con `staticFilesDirectory` apuntando a él ([Configuración](configuration.md)).
-- **Advertido, no convertido:** los comparadores de cookie y `basicAuthCredentials`, `multipartPatterns`, el comparador de resultado de un objeto `matchesJsonPath`, los marcadores de `equalToXml`, el tope `maxValue` de la lognormal, los transformadores personalizados y `transformerParameters`, los listeners de eventos de servicio distintos de los webhooks, el `metadata` del stub y `persistent` (usa `persistExpectations`). Un transformador personalizado o un filtro de peticiones puede convertirse en una [extensión](extensions.md), que se aplica a todas las peticiones y no a stubs elegidos.
+- **Advertido, no convertido:** los comparadores de cookie y `basicAuthCredentials`, `multipartPatterns`, el comparador de resultado de un objeto `matchesJsonPath`, los marcadores de `equalToXml`, el tope `maxValue` de la lognormal, los transformadores personalizados y `transformerParameters`, los listeners de eventos de servicio distintos de los webhooks, el `metadata` del stub y `persistent` (usa `persistExpectations`). Un transformador personalizado o un filtro de peticiones puede convertirse en una [extensión](../../../guide/extensions.md), que se aplica a todas las peticiones y no a stubs elegidos.
 
 ### Mountebank
 
@@ -362,6 +362,6 @@ El enmascarado se aplica a todos los formatos, incluidas las grabaciones.
 | Para | Lee |
 | --- | --- |
 | cargar las expectativas importadas en cada arranque | [Inicializar expectativas](initializing-expectations.md), con la respuesta de `PUT /mockserver/retrieve?type=ACTIVE_EXPECTATIONS` guardada en un archivo |
-| grabar en su lugar el tráfico de un servicio real a través del servidor | [Grabar y reproducir](record-and-replay.md) |
-| crear expectativas a partir de una especificación OpenAPI | [OpenAPI](openapi.md) |
+| grabar en su lugar el tráfico de un servicio real a través del servidor | [Grabar y reproducir](../../../guide/record-and-replay.md) |
+| crear expectativas a partir de una especificación OpenAPI | [OpenAPI](../../../guide/openapi.md) |
 | migrar una suite de pruebas, no solo sus stubs | [Migrar desde MockServer](migrating.md) |

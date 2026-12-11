@@ -352,7 +352,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/clear?type=expectations&unmatch
 - 每条已记录的请求、响应和日志条目；
 - [CRUD 资源](crud-data-store.md)和[文件存储](../../../guide/file-storage.md)；
 - 控制面为其他协议和工具所做的设置：被模拟的身份提供方（[OIDC](../../../guide/oidc-provider.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md)）、[WebAssembly 规则](../../../guide/wasm-rules.md)、
-  [混沌](chaos-testing.md)实验和[负载注入](load-injection.md)运行、[断点](../../../guide/interactive-breakpoints.md)、[漂移](../../../guide/drift-detection.md)报告、限流计数器和指标。
+  [混沌](chaos-testing.md)实验和[负载注入](load-injection.md)运行、[断点](interactive-breakpoints.md)、[漂移](../../../guide/drift-detection.md)报告、限流计数器和指标。
 
 它保留配置和[时钟](clock-control.md)：被冻结的时钟仍然保持冻结。启用[期望持久化](../../../guide/persisting-expectations.md)时，文件会被改写为不含这些内容。
 

@@ -433,4 +433,4 @@ mock-server 能破坏 HTTP 请求和响应，也能通过 [TCP 层混沌](chaos-
 | 通过 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
 | 不改动应用而把流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md) |
 | 通过同一个代理测量每个请求的耗时 | [网络延迟](network-latency.md) |
-| 把 mock-server 放在某个服务前面来调试它 | [隔离单个服务](../../../guide/isolating-single-service.md) |
+| 把 mock-server 放在某个服务前面来调试它 | [隔离单个服务](isolating-single-service.md) |

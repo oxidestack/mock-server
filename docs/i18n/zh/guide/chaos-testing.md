@@ -391,7 +391,7 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 ```
 
 被测代码调用 mock-server，mock-server 调用服务：用基础 URL、`HTTP_PROXY` 或 `proxyRemoteHost` 把代码指向它，或者用[透明代理](../../../guide/transparent-proxy.md)重定向其流量。
-[Kubernetes 中的混沌代理](chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](../../../guide/isolating-single-service.md)则介绍代理的总体设置。
+[Kubernetes 中的混沌代理](chaos-kubernetes.md)展示了在集群中的部署方式，[隔离单个服务](isolating-single-service.md)则介绍代理的总体设置。
 
 有三种方式把故障放入被转发的流量：
 
@@ -524,7 +524,7 @@ curl -s -X PUT http://localhost:1080/mockserver/serviceChaos -d '{ "clear": true
 
 ## 破坏 gRPC 调用
 
-对于服务器所模拟的 [gRPC](../../../guide/grpc.md) 服务，按服务设置的 **gRPC 混沌配置**会在调用照常处理之前，用 gRPC 状态、延迟、超出配额或损坏的 trailer 来回应调用。gRPC 客户端的重试、截止时间和熔断器是它自己的，
+对于服务器所模拟的 [gRPC](grpc.md) 服务，按服务设置的 **gRPC 混沌配置**会在调用照常处理之前，用 gRPC 状态、延迟、超出配额或损坏的 trailer 来回应调用。gRPC 客户端的重试、截止时间和熔断器是它自己的，
 对 gRPC 状态而不是 HTTP 状态作出反应。下面的配置让对库存服务的 30% 调用以 `UNAVAILABLE` 失败，并把所有调用延迟 200 毫秒：
 
 ```bash
@@ -540,7 +540,7 @@ curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{
 - `omitGrpcStatus: true` 完全不发送 `grpc-status` trailer，`corruptGrpcStatus: true` 则把 `malformed` 作为它的值发送：客户端应当把这次调用视为失败而不是成功。
 - `customTrailers` 为故障添加你自己的 trailer，例如 `x-ratelimit-remaining: 0`。
 
-这与健康服务的应答是分开的，后者由 `PUT /mockserver/grpc/health` 设置（[gRPC](../../../guide/grpc.md)），并决定就绪探针是否通过。[参考](#grpc-混沌配置字段)列出了每个字段。
+这与健康服务的应答是分开的，后者由 `PUT /mockserver/grpc/health` 设置（[gRPC](grpc.md)），并决定就绪探针是否通过。[参考](#grpc-混沌配置字段)列出了每个字段。
 
 ```bash
 curl -s -X PUT http://localhost:1080/mockserver/grpcChaos -d '{ "clear": true }'

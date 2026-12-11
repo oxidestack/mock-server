@@ -79,7 +79,7 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 ## 那 WireMock 呢？
 
 WireMock 有自己的 API 和自己的桩（stub）格式，因此彼此都不能直接替换对方，本项目也没有对它做过基准测试。从 WireMock 迁移到本 API
-的测试套件可以带上自己的桩：`PUT /mockserver/import` 会把 WireMock 映射转换为期望（[导入期望](../../../guide/importing-expectations.md)）。
+的测试套件可以带上自己的桩：`PUT /mockserver/import` 会把 WireMock 映射转换为期望（[导入期望](importing-expectations.md)）。
 
 ## 自己测一测
 

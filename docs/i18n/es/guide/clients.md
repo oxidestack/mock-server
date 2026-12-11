@@ -396,7 +396,7 @@ envuelve estos endpoints:
 | --- | --- | --- |
 | `upsert(expectations...)` | `PUT /mockserver/expectation` | crea expectativas construidas como objetos `Expectation`, o reemplaza la que tenga el mismo `id` |
 | `importExpectations(json)`, `importExpectationsFromFile(path)` | `PUT /mockserver/expectation` | carga expectativas desde JSON, una o un array, con la forma que devuelve `retrieveActiveExpectations` |
-| `importDocument(json, format)` | `PUT /mockserver/import` | importa como expectativas un documento HAR, Postman, Pact, WireMock, Mountebank o Mockoon; un `format` vacío deja que el servidor lo detecte ([Importar expectativas](../../../guide/importing-expectations.md)) |
+| `importDocument(json, format)` | `PUT /mockserver/import` | importa como expectativas un documento HAR, Postman, Pact, WireMock, Mountebank o Mockoon; un `format` vacío deja que el servidor lo detecte ([Importar expectativas](importing-expectations.md)) |
 | `retrieveActiveExpectationsById(id)`, `retrieveRecordedRequestsById(id)` y las demás formas `...ById` | `PUT /mockserver/retrieve` | limita una recuperación a lo que coincidió con una expectativa |
 | `retrieveMode()`, `setMode(mode)` | `GET` y `PUT /mockserver/mode` | lee y establece el modo de funcionamiento |
 | `deleteLoadScenario(name)` | `DELETE /mockserver/loadScenario/{name}` | detiene y elimina un escenario de carga ([Inyección de carga](load-injection.md)) |
@@ -480,7 +480,7 @@ mockserver.port=1080
 | --- | --- | --- |
 | `mockserver.enabled` | `false` | inicia el servidor y registra el bean |
 | `mockserver.port` | `0` | el puerto del servidor; `0` toma uno libre, que devuelve `getPort()` en el bean |
-| `mockserver.initialization-json` | ninguno | un archivo de expectativas que el servidor carga al arrancar ([Inicializar expectativas](../../../guide/initializing-expectations.md)) |
+| `mockserver.initialization-json` | ninguno | un archivo de expectativas que el servidor carga al arrancar ([Inicializar expectativas](initializing-expectations.md)) |
 | `mockserver.log-level` | ninguno | el nivel de log del servidor: `WARN`, `INFO`, `DEBUG` u `OFF` |
 
 El bean se puede inyectar como `MockServerClient` o `ClientAndServer`; un bean tuyo lo reemplaza. El starter inicia el

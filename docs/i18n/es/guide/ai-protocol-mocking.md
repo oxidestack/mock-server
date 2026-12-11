@@ -794,4 +794,4 @@ operaciones con las que coinciden.
 | responder como un proveedor de LLM, con flujos y llamadas a herramientas incluidos | [Simulación de respuestas de LLM](../../../guide/llm-response-mocking.md) |
 | dejar que un asistente cree y compruebe estos mocks por usted | [Herramientas MCP](../../../guide/mcp-tools.md) |
 | registrar un servidor MCP o un agente reales y reproducirlo | [Inspección del tráfico de agentes](ai-traffic-inspection.md) |
-| simular flujos gRPC o API orientadas a eventos | [gRPC](../../../guide/grpc.md), [AsyncAPI](asyncapi.md) |
+| simular flujos gRPC o API orientadas a eventos | [gRPC](grpc.md), [AsyncAPI](asyncapi.md) |

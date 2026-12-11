@@ -576,4 +576,4 @@ Los métodos de cliente que los fijan:
 | pasar peticiones a un servicio real | [Reenvío de peticiones](../../../guide/forward-actions.md) |
 | averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md) |
 | comprobar qué envió tu código | [Verificación](../../../guide/verification.md) |
-| cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](../../../guide/initializing-expectations.md), [OpenAPI y WSDL](../../../guide/openapi.md) |
+| cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](initializing-expectations.md), [OpenAPI y WSDL](../../../guide/openapi.md) |

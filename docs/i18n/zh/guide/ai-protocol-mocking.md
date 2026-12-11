@@ -741,4 +741,4 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 以 LLM 提供商的身份作答，包括流和工具调用 | [LLM 响应模拟](../../../guide/llm-response-mocking.md) |
 | 让助手替你创建并检查这些模拟 | [MCP 工具](../../../guide/mcp-tools.md) |
 | 记录真实的 MCP 服务器或智能体并回放 | [检查智能体流量](ai-traffic-inspection.md) |
-| 模拟 gRPC 流或事件驱动的 API | [gRPC](../../../guide/grpc.md)、[AsyncAPI](asyncapi.md) |
+| 模拟 gRPC 流或事件驱动的 API | [gRPC](grpc.md)、[AsyncAPI](asyncapi.md) |

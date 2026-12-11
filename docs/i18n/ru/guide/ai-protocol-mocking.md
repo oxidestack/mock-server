@@ -787,4 +787,4 @@ curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
 | отвечать как провайдер LLM, включая потоки и вызовы инструментов | [Имитация ответов LLM](../../../guide/llm-response-mocking.md) |
 | поручить ассистенту создавать и проверять эти моки | [Инструменты MCP](../../../guide/mcp-tools.md) |
 | записать настоящий MCP-сервер или агента и воспроизвести его | [Инспекция трафика агента](ai-traffic-inspection.md) |
-| имитировать потоки gRPC или событийные API | [gRPC](../../../guide/grpc.md), [AsyncAPI](asyncapi.md) |
+| имитировать потоки gRPC или событийные API | [gRPC](grpc.md), [AsyncAPI](asyncapi.md) |

@@ -19,7 +19,7 @@ flowchart TD
 
 ## Cargar expectativas desde un archivo JSON
 
-Escribe las expectativas en un array JSON, exactamente como las enviarías a `PUT /mockserver/expectation`. Este archivo, `expectations/inventory.json`, simula el servicio de inventario de [Primeros pasos](getting-started.md):
+Escribe las expectativas en un array JSON, exactamente como las enviarías a `PUT /mockserver/expectation`. Este archivo, `expectations/inventory.json`, simula el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md):
 
 ```json
 [
@@ -86,7 +86,7 @@ El servidor carga lo que puede y te cuenta el resto en su registro:
 
 - Una expectativa que no supera la validación, como un `statusCode` de `2000`, se omite con un `WARN` que nombra su posición y ruta; el resto del archivo se carga.
 - Un archivo que no existe, o que no es JSON, se omite con un `WARN`.
-- Cada archivo que se carga se [analiza con el linter](troubleshooting-matching.md): un `WARN` enumera las expectativas que nunca podrán coincidir, como una ruta sin su `/` inicial o una tapada por una expectativa anterior. Se cargan sin cambios.
+- Cada archivo que se carga se [analiza con el linter](../../../guide/troubleshooting-matching.md): un `WARN` enumera las expectativas que nunca podrán coincidir, como una ruta sin su `/` inicial o una tapada por una expectativa anterior. Se cargan sin cambios.
 - Dos expectativas con el mismo `id`, en un archivo o en varios, dejan la última en el lugar de la primera, como hace `PUT /mockserver/expectation`. El registro y `mockserver lint` lo notifican como `DUPLICATE_ID`.
 
 Cuando un servidor cargado a medias es peor que ninguno, como en CI, establece `failOnInitializationError=true`: cualquier expectativa o archivo omitido detiene el servidor, que termina con estado `1`.
@@ -109,7 +109,7 @@ curl -s http://localhost:1080/orders/1001
 }
 ```
 
-Ambos ajustes pueden usarse a la vez: primero se cargan los archivos JSON y luego las especificaciones. [OpenAPI](openapi.md) explica cómo las operaciones se convierten en expectativas y cómo elegir la respuesta.
+Ambos ajustes pueden usarse a la vez: primero se cargan los archivos JSON y luego las especificaciones. [OpenAPI](../../../guide/openapi.md) explica cómo las operaciones se convierten en expectativas y cómo elegir la respuesta.
 
 ## Recargar los archivos cuando cambian
 
@@ -154,11 +154,11 @@ fn classes() -> Vec<(String, CallbackClass)> {
 mock_server_callback_sdk::export_callback_classes!(classes());
 ```
 
-No hay un plugin de Maven para arrancar este servidor y, por tanto, tampoco una clase inicializadora de Maven: arranca la imagen o el binario antes de las pruebas ([Ejecutar el servidor](running.md)), con un inicializador JSON, o envía las expectativas desde las pruebas.
+No hay un plugin de Maven para arrancar este servidor y, por tanto, tampoco una clase inicializadora de Maven: arranca la imagen o el binario antes de las pruebas ([Ejecutar el servidor](../../../guide/running.md)), con un inicializador JSON, o envía las expectativas desde las pruebas.
 
 ## Conservar las expectativas entre reinicios
 
-Cargar es la mitad de un viaje de ida y vuelta: con `persistExpectations=true`, el servidor escribe sus expectativas en `persistedExpectationsPath` cada vez que cambian. Apunta ambos ajustes al mismo archivo y las expectativas creadas mediante la API sobreviven a un reinicio ([Persistir expectativas](persisting-expectations.md)).
+Cargar es la mitad de un viaje de ida y vuelta: con `persistExpectations=true`, el servidor escribe sus expectativas en `persistedExpectationsPath` cada vez que cambian. Apunta ambos ajustes al mismo archivo y las expectativas creadas mediante la API sobreviven a un reinicio ([Persistir expectativas](../../../guide/persisting-expectations.md)).
 
 Cuando ese archivo es también el que se carga al arrancar, una expectativa suya que no se pudo cargar se perdería en el primer guardado. Por eso, antes de ese guardado el servidor copia el archivo, una sola vez, a `<file>.invalid-entries-<timestamp>.bak` a su lado, y registra un `WARN` que nombra la copia. Si no se puede escribir la copia, el servidor no guarda sobre el archivo.
 
@@ -206,5 +206,5 @@ Cada una se establece como propiedad del sistema (`-Dmockserver.initializationJs
 | --- | --- |
 | escribir las expectativas en los archivos | [Crear expectativas](creating-expectations.md) |
 | crear expectativas a partir de archivos HAR, Postman, Pact o WireMock | [Importar expectativas](importing-expectations.md) |
-| conservar las expectativas hechas mediante la API | [Persistir expectativas](persisting-expectations.md) |
-| averiguar por qué una expectativa cargada no coincide | [Solucionar problemas de comparación](troubleshooting-matching.md) |
+| conservar las expectativas hechas mediante la API | [Persistir expectativas](../../../guide/persisting-expectations.md) |
+| averiguar por qué una expectativa cargada no coincide | [Solucionar problemas de comparación](../../../guide/troubleshooting-matching.md) |

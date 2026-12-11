@@ -466,4 +466,4 @@ con `PUT /mockserver/serviceChaos` ([Orquestadores de caos](chaos-orchestrators.
 | ejecutar un experimento desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
 | redirigir el tráfico a mock-server sin cambiar la aplicación | [Proxy transparente](../../../guide/transparent-proxy.md) |
 | medir los tiempos de cada petición a través del mismo proxy | [Latencia de red](network-latency.md) |
-| poner mock-server delante de un servicio para depurarlo | [Aislar un solo servicio](../../../guide/isolating-single-service.md) |
+| poner mock-server delante de un servicio para depurarlo | [Aislar un solo servicio](isolating-single-service.md) |

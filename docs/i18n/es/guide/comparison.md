@@ -94,7 +94,7 @@ honesta de lo que aún difiere.
 
 WireMock tiene su propia API y su propio formato de stubs, así que ninguno sustituye al otro directamente, y este proyecto no
 lo ha medido. Un conjunto de pruebas que pase de WireMock a esta API puede llevarse sus stubs: `PUT /mockserver/import`
-convierte los mappings de WireMock en expectativas ([Importar expectativas](../../../guide/importing-expectations.md)).
+convierte los mappings de WireMock en expectativas ([Importar expectativas](importing-expectations.md)).
 
 ## Mídelo tú mismo
 
