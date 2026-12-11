@@ -104,9 +104,9 @@ curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
 | Брокеры AsyncAPI | `/mockserver/asyncapi` | [AsyncAPI](asyncapi.md) |
 | Хаос | `/mockserver/serviceChaos`, `/mockserver/tcpChaos`, `/mockserver/grpcChaos` | [Хаос-тестирование](chaos-testing.md) |
 | Хранилища CRUD | `/mockserver/crud` | [Хранилище CRUD](crud-data-store.md) |
-| Файловое хранилище | `/mockserver/files/*` | [Файловое хранилище](file-storage.md) |
+| Файловое хранилище | `/mockserver/files/*` | [Файловое хранилище](../../../guide/file-storage.md) |
 | Часы | `/mockserver/clock` | [Управление часами](clock-control.md) |
-| Дрейф | `/mockserver/drift` | [Обнаружение дрейфа](drift-detection.md) |
+| Дрейф | `/mockserver/drift` | [Обнаружение дрейфа](../../../guide/drift-detection.md) |
 | Сценарии | `/mockserver/scenario` | [Сценарии с состоянием](stateful-scenarios.md) |
 | MCP | `/mockserver/mcp` | [Настройка MCP](mcp-setup.md) |
 

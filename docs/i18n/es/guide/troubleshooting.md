@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/troubleshooting.md: a46feeb320bd -->
 
 Algo va mal y todavía no sabe qué página lo explica. Encuentre el síntoma, dé el primer paso que indica y siga el
-enlace para la solución. Los ejemplos usan el servicio de inventario de [Primeros pasos](getting-started.md): una
+enlace para la solución. Los ejemplos usan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): una
 expectativa para `GET /inventory/42` en un servidor en `localhost:1080`.
 
 ## Encuentre el síntoma

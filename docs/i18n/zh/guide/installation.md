@@ -380,4 +380,4 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 会返回版本和服务器监听的端口。在容器中，当该请求返回 `200` 时，`docker exec <name> /mock-server
 healthcheck` 以 `0` 退出。
 
-下一步：[快速开始](getting-started.md)、[配置](configuration.md)、[运维](operations.md)、[故障排查](troubleshooting.md)。
+下一步：[快速开始](../../../guide/getting-started.md)、[配置](configuration.md)、[运维](operations.md)、[故障排查](troubleshooting.md)。

@@ -409,5 +409,5 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 отвечает версией и портами, которые слушает сервер. В контейнере `docker exec <name> /mock-server
 healthcheck` завершается с кодом `0`, когда этот запрос получает `200`.
 
-Далее: [Начало работы](getting-started.md), [Конфигурация](configuration.md), [Эксплуатация](operations.md),
+Далее: [Начало работы](../../../guide/getting-started.md), [Конфигурация](configuration.md), [Эксплуатация](operations.md),
 [Устранение неполадок](troubleshooting.md).

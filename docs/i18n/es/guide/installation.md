@@ -410,5 +410,5 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 responde con la versión y los puertos en que escucha el servidor. En un contenedor, `docker exec <name> /mock-server
 healthcheck` termina con `0` cuando esa petición responde `200`.
 
-A continuación: [Primeros pasos](getting-started.md), [Configuración](configuration.md),
+A continuación: [Primeros pasos](../../../guide/getting-started.md), [Configuración](configuration.md),
 [Operaciones](operations.md), [Solución de problemas](troubleshooting.md).
