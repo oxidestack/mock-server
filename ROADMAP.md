@@ -40,14 +40,22 @@ and Spring integrations, as a drop-in for `mockserver-netty`.
   `quay.io/oxidestack/mock-server` for both architectures, mirrored to ghcr.io under the same digests and signed the
   same way, and a GitHub release with its notes, SBOMs, signatures and provenance.
 
-## Now: the release 9.2.0
+### The first stable releases — December 2026
 
-- The stable release `v9.2.0`, and the versioned documentation site that starts with it.
-- The project's own Helm chart, released with the image as a signed OCI chart and listed on Artifact Hub.
-- The documentation as complete as MockServer's own, and a compatibility matrix of the clients and versions measured
-  against the server.
+- `v9.2.0` on 2026-12-04, the first stable release: a drop-in for the MockServer 9.2.0 image, with the versioned
+  documentation site that starts with it, an upgrade guide and `mock-server migrate` for moving a deployment across.
+- `v9.2.1` on 2026-12-10, a patch release for large inputs (big OpenAPI specs, long request logs, many expectations,
+  multi-megabyte bodies), with the project's own dashboard: every function of MockServer's, in four languages.
+- The project's own Helm chart, published with each release as a signed OCI chart and listed on Artifact Hub.
+- A client compatibility matrix of the clients and versions measured against the server, and a comparison with
+  MockServer that says where its own image is still the better choice.
+
+## Now
+
 - The remaining differences from MockServer closed, each listed in [`docs/divergences.md`](docs/divergences.md)
   until it is.
+- A new full run on the Benchmarks page: it shows the run of 2026-11-29, before 9.2.1's performance work, and has no
+  figures for arm64 or start-up time.
 - An OpenSSF Best Practices badge at the passing level.
 
 ## Next
