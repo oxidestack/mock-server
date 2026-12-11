@@ -39,7 +39,7 @@ Reported per measured step:
 | responsive | whether `PUT /mockserver/status` answers 200 within 2 s after the last step; `dead (OOM)` when the container was killed |
 
 On GitHub Actions, `.github/workflows/scale.yml` runs the cases on arm64 runners (a manual run: `gh workflow run
-scale.yml -f cases='expectations- log-' -f ref=main`): it builds the image from the ref once, then runs each
+scale.yml --ref main -f cases='expectations- log-'`): it builds the image from the ref once, then runs each
 space-separated group of cases on its own runner, the table as the job's summary, the table and `results.json` as
 its artifact.
 
@@ -125,8 +125,8 @@ takes `env`, `mounts` (files in a fresh writable directory per server) and `star
 ## The gate
 
 `--gate` turns a run into a check: it runs the cases `gate.json` lists (or those named) and exits 1 when a case
-fails. `.github/workflows/scale.yml` runs it every night and on demand (`gh workflow run scale.yml -f gate=true -f
-ref=<sha>`), the cases dealt into the policy's groups, one runner each, against the oracle image `oracle.env` pins.
+fails. `.github/workflows/scale.yml` runs it every night and on demand (`gh workflow run scale.yml --ref <branch-or-tag> -f
+gate=true`), the cases dealt into the policy's groups, one runner each, against the oracle image `oracle.env` pins.
 `--gate-groups` prints the groups.
 
 A row fails when, against the oracle's, in the same container limits:

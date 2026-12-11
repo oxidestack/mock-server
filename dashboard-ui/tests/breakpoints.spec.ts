@@ -16,7 +16,7 @@ async function register(page: Page, path: string, phases: string[]) {
     else await box.uncheck();
   }
   await page.getByRole('button', { name: 'Add breakpoint' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(path.replace(/[.*]/g, '\\$&')) })).toContainText('this page');
+  await expect(page.getByRole('row', { name: new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })).toContainText('this page');
 }
 
 test('holds a request and its response, then lets them go on changed', async ({ page, ownServer }) => {

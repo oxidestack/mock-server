@@ -11,6 +11,9 @@
 #
 # Each group's printed table is its job's summary; the table and results.json are its artifact `scale-<n>`.
 #
+# The ref measured is the run's own (`gh workflow run scale.yml --ref <branch-or-tag>`), never an input: a checkout
+# of a caller-supplied ref is what CodeQL's untrusted-checkout rule rejects.
+#
 # Every action is pinned by its full commit, its release in a comment; every checkout keeps no credential.
 
 name: Scale
@@ -34,10 +37,6 @@ on:
         description: More scale.py options (SCALE_ARGS)
         type: string
         default: --memory 4g --cpus 2 --java-options image --json results.json
-      ref:
-        description: The commit, branch or tag to build and measure (default the run's own)
-        type: string
-        default: ''
 
 # Nothing at the top: each job is granted what it uses, `contents: read` for actions/checkout.
 permissions: {}
@@ -54,7 +53,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - id: split
         env:
@@ -76,7 +74,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       # The image's build stages outgrow the runner's free disk: drop the toolchains preinstalled for other
       # languages, none of which the job uses.
@@ -107,7 +104,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
