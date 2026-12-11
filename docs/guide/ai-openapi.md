@@ -1,5 +1,9 @@
 # OpenAPI for AI
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-openapi.md) · [中文](../i18n/zh/guide/ai-openapi.md) · [Español](../i18n/es/guide/ai-openapi.md)
+<!-- languages:end -->
+
 Not every AI tool speaks MCP. For those that do not, such as a custom GPT or a chat assistant without tool support,
 the server describes its own REST API in an OpenAPI 3 document: give the tool that document, and it can write correct
 calls to the control plane. This page is about the server's own API; to check *your* service against *its* OpenAPI

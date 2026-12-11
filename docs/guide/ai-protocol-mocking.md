@@ -1,5 +1,9 @@
 # MCP and A2A mocking
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-protocol-mocking.md) · [中文](../i18n/zh/guide/ai-protocol-mocking.md) · [Español](../i18n/es/guide/ai-protocol-mocking.md)
+<!-- languages:end -->
+
 An AI application rarely talks only to a model. It calls tools on MCP servers, delegates work to other agents over
 A2A, and reads answers streamed as server-sent events or pushed over a WebSocket. To test it, the server plays the
 other side of each of these: an MCP server with the tools you script, an A2A agent with the skills and answers you

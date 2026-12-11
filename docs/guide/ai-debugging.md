@@ -1,5 +1,9 @@
 # Debugging with AI
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-debugging.md) · [中文](../i18n/zh/guide/ai-debugging.md) · [Español](../i18n/es/guide/ai-debugging.md)
+<!-- languages:end -->
+
 A test failed: the code under test got a `404` where it expected a stock level, a verification says a request never
 came, or a forwarded call came back `502`. With your assistant connected to the server ([MCP setup](mcp-setup.md)),
 describe the failure in your own words; the assistant asks the server, which knows every request it received and

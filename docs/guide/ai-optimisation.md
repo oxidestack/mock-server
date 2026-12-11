@@ -1,5 +1,9 @@
 # Agent optimisation
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-optimisation.md) · [中文](../i18n/zh/guide/ai-optimisation.md) · [Español](../i18n/es/guide/ai-optimisation.md)
+<!-- languages:end -->
+
 An agent that works can still pay for the same tokens again and again, ask a large model what a lookup would answer,
 or retry work it already did. Once its calls to the model go through the server, the server reads them and reports
 where the money and the reliability go: a grade, the spend it thinks is recoverable, and each finding with the change

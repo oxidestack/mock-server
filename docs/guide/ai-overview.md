@@ -1,5 +1,9 @@
 # AI and MCP
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-overview.md) · [中文](../i18n/zh/guide/ai-overview.md) · [Español](../i18n/es/guide/ai-overview.md)
+<!-- languages:end -->
+
 mock-server meets AI from three sides. An AI coding assistant can drive the server for you over the Model Context
 Protocol (MCP); the server can stand in for the AI services your own code calls; and it can sit between an agent and
 its model provider to record and measure what the agent sends. Each side works on its own, on the same port as

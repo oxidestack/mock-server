@@ -1,5 +1,9 @@
 # Inspecting agent traffic
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-traffic-inspection.md) · [中文](../i18n/zh/guide/ai-traffic-inspection.md) · [Español](../i18n/es/guide/ai-traffic-inspection.md)
+<!-- languages:end -->
+
 An AI coding agent or an agent you built talks to its model provider and its MCP servers over HTTPS, and you see none
 of it: not the prompt it really sent, not the tools it offered, not the tokens it spent. Put the server between the
 agent and the provider as an HTTPS proxy, and every exchange is recorded, streamed answers included, with no change to

@@ -1,5 +1,9 @@
 # Contract verification with AI
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/ai-verification.md) · [中文](../i18n/zh/guide/ai-verification.md) · [Español](../i18n/es/guide/ai-verification.md)
+<!-- languages:end -->
+
 You have an OpenAPI contract and a service, and an assistant that writes or changes the service. Three of the
 server's MCP tools tell the assistant, with evidence, whether the service keeps the contract: one checks traffic the
 server has already recorded, one sends the service a correct request for every operation, and one sends it broken

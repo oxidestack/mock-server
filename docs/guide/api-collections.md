@@ -1,5 +1,9 @@
 # Postman and Bruno
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/api-collections.md) · [中文](../i18n/zh/guide/api-collections.md) · [Español](../i18n/es/guide/api-collections.md)
+<!-- languages:end -->
+
 [Postman](https://www.postman.com/) and [Bruno](https://www.usebruno.com/) can drive mock-server's control plane by
 hand: create expectations, verify requests, look at recorded traffic, inject chaos, step through scenarios and reset
 the server, one request at a time, from a collection. This page gets you such a collection, and shows the other
