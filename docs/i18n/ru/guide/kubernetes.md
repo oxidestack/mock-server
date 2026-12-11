@@ -290,7 +290,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 Admission webhook, который внедрял бы прокси-сайдкар в другие поды, в чарт не входит: `sidecar.enabled` и
 `webhook.enabled` отклоняются, так как его образ пока не опубликован. Его исходный код — `k8s-webhook/`, сборка —
 `make webhook-image`; как запустить сервер рядом с приложением без него, показано в разделе
-[Прозрачный прокси](../../../guide/transparent-proxy.md).
+[Прозрачный прокси](transparent-proxy.md).
 
 ## Доступ к серверу
 

@@ -267,7 +267,7 @@ curl -s http://localhost:1080/scim/v2/Groups/g-eng -H 'Authorization: Bearer syn
 {"displayName":"Engineering","members":["grace@example.com","ada@example.com"]}
 ```
 
-El servidor también registra cada petición, así que una [verificación](../../../guide/verification.md) puede comprobar cómo llegó el
+El servidor también registra cada petición, así que una [verificación](verification.md) puede comprobar cómo llegó el
 código hasta ahí, por ejemplo que envió exactamente un `POST /scim/v2/Users`.
 
 ## Filtrar, ordenar y paginar listas
@@ -410,7 +410,7 @@ El cuerpo de `PUT /mockserver/scim`; todos los campos son opcionales. La [refere
 
 | Para | Lee |
 | --- | --- |
-| comprobar las peticiones que envió tu código y cuántas veces | [Verificación](../../../guide/verification.md) |
+| comprobar las peticiones que envió tu código y cuántas veces | [Verificación](verification.md) |
 | simular el proveedor de identidad con el que inician sesión los usuarios | [Simular un proveedor de OpenID Connect](oidc-provider.md), [SAML](saml.md) |
 | crear el servicio desde el panel | [Panel](dashboard.md) |
 | almacenar y servir otros recursos del mismo modo, a partir de tu propia definición | [Almacén de datos CRUD](crud-data-store.md) |

@@ -191,7 +191,7 @@ con el motivo como `{"error": …}`.
   `PATCH` y `DELETE` en la ruta base más un segmento. Cualquier otra petición, `DELETE /orders` o `GET /orders/8/lines`
   por ejemplo, sigue hacia las expectativas, de modo que las expectativas pueden añadir lo que el recurso no responde.
 - **Registradas como cualquier petición.** Las peticiones que responde un recurso se registran con las respuestas que
-  dio, así que una [verificación](../../../guide/verification.md) las cuenta y [recuperar](../../../guide/verification.md) las muestra.
+  dio, así que una [verificación](verification.md) las cuenta y [recuperar](verification.md) las muestra.
 - **Ids.** `AUTO_INCREMENT` da el id numérico más alto visto hasta ahora más uno, empezando en `1` en un almacén
   vacío; los registros iniciales con ids numéricos adelantan ese contador. `UUID` da un UUID aleatorio como cadena. Un
   registro inicial sin el campo id se deja fuera del almacén.

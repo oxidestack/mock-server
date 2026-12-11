@@ -536,7 +536,7 @@ checked 2 expectation(s) in 1 file(s): 0 error(s), 1 warning(s), 0 info
 ```
 
 Termina con `0` cuando solo encuentra avisos, con `1` ante un aviso bajo `--strict`, y con `1` cuando un archivo
-no se puede leer o contiene una expectativa no válida. [Solucionar problemas de coincidencia](../../../guide/troubleshooting-matching.md) explica
+no se puede leer o contiene una expectativa no válida. [Solucionar problemas de coincidencia](troubleshooting-matching.md) explica
 cada regla.
 
 `demo` responde a `GET /hello` y `GET /users/{id}`, e imprime la dirección del panel y comandos `curl` para probar.

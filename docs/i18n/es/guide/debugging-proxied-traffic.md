@@ -81,7 +81,7 @@ API en `GET /mockserver/openapi.yaml`.
 | ¿Qué envía realmente mi código? | La petición registrada: método, ruta, query, cabeceras y cuerpo, incluido lo que añadió un framework, un SDK o un interceptor. |
 | ¿Qué responde realmente el servicio? | La respuesta registrada: el estado, las cabeceras y el cuerpo exactos, incluidas las respuestas de error difíciles de provocar a demanda. |
 | ¿En qué orden ocurren las llamadas? | La lista de peticiones, o el log, en orden de llegada: ahí aparecen las llamadas redundantes, los reintentos que faltan y las ramificaciones inesperadas. |
-| ¿Por qué no coincide mi expectativa? | Pon la petición registrada junto a la expectativa; [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) muestra las razones del propio servidor, campo por campo. |
+| ¿Por qué no coincide mi expectativa? | Pon la petición registrada junto a la expectativa; [Diagnóstico de coincidencias](troubleshooting-matching.md) muestra las razones del propio servidor, campo por campo. |
 | ¿En qué se va el tiempo? | El `timing` de cada respuesta reenviada y las métricas de latencia, en [Latencia de red](network-latency.md). |
 | ¿Cómo comparto lo que vi? | Un archivo HAR o la exportación JSON es el intercambio completo, listo para adjuntar a un informe de error. |
 | ¿Cómo lo convierto en una prueba? | [Grabar y reproducir](record-and-replay.md) lo convierte en expectativas; [Verificar peticiones con proxy](proxy-verification.md) hace aserciones sobre él. |

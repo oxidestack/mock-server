@@ -122,7 +122,7 @@ code --install-extension mockserver.mockserver
 | *Show Drift Report*, *Show Drift as Diagnostics* | [расхождение](../../../guide/drift-detection.md) между ожиданиями и настоящим сервисом, отчётом или пометками в файле |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | запросы с идентификатором трассировки и эта трассировка в вашем бэкенде трассировки |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [правила WASM](../../../guide/wasm-rules.md) на сервере |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [правила WASM](wasm-rules.md) на сервере |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [интерактивные точки останова](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | идущий [chaos-эксперимент](chaos-testing.md) |
 | *Run OpenAPI Contract Test* | [контрактный тест](contract-testing.md) по спецификации |

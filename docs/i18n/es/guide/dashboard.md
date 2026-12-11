@@ -205,7 +205,7 @@ haces clic en él.
 que otra anterior siempre responde primero, una ruta sin `/` inicial, un `times` de `0`. Un hallazgo tiene una regla,
 una gravedad, el mensaje, la expectativa relacionada y **Editar esta expectativa en Mocks**. Cuando Mocks o una
 importación registra una expectativa en la que el servidor encuentra un problema, un chip **N avisos de revisión** abre
-el mismo informe ([Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md)).
+el mismo informe ([Diagnóstico de coincidencias](troubleshooting-matching.md)).
 
 ### Solicitudes recibidas
 
@@ -243,7 +243,7 @@ La petición del artículo 7 de arriba recibió un `404`. El panel tiene cinco f
 En la vista Tráfico, los mismos cuadros están en una fila sin coincidencia, y un chip **N sin coincidencia** sobre la
 lista abre la explicación de las recientes. El servidor registra el `404` de una petición sin coincidencia con nivel de
 log `INFO` o inferior; con `WARN`, `ERROR` u `OFF` la vista Tráfico lo indica. [Diagnóstico de
-coincidencias](../../../guide/troubleshooting-matching.md) tiene la API REST detrás de cada una.
+coincidencias](troubleshooting-matching.md) tiene la API REST detrás de cada una.
 
 ## Mantener la vista legible
 
@@ -369,8 +369,8 @@ cambian el servidor. Cada uno se abre sobre la vista actual y la conserva.
 | Herramienta | Qué hace | Más |
 | --- | --- | --- |
 | Reloj del servidor | la hora que ven los mocks del servidor: **Congelar ahora**, **Adelantar** una cantidad de milisegundos a horas mientras está congelado, **Volver a la hora real** | [Control del reloj](clock-control.md) |
-| Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
-| Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
+| Explicar solicitudes sin coincidencia | las últimas peticiones que nada respondió, con las expectativas más cercanas y una corrección que aplicar | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
+| Probador de matchers | prueba un matcher de peticiones con una petición de ejemplo: escribe el matcher como JSON, o **Tomarlo de un mock**, y **Rellenar el ejemplo desde el criterio** | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
 | Importar OpenAPI, Importar WSDL, Importar un esquema GraphQL | el formulario de [importación](#importar), iniciado en ese formato | [OpenAPI y WSDL](openapi.md), [GraphQL](../../../guide/graphql.md) |
 | Contratos Pact | **Exportar** los mocks activos como un contrato Pact, **Verificar** que sirven las interacciones de un contrato, **Importar** un contrato | [Pact](pact.md) |
 | AsyncAPI | **Estado** del mock del broker, **Cargar una especificación**, **Mocks HTTP** a partir de los canales de una especificación, **Verificar mensajes** consumidos en un canal | [AsyncAPI](asyncapi.md) |
@@ -636,7 +636,7 @@ Las cifras en bruto están en `GET /mockserver/metrics`.
 
 ### Verificar
 
-Verifica las peticiones grabadas sin código de prueba ([Verificación](../../../guide/verification.md)). **Una petición** acepta un
+Verifica las peticiones grabadas sin código de prueba ([Verificación](verification.md)). **Una petición** acepta un
 matcher de peticiones y **Veces**: **al menos**, **como máximo**, **exactamente** o **entre**; **Peticiones en orden**
 acepta dos o más pasos que deben haber llegado en ese orden, con cualquier cosa entre medias. Un matcher tiene un
 método, una ruta (o una expresión regular) y, bajo **Cabeceras, parámetros y cuerpo**, líneas de cabecera
@@ -882,7 +882,7 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 **Módulos WASM** sube un módulo con un nombre y lista los módulos, cada uno con un botón de eliminar; **Probar un
 módulo** ejecuta uno contra una petición de ejemplo y opcionalmente da forma a una respuesta. Un módulo se convierte en
 el matcher de cuerpo **Regla WASM** de la vista Mocks. Con `wasmEnabled` desactivado, su valor por defecto, la pestaña
-dice cómo activarlo ([Reglas WASM](../../../guide/wasm-rules.md)).
+dice cómo activarlo ([Reglas WASM](wasm-rules.md)).
 
 **Descriptores gRPC** sube un conjunto de descriptores compilado (`protoc --include_imports --descriptor_set_out=<file>`)
 y luego lista sus servicios y sus métodos. **Borrar todo** elimina todos los descriptores, y los mocks gRPC dejan de
@@ -899,8 +899,8 @@ expectativas](persisting-expectations.md)). La vista se actualiza cada cinco seg
 
 | Para | Lee |
 | --- | --- |
-| hacer desde el código de pruebas lo que el panel hace a mano | [Crear expectativas](creating-expectations.md), [Verificación](../../../guide/verification.md) |
-| entender una petición que no coincidió | [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) |
+| hacer desde el código de pruebas lo que el panel hace a mano | [Crear expectativas](creating-expectations.md), [Verificación](verification.md) |
+| entender una petición que no coincidió | [Diagnóstico de coincidencias](troubleshooting-matching.md) |
 | poner el servidor delante de un servicio real y observar el tráfico | [Primeros pasos con el proxy](proxy.md), [Grabar y reproducir](record-and-replay.md) |
 | limitar el panel a usuarios autorizados | [Autorización del plano de control](control-plane-auth.md) |
 | elegir qué envía el panel sobre su propio uso | [Privacidad del panel](dashboard-privacy.md) |

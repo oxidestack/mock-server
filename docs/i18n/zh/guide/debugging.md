@@ -8,7 +8,7 @@
 当测试没有得到预期的应答时，服务器可以告诉你它持有什么、看到了什么：它拥有的期望、它收到的请求及其应答、日志、计数器和配置。
 本页说明如何在测试中或用 `curl` 读取其中每一项，以及如何设置日志级别。
 
-- 没有匹配任何期望的请求：[匹配故障排查](../../../guide/troubleshooting-matching.md)逐步说明。
+- 没有匹配任何期望的请求：[匹配故障排查](troubleshooting-matching.md)逐步说明。
 - 其他任何症状（`502`、TLS 失败、空白的仪表盘）：[故障排查](troubleshooting.md)给出第一步。
 - 想看而不是调用：[仪表盘](dashboard.md)实时显示日志、期望和请求。
 
@@ -84,7 +84,7 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 | [配置](#检索与更新配置) | `GET /mockserver/configuration` | `retrieveConfiguration()` | JSON |
 
 - **按期望 id。** 用请求体 `{"id": "inventory-42"}`（或客户端的 `...ById` 方法）代替请求匹配器来缩小结果，
-  与[清除](clearing-and-resetting.md)或[验证](../../../guide/verification.md)时一样：
+  与[清除](clearing-and-resetting.md)或[验证](verification.md)时一样：
   `ACTIVE_EXPECTATIONS` 只返回该期望，其他类型则返回它所匹配请求的条目。
   未知的 id 会得到 `400` 应答，内容为 `No expectation found with id ...`。
 - **大小。** 检索结果在内存中整体构建，并且比其中包含的请求体大得多：一个请求体在一条日志条目中出现多次，

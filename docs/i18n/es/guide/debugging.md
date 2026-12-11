@@ -9,7 +9,7 @@ Cuando una prueba no obtiene la respuesta que espera, el servidor puede decirte 
 expectativas que tiene, las peticiones que recibió y qué respondió, su log, sus contadores y su configuración. Esta
 página muestra cómo leer cada uno desde una prueba o con `curl`, y cómo fijar el nivel de log.
 
-- Una petición que no coincide con ninguna expectativa: [Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md) lo
+- Una petición que no coincide con ninguna expectativa: [Diagnóstico de coincidencias](troubleshooting-matching.md) lo
   recorre paso a paso.
 - Cualquier otro síntoma (un `502`, un fallo de TLS, un panel vacío): [Solución de problemas](troubleshooting.md) indica
   el primer paso.
@@ -90,7 +90,7 @@ peticiones opcional, y solo se devuelven las entradas de las peticiones que coin
 
 - **Por id de expectativa.** En lugar de un matcher de peticiones, el cuerpo `{"id": "inventory-42"}` (o un método
   `...ById` del cliente) acota la respuesta, igual que al [limpiar](clearing-and-resetting.md) o
-  [verificar](../../../guide/verification.md): `ACTIVE_EXPECTATIONS` devuelve solo esa expectativa, y los demás tipos las entradas de
+  [verificar](verification.md): `ACTIVE_EXPECTATIONS` devuelve solo esa expectativa, y los demás tipos las entradas de
   las peticiones con las que coincide. Un id desconocido se responde con `400` y `No expectation found with id ...`.
 - **Tamaño.** Una recuperación se construye entera en memoria y es mucho mayor que los cuerpos que contiene: un cuerpo
   aparece varias veces en una entrada de log, y cada byte que no es texto imprimible ocupa seis caracteres. Recupera

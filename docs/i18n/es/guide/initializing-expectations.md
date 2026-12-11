@@ -86,7 +86,7 @@ El servidor carga lo que puede y te cuenta el resto en su registro:
 
 - Una expectativa que no supera la validación, como un `statusCode` de `2000`, se omite con un `WARN` que nombra su posición y ruta; el resto del archivo se carga.
 - Un archivo que no existe, o que no es JSON, se omite con un `WARN`.
-- Cada archivo que se carga se [analiza con el linter](../../../guide/troubleshooting-matching.md): un `WARN` enumera las expectativas que nunca podrán coincidir, como una ruta sin su `/` inicial o una tapada por una expectativa anterior. Se cargan sin cambios.
+- Cada archivo que se carga se [analiza con el linter](troubleshooting-matching.md): un `WARN` enumera las expectativas que nunca podrán coincidir, como una ruta sin su `/` inicial o una tapada por una expectativa anterior. Se cargan sin cambios.
 - Dos expectativas con el mismo `id`, en un archivo o en varios, dejan la última en el lugar de la primera, como hace `PUT /mockserver/expectation`. El registro y `mockserver lint` lo notifican como `DUPLICATE_ID`.
 
 Cuando un servidor cargado a medias es peor que ninguno, como en CI, establece `failOnInitializationError=true`: cualquier expectativa o archivo omitido detiene el servidor, que termina con estado `1`.
@@ -207,4 +207,4 @@ Cada una se establece como propiedad del sistema (`-Dmockserver.initializationJs
 | escribir las expectativas en los archivos | [Crear expectativas](creating-expectations.md) |
 | crear expectativas a partir de archivos HAR, Postman, Pact o WireMock | [Importar expectativas](importing-expectations.md) |
 | conservar las expectativas hechas mediante la API | [Persistir expectativas](persisting-expectations.md) |
-| averiguar por qué una expectativa cargada no coincide | [Solucionar problemas de comparación](../../../guide/troubleshooting-matching.md) |
+| averiguar por qué una expectativa cargada no coincide | [Solucionar problemas de comparación](troubleshooting-matching.md) |

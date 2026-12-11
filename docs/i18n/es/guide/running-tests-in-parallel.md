@@ -207,7 +207,7 @@ dejarlo en paz o ponerse de acuerdo sobre ello:
   pruebas, y las vistas de [depuración](debugging.md) muestran mezclados el tráfico y las coincidencias fallidas de todos.
   El registro guarda como máximo `maxLogEntries` entradas; con mucho tráfico paralelo se van primero las más antiguas, y una verificación
   con límite superior (`never`, `atMost`, `exactly`) falla entonces porque no se puede demostrar
-  ([Verificar peticiones](../../../guide/verification.md)). Sube el límite en una ejecución larga y cargada.
+  ([Verificar peticiones](verification.md)). Sube el límite en una ejecución larga y cargada.
 - **Reiniciar y limpiar sin filtro**, que eliminan las expectativas y las peticiones de todas las pruebas.
 - **El reloj** ([Control del reloj](clock-control.md)), los **escenarios** ([Escenarios con estado](stateful-scenarios.md)), los
   [recursos CRUD](crud-data-store.md) y el [almacén de archivos](../../../guide/file-storage.md).
@@ -216,6 +216,6 @@ dejarlo en paz o ponerse de acuerdo sobre ello:
 
 Una verificación que falla solo de vez en cuando suele tener una de tres causas: el código bajo prueba envía su petición en segundo plano
 y la prueba verifica demasiado pronto (da a la verificación un `timeout`, [Verificar
-peticiones](../../../guide/verification.md)); se coló la petición o el reinicio de otra prueba; o el
+peticiones](verification.md)); se coló la petición o el reinicio de otra prueba; o el
 registro descartó entradas. El servidor registra una petición mientras la gestiona, así que una petición a la que tu prueba ya ha recibido respuesta
 siempre está ahí para verificarla.

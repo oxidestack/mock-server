@@ -81,7 +81,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 curl -k --http3-only https://localhost:8443/prices/42
 ```
 
-Запрос записывается, как любой другой, так что его видят [верификация](../../../guide/verification.md) и
+Запрос записывается, как любой другой, так что его видят [верификация](verification.md) и
 [дашборд](dashboard.md).
 
 ## Пусть клиент сам обнаружит HTTP/3

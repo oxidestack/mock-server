@@ -71,7 +71,7 @@ Un cliente con compatibilidad con HTTP/3 (curl 8 con `--http3-only`, por ejemplo
 curl -k --http3-only https://localhost:8443/prices/42
 ```
 
-La petición se registra como cualquier otra, de modo que la [verificación](../../../guide/verification.md) y el [panel](dashboard.md) la ven.
+La petición se registra como cualquier otra, de modo que la [verificación](verification.md) y el [panel](dashboard.md) la ven.
 
 ## Dejar que el cliente descubra HTTP/3
 

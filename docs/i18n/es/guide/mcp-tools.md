@@ -423,7 +423,7 @@ El `data` del resultado contiene el texto, aquí las expectativas como código d
 
 ### verify_request
 
-Comprueba cuántas veces se recibió una petición ([Verificar peticiones](../../../guide/verification.md)).
+Comprueba cuántas veces se recibió una petición ([Verificar peticiones](verification.md)).
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |

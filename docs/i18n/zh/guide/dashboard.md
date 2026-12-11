@@ -177,7 +177,7 @@ curl -i http://localhost:1080/inventory/7
 **检查** 打开一份报告，列出永远无法匹配、或不会按字面意思匹配的期望：被更早的期望总是抢先应答的、没有前导 `/` 的路径、
 `times` 为 `0` 的。一条发现包含规则、严重程度、消息、相关的期望，以及 **在“模拟”中编辑此期望**。
 当 模拟 或导入注册了服务器发现有问题的期望时，一个 **N 条检查警告** 标签会打开同一份报告
-（[匹配故障排查](../../../guide/troubleshooting-matching.md)）。
+（[匹配故障排查](troubleshooting-matching.md)）。
 
 ### 收到的请求
 
@@ -206,7 +206,7 @@ curl -i http://localhost:1080/inventory/7
 
 在 流量 视图中，同样的对话框位于未匹配的行上，列表上方的一个 **N 个未匹配** 标签会打开对近期未匹配请求的解释。
 服务器在日志级别 `INFO` 或更低时记录未匹配请求的 `404`；在 `WARN`、`ERROR` 或 `OFF` 时，流量 视图会这样说明。
-[匹配故障排查](../../../guide/troubleshooting-matching.md)介绍了每一项背后的 REST API。
+[匹配故障排查](troubleshooting-matching.md)介绍了每一项背后的 REST API。
 
 ## 保持视图清晰
 
@@ -309,8 +309,8 @@ curl -i http://localhost:1080/inventory/7
 | 工具 | 作用 | 更多 |
 | --- | --- | --- |
 | Server clock | 服务器的模拟所看到的时间：**立即冻结**，冻结时按若干毫秒到小时 **拨快**，**恢复实时** | [时钟控制](clock-control.md) |
-| Explain unmatched requests | 最近没有任何期望应答的请求，附有最接近的期望和可应用的修复 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
-| Matcher playground | 在示例请求上试用请求匹配器：把匹配器写成 JSON，或 **取自某个模拟**，以及 **根据匹配器填写示例** | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
+| Explain unmatched requests | 最近没有任何期望应答的请求，附有最接近的期望和可应用的修复 | [匹配故障排查](troubleshooting-matching.md) |
+| Matcher playground | 在示例请求上试用请求匹配器：把匹配器写成 JSON，或 **取自某个模拟**，以及 **根据匹配器填写示例** | [匹配故障排查](troubleshooting-matching.md) |
 | Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](openapi.md)、[GraphQL](../../../guide/graphql.md) |
 | Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](pact.md) |
 | AsyncAPI | 代理模拟的 **状态**，**加载规范**，从规范的通道生成 **HTTP 模拟**，**验证消息** 在通道上消费的消息 | [AsyncAPI](asyncapi.md) |
@@ -525,7 +525,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 
 ### 验证
 
-无需测试代码即可验证已记录的请求（[验证](../../../guide/verification.md)）。**单个请求** 接受请求匹配器和 **次数**：**至少**、**至多**、**恰好** 或 **介于**；
+无需测试代码即可验证已记录的请求（[验证](verification.md)）。**单个请求** 接受请求匹配器和 **次数**：**至少**、**至多**、**恰好** 或 **介于**；
 **按顺序的请求** 接受两个或更多必须按该顺序到达的步骤，中间可以夹杂任何其他请求。匹配器有方法、路径（或正则表达式），
 以及在 **请求头、查询参数和正文** 之下的请求头行（`Name: value`）、查询行（`name=value`）和请求体，
 请求体按 JSON（请求体包含它）匹配，否则按请求体中任意位置的文本匹配；空白字段匹配任何内容。
@@ -710,7 +710,7 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 `{"removed": true}`，没有这个条目时为 `false`。
 
 **WASM 模块** 以某个名称上传模块并列出各模块，每个都带一个删除按钮；**试用模块** 针对一个示例请求运行一个模块，并可选地构造响应。模块会成为 模拟 视图的 **WASM 规则** 请求体匹配器。
-`wasmEnabled` 关闭（其默认值）时，该标签页会说明如何开启它（[WASM 规则](../../../guide/wasm-rules.md)）。
+`wasmEnabled` 关闭（其默认值）时，该标签页会说明如何开启它（[WASM 规则](wasm-rules.md)）。
 
 **gRPC 描述符** 上传编译好的描述符集（`protoc --include_imports --descriptor_set_out=<file>`），然后列出其服务及方法。
 **全部清除** 删除每个描述符，gRPC 模拟会停止匹配，直到再次上传描述符。通过链接可以直接打开某个标签页：`#/library?tab=wasm`。
@@ -724,8 +724,8 @@ curl -s -X DELETE "http://localhost:1080/mockserver/cassettes?path=fixtures/inve
 
 | 想要 | 阅读 |
 | --- | --- |
-| 在测试代码中完成仪表盘手动做的事 | [创建期望](creating-expectations.md)、[验证](../../../guide/verification.md) |
-| 理解一个没有匹配的请求 | [匹配故障排查](../../../guide/troubleshooting-matching.md) |
+| 在测试代码中完成仪表盘手动做的事 | [创建期望](creating-expectations.md)、[验证](verification.md) |
+| 理解一个没有匹配的请求 | [匹配故障排查](troubleshooting-matching.md) |
 | 把服务器放在真实服务之前并观察流量 | [代理入门](proxy.md)、[录制与回放](record-and-replay.md) |
 | 让仪表盘只对已授权的用户开放 | [控制面授权](control-plane-auth.md) |
 | 选择仪表盘就自身使用情况发送什么 | [仪表盘隐私](dashboard-privacy.md) |

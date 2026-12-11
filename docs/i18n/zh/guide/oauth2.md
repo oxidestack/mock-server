@@ -745,7 +745,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 <!-- /tabs -->
 
 同样的验证，换成 `"grant_type": ["refresh_token"]` 和 `"atMost": 1`，可以抓住刷新次数超出应有次数的应用；
-在这里它会以 `406` 失败，因为上面的应用刷新了两次。[验证](../../../guide/verification.md) 讲解了计数、顺序，以及等待稍后才到达的请求。
+在这里它会以 `406` 失败，因为上面的应用刷新了两次。[验证](verification.md) 讲解了计数、顺序，以及等待稍后才到达的请求。
 
 ## 为每个请求签发独立的令牌
 

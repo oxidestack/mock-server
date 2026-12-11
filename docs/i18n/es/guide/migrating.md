@@ -266,7 +266,7 @@ Cómo lo notifican los clientes:
 
 | Cliente | Un `500` |
 | --- | --- |
-| Java | `ClientException`. `retrieveLogsByCorrelationId` y `retrieveActiveExpectations(requestDefinition, format)` lanzan ahora una excepción para todo estado desde 400, donde devolvían el cuerpo del error: `IllegalArgumentException` para `400`, `AuthenticationException` para `401`, `ClientException` para el resto ([Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md)) |
+| Java | `ClientException`. `retrieveLogsByCorrelationId` y `retrieveActiveExpectations(requestDefinition, format)` lanzan ahora una excepción para todo estado desde 400, donde devolvían el cuerpo del error: `IllegalArgumentException` para `400`, `AuthenticationException` para `401`, `ClientException` para el resto ([Solución de problemas de coincidencia](troubleshooting-matching.md)) |
 | PHP | `MockServerException`, donde antes era `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`, donde antes era `Error::InvalidRequest` |
 | Node, Python, Ruby, Go, .NET | como antes |

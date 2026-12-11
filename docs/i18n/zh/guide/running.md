@@ -483,7 +483,7 @@ inventory.json [1] any method inventory/7
 checked 2 expectation(s) in 1 file(s): 0 error(s), 1 warning(s), 0 info
 ```
 
-只发现警告时它以 `0` 退出，使用 `--strict` 时遇到警告以 `1` 退出，文件无法读取或包含无效期望时也以 `1` 退出。每条规则见[排查匹配问题](../../../guide/troubleshooting-matching.md)。
+只发现警告时它以 `0` 退出，使用 `--strict` 时遇到警告以 `1` 退出，文件无法读取或包含无效期望时也以 `1` 退出。每条规则见[排查匹配问题](troubleshooting-matching.md)。
 
 `demo` 回答 `GET /hello` 和 `GET /users/{id}`，并打印仪表盘的地址和可以尝试的 `curl` 命令。
 

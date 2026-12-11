@@ -774,7 +774,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 
 La misma verificación con `"grant_type": ["refresh_token"]` y `"atMost": 1` atrapa a una aplicación que renueva más a
 menudo de lo debido; aquí falla, con `406`, porque la aplicación de arriba renovó dos veces.
-[Verificación](../../../guide/verification.md) trata los recuentos, las secuencias y la espera de una petición que llega más tarde.
+[Verificación](verification.md) trata los recuentos, las secuencias y la espera de una petición que llega más tarde.
 
 ## Dar a cada petición su propio token
 

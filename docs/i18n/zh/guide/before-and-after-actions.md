@@ -412,6 +412,6 @@ steps must contain exactly one step with responder=true, but none found`。规�
 | 目的 | 阅读 |
 | --- | --- |
 | 根据请求构建 webhook 或响应 | [响应模板](response-templates.md) |
-| 检查 webhook 是否送达目标 | [验证](../../../guide/verification.md) |
+| 检查 webhook 是否送达目标 | [验证](verification.md) |
 | 根据 OpenAPI 规范回应回调 | [OpenAPI](openapi.md) |
 | 把请求转发给真实服务而不是自己应答 | [创建期望](creating-expectations.md) |

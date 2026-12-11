@@ -431,7 +431,7 @@ curl -s -X PUT http://localhost:1080/mockserver/clock -d '{ "action": "reset" }'
 ```
 
 Тестируемый код вызывает mock-server, а mock-server вызывает сервис: направьте код на него через базовый URL, через
-`HTTP_PROXY` или `proxyRemoteHost`, либо перенаправьте его трафик с помощью [Прозрачного прокси](../../../guide/transparent-proxy.md).
+`HTTP_PROXY` или `proxyRemoteHost`, либо перенаправьте его трафик с помощью [Прозрачного прокси](transparent-proxy.md).
 [Chaos-прокси в Kubernetes](chaos-kubernetes.md) показывает варианты размещения в кластере, а
 [Изоляция одного сервиса](isolating-single-service.md) — схемы прокси в целом.
 
@@ -1148,5 +1148,5 @@ flowchart TD
 | поставить mock-server между сервисами в кластере | [Chaos-прокси в Kubernetes](chaos-kubernetes.md) |
 | запускать эксперименты из Chaos Toolkit, AWS FIS, Azure Chaos Studio или LitmusChaos | [Оркестраторы хаоса](chaos-orchestrators.md) |
 | давать нагрузку, пока действуют сбои | [Внедрение нагрузки](load-injection.md) |
-| перенаправить настоящий трафик на mock-server | [Прозрачный прокси](../../../guide/transparent-proxy.md), [Прозрачный перехват](transparent-interception.md) |
+| перенаправить настоящий трафик на mock-server | [Прозрачный прокси](transparent-proxy.md), [Прозрачный перехват](transparent-interception.md) |
 | управлять временем в тестах | [Управление часами](clock-control.md) |

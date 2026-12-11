@@ -98,7 +98,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 <!-- /tabs -->
 
 `times` 接受 `atLeast`、`atMost` 或两者；`{ "atMost": 0 }` 用于检查某个请求从未到达。matcher 可以是期望能够匹配的任何内容，包括 OpenAPI 操作或期望的 id：
-所有形式，以及验证服务器完全没有收到任何请求，见[验证](../../../guide/verification.md)。
+所有形式，以及验证服务器完全没有收到任何请求，见[验证](verification.md)。
 
 ## 检查请求是否到达了真实服务
 

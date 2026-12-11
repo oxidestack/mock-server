@@ -231,7 +231,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 
 | 客户端 | `500` |
 | --- | --- |
-| Java | `ClientException`。`retrieveLogsByCorrelationId` 和 `retrieveActiveExpectations(requestDefinition, format)` 现在对 400 及以上的每个状态都会抛出异常，而不再返回错误正文：`400` 抛 `IllegalArgumentException`，`401` 抛 `AuthenticationException`，其余抛 `ClientException`（[匹配排障](../../../guide/troubleshooting-matching.md)） |
+| Java | `ClientException`。`retrieveLogsByCorrelationId` 和 `retrieveActiveExpectations(requestDefinition, format)` 现在对 400 及以上的每个状态都会抛出异常，而不再返回错误正文：`400` 抛 `IllegalArgumentException`，`401` 抛 `AuthenticationException`，其余抛 `ClientException`（[匹配排障](troubleshooting-matching.md)） |
 | PHP | `MockServerException`，原先是 `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`，原先是 `Error::InvalidRequest` |
 | Node、Python、Ruby、Go、.NET | 与之前相同 |

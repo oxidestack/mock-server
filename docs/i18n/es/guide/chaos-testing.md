@@ -436,7 +436,7 @@ caos** entre tu código y la dependencia. Aquí cada petición al servicio de in
 ```
 
 El código bajo prueba llama a mock-server y mock-server llama al servicio: apunta el código a él con su URL base, con su
-`HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](../../../guide/transparent-proxy.md).
+`HTTP_PROXY` o con `proxyRemoteHost`, o redirige su tráfico con el [Proxy transparente](transparent-proxy.md).
 [Proxy de caos en Kubernetes](chaos-kubernetes.md) muestra las ubicaciones en un clúster, y
 [Aislar un único servicio](isolating-single-service.md) las configuraciones de proxy en general.
 
@@ -1161,5 +1161,5 @@ La [Referencia de la API](api.md) tiene sus formas completas de petición y resp
 | poner mock-server entre servicios en un clúster | [Proxy de caos en Kubernetes](chaos-kubernetes.md) |
 | ejecutar experimentos desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
 | enviar carga mientras actúan los fallos | [Inyección de carga](load-injection.md) |
-| redirigir tráfico real a mock-server | [Proxy transparente](../../../guide/transparent-proxy.md), [Interceptación transparente](transparent-interception.md) |
+| redirigir tráfico real a mock-server | [Proxy transparente](transparent-proxy.md), [Interceptación transparente](transparent-interception.md) |
 | controlar el tiempo en las pruebas | [Control del reloj](clock-control.md) |

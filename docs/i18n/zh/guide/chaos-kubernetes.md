@@ -26,7 +26,7 @@ flowchart LR
 3. **创建带混沌配置的转发期望。** mock-server 把它们所匹配的请求转发给真实服务，并把配置应用于返回的内容。
 4. **其余一切直接通过。** 不匹配任何期望的请求，只要 `attemptToProxyIfNoMatchingExpectation` 为 `true`（默认值），就会原样转发给它所指明的主机。为 `false` 时，它得到 `404`。
 
-mock-server 处理 HTTP 请求。如果完全无法让应用指向它，也可以把流量重定向到它（[透明代理](../../../guide/transparent-proxy.md)）；期望保持不变。
+mock-server 处理 HTTP 请求。如果完全无法让应用指向它，也可以把流量重定向到它（[透明代理](transparent-proxy.md)）；期望保持不变。
 
 期望的 `chaos` 适用于它的转发动作：`httpForward`、转发模板、转发类回调、`httpOverrideForwardedRequest` 以及带验证的转发。它不适用于转发对象回调，也不适用于什么都不匹配的请求。
 同样的配置用在 `httpResponse` 上，则会破坏被模拟的响应。
@@ -431,6 +431,6 @@ mock-server 能破坏 HTTP 请求和响应，也能通过 [TCP 层混沌](chaos-
 | --- | --- |
 | 选择并组合故障：错误、延迟、丢弃、慢响应体、配额、中断 | [混沌测试](chaos-testing.md) |
 | 通过 Chaos Toolkit、AWS FIS、Azure Chaos Studio 或 LitmusChaos 运行实验 | [混沌编排器](chaos-orchestrators.md) |
-| 不改动应用而把流量重定向到 mock-server | [透明代理](../../../guide/transparent-proxy.md) |
+| 不改动应用而把流量重定向到 mock-server | [透明代理](transparent-proxy.md) |
 | 通过同一个代理测量每个请求的耗时 | [网络延迟](network-latency.md) |
 | 把 mock-server 放在某个服务前面来调试它 | [隔离单个服务](isolating-single-service.md) |

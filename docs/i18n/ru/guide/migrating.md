@@ -258,7 +258,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 
 | Клиент | `500` |
 | --- | --- |
-| Java | `ClientException`. `retrieveLogsByCorrelationId` и `retrieveActiveExpectations(requestDefinition, format)` теперь выбрасывают исключение при любом статусе от 400, тогда как раньше возвращали тело ошибки: `IllegalArgumentException` для `400`, `AuthenticationException` для `401`, `ClientException` для остальных ([Диагностика сопоставления](../../../guide/troubleshooting-matching.md)) |
+| Java | `ClientException`. `retrieveLogsByCorrelationId` и `retrieveActiveExpectations(requestDefinition, format)` теперь выбрасывают исключение при любом статусе от 400, тогда как раньше возвращали тело ошибки: `IllegalArgumentException` для `400`, `AuthenticationException` для `401`, `ClientException` для остальных ([Диагностика сопоставления](troubleshooting-matching.md)) |
 | PHP | `MockServerException`, раньше был `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`, раньше был `Error::InvalidRequest` |
 | Node, Python, Ruby, Go, .NET | как раньше |

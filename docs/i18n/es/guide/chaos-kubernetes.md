@@ -36,7 +36,7 @@ flowchart LR
    `404`.
 
 mock-server trabaja con peticiones HTTP. Cuando no se puede apuntar la aplicación a él en absoluto, el tráfico se puede
-redirigir hacia él ([Proxy transparente](../../../guide/transparent-proxy.md)); las expectativas siguen siendo las mismas.
+redirigir hacia él ([Proxy transparente](transparent-proxy.md)); las expectativas siguen siendo las mismas.
 
 El `chaos` de una expectativa se aplica a sus acciones de reenvío: `httpForward`, una plantilla de reenvío, un callback
 de clase de reenvío, `httpOverrideForwardedRequest` y un reenvío con validación. No se aplica a un callback de objeto de
@@ -464,6 +464,6 @@ con `PUT /mockserver/serviceChaos` ([Orquestadores de caos](chaos-orchestrators.
 | --- | --- |
 | elegir y combinar fallos: errores, latencia, caídas, cuerpos lentos, cuotas, interrupciones | [Pruebas de caos](chaos-testing.md) |
 | ejecutar un experimento desde Chaos Toolkit, AWS FIS, Azure Chaos Studio o LitmusChaos | [Orquestadores de caos](chaos-orchestrators.md) |
-| redirigir el tráfico a mock-server sin cambiar la aplicación | [Proxy transparente](../../../guide/transparent-proxy.md) |
+| redirigir el tráfico a mock-server sin cambiar la aplicación | [Proxy transparente](transparent-proxy.md) |
 | medir los tiempos de cada petición a través del mismo proxy | [Latencia de red](network-latency.md) |
 | poner mock-server delante de un servicio para depurarlo | [Aislar un solo servicio](isolating-single-service.md) |

@@ -448,6 +448,6 @@ para los pasos anteriores al responder).
 | Para | Lee |
 | --- | --- |
 | construir un webhook o una respuesta a partir de la petición | [Plantillas de respuesta](response-templates.md) |
-| comprobar que los webhooks llegaron a su destino | [Verificación](../../../guide/verification.md) |
+| comprobar que los webhooks llegaron a su destino | [Verificación](verification.md) |
 | responder a callbacks desde especificaciones OpenAPI | [OpenAPI](openapi.md) |
 | reenviar una petición a un servicio real en lugar de responder | [Creación de expectativas](creating-expectations.md) |

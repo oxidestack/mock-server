@@ -292,7 +292,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 | Rust | 返回 `Err(Error::VerificationFailure(message))` | 返回另一个 `Err` |
 | PHP | 抛出 `MockServer\Exception\VerificationException` | 抛出 `MockServer\Exception\ConnectionException` |
 
-由于 Java 和 Python 的失败是 `AssertionError`，测试框架会把它们报告为断言失败，而不是错误。[验证](../../../guide/verification.md)展示了消息和各种验证。
+由于 Java 和 Python 的失败是 `AssertionError`，测试框架会把它们报告为断言失败，而不是错误。[验证](verification.md)展示了消息和各种验证。
 
 ## 为测试启动服务器
 
@@ -714,7 +714,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-[验证](../../../guide/verification.md)、[清除与重置](clearing-and-resetting.md)和 [API 参考](api.md)完整介绍了每个请求。服务器还通过 `GET /mockserver/openapi.yaml` 以 OpenAPI 3 提供它的 API 描述：
+[验证](verification.md)、[清除与重置](clearing-and-resetting.md)和 [API 参考](api.md)完整介绍了每个请求。服务器还通过 `GET /mockserver/openapi.yaml` 以 OpenAPI 3 提供它的 API 描述：
 
 ```bash
 curl -s http://localhost:1080/mockserver/openapi.yaml | sed -n 1,3p

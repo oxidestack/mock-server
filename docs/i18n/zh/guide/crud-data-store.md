@@ -181,8 +181,8 @@ curl -i "http://localhost:1080/orders?filterField=item&filterValue=42&sortBy=qty
 - **先于期望。** 请求首先交给已注册的资源；只有没有资源接手时，才开始匹配期望。资源接手基础路径上的 `GET` 和 `POST`，
   以及基础路径加一段之后的 `GET`、`PUT`、`PATCH` 和 `DELETE`。其他所有请求，例如 `DELETE /orders` 或 `GET /orders/8/lines`，
   会继续交给期望，所以期望可以补充资源不响应的部分。
-- **和任何请求一样被记录。** 资源响应的请求连同它给出的响应一起被记录，因此[验证](../../../guide/verification.md)会统计它们，
-  [检索](../../../guide/verification.md)会显示它们。
+- **和任何请求一样被记录。** 资源响应的请求连同它给出的响应一起被记录，因此[验证](verification.md)会统计它们，
+  [检索](verification.md)会显示它们。
 - **id。** `AUTO_INCREMENT` 给出迄今见过的最大数值 id 加一，在空存储中从 `1` 开始；带数值 id 的初始记录会把这个计数器向前推。
   `UUID` 给出一个随机 UUID 字符串。没有 id 字段的初始记录不会进入存储。
 - **多个资源**并存，各自有自己的基础路径。再次注册同一基础路径会替换那里的资源，连同其中的记录。

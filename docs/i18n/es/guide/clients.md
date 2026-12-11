@@ -301,7 +301,7 @@ recibió; cada biblioteca convierte esa respuesta en el fallo propio de su lengu
 | PHP | lanza `MockServer\Exception\VerificationException` | lanza `MockServer\Exception\ConnectionException` |
 
 Como los fallos de Java y Python son `AssertionError`, un framework de pruebas los informa como aserciones fallidas, no como
-errores. [Verificación](../../../guide/verification.md) muestra el mensaje y todos los tipos de verificación.
+errores. [Verificación](verification.md) muestra el mensaje y todos los tipos de verificación.
 
 ## Iniciar el servidor para las pruebas
 
@@ -771,7 +771,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-[Verificación](../../../guide/verification.md), [Borrar y restablecer](clearing-and-resetting.md) y la [Referencia de la API](api.md) cubren
+[Verificación](verification.md), [Borrar y restablecer](clearing-and-resetting.md) y la [Referencia de la API](api.md) cubren
 cada petición con detalle. El servidor también sirve su descripción de la API, en OpenAPI 3, en
 `GET /mockserver/openapi.yaml`:
 

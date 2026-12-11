@@ -289,7 +289,7 @@ que el sistema de archivos raíz es de solo lectura. [TLS](tls.md) trata los cer
 
 El webhook de admisión que inyectaría un sidecar proxy en otros pods no forma parte del chart: `sidecar.enabled` y
 `webhook.enabled` se rechazan, porque su imagen aún no está publicada. Su código fuente está en `k8s-webhook/`, y se
-construye con `make webhook-image`; [Proxy transparente](../../../guide/transparent-proxy.md) muestra cómo ejecutar el servidor junto a
+construye con `make webhook-image`; [Proxy transparente](transparent-proxy.md) muestra cómo ejecutar el servidor junto a
 una aplicación sin él.
 
 ## Llegar al servidor

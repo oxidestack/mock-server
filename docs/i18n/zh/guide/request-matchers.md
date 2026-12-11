@@ -8,7 +8,7 @@
 请求 matcher，即期望的 `httpRequest`，决定期望回答哪些请求。本页涵盖除正文之外的所有内容：方法和路径、路径参数和查询参数、标头和 cookie、连接和调用方、组合
 matcher 的方式，以及 OpenAPI 操作。正文有单独的一页，[匹配请求正文](body-matchers.md)。
 
-matcher 的每个字段都必须匹配，请求才算匹配；省略的字段匹配任何内容。同一个 matcher 也用来选择要[验证](../../../guide/verification.md)、[获取](debugging.md)和[清除](clearing-and-resetting.md)的请求。
+matcher 的每个字段都必须匹配，请求才算匹配；省略的字段匹配任何内容。同一个 matcher 也用来选择要[验证](verification.md)、[获取](debugging.md)和[清除](clearing-and-resetting.md)的请求。
 
 示例模拟的是[快速入门](../../../guide/getting-started.md)中的库存服务：`GET /inventory/{sku}` 返回某商品的库存水平，也可以限定为某一个仓库（`?warehouse=LON`）。
 
@@ -366,7 +366,7 @@ matcher 上的 `"respondBeforeBody": true` 会在请求标头一匹配上就发�
 }
 ```
 
-当请求不匹配任何条目时，服务器对不匹配的解释会指出最接近的条目（`anyOf.closestBranch`，从 0 计数）及其差异（[排查匹配问题](../../../guide/troubleshooting-matching.md)）。
+当请求不匹配任何条目时，服务器对不匹配的解释会指出最接近的条目（`anyOf.closestBranch`，从 0 计数）及其差异（[排查匹配问题](troubleshooting-matching.md)）。
 
 ### If、then、else
 

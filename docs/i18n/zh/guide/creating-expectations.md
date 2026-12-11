@@ -98,7 +98,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 | 若干匹配器之一，或 if/then/else | [请求匹配器](request-matchers.md) |
 | OpenAPI 规范的某个操作 | [请求匹配器](request-matchers.md) |
 
-同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](../../../guide/verification.md)中、在[检索已记录的请求](debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
+同样的请求匹配器 JSON 在服务器接受它的所有地方选择请求：在期望中、在[验证](verification.md)中、在[检索已记录的请求](debugging.md)时，以及在[清除](clearing-and-resetting.md)时。
 
 ## 选择它做什么
 
@@ -540,6 +540,6 @@ Rust `.metadata_entry(key, value)`、PHP `->withMetadata([...])`。
 | 不只按路径匹配 | [请求匹配器](request-matchers.md)、[匹配请求正文](body-matchers.md) |
 | 塑造响应、让它变慢或把它断开 | [响应](response-actions.md)、[错误与断开的连接](../../../guide/error-actions.md) |
 | 把请求传给真实服务 | [转发请求](../../../guide/forward-actions.md) |
-| 找出某个请求为何没有匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |
-| 检查你的代码发送了什么 | [验证](../../../guide/verification.md) |
+| 找出某个请求为何没有匹配 | [排查匹配问题](troubleshooting-matching.md) |
+| 检查你的代码发送了什么 | [验证](verification.md) |
 | 从文件或 OpenAPI 规范加载期望 | [初始化期望](initializing-expectations.md)、[OpenAPI 和 WSDL](openapi.md) |

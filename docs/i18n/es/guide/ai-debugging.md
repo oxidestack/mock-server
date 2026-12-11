@@ -199,7 +199,7 @@ verification summary:
 ```
 
 La verificación se evalúa contra las solicitudes registradas ahora, así que cuenta también las que llegaron después de
-la propia comprobación de su prueba. [Verificación](../../../guide/verification.md) trata de las verificaciones en sí.
+la propia comprobación de su prueba. [Verificación](verification.md) trata de las verificaciones en sí.
 
 ## ¿Por qué mi solicitud reenviada recibió un 502?
 
@@ -352,4 +352,4 @@ interpretación, para que usted pueda distinguir una de otra.
 - **Verifique el arreglo.** Tras un cambio, pida al asistente que verifique la solicitud que espera: «Verifica que GET
   /inventory/42 se recibió exactamente una vez».
 
-[Resolución de problemas de coincidencia](../../../guide/troubleshooting-matching.md) trata los mismos diagnósticos sin un asistente.
+[Resolución de problemas de coincidencia](troubleshooting-matching.md) trata los mismos diagnósticos sin un asistente.

@@ -103,7 +103,7 @@ Su panel lateral en la Activity Bar agrupa todos los comandos; un elemento de la
 | *Show Drift Report*, *Show Drift as Diagnostics* | la [deriva](../../../guide/drift-detection.md) entre las expectativas y el servicio real, como informe o como marcas en el archivo |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | las peticiones que llevan un ID de traza, y esa traza en tu backend de trazas |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [reglas WASM](../../../guide/wasm-rules.md) en el servidor |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | [reglas WASM](wasm-rules.md) en el servidor |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [puntos de interrupción interactivos](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | un [experimento de caos](chaos-testing.md) en ejecución |
 | *Run OpenAPI Contract Test* | una [prueba de contrato](contract-testing.md) contra una especificación |

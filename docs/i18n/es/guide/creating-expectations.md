@@ -106,7 +106,7 @@ coincide con cualquier cosa, así que `{}` coincide con todas las peticiones. Un
 | una operación de una especificación OpenAPI | [Matchers de petición](request-matchers.md) |
 
 El mismo JSON de matcher de petición selecciona peticiones en todos los sitios donde el servidor admite uno: en una
-expectativa, en una [verificación](../../../guide/verification.md), al [recuperar peticiones registradas](debugging.md) y al
+expectativa, en una [verificación](verification.md), al [recuperar peticiones registradas](debugging.md) y al
 [limpiar](clearing-and-resetting.md).
 
 ## Elegir qué hace
@@ -574,6 +574,6 @@ Los métodos de cliente que los fijan:
 | coincidir con algo más que una ruta | [Matchers de petición](request-matchers.md), [Coincidencia con el cuerpo de la petición](body-matchers.md) |
 | dar forma a la respuesta, ralentizarla o cortarla | [Respuestas](response-actions.md), [Errores y conexiones cortadas](../../../guide/error-actions.md) |
 | pasar peticiones a un servicio real | [Reenvío de peticiones](../../../guide/forward-actions.md) |
-| averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md) |
-| comprobar qué envió tu código | [Verificación](../../../guide/verification.md) |
+| averiguar por qué una petición no coincidió | [Solución de problemas de coincidencia](troubleshooting-matching.md) |
+| comprobar qué envió tu código | [Verificación](verification.md) |
 | cargar expectativas desde archivos o desde una especificación OpenAPI | [Inicializar expectativas](initializing-expectations.md), [OpenAPI y WSDL](openapi.md) |

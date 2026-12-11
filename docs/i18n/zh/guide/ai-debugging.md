@@ -167,7 +167,7 @@ verification summary:
     2. POST /inventory/42 differs in: method, path
 ```
 
-验证是针对当前已记录的请求进行评估的，因此它也会计入在你的测试自身检查之后才到达的请求。[验证](../../../guide/verification.md)介绍验证本身。
+验证是针对当前已记录的请求进行评估的，因此它也会计入在你的测试自身检查之后才到达的请求。[验证](verification.md)介绍验证本身。
 
 ## 我转发的请求为什么得到 502？
 
@@ -286,4 +286,4 @@ llm = ChatOpenAI(model="gpt-4o", base_url="http://localhost:1080/v1", api_key="s
 - **先要事实。** “在提出任何建议之前，先给我看 mock-server 返回了什么”可以避免猜测被当成服务器的回答。
 - **验证修复。** 修改之后，让助手验证它所期望的请求：“验证 GET /inventory/42 恰好被收到一次。”
 
-[匹配问题排查](../../../guide/troubleshooting-matching.md)介绍了不借助助手的同样诊断方法。
+[匹配问题排查](troubleshooting-matching.md)介绍了不借助助手的同样诊断方法。

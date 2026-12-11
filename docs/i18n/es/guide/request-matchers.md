@@ -11,7 +11,7 @@ conexión y el llamante, las maneras de combinar matchers y las operaciones Open
 [Casar el cuerpo de la petición](body-matchers.md).
 
 Todos los campos de un matcher deben casar para que la petición case; un campo que omites casa con cualquier cosa. El mismo
-matcher selecciona las peticiones que se van a [verificar](../../../guide/verification.md), [recuperar](debugging.md) y
+matcher selecciona las peticiones que se van a [verificar](verification.md), [recuperar](debugging.md) y
 [borrar](clearing-and-resetting.md).
 
 Los ejemplos simulan el servicio de inventario de [Primeros pasos](../../../guide/getting-started.md): `GET /inventory/{sku}` devuelve el
@@ -408,7 +408,7 @@ endpoint de stock:
 
 Cuando una petición no casa con ninguna entrada, la explicación del servidor sobre la discrepancia nombra la entrada que más
 se acercó (`anyOf.closestBranch`, contando desde 0) y sus diferencias
-([Diagnóstico de coincidencias](../../../guide/troubleshooting-matching.md)).
+([Diagnóstico de coincidencias](troubleshooting-matching.md)).
 
 ### If, then, else
 

@@ -86,7 +86,7 @@ JSON Schema Store 把文件名 `mockserverInitialization.json`、`*mockserver*In
 
 - 校验失败的期望，例如 `statusCode` 为 `2000`，会被跳过，并给出一条指明其位置和路径的 `WARN`；文件的其余部分照常加载。
 - 不存在或不是 JSON 的文件会被跳过，并给出一条 `WARN`。
-- 每个加载成功的文件都会经过[检查（lint）](../../../guide/troubleshooting-matching.md)：一条 `WARN` 列出永远无法匹配的期望，例如路径缺少开头的 `/`，或被更早的期望遮蔽。它们按原样加载。
+- 每个加载成功的文件都会经过[检查（lint）](troubleshooting-matching.md)：一条 `WARN` 列出永远无法匹配的期望，例如路径缺少开头的 `/`，或被更早的期望遮蔽。它们按原样加载。
 - 两个 `id` 相同的期望，无论在同一个文件还是不同文件中，都会保留后一个，并放在前一个的位置上，与 `PUT /mockserver/expectation` 的行为相同。日志和 `mockserver lint` 把它报告为 `DUPLICATE_ID`。
 
 当只加载一半的服务器比没有还糟时，例如在 CI 中，请设置 `failOnInitializationError=true`：任何被跳过的期望或文件都会让服务器停止，并以状态 `1` 退出。
@@ -207,4 +207,4 @@ mock-server run -p 1080
 | 在文件中编写期望 | [创建期望](creating-expectations.md) |
 | 从 HAR、Postman、Pact 或 WireMock 文件创建期望 | [导入期望](importing-expectations.md) |
 | 保留通过 API 创建的期望 | [持久化期望](persisting-expectations.md) |
-| 找出已加载的期望为何不匹配 | [排查匹配问题](../../../guide/troubleshooting-matching.md) |
+| 找出已加载的期望为何不匹配 | [排查匹配问题](troubleshooting-matching.md) |

@@ -300,7 +300,7 @@ curl -i -X PUT http://localhost:1080/mockserver/reset
 | PHP | бросает `MockServer\Exception\VerificationException` | бросает `MockServer\Exception\ConnectionException` |
 
 Поскольку сбои Java и Python — это `AssertionError`, тестовая среда сообщает о них как о непройденных утверждениях, а не
-как об ошибках. Сообщение и все виды проверок показывает страница [Проверка](../../../guide/verification.md).
+как об ошибках. Сообщение и все виды проверок показывает страница [Проверка](verification.md).
 
 ## Запуск сервера для тестов
 
@@ -769,7 +769,7 @@ curl -s -X PUT http://localhost:1080/mockserver/bind -d '{ "ports": [0] }'
 curl -i -X PUT http://localhost:1080/mockserver/reset
 ```
 
-Страницы [Проверка](../../../guide/verification.md), [Очистка и сброс](clearing-and-resetting.md) и [Справочник API](api.md) описывают
+Страницы [Проверка](verification.md), [Очистка и сброс](clearing-and-resetting.md) и [Справочник API](api.md) описывают
 каждый запрос полностью. Сервер также отдаёт описание своего API в OpenAPI 3 по `GET /mockserver/openapi.yaml`:
 
 ```bash

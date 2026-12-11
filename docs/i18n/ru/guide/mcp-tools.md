@@ -450,7 +450,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### verify_request
 
-Проверяет, сколько раз был получен запрос ([Проверка запросов](../../../guide/verification.md)).
+Проверяет, сколько раз был получен запрос ([Проверка запросов](verification.md)).
 
 | Параметр | Тип | Обязательный | Значение |
 | --- | --- | --- | --- |

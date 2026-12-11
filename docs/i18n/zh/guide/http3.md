@@ -73,7 +73,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 curl -k --http3-only https://localhost:8443/prices/42
 ```
 
-该请求与其他请求一样被记录，因此[验证](../../../guide/verification.md)和[仪表盘](dashboard.md)都能看到它。
+该请求与其他请求一样被记录，因此[验证](verification.md)和[仪表盘](dashboard.md)都能看到它。
 
 ## 让客户端发现 HTTP/3
 

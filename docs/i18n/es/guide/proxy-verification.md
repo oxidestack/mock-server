@@ -103,7 +103,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 
 `times` admite `atLeast`, `atMost` o ambos; `{ "atMost": 0 }` comprueba que una petición nunca llegó. El matcher puede ser
 cualquier cosa por la que una expectativa case, incluidas una operación OpenAPI o el id de una expectativa:
-[Verificación](../../../guide/verification.md) recoge todas las formas, y cómo verificar que el servidor no recibió ninguna petición.
+[Verificación](verification.md) recoge todas las formas, y cómo verificar que el servidor no recibió ninguna petición.
 
 ## Comprobar que una petición llegó al servicio real
 

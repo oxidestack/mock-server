@@ -605,6 +605,6 @@ curl -s http://localhost:1080/mockserver/scenario/Order1001
 | 目的 | 阅读 |
 | --- | --- |
 | 根据请求或捕获到的值构造应答 | [应答模板](response-templates.md) |
-| 检查被测代码是否按顺序发送了流程的每一步 | [验证](../../../guide/verification.md) |
+| 检查被测代码是否按顺序发送了流程的每一步 | [验证](verification.md) |
 | 为模拟 LLM 编排多轮对话 | [LLM 应答模拟](llm-response-mocking.md) |
 | 改为在网络层让一定比例的请求失败 | [混沌测试](chaos-testing.md) |

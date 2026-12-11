@@ -423,7 +423,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### verify_request
 
-检查某个请求被收到了多少次（[验证请求](../../../guide/verification.md)）。
+检查某个请求被收到了多少次（[验证请求](verification.md)）。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |

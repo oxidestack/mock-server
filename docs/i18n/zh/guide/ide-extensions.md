@@ -103,7 +103,7 @@ code --install-extension mockserver.mockserver
 | *Show Drift Report*, *Show Drift as Diagnostics* | 期望与真实服务之间的[偏差](../../../guide/drift-detection.md)，以报告形式或在文件上加标记 |
 | *Find Requests by Trace*, *View Trace in Backend (Jaeger/Tempo)* | 带有追踪 ID 的请求，以及该追踪在你的追踪后端中的视图 |
 | *Reset (Clear Expectations & Logs)* | `PUT /mockserver/reset` |
-| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | 服务器上的 [WASM 规则](../../../guide/wasm-rules.md) |
+| *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* | 服务器上的 [WASM 规则](wasm-rules.md) |
 | *Open Debugger (Breakpoints)*, *Add Breakpoint Matcher*, *Clear All Breakpoints* | [交互式断点](interactive-breakpoints.md) |
 | *Show Chaos Experiment Status*, *Stop Chaos Experiment* | 正在运行的[混沌实验](chaos-testing.md) |
 | *Run OpenAPI Contract Test* | 针对规范的[契约测试](contract-testing.md) |

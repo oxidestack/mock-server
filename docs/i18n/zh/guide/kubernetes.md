@@ -262,7 +262,7 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | `nameOverride`、`fullnameOverride` | 无 | chart 对象的名称 |
 
 会向其他 Pod 注入代理 sidecar 的准入 webhook 不属于该 chart：`sidecar.enabled` 和 `webhook.enabled` 被拒绝，因为其镜像尚未发布。
-它的源码在 `k8s-webhook/`，由 `make webhook-image` 构建；[透明代理](../../../guide/transparent-proxy.md)说明了如何在没有它的情况下让服务器与应用并排运行。
+它的源码在 `k8s-webhook/`，由 `make webhook-image` 构建；[透明代理](transparent-proxy.md)说明了如何在没有它的情况下让服务器与应用并排运行。
 
 ## 访问服务器
 
