@@ -2,8 +2,8 @@
 # its own security, for tools and people who assess it (CLOMonitor reads it from this path).
 header:
   schema-version: 2.2.0
-  last-updated: "2026-11-17"
-  last-reviewed: "2026-11-17"
+  last-updated: "2026-12-10"
+  last-reviewed: "2026-12-10"
   url: https://raw.githubusercontent.com/oxidestack/mock-server/main/security-insights.yml
 
 project:
@@ -42,11 +42,12 @@ project:
     detailed-guide: https://oxidestack.github.io/mock-server/
     code-of-conduct: https://github.com/oxidestack/mock-server/blob/main/CODE_OF_CONDUCT.md
     support-policy: https://github.com/oxidestack/mock-server/blob/main/SECURITY.md#supported-versions
+    signature-verification: https://github.com/oxidestack/mock-server/blob/main/docs/guide/installation.md#verifying-an-image
 
 repository:
   url: https://github.com/oxidestack/mock-server
-  # repostatus.org: under active development, not yet released.
-  status: wip
+  # repostatus.org: active, with stable releases (9.2.0, 9.2.1) out.
+  status: active
   accepts-change-request: true
   accepts-automated-change-request: false
   bug-fixes-only: false
@@ -86,13 +87,45 @@ repository:
           release: true
         results: {}
   release:
-    # The release pipeline is not in place yet; no release has been made.
-    automated-pipeline: false
+    automated-pipeline: true
     distribution-points:
       - uri: oci://quay.io/oxidestack/mock-server
         comment: The container image, the primary registry, which a release stands on.
+      - uri: oci://quay.io/oxidestack/charts/mock-server
+        comment: The Helm chart, signed and attested as the image is.
       - uri: https://github.com/oxidestack/mock-server/releases
-        comment: Each version's notes.
+        comment: >-
+          Each version's notes, the chart's package, the standalone archives for Linux and macOS with their SHA-256 sums,
+          SPDX and CycloneDX SBOMs, and the signatures of every file.
       - uri: oci://ghcr.io/oxidestack/mock-server
         comment: The mirror, with the same digests as quay.io; a release does not wait for it.
     changelog: https://github.com/oxidestack/mock-server/blob/main/CHANGELOG.md
+    attestations:
+      - name: The image's SLSA build provenance
+        location: https://quay.io/repository/oxidestack/mock-server
+        predicate-uri: https://slsa.dev/provenance/v1
+        comment: >-
+          An OCI referrer on quay.io, kept by GitHub too:
+          `gh attestation verify oci://quay.io/oxidestack/mock-server:<version> --repo oxidestack/mock-server`.
+      - name: The image's SPDX SBOM
+        location: https://quay.io/repository/oxidestack/mock-server
+        predicate-uri: https://github.com/in-toto/attestation/blob/main/spec/predicates/spdx.md
+        comment: >-
+          Per architecture, an attestation on the image, and the same SBOM as a file on the release.
+      - name: The image's keyless cosign signature
+        location: https://quay.io/repository/oxidestack/mock-server
+        predicate-uri: https://docs.sigstore.dev/about/bundle/
+        comment: >-
+          Made by the release workflow's GitHub identity, logged in Rekor; `cosign verify` with that identity, as
+          docs/guide/installation.md describes.
+      - name: The release files' SLSA build provenance
+        location: https://github.com/oxidestack/mock-server/releases
+        predicate-uri: https://slsa.dev/provenance/v1
+        comment: >-
+          One mock-server-<version>.intoto.jsonl naming every file of the release, and a .sigstore.json cosign bundle
+          beside each file, the SBOMs included.
+      - name: The release archives' SBOMs
+        location: https://github.com/oxidestack/mock-server/releases
+        predicate-uri: https://cyclonedx.org/specification/overview/
+        comment: >-
+          A CycloneDX and an SPDX file for each archive and each image architecture, each with its own signature.
