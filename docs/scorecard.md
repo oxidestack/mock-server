@@ -17,6 +17,7 @@ otherwise.
 
 | Check | Score | Why it stays below 10 |
 | --- | --- | --- |
+| Pinned-Dependencies | 9 | One `npm install` stays unpinned: `tools/clients/node/run.sh` installs the `mockserver-client` release that a cell of the client compatibility matrix names, and that version is the thing under test. A lockfile per cell would pin a transitive tree the cell does not test and would need regenerating with every new client release. Everything else is pinned by digest or lockfile. |
 | Binary-Artifacts | 4 | Six binary test fixtures remain: four WebAssembly modules in `tests/files/wasm/` and two jars in `tests/files/classpath/`. Scenarios and recorded runs read their exact bytes, so removing them means generating them before each run from sources kept in the tree. That is a change to the test harness, not a setting. The score is 10 minus the count, so each fixture generated raises it by one. |
 | Fuzzing | 0 | No fuzz target exists yet. A `fuzz/` crate (cargo-fuzz targets for the expectation JSON parser, the request matcher and the HTTP/1 head parser) with a scheduled run would give 10. It needs a compiler run to verify, so it is its own piece of work. |
 | Branch-Protection | 3 | Scorecard asks for administrator enforcement, required approvals, code-owner review, last-push approval and up-to-date branches. The maintainer lands changes on `main` directly, gated by the pre-push checks, so admin bypass is by design. With one maintainer a required approval would block every outside pull request. These are repository settings, not files. |
