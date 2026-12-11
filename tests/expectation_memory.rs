@@ -72,9 +72,9 @@ const COUNT: usize = 1000;
 
 /// What a stored expectation of this row may weigh, in tenths of its JSON text. The goal is 4 times; a stored
 /// expectation is its struct, its compiled matcher and action, and the text it keeps, and was 20 times its text (3.7 KiB)
-/// before the cuts that brought it to about 9 (1.7 KiB, with the connection's buffers no longer counted). Lower this as
+/// before the cuts that brought it to about 9 (1.7 KiB, with the connection's buffers no longer counted), then 7.9 (1.47 KiB) with the body matcher's expected JSON in one compact slice. Lower this as
 /// the fixed per-expectation cost shrinks.
-const MAX_TENTHS_OF_ITS_TEXT: isize = 95;
+const MAX_TENTHS_OF_ITS_TEXT: isize = 83;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stored_json_row_expectation_weighs_a_bounded_multiple_of_its_text() {
