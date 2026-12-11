@@ -3,77 +3,114 @@
 <!-- languages:begin -->
 [English](../../../guide/api.md) · [Русский](../../ru/guide/api.md) · **中文** · [Español](../../es/guide/api.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/api.md: be145730f8e2 -->
+<!-- translation of docs/guide/api.md: 1b19cae45cc0 -->
 
-API 由两部分组成：`/mockserver/*` 下的控制面，以及数据面——它根据你创建的期望（expectation）回答所有其他请求。
-契约是上游的 OpenAPI 文档，原样收录于 `spec/mockserver/mockserver-openapi.yaml`，服务器通过 `GET /mockserver/openapi.yaml`
-提供它。控制面的输入依据 `spec/mockserver/schema/` 中上游的模式校验，错误文本与基准一致。本页列出常见操作；完整参考是该文档
-本身，而基准的行为与它不同时，以基准为准。
+服务器在同一个端口上有两张面孔。**控制面**（control plane）是 `/mockserver/` 下的所有路径，是测试和工具用来创建期望、
+验证请求和读取日志的 REST API。**数据面**（data plane）是其余所有请求，由服务器按期望作答。本页列出控制面的操作；
+完整的契约是一份 OpenAPI 文档，保存在仓库的 `spec/mockserver/mockserver-openapi.yaml`，并由服务器自身提供：
 
-任何语言的客户端库都可以使用控制面。同样的操作也在旧式的裸路径（`PUT /expectation`、
-`PUT /reset` 等）上响应（`src/control.rs`）。
+```bash
+curl -s -o mockserver-openapi.yaml http://localhost:1080/mockserver/openapi.yaml
+head -3 mockserver-openapi.yaml
+```
+
+```text
+openapi: 3.0.0
+servers:
+  - url: 'http://localhost:1080/'
+```
+
+请求体按 `spec/mockserver/schema/` 中的 JSON schema 检查；不符合的请求会得到 `400` 响应，并说明错误所在。每个操作
+也可以通过不带 `/mockserver` 的路径访问（`PUT /expectation`、`PUT /reset`），旧版客户端使用这种形式。客户端库
+（[客户端](clients.md)）封装了这些调用。
+
+```mermaid
+flowchart LR
+    accTitle: 控制面与数据面共用一个端口
+    T["你的测试"] -- "PUT /mockserver/expectation, /verify, /retrieve" --> CP["控制面 /mockserver/*"]
+    A["被测代码"] -- "GET /inventory/42" --> DP["数据面：其他所有路径"]
+    CP --> S[("期望与事件日志")]
+    DP --> S
+```
 
 ## 创建期望
 
-```sh
-curl -X PUT localhost:1080/mockserver/expectation -d '{
-  "httpRequest":  {"method": "GET", "path": "/hello"},
-  "httpResponse": {"statusCode": 200, "body": "world"}
+`PUT /mockserver/expectation` 接受一个期望或一个数组，并以 `201` 响应，返回存储后的期望，其中 id、优先级、次数和
+存活时间均已填好：
+
+```bash status=201
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "id": "inventory-42",
+  "httpRequest": {"method": "GET", "path": "/inventory/42"},
+  "httpResponse": {"statusCode": 200, "body": "{\"sku\":\"42\",\"inStock\":7}"}
 }'
-curl -i localhost:1080/hello
 ```
 
-`PUT /mockserver/expectation` 接受一个期望或一个数组，并返回 201，正文是基准的规范形式的期望。匹配、动作（响应、转发、
-回调、错误）、次数、优先级和其他字段都是上游 `expectation` 模式（`spec/mockserver/schema/expectation.json`）中的那些。
+```bash
+curl -s http://localhost:1080/inventory/42
+```
 
-创建期望的其他方式：`PUT /mockserver/openapi`（来自 OpenAPI 或 Swagger 规范）、`PUT /mockserver/import`（HAR、Postman、
-WireMock、Mountebank、Mockoon、录制的流量）、命令行选项 `--init` 和 `--openapi`，以及初始化属性
-（`initializationJsonPath`、`initializationOpenAPIPath`）。
+```text
+{"sku":"42","inStock":7}
+```
 
-## 查看、验证、清除
+请求匹配器、动作（响应、转发、回调、错误）、次数、优先级和其他字段见[创建期望](creating-expectations.md)，其 schema 为
+`spec/mockserver/schema/expectation.json`。期望也可以来自 OpenAPI 或 Swagger 文档（`PUT /mockserver/openapi`，
+[OpenAPI](openapi.md)）、HAR、Postman、WireMock、Mountebank、Mockoon 或录制的流量（`PUT /mockserver/import`，
+[导入期望](importing-expectations.md)），启动时还可以来自文件（`--init`、`--openapi`、
+[`initializationJsonPath`](configuration.md)、
+[`initializationOpenAPIPath`](configuration.md)）。
 
-| 操作 | 路径 | 说明 |
-|---|---|---|
-| 检索 | `PUT /mockserver/retrieve?type=` | `requests`（默认）、`request_responses`、`recorded_expectations`、`active_expectations`、`logs`、`metrics`；`format=` 取 `json`（默认）、`log_entries`、`har`、代码生成器、导出 |
-| 验证请求次数 | `PUT /mockserver/verify` | 满足时返回 202，否则返回 406 并附带不匹配信息 |
-| 验证顺序 | `PUT /mockserver/verifySequence` | |
-| 清除 | `PUT /mockserver/clear?type=` | `all`（默认）、`log`、`expectations`；正文是请求匹配器 |
-| 重置 | `PUT /mockserver/reset` | 清除所有期望和已记录的请求 |
-| 端口 | `PUT /mockserver/status` | 正在监听的端口的 JSON |
-| 更多端口 | `PUT /mockserver/bind` | |
-| 停止 | `PUT /mockserver/stop` | 停止服务器；处理中的请求最多排空 `stopDrainMillis` |
-| Lint | `PUT /mockserver/lint` | 报告永远无法匹配的期望；与 `mock-server lint` 的报告相同 |
-| 配置 | `GET`/`PUT /mockserver/configuration` | 在运行时读取或更改配置 |
+## 验证、检索、清除
 
-每一行的来源：`spec/mockserver/mockserver-openapi.yaml`，停止与排空行为见 `src/control.rs`。其语义由
-`spec/mockserver/manual/mock_server/` 下的手册页面 `clearing_and_resetting.html`、`debugging_issues.html` 和
-`importing_expectations.html` 描述。
+```bash status=202
+curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {"method": "GET", "path": "/inventory/42"},
+  "times": {"atLeast": 1}
+}'
+```
 
-## 健康与就绪
+| 操作 | 请求 | 作用 |
+| --- | --- | --- |
+| 验证次数 | `PUT /mockserver/verify` | 收到请求的次数符合要求时返回 `202`，否则返回 `406` 并说明差异（[验证](verification.md)） |
+| 验证顺序 | `PUT /mockserver/verifySequence` | 同上，针对按给定顺序出现的请求 |
+| 检索 | `PUT /mockserver/retrieve?type=...` | `requests`（默认）、`request_responses`、`recorded_expectations`、`active_expectations`、`logs`、`metrics`；`format=` 可取 `json`（默认）、`log_entries`、`har`，或某个代码生成器或导出格式 |
+| 清除 | `PUT /mockserver/clear?type=...` | `all`（默认）、`log` 或 `expectations`，作用于请求体中的匹配器所匹配的请求（[清除与重置](clearing-and-resetting.md)） |
+| 重置 | `PUT /mockserver/reset` | 删除所有期望和已记录的请求 |
+| Lint | `PUT /mockserver/lint` | 报告永远无法匹配的期望，与 `mock-server lint` 相同 |
 
-- 服务器启动后，`PUT /mockserver/status` 返回 200 及正在监听的端口。镜像的 `HEALTHCHECK`（`mock-server healthcheck`）
-  把它发往 `MOCKSERVER_SERVER_PORT` 的第一个端口，否则是 `SERVER_PORT`，否则是 1080。
-- `GET /mockserver/ready` 返回 200 和 `{"status":"READY"}`（`src/control.rs`）。
+## 运行服务器
 
-## 指标
+| 操作 | 请求 | 作用 |
+| --- | --- | --- |
+| 状态 | `PUT /mockserver/status` | `200`，附带版本和已绑定的端口 |
+| 就绪 | `GET /mockserver/ready` | 初始化器运行完毕后返回 `200` 和 `{"status":"READY"}`，之前返回 `503` |
+| 绑定 | `PUT /mockserver/bind` | 监听更多端口 |
+| 配置 | `GET`、`PUT /mockserver/configuration` | 在服务器运行时读取或修改配置（[配置](configuration.md)） |
+| 生效配置 | `GET /mockserver/config` | 每个属性及其取值和来源（[配置](configuration.md)） |
+| 指标 | `GET /mockserver/metrics` | Prometheus 文本，需启用 [`metricsEnabled`](configuration.md)；`PUT /mockserver/retrieve?type=METRICS` 给出相同的计数（[可观测性](observability.md)） |
+| 仪表盘 | `GET /mockserver/dashboard` | 内置于二进制文件的 Web 仪表盘（[仪表盘](dashboard.md)） |
+| 停止 | `PUT /mockserver/stop` | 关闭监听器；处理中的请求最多可在 [`stopDrainMillis`](configuration.md) 内完成 |
 
-当 `metricsEnabled=true` 时，服务器以 Prometheus 文本格式响应 `GET /mockserver/metrics`，`PUT /mockserver/retrieve?type=METRICS`
-返回同样的计数。指标族与上游相同，只是 JVM 的指标（`jvm_*`）被进程、tokio 运行时、HTTP 服务器和连接的序列取代。启用 `otelMetricsEnabled` 后，同样的数据通过 OTLP 导出。`grafana/` 中有两个 Grafana 仪表盘。
+## 更多操作
 
-## 仪表盘
+这些操作各有自己的页面，其路径也在 OpenAPI 文档中：
 
-`GET /mockserver/dashboard` 提供嵌入在二进制文件中的仪表板。
+| 领域 | 路径 | 页面 |
+| --- | --- | --- |
+| gRPC | `/mockserver/grpc/*` | [gRPC](grpc.md) |
+| AsyncAPI 代理 | `/mockserver/asyncapi` | [AsyncAPI](asyncapi.md) |
+| 混沌 | `/mockserver/serviceChaos`、`/mockserver/tcpChaos`、`/mockserver/grpcChaos` | [混沌测试](chaos-testing.md) |
+| CRUD 数据存储 | `/mockserver/crud` | [CRUD 数据存储](crud-data-store.md) |
+| 文件存储 | `/mockserver/files/*` | [文件存储](file-storage.md) |
+| 时钟 | `/mockserver/clock` | [时钟控制](clock-control.md) |
+| 漂移 | `/mockserver/drift` | [漂移检测](drift-detection.md) |
+| 场景 | `/mockserver/scenario` | [有状态场景](stateful-scenarios.md) |
+| MCP | `/mockserver/mcp` | [MCP 设置](mcp-setup.md) |
 
-## 协议与其他操作
+除 HTTP/1.1 外，同一个端口还支持 HTTP/2、TLS 和二进制协议；HTTP/3（[`http3Port`](configuration.md)）和
+DNS（[`dnsEnabled`](configuration.md)）各有自己的端口。服务器应答的操作列在 `src/control.rs`（`OPERATIONS`）中；
+`docs/coverage.md` 和 [`docs/divergences.md`](../../../divergences.md) 说明哪些行为仍在完善。
 
-除 HTTP/1.1 之外，服务器还支持 HTTP/2、HTTP/3（`http3Port`）、使用由服务器的 CA 签发的证书的 TLS、
-gRPC（`/mockserver/grpc/*`）、DNS（`dnsEnabled`、`dnsPort`）、AsyncAPI 消息代理（`/mockserver/asyncapi`）以及二进制协议。
-控制面还有混沌注入（`serviceChaos`、`tcpChaos`、`grpcChaos`）、CRUD 存储（`crud`）、文件存储（`files/*`）、时钟控制
-（`clock`）、漂移（`drift`）、场景（`scenario`）和 MCP 端点（`mcp`）。每一项都在 OpenAPI 文档或上游手册
-（`spec/mockserver/manual/`）中；`src/control.rs`（`OPERATIONS`）是服务器响应的清单。`docs/coverage.md` 和
-`docs/divergences.md` 说明了哪些行为尚未与基准一致。
-
-## 回调插件
-
-类回调（`httpResponseClassCallback`、`httpForwardClassCallback`）指定一个类名，mock-server 通过回调提供者而不是 JVM 类路径
-来解析它：参见 `docs/callback-plugins.md`。
+类回调（`httpResponseClassCallback`、`httpForwardClassCallback`）指定一个类名，服务器会在其
+[回调插件](../../../callback-plugins.md)中查找该类。

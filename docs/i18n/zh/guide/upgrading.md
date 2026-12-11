@@ -3,53 +3,74 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · **中文** · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: afacd85342c0 -->
+<!-- translation of docs/guide/upgrading.md: e400895a3837 -->
 
-如何把 mock-server 的部署从当前运行的版本升级到较新的版本；从 Java 服务器迁移项目见 [Moving from MockServer](migrating.md)。找出每个比你的版本更新的版本的章节，
-并从最旧的开始依次应用：从 9.2.0 升到更晚的版本，意味着先看中间每个版本的章节，再看你想要的那个版本的章节。没有需要改动之处的版本
-会如此说明。然后[一步升级](#如何升级)到最新版本：从不需要先安装某个中间版本。
+本页带你把 mock-server 的部署从当前运行的版本升级到更新的版本。每个版本一节，最新的在前，说明该版本对你有什么要求；
+对每次升级都相同的步骤放在最前面。把项目从 Java 服务器切换到本服务器见[从 MockServer 迁移](migrating.md)。
 
-每个章节列出该版本对部署或客户端的要求：**Action required** 下是在升级之前或升级时要做的更改；**Deprecated** 下是仍然可用、
-但会在以后的版本中停止的内容；**Removed** 下是已经停止的内容。该版本改动的其余一切见
-[变更日志](https://github.com/oxidestack/mock-server/blob/main/CHANGELOG.md)。只有正式版本才有章节：候选版本（`-rc.N`）
-在其 GitHub release 上说明，其改动写在发布它的正式版本之下。
+```mermaid
+flowchart TD
+    accTitle: 跨多个版本升级
+    A[确定你运行的版本] --> B[按从旧到新的顺序阅读每个更新版本的章节]
+    B --> C[完成每一项 Action required 变更]
+    C --> D[一步把镜像或二进制文件替换为最新版本]
+    D --> E{最初的请求和健康检查正常吗？}
+    E -->|是| F[完成]
+    E -->|否| G[换回之前的版本]
+```
 
-你所运行版本的文档也在本站：每个页面顶部的版本选择器可以在各版本之间切换，旧版本的页面会链接到最新版本中的同一页面。
+## 如何阅读各节
+
+按从旧到新的顺序，应用每个比你的版本更新的版本所对应的章节：从 9.2.0 升级到之后的某个版本，需要读中间每个版本的章节，
+再读你要安装的那个版本的章节。只安装最新版本：任何版本都不要求先安装更早的版本。每节有三个列表：
+
+- **Action required**（需要操作）：需要在升级之前或升级时做出的变更；
+- **Deprecated**（已弃用）：目前仍可用、但会在以后的版本中停止工作的内容；
+- **Removed**（已移除）：不再可用的内容。
+
+某个列表没有内容时，会明确说明。版本的其他所有变更见[更新日志](https://github.com/oxidestack/mock-server/blob/main/CHANGELOG.md)。
+只有正式版本才有章节：候选版本（`-rc.N`）在其 GitHub 发布页中说明，它带来的变更出现在发布它的那个版本的章节下。本站顶部的版本选择器会切换到你所运行版本的文档。
 
 ## 如何升级
 
-mock-server 把期望和事件日志保存在内存中，除非你配置了持久化或录制，否则不会写入自己的任何文件。
-升级只是替换容器（或二进制文件），别无其他，回滚则是用旧版本重复同样的步骤。启动时没有重新加载的期望
-（`initializationJsonPath`、客户端的 `ClientAndServer` 设置）在重启后会丢失。
+服务器把期望和已记录的请求保存在内存中，除非你配置了持久化或录制，否则不会写任何文件。因此升级只需替换容器或二进制文件，
+别无其他，回滚则是用原来的版本重复同一步。无需同时升级 JVM。启动时没有重新加载的期望（来自初始化文件或来自你的测试）
+在重启后会丢失；初始化文件的读取方式与 9.2.0 相同。
 
-1. 阅读下面每个比你的版本更新的版本的章节，并把其中的更改应用到你的配置、环境、chart 值或客户端。
-2. 替换容器：
-   - `docker run` 或 Docker Compose：更改镜像的标签（`quay.io/oxidestack/mock-server:<version>`）并重新启动
+1. 把每个比你的版本更新的章节中的 **Action required** 变更应用到你的配置、环境变量、chart 取值和测试中。
+2. 替换服务器：
+   - **`docker run` 或 Docker Compose**：修改镜像标签 `quay.io/oxidestack/mock-server:<version>`，然后重新启动
      （`docker compose up -d`）。
-   - Testcontainers：更改传给 `MockServerContainer` 的镜像名（通过 `asCompatibleSubstituteFor` 声明它与
-     `mockserver/mockserver` 兼容）。
-   - Helm：把发布升级到新版本的 chart `oci://quay.io/oxidestack/charts/mock-server`，并使用你自己的 values 文件；chart 会安装同一版本的镜像。
-3. 观察最初几分钟：容器的健康检查、最初几个请求的状态，以及（如果你抓取它的话）`/mockserver/metrics`。要回滚，用你原来的版本重复第 2 步。
+   - **Helm**：把 release 升级到新版本的 chart，它会安装同一版本的镜像：
+     `helm upgrade mock-server oci://quay.io/oxidestack/charts/mock-server --version <version>`，并带上你的取值文件
+     （[Helm 与 Kubernetes](kubernetes.md)）。
+   - **Testcontainers**：修改你的测试传给模块的镜像名称中的标签（[Testcontainers](testcontainers.md)）。
+   - **二进制文件**：下载新版本的压缩包并验证（[安装](installation.md)），然后替换可执行文件；对于 Java launcher，
+     让 `mockServer.binary` 或 `MOCK_SERVER_BINARY` 指向它。
+3. 观察最初几分钟：健康检查、最初几个请求的状态码，以及（如果你在抓取）`/mockserver/metrics` 上的指标。要回滚，用之前的版本重复第 2 步。
+
+在新版本为其他人提供服务之前，先用它运行你的测试套件。
 
 ## 升级到 9.2.0
 
-mock-server 的首个版本。它提供其编号所对应的 9.2.0 版本的 REST API、数据面和配置，包括 `version` 头，因此 9.2.0 版本的
-客户端无需任何更改。所有已知差异列于 [`docs/divergences.md`](../../../divergences.md)；下面是从 Java 镜像迁移过来的部署
-必须做的更改，完整的迁移见 [Moving from MockServer](migrating.md)。
+mock-server 的第一个版本。它提供与其版本号所对应的 9.2.0 版本相同的 REST API、数据面和配置，包括 `version` 响应头，
+所以 9.2.0 版本的客户端无需改动即可使用；每一个已知差异都是 [`docs/divergences.md`](../../../divergences.md) 中的一行。
+从 Java 镜像迁移的部署需要做下面的变更；完整的迁移见[从 MockServer 迁移](migrating.md)。
 
 ### Action required
 
-- **JavaScript 模板。** `JAVASCRIPT` 响应模板会失败：服务器没有 JavaScript 引擎，也没有带引擎的镜像变体。
-  请用 Velocity 或 Mustache 重写这类模板。
+- **JavaScript 模板。** `JAVASCRIPT` 响应或转发模板会失败：服务器没有 JavaScript 引擎，也没有任何镜像变体提供它。
+  请把这类模板改写成 Velocity 或 Mustache（[响应模板](response-templates.md)）。
 - **Java 类。** 回调类（`httpResponseClassCallback`、`httpForwardClassCallback`）、`initializationClass` 和服务器扩展
-  不会从 `/libs` 或 `/extensions` 中的 jar 加载：服务器在警告中点名每个这样的 jar 并忽略它。回调或初始化器由回调插件提供
-  （原生或 WASM；`MOCKSERVER_CALLBACK_PLUGINS`）。依赖这类类的部署在迁移之前需要一个插件。
-- **JVM 设置。** `JAVA_TOOL_OPTIONS`、`JAVA_OPTS`、`MOCKSERVER_JAVA_OPTS`、线程池数量和 `javascript*` 键都没有作用；服务器在启动时
-  写一行 WARN 指出它们。内存由容器的限制以及 `maxExpectations` 和 `maxLogEntries`（每保留一条日志条目约 4.6 KiB 常驻内存）限定：
-  请把这些变量中的 `-Dmockserver.<key>=<value>` 迁移到 `MOCKSERVER_<KEY>` 或属性文件。`mock-server migrate` 会完成这一改写。
-- **基于 JVM 指标构建的仪表盘和告警。** `/mockserver/metrics` 提供 Prometheus 标准进程收集器的 `process_*` 序列和
-  一个 `*_build_info` 序列，取代 `jvm_gc_*`、`jvm_memory_*` 和 `jvm_threads_*`；`mock_server_*` 的请求和混沌序列与上游相同。
-  请修改读取 `jvm_*` 序列的任何面板或告警。
+  不会从 `/libs` 或 `/extensions` 中的 jar 加载：服务器会在警告中列出在那里找到的每个 jar，并忽略它。回调或初始化器是
+  [回调插件](../../../callback-plugins.md)，原生或 WASM 均可，在 `MOCKSERVER_CALLBACK_PLUGINS` 中指定；升级需要它们的部署之前，请先编写好。
+- **JVM 设置。** `JAVA_TOOL_OPTIONS`、`JAVA_OPTS`、`MOCKSERVER_JAVA_OPTS`、线程池数量和 `javascript*` 属性都不起作用，
+  服务器会在启动时用一行 `WARN` 列出它发现的这些项。把这些变量中的任何 `-Dmockserver.<name>=<value>` 移到
+  `MOCKSERVER_<NAME>` 或属性文件；`mock-server migrate` 会完成这一改写。内存受容器限制以及 `maxExpectations` 和
+  `maxLogEntries` 约束，每保留一条日志记录约占用 4.6 KiB 常驻内存（[运维](operations.md)）。
+- **指标。** `/mockserver/metrics` 提供标准的 `process_*` 序列和 `mock_server_native_build_info`，取代
+  `jvm_gc_*`、`jvm_memory_*` 和 `jvm_threads_*` 序列；`mock_server_*` 的请求和混沌序列保持不变。请修改读取 `jvm_*`
+  序列的仪表盘面板或告警。
 
 ### Deprecated
 
@@ -57,10 +78,10 @@ mock-server 的首个版本。它提供其编号所对应的 9.2.0 版本的 RES
 
 ### Removed
 
-- 镜像变体 `graaljs`、`snapshot`、`root`、`root-snapshot`、`local`、`aot` 和 `clustered`：每个版本只发布一个镜像，
-  覆盖两个平台，集群和 HTTP/3 都在其中。
-- `mockserver-war` 和 `mockserver-proxy-war` Tomcat 包：请把容器运行在 servlet 容器旁边。
-- 向上游 PostHog 项目发送仪表盘分析：镜像中的 `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` 和
-  `MOCKSERVER_DASHBOARD_ANALYTICS_KEY` 为空，所以除非你把两者都设置，否则不会发送任何分析数据。
-- JVM 的控制台日志格式：控制台行是 Rust 原生的（`tracing`），但 Testcontainers 等待策略所读取的行（`started on port: 1080`）
-  予以保留。事件日志（`retrieve?type=LOGS`、`LOG_ENTRIES`、仪表盘）不变。解析其他控制台行的流水线需要新的匹配模式。
+- **镜像变体。** 每个版本只发布一个镜像，面向 amd64 和 arm64；没有 `graaljs`、`snapshot`、`root`、`root-snapshot`、
+  `local`、`aot` 或 `clustered` 变体。集群和 HTTP/3 都在这唯一的镜像中。
+- **WAR 包。** `mockserver-war` 和 `mockserver-proxy-war` 没有对应物：把容器运行在 servlet 容器旁边（[运行服务器](running.md)）。
+- **仪表盘分析。** 镜像中 `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` 和 `MOCKSERVER_DASHBOARD_ANALYTICS_KEY` 为空，
+  因此除非你把两者都设置，仪表盘不会发送任何分析数据（[仪表盘隐私](dashboard-privacy.md)）。
+- **控制台日志的格式。** 控制台行是服务器自己的格式：UTC 时间戳、级别、来源和端口，然后是消息。Testcontainers 等待所读取的那一行
+  `started on port: 1080` 予以保留，事件日志（`retrieve?type=LOGS`、`LOG_ENTRIES`、仪表盘）保持不变；解析其他控制台行的流水线需要新的匹配模式（[运维](operations.md)）。

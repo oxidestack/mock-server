@@ -3,86 +3,119 @@
 <!-- languages:begin -->
 [English](../../../guide/api.md) · [Русский](../../ru/guide/api.md) · [中文](../../zh/guide/api.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/api.md: be145730f8e2 -->
+<!-- translation of docs/guide/api.md: 1b19cae45cc0 -->
 
-La API tiene dos partes: el plano de control bajo `/mockserver/*` y el plano de datos, que responde a cualquier otra
-petición a partir de las expectativas (expectations) que hayas creado. El contrato es el documento OpenAPI de upstream,
-incluido sin cambios en `spec/mockserver/mockserver-openapi.yaml`, y el servidor lo sirve en
-`GET /mockserver/openapi.yaml`. La entrada del plano de control se valida con los esquemas de upstream de
-`spec/mockserver/schema/`, con el texto de error del oráculo. Esta página enumera las operaciones habituales; el
-documento es la referencia completa, y donde el oráculo se comporta de otro modo, gana el oráculo.
+El servidor tiene dos caras en un mismo puerto. El **plano de control** (control plane), todas las rutas bajo
+`/mockserver/`, es la API REST que usan las pruebas y las herramientas para crear expectativas, verificar peticiones y
+leer el registro. El **plano de datos** (data plane) es el resto de las peticiones, que se responden a partir de las
+expectativas. Esta página lista las operaciones del plano de control; el contrato completo es un documento OpenAPI, que
+se conserva en el repositorio como `spec/mockserver/mockserver-openapi.yaml` y que sirve el propio servidor:
 
-Las bibliotecas cliente de cualquier lenguaje trabajan con el plano de control.
-Las mismas operaciones se responden también en las rutas heredadas sin prefijo (`PUT /expectation`, `PUT /reset`, …)
-(`src/control.rs`).
+```bash
+curl -s -o mockserver-openapi.yaml http://localhost:1080/mockserver/openapi.yaml
+head -3 mockserver-openapi.yaml
+```
+
+```text
+openapi: 3.0.0
+servers:
+  - url: 'http://localhost:1080/'
+```
+
+Los cuerpos de las peticiones se validan con los esquemas JSON de `spec/mockserver/schema/`; la que no encaja recibe
+`400` con lo que está mal. Cada operación también responde en su ruta sin `/mockserver` (`PUT /expectation`,
+`PUT /reset`), que usan los clientes antiguos. Las bibliotecas cliente ([Clientes](clients.md)) envuelven estas llamadas.
+
+```mermaid
+flowchart LR
+    accTitle: El plano de control y el plano de datos comparten un puerto
+    T["Su prueba"] -- "PUT /mockserver/expectation, /verify, /retrieve" --> CP["Plano de control /mockserver/*"]
+    A["Código bajo prueba"] -- "GET /inventory/42" --> DP["Plano de datos: cualquier otra ruta"]
+    CP --> S[("Expectativas y registro de eventos")]
+    DP --> S
+```
 
 ## Crear expectativas
 
-```sh
-curl -X PUT localhost:1080/mockserver/expectation -d '{
-  "httpRequest":  {"method": "GET", "path": "/hello"},
-  "httpResponse": {"statusCode": 200, "body": "world"}
+`PUT /mockserver/expectation` recibe una expectativa o un arreglo y responde `201` con ellas tal como quedan
+almacenadas, con el id, la prioridad, las veces y el tiempo de vida ya rellenados:
+
+```bash status=201
+curl -s -X PUT http://localhost:1080/mockserver/expectation -d '{
+  "id": "inventory-42",
+  "httpRequest": {"method": "GET", "path": "/inventory/42"},
+  "httpResponse": {"statusCode": 200, "body": "{\"sku\":\"42\",\"inStock\":7}"}
 }'
-curl -i localhost:1080/hello
 ```
 
-`PUT /mockserver/expectation` acepta una expectativa o un array y responde 201 con las expectativas en la forma
-canónica del oráculo. La coincidencia, las acciones (respuesta, reenvío, callback, error), las veces, la prioridad y
-los demás campos son los del esquema `expectation` de upstream (`spec/mockserver/schema/expectation.json`).
+```bash
+curl -s http://localhost:1080/inventory/42
+```
 
-Otras formas de crearlas: `PUT /mockserver/openapi` (desde una especificación OpenAPI o Swagger),
-`PUT /mockserver/import` (HAR, Postman, WireMock, Mountebank, Mockoon, tráfico grabado), las opciones de línea de
-comandos `--init` y `--openapi`, y las propiedades de inicialización (`initializationJsonPath`,
-`initializationOpenAPIPath`).
+```text
+{"sku":"42","inStock":7}
+```
 
-## Inspeccionar, verificar, limpiar
+Los criterios de petición, las acciones (respuesta, reenvío, callback, error), las veces, la prioridad y los demás
+campos se describen en [Crear expectativas](creating-expectations.md), y su esquema es
+`spec/mockserver/schema/expectation.json`. Las expectativas también pueden venir de un documento OpenAPI o Swagger
+(`PUT /mockserver/openapi`, [OpenAPI](openapi.md)), de HAR, Postman, WireMock, Mountebank, Mockoon o de tráfico
+grabado (`PUT /mockserver/import`, [Importar expectativas](importing-expectations.md)), y al arrancar, de archivos
+(`--init`, `--openapi`, [`initializationJsonPath`](configuration.md),
+[`initializationOpenAPIPath`](configuration.md)).
 
-| Operación | Ruta | Notas |
-|---|---|---|
-| Recuperar | `PUT /mockserver/retrieve?type=` | `requests` (por defecto), `request_responses`, `recorded_expectations`, `active_expectations`, `logs`, `metrics`; `format=` `json` (por defecto), `log_entries`, `har`, generadores de código, exportaciones |
-| Verificar el número de peticiones | `PUT /mockserver/verify` | 202 si se cumple; si no, 406 con la discrepancia |
-| Verificar un orden | `PUT /mockserver/verifySequence` | |
-| Limpiar | `PUT /mockserver/clear?type=` | `all` (por defecto), `log`, `expectations`; el cuerpo es un matcher de petición |
-| Restablecer | `PUT /mockserver/reset` | borra todas las expectativas y peticiones registradas |
-| Puertos | `PUT /mockserver/status` | JSON de los puertos en escucha |
-| Más puertos | `PUT /mockserver/bind` | |
-| Detener | `PUT /mockserver/stop` | detiene el servidor; las peticiones en curso se drenan hasta `stopDrainMillis` |
-| Lint | `PUT /mockserver/lint` | informa de expectativas que nunca pueden coincidir; el mismo informe que `mock-server lint` |
-| Configuración | `GET`/`PUT /mockserver/configuration` | lee o cambia la configuración en tiempo de ejecución |
+## Verificar, recuperar, borrar
 
-Fuente de cada fila: `spec/mockserver/mockserver-openapi.yaml`, y `src/control.rs` para el comportamiento de detención y
-drenaje. Las páginas del manual `clearing_and_resetting.html`, `debugging_issues.html` e `importing_expectations.html`
-de `spec/mockserver/manual/mock_server/` describen la semántica.
+```bash status=202
+curl -s -X PUT http://localhost:1080/mockserver/verify -d '{
+  "httpRequest": {"method": "GET", "path": "/inventory/42"},
+  "times": {"atLeast": 1}
+}'
+```
 
-## Salud y disponibilidad
+| Operación | Petición | Qué hace |
+| --- | --- | --- |
+| Verificar un conteo | `PUT /mockserver/verify` | `202` si las peticiones se recibieron tantas veces como se pidió, `406` con la diferencia en caso contrario ([Verificación](verification.md)) |
+| Verificar un orden | `PUT /mockserver/verifySequence` | lo mismo, para peticiones en un orden dado |
+| Recuperar | `PUT /mockserver/retrieve?type=...` | `requests` (por defecto), `request_responses`, `recorded_expectations`, `active_expectations`, `logs`, `metrics`; `format=` `json` (por defecto), `log_entries`, `har`, o un generador de código o una exportación |
+| Borrar | `PUT /mockserver/clear?type=...` | `all` (por defecto), `log` o `expectations`, de las peticiones que coinciden con el criterio del cuerpo ([Borrado y reinicio](clearing-and-resetting.md)) |
+| Reiniciar | `PUT /mockserver/reset` | elimina todas las expectativas y las peticiones registradas |
+| Lint | `PUT /mockserver/lint` | informa de las expectativas que nunca pueden coincidir, como hace `mock-server lint` |
 
-- `PUT /mockserver/status` responde 200 con los puertos en escucha cuando el servidor está en marcha. El `HEALTHCHECK`
-  de la imagen (`mock-server healthcheck`) lo envía al primer puerto de `MOCKSERVER_SERVER_PORT`, si no al de
-  `SERVER_PORT`, si no al 1080.
-- `GET /mockserver/ready` responde 200 con `{"status":"READY"}` (`src/control.rs`).
+## Ejecutar el servidor
 
-## Métricas
+| Operación | Petición | Qué hace |
+| --- | --- | --- |
+| Estado | `PUT /mockserver/status` | `200` con la versión y los puertos enlazados |
+| Disponibilidad | `GET /mockserver/ready` | `200` con `{"status":"READY"}` cuando los inicializadores han terminado, `503` antes |
+| Enlazar | `PUT /mockserver/bind` | escucha en más puertos |
+| Configuración | `GET`, `PUT /mockserver/configuration` | lee o cambia la configuración mientras el servidor funciona ([Configuración](configuration.md)) |
+| Configuración efectiva | `GET /mockserver/config` | cada propiedad con su valor y su origen ([Configuración](configuration.md)) |
+| Métricas | `GET /mockserver/metrics` | texto de Prometheus, con [`metricsEnabled`](configuration.md); `PUT /mockserver/retrieve?type=METRICS` da los mismos conteos ([Observabilidad](observability.md)) |
+| Panel | `GET /mockserver/dashboard` | el panel web, integrado en el binario ([Panel](dashboard.md)) |
+| Detener | `PUT /mockserver/stop` | cierra los oyentes; las peticiones en curso terminan durante un máximo de [`stopDrainMillis`](configuration.md) |
 
-Con `metricsEnabled=true` el servidor responde a `GET /mockserver/metrics` en el formato de texto de Prometheus y a
-`PUT /mockserver/retrieve?type=METRICS` con los mismos recuentos. Las familias son las de upstream, salvo que las de la
-JVM (`jvm_*`) se sustituyen por series de proceso, del runtime de tokio, del servidor HTTP y de conexiones. Con `otelMetricsEnabled` los mismos datos se exportan por OTLP. Hay dos
-paneles de Grafana en `grafana/`.
+## Más operaciones
 
-## Panel
+Cada una tiene su página y sus rutas en el documento OpenAPI:
 
-`GET /mockserver/dashboard` sirve el panel, incrustado en el binario.
+| Área | Rutas | Página |
+| --- | --- | --- |
+| gRPC | `/mockserver/grpc/*` | [gRPC](grpc.md) |
+| Brokers AsyncAPI | `/mockserver/asyncapi` | [AsyncAPI](asyncapi.md) |
+| Caos | `/mockserver/serviceChaos`, `/mockserver/tcpChaos`, `/mockserver/grpcChaos` | [Pruebas de caos](chaos-testing.md) |
+| Almacenes de datos CRUD | `/mockserver/crud` | [Almacén de datos CRUD](crud-data-store.md) |
+| Almacenamiento de archivos | `/mockserver/files/*` | [Almacenamiento de archivos](file-storage.md) |
+| Reloj | `/mockserver/clock` | [Control del reloj](clock-control.md) |
+| Deriva | `/mockserver/drift` | [Detección de deriva](drift-detection.md) |
+| Escenarios | `/mockserver/scenario` | [Escenarios con estado](stateful-scenarios.md) |
+| MCP | `/mockserver/mcp` | [Configuración de MCP](mcp-setup.md) |
 
-## Protocolos y otras operaciones
+Además de HTTP/1.1, el mismo puerto habla HTTP/2, TLS y protocolos binarios; HTTP/3
+([`http3Port`](configuration.md))
+y DNS ([`dnsEnabled`](configuration.md)) tienen puertos propios. Las operaciones que responde el servidor
+están listadas en `src/control.rs` (`OPERATIONS`); `docs/coverage.md` y [`docs/divergences.md`](../../../divergences.md)
+indican dónde un comportamiento aún se está completando.
 
-Además de HTTP/1.1, el servidor habla HTTP/2, HTTP/3 (`http3Port`), TLS con certificados emitidos por la CA de
-servidor, gRPC (`/mockserver/grpc/*`), DNS (`dnsEnabled`, `dnsPort`), brokers AsyncAPI (`/mockserver/asyncapi`) y
-protocolos binarios. El plano de control tiene también caos (`serviceChaos`, `tcpChaos`, `grpcChaos`), almacenes CRUD
-(`crud`), almacenamiento de archivos (`files/*`), control del reloj (`clock`), deriva (`drift`), escenarios
-(`scenario`) y un endpoint MCP (`mcp`). Cada uno está en el documento OpenAPI o en el manual de upstream
-(`spec/mockserver/manual/`); `src/control.rs` (`OPERATIONS`) es la lista a la que responde el servidor.
-`docs/coverage.md` y `docs/divergences.md` indican dónde el comportamiento aún no es idéntico al del oráculo.
-
-## Plugins de callback
-
-Un callback de clase (`httpResponseClassCallback`, `httpForwardClassCallback`) nombra una clase que mock-server
-resuelve mediante proveedores de callbacks en lugar de un class path de la JVM: véase `docs/callback-plugins.md`.
+Un callback de clase (`httpResponseClassCallback`, `httpForwardClassCallback`) nombra una clase que el servidor
+encuentra entre sus [plugins de callback](../../../callback-plugins.md).

@@ -3,88 +3,141 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · **Русский** · [中文](../../zh/guide/operations.md) · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: deaa667ae962 -->
+<!-- translation of docs/guide/operations.md: 23012a842ca4 -->
 
-Запуск mock-server: контейнер, работоспособность, память, журналы, метрики, TLS и плагины. Факты взяты из
-`Dockerfile`, кода и измерений, названных в каждом разделе.
+Что нужно знать, когда сервер работает не на ноутбуке, а для команды или в конвейере: контейнер, его проверки,
+память, журналы, метрики, сертификаты, плагины, кластеры и остановка. Каждый раздел ссылается на настройки, которые
+он использует, на странице [Конфигурация](configuration.md).
 
 ## Контейнер
 
-Образ (`make image`, см. [Установку](installation.md)) собран `FROM scratch`: один статический бинарный файл, без
-оболочки и менеджера пакетов, поэтому `docker exec <name> sh` не работает, а `docker exec <name> /mock-server healthcheck`
-работает. Он запускается от пользователя `65532:65532` и слушает `SERVER_PORT=1080`. Каталог `/config` доступен этому
-пользователю на запись, и именно там точка входа ищет `mockserver.properties`.
+Образ `quay.io/oxidestack/mock-server:9.2.1` ([Установка](installation.md)) собран `FROM scratch`: один статический
+бинарный файл, без оболочки и без менеджера пакетов. `docker exec <name> sh` не работает, а
+`docker exec <name> /mock-server healthcheck` работает. Сервер запускается от пользователя `65532:65532`, слушает порт
+1080 (`SERVER_PORT=1080`) и читает `mockserver.properties` из `/config` — каталога, в который этот пользователь
+может писать.
 
-Файл свойств или JSON ожиданий монтируйте только для чтения и называйте явно:
+Смонтируйте конфигурацию и ожидания только для чтения и укажите серверу, где они лежат:
 
-```sh
-docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
-  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/init/expectations.json quay.io/oxidestack/mock-server:9.2.1
+```bash nocheck
+docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
+  -v "$PWD/mocks:/mocks:ro" \
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
-## Проверки работоспособности
+## Работоспособность и готовность
 
-- Живость и `HEALTHCHECK` образа: `PUT /mockserver/status` (200 с портами). Подкоманда `healthcheck` отправляет его
-  на `localhost` на первый порт из `MOCKSERVER_SERVER_PORT`, иначе из `SERVER_PORT`, иначе на 1080, и завершается с
-  кодом 0 при ответе 200 (`src/main.rs`).
-- Готовность: `GET /mockserver/ready` отвечает `{"status":"READY"}` (`src/control.rs`).
-- Клиент, который ждёт строку журнала, может ждать `started on port: 1080`: она по-прежнему выводится, и именно её читает стратегия ожидания Testcontainers.
+```mermaid
+sequenceDiagram
+    accTitle: Как оркестратор проверяет сервер
+    participant O as Оркестратор
+    participant M as mock-server
+    O->>M: PUT /mockserver/status (liveness)
+    M-->>O: 200 и занятые порты
+    O->>M: GET /mockserver/ready (readiness)
+    M-->>O: 503, пока инициализаторы не закончат, затем 200
+```
+
+- **Liveness:** `PUT /mockserver/status` отвечает `200` с версией и портами, которые сервер слушает. `HEALTHCHECK`
+  образа запускает `mock-server healthcheck`, который отправляет этот запрос на `localhost` на первый порт из
+  `MOCKSERVER_SERVER_PORT`, иначе из `SERVER_PORT`, иначе 1080, и завершается с кодом `0` при ответе `200`. Для проверки,
+  которая умеет отправлять только `GET`, задайте [`livenessHttpGetPath`](configuration.md).
+- **Readiness:** `GET /mockserver/ready` отвечает `503`, пока не отработали
+  [инициализаторы](configuration.md), затем `200`.
+- **Ожидание по журналу:** строка `started on port: 1080` выводится, когда сервер начинает слушать порт; именно её
+  ищет стратегия ожидания по журналу в Testcontainers.
+
+```bash
+curl -s http://localhost:1080/mockserver/ready
+```
+
+```text
+{"status":"READY"}
+```
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/status
+```
+
+```text
+{
+  "artifactId" : "mockserver-core",
+  "gitHash" : "789142c1",
+  "groupId" : "org.mock-server",
+  "ports" : [ 1080 ],
+  "version" : "9.2.0"
+}
+```
 
 ## Память
 
-Резидентная память ограничивается параметром `MOCKSERVER_MAX_LOG_ENTRIES` (`maxLogEntries`): она растёт примерно на
-4,6 КиБ на каждую сохранённую запись журнала. Значение по умолчанию выводится из доступной кучи, с
-верхним пределом 250 000 записей. `maxEventLogSizeInBytes` здесь память не ограничивает. Задайте
-`MOCKSERVER_MAX_LOG_ENTRIES` по тому, что позволяет лимит памяти контейнера. Измерения, с их машиной и
-нагрузкой, — на странице [Бенчмарки](https://oxidestack.github.io/mock-server/benchmarks/).
-
-Образ выделяет память через mimalloc (`src/main.rs`), потому что аллокатор по умолчанию в статической
-сборке на musl берёт одну глобальную блокировку.
+Резидентная память растёт примерно на 4,6 КиБ на каждую запись, которую хранит журнал событий, поэтому её
+ограничивает настройка [`maxLogEntries`](configuration.md). Значение по умолчанию вычисляется из лимита памяти
+контейнера и не превышает 250 000 записей: всегда задавайте контейнеру лимит и указывайте в
+`MOCKSERVER_MAX_LOG_ENTRIES` то, что этот лимит позволяет.
+[`maxEventLogSizeInBytes`](configuration.md)
+вытесняет записи по оценке размера тела и заголовков каждой записи, а не по памяти, которую занимает процесс.
+[Руководство по настройке памяти](configuration.md) даёт значения, с которых можно начать; на странице
+[Бенчмарки](https://oxidestack.github.io/mock-server/benchmarks/) — измерения с указанием машины и нагрузки.
+Бинарный файл выделяет память через mimalloc, так как собственный аллокатор статической сборки musl берёт одну
+глобальную блокировку.
 
 ## Журналирование
 
-`logLevel` (`MOCKSERVER_LOG_LEVEL`, `-l`, `-logLevel`) и `logLevelOverrides` определяют, какие события попадают в
-журнал, как у upstream. Консоль устроена по-своему, на Rust: строка выглядит так:
-`<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`. `RUST_LOG` фильтрует по цели, например
-`RUST_LOG=mock_server=info,mock_server::matching=off`. Файлы конфигурации журналирования не читаются. Строка
-консоли приводит не больше первых 64 КиБ тела запроса и 128 КиБ ожидания и указывает их полную длину; журнал событий
-хранит их целиком. Журнал
-событий, который возвращает `PUT /mockserver/retrieve?type=logs`, — это журнал эталона, а не консоли.
+Какие события попадают в журнал, задают [`logLevel`](configuration.md) (`MOCKSERVER_LOG_LEVEL`, `-l`) и
+[`logLevelOverrides`](configuration.md). Каждая строка консоли содержит временну́ю метку UTC, уровень, цель (target) и
+порт:
 
-## Метрики и панели
+```text
+2026-12-01T22:19:45.889312Z  INFO mock_server::server: port=1080 started on port: 1080
+```
 
-Задайте `MOCKSERVER_METRICS_ENABLED=true` и забирайте `GET /mockserver/metrics`; `MOCKSERVER_OTEL_METRICS_ENABLED=true`
-включает экспорт по OTLP. Серии: процесс, сборка, среда выполнения tokio,
-HTTP-сервер, соединения, пул перенаправления, а также собственные семейства upstream.
-Две панели Grafana в `grafana/`, для сервера и для нагрузки, построены поверх них.
-`scripts/verify-otlp-metrics.sh` декодирует экспорт OTLP для проверки.
+`RUST_LOG` фильтрует по target, например `RUST_LOG=mock_server=info,mock_server::matching=off`; файлы конфигурации
+журналирования не читаются. Консоль отделена от журнала событий, который возвращает
+`PUT /mockserver/retrieve?type=LOGS` и который читает верификация ([Отладка](debugging.md)). Строка консоли цитирует
+не более первых 64 КиБ тела запроса и 128 КиБ ожидания, а следом указывает полную длину; журнал событий хранит их
+целиком.
 
-## TLS
+## Метрики
 
-Листовые сертификаты для HTTPS и для TLS к серверу выпускаются от встроенного CA сервера (`src/tls/`), поэтому
-клиенту нужно доверять этому CA. `--proxy-setup` (или `MOCKSERVER_PROXY_SETUP=true`)
-вместо этого создаёт частный CA и выводит блок для копирования на стороне клиента. Свойства для ваших собственных
-сертификатов (`privateKeyPath`, `x509CertificatePath`, `certificateAuthorityCertificate`, свойства TLS control plane)
-— свойства upstream: `spec/mockserver/manual/mock_server/HTTPS_TLS.html`.
+Включите [`metricsEnabled`](configuration.md) и снимайте `GET /mockserver/metrics`, либо отправляйте те же ряды по
+[OTLP](configuration.md) или через
+[Prometheus remote write](configuration.md). Ряды охватывают процесс, сборку, асинхронную среду выполнения,
+HTTP-сервер, соединения, пул перенаправления и собственные счётчики сервера. В `grafana/` лежат два дашборда Grafana
+на их основе: один для сервера, другой для нагрузки; `scripts/verify-otlp-metrics.sh` декодирует экспорт OTLP для
+проверки. Перечень рядов — на странице [Наблюдаемость](observability.md).
 
-## Плагины обратных вызовов
+## Сертификаты
 
-Обратные вызовы по классам загружаются через плагины, перечисленные в `MOCKSERVER_CALLBACK_PLUGINS` (в образе —
-`/libs:/extensions`). Статический образ не может загружать нативные плагины (`.so`, `.dylib`, `.dll`); плагины WASM
-(`.wasm`) работают. Монтируйте их в `/libs` или `/extensions`. О каждом плагине при загрузке сообщается в stderr, а
-плагин, который не загрузился, сообщается и пропускается (`docs/callback-plugins.md`).
+Сертификаты, которые сервер предъявляет для HTTPS, подписаны его встроенным центром сертификации, ключ которого
+публичен: на ноутбуке это допустимо, для чего-либо общего — нет. `mock-server run --proxy-setup` (или
+`MOCKSERVER_PROXY_SETUP=true`) создаёт собственный центр сертификации и выводит строки, с помощью которых клиенты
+начнут ему доверять; свойства для собственных сертификатов перечислены в разделе [Конфигурация TLS](configuration.md),
+а пошаговое описание — на странице [HTTPS и TLS](tls.md).
 
-## Кластеризация
+## Плагины callback
 
-Кластеризация (`clusterEnabled`) есть в каждом образе и говорит на протоколах JGroups и Infinispan
-Контейнерные сценарии `make container-tests` запускают против неё docker-compose и Helm-сценарии upstream.
+Class callback берутся из плагинов callback, перечисленных в
+[`callbackPlugins`](configuration.md) (`MOCKSERVER_CALLBACK_PLUGINS`, в образе — `/libs:/extensions`): смонтируйте
+их в `/libs` или `/extensions`. Статический образ загружает плагины WASM (`.wasm`) и не может загружать нативные
+(`.so`, `.dylib`, `.dll`). Каждый плагин называется в stderr при загрузке; плагин, который не загрузился, сообщается
+и пропускается ([плагины callback](../../../callback-plugins.md)).
+
+## Кластеры
+
+Любой образ может работать в кластере ([Конфигурация кластеризации](configuration.md)): серверы с общим именем
+кластера реплицируют свои ожидания по протоколам JGroups и Infinispan. `make container-tests` прогоняет против образа
+кластерные случаи для Docker Compose и Helm.
 
 ## Остановка
 
-`PUT /mockserver/stop` останавливает слушатели и даёт запросам в обработке завершиться в течение `stopDrainMillis`. `SIGTERM` (`docker stop`) и `SIGINT` завершают процесс сразу, после того как
-записаны строки консоли из очереди (`src/main.rs`), с кодом выхода 143 или 130, в том числе как PID 1
-контейнера; запросы он не дорабатывает.
+`PUT /mockserver/stop` закрывает слушатели и даёт запросам в обработке завершиться в течение
+[`stopDrainMillis`](configuration.md) (по умолчанию 15 секунд). `SIGTERM`, который отправляет
+`docker stop`, и `SIGINT` завершают процесс сразу, после того как будут записаны уже стоящие в очереди строки консоли,
+с кодом выхода 143 или 130 — в том числе как PID 1 контейнера: он не дожидается завершения запросов. Чтобы дождаться,
+сначала отправьте `PUT /mockserver/stop`.
 
 ## Обновление
 
-Шаги для каждого выпуска описаны в разделе [Обновление](upgrading.md).
+Шаги для каждого выпуска приведены на странице [Обновление](upgrading.md).

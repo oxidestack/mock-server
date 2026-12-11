@@ -3,78 +3,119 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · **中文** · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: deaa667ae962 -->
+<!-- translation of docs/guide/operations.md: 23012a842ca4 -->
 
-运行 mock-server：容器、健康、内存、日志、指标、TLS 和插件。事实来自 `Dockerfile`、代码以及各节所列的测量。
+当服务器不是跑在笔记本上，而是为团队或流水线运行时，需要了解这些：容器、探针、内存、日志、指标、证书、插件、
+集群和停止。每一节都链接到它在[配置](configuration.md)页上用到的设置。
 
 ## 容器
 
-镜像（`make image`，参见[安装](installation.md)）基于 `FROM scratch`：一个静态二进制文件，没有 shell 和包管理器，所以
-`docker exec <name> sh` 无法工作；`docker exec <name> /mock-server healthcheck` 可以。它以用户 `65532:65532` 运行，监听
-`SERVER_PORT=1080`。`/config` 对该用户可写，入口点正是在这里查找 `mockserver.properties`。
+镜像 `quay.io/oxidestack/mock-server:9.2.1`（[安装](installation.md)）基于 `FROM scratch` 构建：只有一个静态二进制文件，
+没有 shell，也没有包管理器。`docker exec <name> sh` 无法工作，而 `docker exec <name> /mock-server healthcheck`
+可以。它以用户 `65532:65532` 运行，监听 1080 端口（`SERVER_PORT=1080`），并从 `/config` 读取
+`mockserver.properties`，该用户对这个目录有写权限。
 
-以只读方式挂载属性文件或期望 JSON，并指明其路径：
+以只读方式挂载配置和期望，并让服务器指向它们：
 
-```sh
-docker run --rm -p 1080:1080 -v "$PWD/init:/init:ro" \
-  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/init/expectations.json quay.io/oxidestack/mock-server:9.2.1
+```bash nocheck
+docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
+  -v "$PWD/mocks:/mocks:ro" \
+  -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
+  quay.io/oxidestack/mock-server:9.2.1
 ```
 
-## 健康检查
+## 健康与就绪
 
-- 存活检测和镜像的 `HEALTHCHECK`：`PUT /mockserver/status`（返回 200 及端口）。`healthcheck` 子命令把它发往 `localhost`
-  上 `MOCKSERVER_SERVER_PORT` 的第一个端口，否则是 `SERVER_PORT`，否则是 1080，收到 200 时以 0 退出（`src/main.rs`）。
-- 就绪检测：`GET /mockserver/ready` 返回 `{"status":"READY"}`（`src/control.rs`）。
-- 等待日志行的客户端可以等待 `started on port: 1080`：它仍会打印，Testcontainers 的
-  等待策略读取的就是它。
+```mermaid
+sequenceDiagram
+    accTitle: 编排器如何检查服务器
+    participant O as 编排器
+    participant M as mock-server
+    O->>M: PUT /mockserver/status (liveness)
+    M-->>O: 200 和已绑定的端口
+    O->>M: GET /mockserver/ready (readiness)
+    M-->>O: 初始化器完成前返回 503，之后返回 200
+```
+
+- **存活（Liveness）：** `PUT /mockserver/status` 返回 `200`，附带版本和它监听的端口。镜像的 `HEALTHCHECK`
+  运行 `mock-server healthcheck`，它把该请求发往 `localhost`，端口取 `MOCKSERVER_SERVER_PORT` 的第一个端口，否则取
+  `SERVER_PORT`，否则取 1080，收到 `200` 时以 `0` 退出。对于只能发送 `GET` 的探针，请设置
+  [`livenessHttpGetPath`](configuration.md)。
+- **就绪（Readiness）：** `GET /mockserver/ready` 在[初始化器](configuration.md)运行完毕之前返回 `503`，之后返回 `200`。
+- **等待日志：** 服务器开始监听时会打印 `started on port: 1080` 这一行，Testcontainers 的日志等待策略查找的正是它。
+
+```bash
+curl -s http://localhost:1080/mockserver/ready
+```
+
+```text
+{"status":"READY"}
+```
+
+```bash
+curl -s -X PUT http://localhost:1080/mockserver/status
+```
+
+```text
+{
+  "artifactId" : "mockserver-core",
+  "gitHash" : "789142c1",
+  "groupId" : "org.mock-server",
+  "ports" : [ 1080 ],
+  "version" : "9.2.0"
+}
+```
 
 ## 内存
 
-常驻内存由 `MOCKSERVER_MAX_LOG_ENTRIES`（`maxLogEntries`）限定：每保留一条日志条目约增加 4.6 KiB。默认值
-由可用堆内存推导而来，上限为 250,000 条。`maxEventLogSizeInBytes` 在这里不是内存的限制。请把 `MOCKSERVER_MAX_LOG_ENTRIES`
-设为容器内存限制所允许的值。测量数据及其机器和负载见[基准测试](https://oxidestack.github.io/mock-server/benchmarks/)页面。
-
-镜像使用 mimalloc 分配内存（`src/main.rs`），因为静态 musl 构建的默认分配器会取一把全局锁
+事件日志每保留一条记录，常驻内存大约增长 4.6 KiB，所以限制它的设置是 [`maxLogEntries`](configuration.md)。其默认值
+根据容器的内存限制确定，最多 250,000 条：务必给容器设置内存限制，并把 `MOCKSERVER_MAX_LOG_ENTRIES` 设为该限制所允许的值。
+[`maxEventLogSizeInBytes`](configuration.md) 按对每条记录的正文和请求头大小的估算来淘汰，而不是按进程实际占用的内存。
+[内存调优指南](configuration.md)给出了可作起点的取值；[基准测试](https://oxidestack.github.io/mock-server/benchmarks/)
+页面有测量数据，并注明了机器和负载。二进制文件使用 mimalloc 分配内存，因为静态 musl 构建自带的分配器会取一把全局锁。
 
 ## 日志
 
-`logLevel`（`MOCKSERVER_LOG_LEVEL`、`-l`、`-logLevel`）和 `logLevelOverrides` 决定记录哪些事件，与上游相同。控制台是 Rust
-原生的：一行形如
-`<UTC timestamp>  INFO mock_server::server: port=1080 started on port: 1080`。`RUST_LOG` 按目标过滤，例如
-`RUST_LOG=mock_server=info,mock_server::matching=off`。日志配置文件不会被读取。`PUT /mockserver/retrieve?type=logs`
-返回的事件日志是基准的，而不是控制台的。控制台的一行最多引用请求体的前 64 KiB 和期望的前 128 KiB，
-并注明其完整长度；事件日志完整保留它们。
+记录哪些事件由 [`logLevel`](configuration.md)（`MOCKSERVER_LOG_LEVEL`、`-l`）和
+[`logLevelOverrides`](configuration.md) 决定。控制台的每一行都带有 UTC 时间戳、级别、target 和端口：
 
-## 指标与仪表盘
+```text
+2026-12-01T22:19:45.889312Z  INFO mock_server::server: port=1080 started on port: 1080
+```
 
-设置 `MOCKSERVER_METRICS_ENABLED=true` 并抓取 `GET /mockserver/metrics`；`MOCKSERVER_OTEL_METRICS_ENABLED=true` 通过 OTLP
-导出。这些序列包括进程、构建、tokio 运行时、HTTP 服务器、连接、转发连接池，以及上游自己的指标族。
-`grafana/` 中的两个 Grafana 仪表盘（服务器的和负载注入的）基于它们。
-`scripts/verify-otlp-metrics.sh` 解码 OTLP 导出以供检查。
+`RUST_LOG` 按 target 过滤，例如 `RUST_LOG=mock_server=info,mock_server::matching=off`；不会读取日志配置文件。控制台与事件日志是分开的，
+后者由 `PUT /mockserver/retrieve?type=LOGS` 返回，也是验证所读取的内容（[调试](debugging.md)）。控制台的一行最多引用请求体的
+前 64 KiB 和期望的前 128 KiB，并附上它们的完整长度；事件日志则完整保留。
 
-## TLS
+## 指标
 
-HTTPS 以及到服务器的 TLS 所用的叶子证书由服务器内置的 CA 签发（`src/tls/`），因此信任它的客户端在这里
-也信任它。`--proxy-setup`（或 `MOCKSERVER_PROXY_SETUP=true`）则生成一个私有 CA，并打印一段可供客户端复制粘贴的内容。
-用于你自己证书的属性（`privateKeyPath`、`x509CertificatePath`、`certificateAuthorityCertificate`，以及控制面的 TLS 属性）
-是上游的：`spec/mockserver/manual/mock_server/HTTPS_TLS.html`。
+启用 [`metricsEnabled`](configuration.md) 并抓取 `GET /mockserver/metrics`，或者通过 [OTLP](configuration.md) 或
+[Prometheus remote write](configuration.md) 推送同样的序列。这些序列涵盖进程、构建、异步运行时、HTTP 服务器、连接、
+转发连接池以及服务器自身的计数器。`grafana/` 中有基于它们的两个 Grafana 仪表盘，一个用于服务器，一个用于负载注入；
+`scripts/verify-otlp-metrics.sh` 可解码 OTLP 导出内容以便检查。序列清单见[可观测性](observability.md)。
+
+## 证书
+
+服务器为 HTTPS 出示的证书由其内置 CA 签发，该 CA 的私钥是公开的：在笔记本上没问题，但不要用于任何共享环境。
+`mock-server run --proxy-setup`（或 `MOCKSERVER_PROXY_SETUP=true`）会生成自己的 CA，并打印让客户端信任它的命令行；
+[TLS 配置](configuration.md)列出了用于自备证书的属性，[HTTPS 与 TLS](tls.md)则逐步讲解。
 
 ## 回调插件
 
-类回调通过 `MOCKSERVER_CALLBACK_PLUGINS` 中列出的插件加载（镜像中为 `/libs:/extensions`）。静态镜像无法加载原生插件
-（`.so`、`.dylib`、`.dll`）；WASM 插件（`.wasm`）可以。把它们挂载到 `/libs` 或 `/extensions`。每个插件在加载时会在 stderr 上
-报告，加载失败的插件会被报告并跳过（`docs/callback-plugins.md`）。
+类回调来自 [`callbackPlugins`](configuration.md)（`MOCKSERVER_CALLBACK_PLUGINS`，镜像中为 `/libs:/extensions`）所列的回调插件：
+把它们挂载到 `/libs` 或 `/extensions`。静态镜像加载 WASM 插件（`.wasm`），无法加载原生插件（`.so`、`.dylib`、`.dll`）。
+每个插件在加载时会在 stderr 中列出名称；加载失败的插件会被报告并跳过（[回调插件](../../../callback-plugins.md)）。
 
 ## 集群
 
-集群（`clusterEnabled`）包含在每个镜像中，使用 JGroups 和 Infinispan 线路协议。`make container-tests`
-的容器测试用例针对它运行上游的 docker-compose 和 Helm 用例。
+每个镜像都可以组成集群（[集群配置](configuration.md)）：使用相同集群名称的服务器通过 JGroups 和 Infinispan 的线路协议复制各自的期望。
+`make container-tests` 会针对镜像运行 Docker Compose 和 Helm 的集群用例。
 
 ## 停止
 
-`PUT /mockserver/stop` 停止监听器，并让处理中的请求最多排空 `stopDrainMillis`。`SIGTERM`
-（`docker stop`）和 `SIGINT` 立即结束进程，在排队的控制台日志行写完之后（`src/main.rs`），退出码为 143 或 130，
-作为容器的 PID 1 时也是如此；它不排空请求。
+`PUT /mockserver/stop` 关闭监听器，并让处理中的请求最多在 [`stopDrainMillis`](configuration.md)（默认 15 秒）内完成。
+`docker stop` 发送的 `SIGTERM` 以及 `SIGINT` 会在已排队的控制台行写完之后立即结束进程，退出状态为 143 或 130，
+作为容器的 PID 1 时也一样：它不会排空请求。若要排空，请先发送 `PUT /mockserver/stop`。
 
 ## 升级
 
