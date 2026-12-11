@@ -226,7 +226,7 @@ Unauthorized for control plane - JWT missing required claims: [scope]
 Unauthorized for control plane - JWT sub claim has value bob, must be ci
 ```
 
-只有设置了 `controlPlaneJWTAuthenticationExpectedAudience` 时才检查受众。客户端发送令牌的方式与上文的 OIDC 相同。若要用被模拟的身份提供方签发测试令牌，请见 [OAuth2](../../../guide/oauth2.md)。
+只有设置了 `controlPlaneJWTAuthenticationExpectedAudience` 时才检查受众。客户端发送令牌的方式与上文的 OIDC 相同。若要用被模拟的身份提供方签发测试令牌，请见 [OAuth2](oauth2.md)。
 
 ## 要求客户端证书
 
@@ -375,5 +375,5 @@ curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metr
 | --- | --- |
 | 创建 CA 和客户端证书，并提供 HTTPS | [HTTPS 和 TLS](../../../guide/tls.md) |
 | 选择哪些网页可以调用控制面 | [CORS](cors.md) |
-| 模拟签发你的令牌的身份提供方 | [OAuth2](../../../guide/oauth2.md) |
+| 模拟签发你的令牌的身份提供方 | [OAuth2](oauth2.md) |
 | 用审计日志记录谁调用了控制面 | [配置](configuration.md) |

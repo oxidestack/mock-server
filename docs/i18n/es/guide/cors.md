@@ -320,5 +320,5 @@ servidor en marcha con `PUT /mockserver/configuration`; las dos del plano de con
 | --- | --- |
 | exigir un token, un certificado de cliente o una contraseña para la API propia del servidor | [Autenticación del plano de control](control-plane-auth.md) |
 | servir las simulaciones por HTTPS, como esperan la mayoría de las aplicaciones web | [HTTPS y TLS](../../../guide/tls.md) |
-| simular el flujo de inicio de sesión de una aplicación de navegador | [OAuth2](../../../guide/oauth2.md) |
+| simular el flujo de inicio de sesión de una aplicación de navegador | [OAuth2](oauth2.md) |
 | fijar cualquier propiedad y ver cómo se lee su valor | [Configuración](configuration.md) |

@@ -314,7 +314,7 @@ curl -i http://localhost:1080/inventory/7
 | Import OpenAPI、Import WSDL、Import a GraphQL schema | [导入](#导入)表单，以该格式启动 | [OpenAPI 与 WSDL](../../../guide/openapi.md)、[GraphQL](../../../guide/graphql.md) |
 | Pact contracts | **导出** 活动模拟为 Pact 契约，**验证** 它们提供了契约的交互，**导入** 契约 | [Pact](../../../guide/pact.md) |
 | AsyncAPI | 代理模拟的 **状态**，**加载规范**，从规范的通道生成 **HTTP 模拟**，**验证消息** 在通道上消费的消息 | [AsyncAPI](asyncapi.md) |
-| 模拟 OIDC provider、模拟 SAML provider、模拟 SCIM provider | 三者共用一个对话框：身份提供者的端点及其路径和令牌，故意破坏它的 **故障** 部分（过期或被篡改的令牌和断言、错误的签发者或受众），以及 **创建提供方** | [OAuth 2](../../../guide/oauth2.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md) |
+| 模拟 OIDC provider、模拟 SAML provider、模拟 SCIM provider | 三者共用一个对话框：身份提供者的端点及其路径和令牌，故意破坏它的 **故障** 部分（过期或被篡改的令牌和断言、错误的签发者或受众），以及 **创建提供方** | [OAuth 2](oauth2.md)、[SAML](../../../guide/saml.md)、[SCIM](../../../guide/scim.md) |
 | CRUD resource | 基础路径上的一个 REST 集合，保存发给它的内容，带初始条目以及计数或 UUID 形式的 id | [CRUD 数据存储](crud-data-store.md) |
 | File store | 模拟读取和提供的文件：通过键入或从你的计算机 **添加文件**，**查看** 和 **删除** | [文件存储](../../../guide/file-storage.md) |
 | Diff two requests | 两个请求（以 JSON 给出）不同的字段，可指定要排除的请求头 | |

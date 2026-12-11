@@ -41,7 +41,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/retrieve?type=REQUEST_RESPONSES
 | `format` | `type` | 得到什么 |
 | --- | --- | --- |
 | `JSON`（默认） | `REQUESTS`、`REQUEST_RESPONSES` | 已记录的请求，或每个请求连同其响应，供你阅读或在脚本中处理 |
-| `LOG_ENTRIES` | `REQUESTS`、`REQUEST_RESPONSES` | 服务器针对这些流量的日志条目：每条在 `httpRequest` 和 `httpResponse` 中包含带请求体的请求和响应，以及一个按方法和路径或状态码称呼它们的 `message`；转发的响应带有其 `timing`（[网络延迟](../../../guide/network-latency.md)） |
+| `LOG_ENTRIES` | `REQUESTS`、`REQUEST_RESPONSES` | 服务器针对这些流量的日志条目：每条在 `httpRequest` 和 `httpResponse` 中包含带请求体的请求和响应，以及一个按方法和路径或状态码称呼它们的 `message`；转发的响应带有其 `timing`（[网络延迟](network-latency.md)） |
 | `HAR` | `REQUEST_RESPONSES` | 一个 [HAR 1.2](http://www.softwareishard.com/blog/har-12-spec/) 文件，供浏览器开发者工具和 HTTP 分析工具使用 |
 | `CURL` | `REQUESTS`、`REQUEST_RESPONSES` | 每个请求一条 `curl` 命令，可手动重新发送 |
 | 代码格式（`JAVA`、`PYTHON` 等） | `RECORDED_EXPECTATIONS` | 被代理的请求及其响应，以代码形式表示的期望（[录制与回放](../../../guide/record-and-replay.md)）；与 `REQUESTS` 搭配时，`JAVA` 返回 JSON |
@@ -75,6 +75,6 @@ curl -v 'http://localhost:8081/inventory/42' -H 'Host: localhost:8081' -H 'User-
 | 服务到底返回了什么？ | 已记录的响应：确切的状态、响应头和响应体，包括难以按需触发的错误响应。 |
 | 调用按什么顺序发生？ | 按到达顺序排列的请求列表或日志：多余的调用、缺失的重试和意外的扇出都会显现出来。 |
 | 为什么我的期望没有匹配？ | 把已记录的请求与期望放在一起比对；[匹配故障排查](../../../guide/troubleshooting-matching.md)逐字段展示服务器自己给出的原因。 |
-| 时间花在了哪里？ | 每个转发响应的 `timing` 和延迟指标，见[网络延迟](../../../guide/network-latency.md)。 |
+| 时间花在了哪里？ | 每个转发响应的 `timing` 和延迟指标，见[网络延迟](network-latency.md)。 |
 | 如何分享我看到的内容？ | HAR 文件或 JSON 导出就是完整的交互，可直接附到缺陷报告上。 |
 | 如何把它变成测试？ | [录制与回放](../../../guide/record-and-replay.md)把它变成期望；[验证被代理的请求](../../../guide/proxy-verification.md)对它做断言。 |

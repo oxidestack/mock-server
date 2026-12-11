@@ -5,7 +5,7 @@
 <!-- languages:end -->
 <!-- translation of docs/guide/upgrading.md: afacd85342c0 -->
 
-如何把 mock-server 的部署从当前运行的版本升级到较新的版本；从 Java 服务器迁移项目见 [Moving from MockServer](../../../guide/migrating.md)。找出每个比你的版本更新的版本的章节，
+如何把 mock-server 的部署从当前运行的版本升级到较新的版本；从 Java 服务器迁移项目见 [Moving from MockServer](migrating.md)。找出每个比你的版本更新的版本的章节，
 并从最旧的开始依次应用：从 9.2.0 升到更晚的版本，意味着先看中间每个版本的章节，再看你想要的那个版本的章节。没有需要改动之处的版本
 会如此说明。然后[一步升级](#如何升级)到最新版本：从不需要先安装某个中间版本。
 
@@ -35,7 +35,7 @@ mock-server 把期望和事件日志保存在内存中，除非你配置了持�
 
 mock-server 的首个版本。它提供其编号所对应的 9.2.0 版本的 REST API、数据面和配置，包括 `version` 头，因此 9.2.0 版本的
 客户端无需任何更改。所有已知差异列于 [`docs/divergences.md`](../../../divergences.md)；下面是从 Java 镜像迁移过来的部署
-必须做的更改，完整的迁移见 [Moving from MockServer](../../../guide/migrating.md)。
+必须做的更改，完整的迁移见 [Moving from MockServer](migrating.md)。
 
 ### Action required
 

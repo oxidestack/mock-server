@@ -268,7 +268,7 @@ Unauthorized for control plane - JWT sub claim has value bob, must be ci
 ```
 
 Аудитория проверяется, только когда задан `controlPlaneJWTAuthenticationExpectedAudience`. Клиенты отправляют токен так же,
-как для OIDC выше. Чтобы выдавать тестовые токены от имитируемого провайдера идентификации, см. [OAuth2](../../../guide/oauth2.md).
+как для OIDC выше. Чтобы выдавать тестовые токены от имитируемого провайдера идентификации, см. [OAuth2](oauth2.md).
 
 ## Требовать клиентский сертификат
 
@@ -451,5 +451,5 @@ curl -sk -o /dev/null -u 'ci:tea-for-two' https://localhost:1080/mockserver/metr
 | --- | --- |
 | создать CA и клиентские сертификаты и обслуживать HTTPS | [HTTPS и TLS](../../../guide/tls.md) |
 | выбрать, какие веб-страницы могут обращаться к control plane | [CORS](cors.md) |
-| имитировать провайдера идентификации, выдающего ваши токены | [OAuth2](../../../guide/oauth2.md) |
+| имитировать провайдера идентификации, выдающего ваши токены | [OAuth2](oauth2.md) |
 | записывать в журнал аудита, кто обращался к control plane | [Конфигурация](configuration.md) |

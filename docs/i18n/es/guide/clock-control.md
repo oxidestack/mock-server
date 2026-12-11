@@ -271,7 +271,7 @@ El reloj del servidor es la hora para:
 - el cortacircuitos de las peticiones reenviadas y los temporizadores de los experimentos de [caos](chaos-testing.md).
 
 Todo lo demás conserva el tiempo real: las marcas de tiempo de las peticiones registradas y del registro de eventos, y los
-tokens y aserciones que emiten los proveedores de identidad simulados ([OAuth2 y OIDC](../../../guide/oauth2.md), [SAML](../../../guide/saml.md)).
+tokens y aserciones que emiten los proveedores de identidad simulados ([OAuth2 y OIDC](oauth2.md), [SAML](../../../guide/saml.md)).
 
 El reloj es uno por servidor. Dos servidores iniciados en un mismo proceso de prueba tienen cada uno el suyo, así que
 congelar uno deja el otro en marcha.

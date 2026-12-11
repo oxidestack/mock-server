@@ -428,7 +428,7 @@ exportación HAR lo convierte en los `timings` de cada entrada; los pares de pet
 }
 ```
 
-[Latencia de red](../../../guide/network-latency.md) usa estos campos, la marca de petición lenta y los histogramas de latencia para
+[Latencia de red](network-latency.md) usa estos campos, la marca de petición lenta y los histogramas de latencia para
 encontrar upstreams lentos.
 
 ## Por qué falló un reenvío (502 bad gateway)

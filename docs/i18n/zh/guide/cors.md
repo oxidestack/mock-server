@@ -285,5 +285,5 @@ mock-server run -p 1080 -Dmockserver.controlPlaneTrustedHostSuffixes=corp.exampl
 | --- | --- |
 | 为服务器自己的 API 要求令牌、客户端证书或密码 | [控制面认证](control-plane-auth.md) |
 | 用 HTTPS 提供模拟，大多数 Web 应用都期望如此 | [HTTPS 和 TLS](../../../guide/tls.md) |
-| 模拟浏览器应用的登录流程 | [OAuth2](../../../guide/oauth2.md) |
+| 模拟浏览器应用的登录流程 | [OAuth2](oauth2.md) |
 | 设置任何属性，并了解它的值是如何读取的 | [配置](configuration.md) |

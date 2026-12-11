@@ -271,7 +271,7 @@ Unauthorized for control plane - JWT sub claim has value bob, must be ci
 
 La audiencia se comprueba solo cuando `controlPlaneJWTAuthenticationExpectedAudience` está definido. Los clientes envían el
 token como en OIDC más arriba. Para emitir tokens de prueba desde un proveedor de identidad simulado, consulta
-[OAuth2](../../../guide/oauth2.md).
+[OAuth2](oauth2.md).
 
 ## Exigir un certificado de cliente
 
@@ -454,5 +454,5 @@ cliente y un lanzador que inicia el servidor comparten la propiedad en una misma
 | --- | --- |
 | crear la CA y los certificados de cliente, y servir HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
 | elegir qué páginas web pueden llamar al plano de control | [CORS](cors.md) |
-| simular el proveedor de identidad que emite tus tokens | [OAuth2](../../../guide/oauth2.md) |
+| simular el proveedor de identidad que emite tus tokens | [OAuth2](oauth2.md) |
 | registrar en un log de auditoría quién llamó al plano de control | [Configuración](configuration.md) |

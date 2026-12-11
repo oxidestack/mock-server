@@ -8,7 +8,7 @@
 mock-server es una reimplementación de MockServer 9.2.0 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
 línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.2.0 de MockServer. Esta
 página sirve para decidir si trasladar un conjunto de pruebas o un entorno: qué sigue igual, qué ganas y cuándo la imagen
-de MockServer sigue siendo la mejor opción. [Migrar desde MockServer](../../../guide/migrating.md) explica cómo hacer el traslado.
+de MockServer sigue siendo la mejor opción. [Migrar desde MockServer](migrating.md) explica cómo hacer el traslado.
 
 ## La respuesta corta
 

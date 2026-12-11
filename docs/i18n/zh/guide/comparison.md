@@ -7,7 +7,7 @@
 
 mock-server 是用 Rust 重新实现的 MockServer 9.2.0：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
 自己的 9.2.0 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
-MockServer 的镜像仍是更好的选择。如何迁移请见[从 MockServer 迁移](../../../guide/migrating.md)。
+MockServer 的镜像仍是更好的选择。如何迁移请见[从 MockServer 迁移](migrating.md)。
 
 ## 简短回答
 

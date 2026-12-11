@@ -85,9 +85,9 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 В Testcontainers передайте модулю этот образ и объявите его заменой через
-`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). С Helm используйте чарт этого
-проекта или укажите этот образ в чарте MockServer ([Helm и Kubernetes](kubernetes.md)). Клиентские библиотеки менять не
-нужно ([Клиенты](clients.md), [Совместимость клиентов](client-compatibility.md)).
+`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](../../../guide/testcontainers.md)). С Helm используйте чарт этого
+проекта или укажите этот образ в чарте MockServer ([Helm и Kubernetes](../../../guide/kubernetes.md)). Клиентские библиотеки менять не
+нужно ([Клиенты](clients.md), [Совместимость клиентов](../../../guide/client-compatibility.md)).
 
 Образ отличается в двух отношениях:
 
@@ -102,12 +102,12 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 `ClientAndServer`, правило JUnit 4, расширение JUnit 5, слушатель Spring `@MockServerTest` и стартер Spring Boot
 запускают сервер внутри JVM теста через `mockserver-netty`, то есть через Java MockServer. Исключите его и добавьте
 лаунчер Java — артефакт с теми же классами, который вместо этого запускает бинарный файл этого сервера; код тестов
-остаётся прежним. В [Запуске сервера](running.md) описаны зависимости, то, как лаунчер находит бинарный файл, и немногие
+остаётся прежним. В [Запуске сервера](../../../guide/running.md) описаны зависимости, то, как лаунчер находит бинарный файл, и немногие
 методы, которые не могут работать через границу процесса. Используйте обычные артефакты, а не «затенённые»
 `-no-dependencies`: у них собственный `mockserver-netty` внутри.
 
 Плагин Maven, WAR-архивы, `mockserver-node`, Homebrew и серверные лаунчеры клиентов Node, Python, Ruby, Go, .NET и Rust
-запускают Java MockServer, и аналогов здесь у них нет. [Запуск сервера](running.md) называет замену для каждого из них.
+запускают Java MockServer, и аналогов здесь у них нет. [Запуск сервера](../../../guide/running.md) называет замену для каждого из них.
 
 ## Что изменил MockServer 9
 
@@ -258,7 +258,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 
 | Клиент | `500` |
 | --- | --- |
-| Java | `ClientException`. `retrieveLogsByCorrelationId` и `retrieveActiveExpectations(requestDefinition, format)` теперь выбрасывают исключение при любом статусе от 400, тогда как раньше возвращали тело ошибки: `IllegalArgumentException` для `400`, `AuthenticationException` для `401`, `ClientException` для остальных ([Диагностика сопоставления](troubleshooting-matching.md)) |
+| Java | `ClientException`. `retrieveLogsByCorrelationId` и `retrieveActiveExpectations(requestDefinition, format)` теперь выбрасывают исключение при любом статусе от 400, тогда как раньше возвращали тело ошибки: `IllegalArgumentException` для `400`, `AuthenticationException` для `401`, `ClientException` для остальных ([Диагностика сопоставления](../../../guide/troubleshooting-matching.md)) |
 | PHP | `MockServerException`, раньше был `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`, раньше был `Error::InvalidRequest` |
 | Node, Python, Ruby, Go, .NET | как раньше |
@@ -280,7 +280,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
   `ClientAndServer`), сервер отвергает цепочку со встроенным CA: дайте ему собственный CA и поместите в цепочку его.
 
 Без mTLS control plane ничего не меняется ([Аутентификация control plane](control-plane-auth.md),
-[HTTPS и TLS](tls.md)).
+[HTTPS и TLS](../../../guide/tls.md)).
 
 ### mTLS никогда не доверяет встроенному удостоверяющему центру
 
@@ -301,7 +301,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 `tlsMutualAuthenticationCertificateChain` как CA, который подписывает ваши клиентские сертификаты. Только для
 одноразового локального теста `tlsMutualAuthenticationAllowBundledCa=true`, задаваемый лишь при запуске, возвращает
 прежнее доверие, а сервер записывает предупреждение каждый раз, когда встроенный CA становится доверенным: при запуске,
-при изменении конфигурации и при каждой пересборке контекста TLS ([HTTPS и TLS](tls.md)).
+при изменении конфигурации и при каждой пересборке контекста TLS ([HTTPS и TLS](../../../guide/tls.md)).
 
 ## Бинарное проксирование
 
@@ -431,7 +431,7 @@ Gemini — `generate_content`; устаревшие завершения, зав
 пересылаемые вызовы Bedrock `InvokeModel` к моделям со строковым промптом — `text_completion`. Спаны эмбеддингов и
 rerank называются `embeddings <model>` и `rerank <model>`. Метрики токенов и стоимости помечены провайдером и моделью и не
 меняются. Запрос, дашборд или оповещение, которые выбирают по `gen_ai.operation.name == "chat"` или префиксу `chat`, либо
-выбирают спаны эмбеддингов и rerank по имени, требуют новых имён ([Наблюдаемость](observability.md)).
+выбирают спаны эмбеддингов и rerank по имени, требуют новых имён ([Наблюдаемость](../../../guide/observability.md)).
 
 ## Клиенты
 
@@ -683,7 +683,7 @@ curl -X PUT http://localhost:1080/mockserver/configuration \
 
 WAR-архивы MockServer (`mockserver-war`, `mockserver-proxy-war`) игнорировали `tlsMutualAuthenticationRequired`, а теперь
 отвечают `426 Upgrade Required` по обычному HTTP и `401` по HTTPS без клиентского сертификата, проверенного контейнером
-сервлетов. Этот сервер — не WAR ([Запуск сервера](running.md)); на его собственном слушателе настройка применяется так,
+сервлетов. Этот сервер — не WAR ([Запуск сервера](../../../guide/running.md)); на его собственном слушателе настройка применяется так,
 как сказано в разделе [mTLS никогда не доверяет встроенному удостоверяющему центру](#mtls-никогда-не-доверяет-встроенному-удостоверяющему-центру).
 
 ## Тихие изменения, которые стоит проверить
@@ -767,7 +767,7 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   запись на диск идёт пакетами: жёсткое убийство процесса может потерять до 8 КБ ещё не сброшенных записей.
 - **Плагин Maven** проваливает сборку, если его сервер не запускается, а **лаунчеры клиентов для Windows** (которые
   запускают скачанный `mockserver.bat`) заключают свой путь и аргументы в кавычки для `cmd.exe`. Оба запускают Java
-  MockServer, а не этот сервер ([Запуск сервера](running.md)).
+  MockServer, а не этот сервер ([Запуск сервера](../../../guide/running.md)).
 
 ## См. также
 

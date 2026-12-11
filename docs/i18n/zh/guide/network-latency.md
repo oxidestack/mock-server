@@ -7,7 +7,7 @@
 
 服务变慢，或者时快时慢，首先要问的是时间花在了哪里：花在连上服务，花在服务算出应答，还是花在应答的传输。
 mock-server 以代理的身份处在链路中时，会为它转发的每个请求计时，可以标记其中较慢的请求，并把它们计入指标。
-本页为 [代理入门](proxy.md) 中的订单服务找出慢调用，它的库存服务有时要花将近一秒才应答。
+本页为 [代理入门](../../../guide/proxy.md) 中的订单服务找出慢调用，它的库存服务有时要花将近一秒才应答。
 
 <!-- example-env: MOCKSERVER_METRICS_ENABLED=true MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true -->
 
@@ -38,7 +38,7 @@ docker run --rm -p 1080:1080 \
   quay.io/oxidestack/mock-server:9.2.1
 ```
 
-要用 [代理入门](proxy.md) 中的替身重现慢服务，给它的应答加 600 ms 延迟，然后经代理发一个请求（示例检查在 8081 端口上没有服务，
+要用 [代理入门](../../../guide/proxy.md) 中的替身重现慢服务，给它的应答加 600 ms 延迟，然后经代理发一个请求（示例检查在 8081 端口上没有服务，
 因此不会运行这个代码块）：
 
 ```bash nocheck
@@ -162,7 +162,7 @@ histogram_quantile(0.95, rate(mock_server_request_duration_by_method_seconds_buc
 rate(mock_server_slow_requests_total[5m])
 ```
 
-[可观测性](observability.md) 列出了全部指标以及如何抓取它们。
+[可观测性](../../../guide/observability.md) 列出了全部指标以及如何抓取它们。
 
 ## 在 Kubernetes 中
 

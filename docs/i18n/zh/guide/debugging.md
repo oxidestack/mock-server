@@ -415,7 +415,7 @@ HAR 导出会把它转成每个条目的 `timings`；`REQUEST_RESPONSES` 的请�
 }
 ```
 
-[网络延迟](../../../guide/network-latency.md)使用这些字段、慢请求标志和延迟直方图来找出缓慢的上游。
+[网络延迟](network-latency.md)使用这些字段、慢请求标志和延迟直方图来找出缓慢的上游。
 
 ## 转发失败的原因（502 Bad Gateway）
 

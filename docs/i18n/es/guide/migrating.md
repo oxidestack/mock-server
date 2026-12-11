@@ -85,9 +85,9 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 En Testcontainers, dale al módulo esta imagen y decláralo sustituto con
-`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). Con Helm, usa el chart de
-este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](kubernetes.md)). Las bibliotecas cliente no
-necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](client-compatibility.md)).
+`asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](../../../guide/testcontainers.md)). Con Helm, usa el chart de
+este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](../../../guide/kubernetes.md)). Las bibliotecas cliente no
+necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](../../../guide/client-compatibility.md)).
 
 Dos cosas de la imagen son distintas:
 
@@ -102,14 +102,14 @@ Dos cosas de la imagen son distintas:
 `ClientAndServer`, la regla de JUnit 4, la extensión de JUnit 5, el listener `@MockServerTest` de Spring y el starter
 de Spring Boot arrancan un servidor dentro de la JVM de la prueba mediante `mockserver-netty`, que es MockServer en
 Java. Exclúyelo y añade el lanzador Java, un artefacto con las mismas clases que arranca en su lugar el binario de este
-servidor; el código de las pruebas queda como está. [Ejecutar el servidor](running.md) tiene las
+servidor; el código de las pruebas queda como está. [Ejecutar el servidor](../../../guide/running.md) tiene las
 dependencias, cómo encuentra el lanzador el binario y los pocos métodos que no pueden funcionar a través de la frontera
 de un proceso. Usa los artefactos normales, no los `-no-dependencies` con sombreado, que llevan dentro su propio
 `mockserver-netty`.
 
 El plugin de Maven, los WAR, `mockserver-node`, Homebrew y los lanzadores de servidor de los clientes de Node, Python,
 Ruby, Go, .NET y Rust arrancan MockServer en Java y aquí no tienen equivalente.
-[Lanzadores que no arrancan este servidor](running.md) indica el sustituto de
+[Lanzadores que no arrancan este servidor](../../../guide/running.md) indica el sustituto de
 cada uno.
 
 ## Qué cambió en MockServer 9
@@ -266,7 +266,7 @@ Cómo lo notifican los clientes:
 
 | Cliente | Un `500` |
 | --- | --- |
-| Java | `ClientException`. `retrieveLogsByCorrelationId` y `retrieveActiveExpectations(requestDefinition, format)` lanzan ahora una excepción para todo estado desde 400, donde devolvían el cuerpo del error: `IllegalArgumentException` para `400`, `AuthenticationException` para `401`, `ClientException` para el resto ([Solución de problemas de coincidencia](troubleshooting-matching.md)) |
+| Java | `ClientException`. `retrieveLogsByCorrelationId` y `retrieveActiveExpectations(requestDefinition, format)` lanzan ahora una excepción para todo estado desde 400, donde devolvían el cuerpo del error: `IllegalArgumentException` para `400`, `AuthenticationException` para `401`, `ClientException` para el resto ([Solución de problemas de coincidencia](../../../guide/troubleshooting-matching.md)) |
 | PHP | `MockServerException`, donde antes era `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`, donde antes era `Error::InvalidRequest` |
 | Node, Python, Ruby, Go, .NET | como antes |
@@ -288,7 +288,7 @@ además de la cadena. Ahora confían solo en la cadena:
   su propia CA y pon esa en la cadena.
 
 Sin mTLS en el plano de control, no cambia nada ([Autenticación del plano de control](control-plane-auth.md),
-[HTTPS y TLS](tls.md)).
+[HTTPS y TLS](../../../guide/tls.md)).
 
 ### El mTLS nunca confía en la autoridad de certificación incluida
 
@@ -309,7 +309,7 @@ Se arregla de una de tres formas: dale al servidor su propia CA (`certificateAut
 `tlsMutualAuthenticationCertificateChain` con la CA que firma tus certificados de cliente. Solo para una prueba local
 desechable, `tlsMutualAuthenticationAllowBundledCa=true`, que solo se puede fijar al arrancar, restablece la confianza
 antigua, y el servidor registra una advertencia cada vez que la CA incluida pasa a ser de confianza: al arrancar, en un
-cambio de configuración y en cada reconstrucción del contexto TLS ([HTTPS y TLS](tls.md)).
+cambio de configuración y en cada reconstrucción del contexto TLS ([HTTPS y TLS](../../../guide/tls.md)).
 
 ## Proxy de binarios
 
@@ -444,7 +444,7 @@ y de `/api/generate` de Ollama, y las llamadas `InvokeModel` de Bedrock reenviad
 `text_completion`. Los spans de embeddings y de rerank son `embeddings <model>` y `rerank <model>`. Las métricas de
 tokens y de coste se etiquetan por proveedor y modelo y no cambian. Una consulta, un panel o una alerta que seleccione
 por `gen_ai.operation.name == "chat"` o por un prefijo `chat`, o que elija por nombre los spans de embeddings y de
-rerank, necesita los nombres nuevos ([Observabilidad](observability.md)).
+rerank, necesita los nombres nuevos ([Observabilidad](../../../guide/observability.md)).
 
 ## Clientes
 
@@ -700,7 +700,7 @@ control](control-plane-auth.md)).
 
 Los WAR de MockServer (`mockserver-war`, `mockserver-proxy-war`) ignoraban `tlsMutualAuthenticationRequired`, y ahora
 responden `426 Upgrade Required` por HTTP simple y `401` por HTTPS sin un certificado de cliente que el contenedor de
-servlets haya verificado. Este servidor no es un WAR ([Ejecutar el servidor](running.md)); en su propio
+servlets haya verificado. Este servidor no es un WAR ([Ejecutar el servidor](../../../guide/running.md)); en su propio
 listener el ajuste se aplica como dice
 [El mTLS nunca confía en la autoridad de certificación incluida](#el-mtls-nunca-confía-en-la-autoridad-de-certificación-incluida).
 
@@ -787,8 +787,8 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   aún no volcadas.
 - **El plugin de Maven** hace fallar la compilación cuando su servidor no arranca, y **los lanzadores de cliente para
   Windows** (que ejecutan el `mockserver.bat` descargado) entrecomillan su ruta y sus argumentos para `cmd.exe`. Ambos
-  arrancan MockServer en Java, no este servidor ([Plugin de Maven](running.md),
-  [lanzadores de cliente](running.md)).
+  arrancan MockServer en Java, no este servidor ([Plugin de Maven](../../../guide/running.md),
+  [lanzadores de cliente](../../../guide/running.md)).
 
 ## Véase también
 

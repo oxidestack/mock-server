@@ -79,8 +79,8 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 ```
 
 在 Testcontainers 中，给模块指定这个镜像，并用 `asCompatibleSubstituteFor("mockserver/mockserver")` 将其声明为替代品
-（[Testcontainers](testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
-（[Helm 与 Kubernetes](kubernetes.md)）。客户端库无需改动（[客户端](clients.md)、[客户端兼容性](client-compatibility.md)）。
+（[Testcontainers](../../../guide/testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
+（[Helm 与 Kubernetes](../../../guide/kubernetes.md)）。客户端库无需改动（[客户端](clients.md)、[客户端兼容性](../../../guide/client-compatibility.md)）。
 
 镜像有两点不同：
 
@@ -93,10 +93,10 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 `ClientAndServer`、JUnit 4 规则、JUnit 5 扩展、Spring 的 `@MockServerTest` 监听器和 Spring Boot starter，
 都通过 `mockserver-netty`（即 Java 版 MockServer）在测试的 JVM 内启动服务器。把它排除掉，加入 Java 启动器：
 这个制品含有相同的类，但启动的是本服务器的二进制；测试代码保持不变。依赖项、启动器如何找到二进制，
-以及少数无法跨进程边界工作的方法，见 [运行服务器](running.md)。请使用普通制品，而不是带阴影的 `-no-dependencies` 制品，后者自带 `mockserver-netty`。
+以及少数无法跨进程边界工作的方法，见 [运行服务器](../../../guide/running.md)。请使用普通制品，而不是带阴影的 `-no-dependencies` 制品，后者自带 `mockserver-netty`。
 
 Maven 插件、WAR、`mockserver-node`、Homebrew，以及 Node、Python、Ruby、Go、.NET 和 Rust 客户端的服务器启动器，启动的都是 Java 版 MockServer，在这里没有对应物。
-[不启动本服务器的启动器](running.md) 列出了各自的替代方案。
+[不启动本服务器的启动器](../../../guide/running.md) 列出了各自的替代方案。
 
 ## MockServer 9 改了什么
 
@@ -231,7 +231,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 
 | 客户端 | `500` |
 | --- | --- |
-| Java | `ClientException`。`retrieveLogsByCorrelationId` 和 `retrieveActiveExpectations(requestDefinition, format)` 现在对 400 及以上的每个状态都会抛出异常，而不再返回错误正文：`400` 抛 `IllegalArgumentException`，`401` 抛 `AuthenticationException`，其余抛 `ClientException`（[匹配排障](troubleshooting-matching.md)） |
+| Java | `ClientException`。`retrieveLogsByCorrelationId` 和 `retrieveActiveExpectations(requestDefinition, format)` 现在对 400 及以上的每个状态都会抛出异常，而不再返回错误正文：`400` 抛 `IllegalArgumentException`，`401` 抛 `AuthenticationException`，其余抛 `ClientException`（[匹配排障](../../../guide/troubleshooting-matching.md)） |
 | PHP | `MockServerException`，原先是 `InvalidRequestException` |
 | Rust | `Error::UnexpectedStatus`，原先是 `Error::InvalidRequest` |
 | Node、Python、Ruby、Go、.NET | 与之前相同 |
@@ -248,7 +248,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
   如果该证书由服务器的默认 CA 签发，请把这个 CA 加入客户端的证书链，否则握手会失败。在服务器读取同一证书链的地方
   （JUnit 规则和扩展、Spring 监听器、`ClientAndServer`），服务器会拒绝包含内置 CA 的证书链：请改给它配它自己的 CA，并把那个 CA 放进证书链。
 
-没有控制面 mTLS 时，一切照旧（[控制面认证](control-plane-auth.md)、[HTTPS 与 TLS](tls.md)）。
+没有控制面 mTLS 时，一切照旧（[控制面认证](control-plane-auth.md)、[HTTPS 与 TLS](../../../guide/tls.md)）。
 
 ### mTLS 从不信任内置的证书颁发机构
 
@@ -265,7 +265,7 @@ DNS mocking is enabled (dnsEnabled=true, dnsPort=1053) but UDP port 1053 could n
 有三种修复方式：给服务器配它自己的 CA（`certificateAuthorityCertificate`、`certificateAuthorityPrivateKey`）并用它签发客户端证书；
 设置 `dynamicallyCreateCertificateAuthorityCertificate=true`，让服务器自己生成；或者把 `tlsMutualAuthenticationCertificateChain`
 设为签发你的客户端证书的 CA。仅用于一次性的本地测试时，`tlsMutualAuthenticationAllowBundledCa=true`（只能在启动时设置）可恢复旧的信任，
-每当内置 CA 变得受信任时，服务器都会记录一条警告：启动时、配置变更时，以及每次重建 TLS 上下文时（[HTTPS 与 TLS](tls.md)）。
+每当内置 CA 变得受信任时，服务器都会记录一条警告：启动时、配置变更时，以及每次重建 TLS 上下文时（[HTTPS 与 TLS](../../../guide/tls.md)）。
 
 ## 二进制代理
 
@@ -376,7 +376,7 @@ curl -i -X PUT "http://localhost:1080/mockserver/asyncapi/verify" -d '{ "channel
 遵循 OpenTelemetry GenAI 约定，不是聊天补全的 span 不再一律命名为 `chat`：
 Gemini 调用是 `generate_content`；旧式、fill-in-the-middle 和 Ollama `/api/generate` 的补全，以及转发到提示词字符串模型的 Bedrock `InvokeModel` 调用，是 `text_completion`。
 嵌入和重排序的 span 是 `embeddings <model>` 和 `rerank <model>`。token 与成本指标按提供方和模型打标签，不变。
-按 `gen_ai.operation.name == "chat"` 或 `chat` 前缀选取，或按名称挑选嵌入和重排序 span 的查询、仪表盘或告警，需要改用新名称（[可观测性](observability.md)）。
+按 `gen_ai.operation.name == "chat"` 或 `chat` 前缀选取，或按名称挑选嵌入和重排序 span 的查询、仪表盘或告警，需要改用新名称（[可观测性](../../../guide/observability.md)）。
 
 ## 客户端
 
@@ -591,7 +591,7 @@ JAAS 配置会指定一个 Java 类，让 Kafka 客户端去加载，所以任�
 ### WAR 强制执行双向 TLS
 
 MockServer 的 WAR（`mockserver-war`、`mockserver-proxy-war`）过去忽略 `tlsMutualAuthenticationRequired`，现在对于没有经 servlet 容器验证的客户端证书的请求，
-在明文 HTTP 上返回 `426 Upgrade Required`，在 HTTPS 上返回 `401`。本服务器不是 WAR（[运行服务器](running.md)）；
+在明文 HTTP 上返回 `426 Upgrade Required`，在 HTTPS 上返回 `401`。本服务器不是 WAR（[运行服务器](../../../guide/running.md)）；
 在它自己的监听器上，该设置的执行方式见 [mTLS 从不信任内置的证书颁发机构](#mtls-从不信任内置的证书颁发机构)。
 
 ## 值得检查的细微变化
@@ -653,7 +653,7 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
   基于它的告警不再触发。
 - **事件日志略有滞后。** 条目可能晚至 10 ms 才到达控制台、磁盘捕获或仪表盘，且磁盘捕获分批写入：强制终止可能丢失最多 8 KB 尚未刷新的条目。
 - **Maven 插件**在其服务器无法启动时会让构建失败，**Windows 客户端启动器**（运行下载的 `mockserver.bat`）则针对 `cmd.exe` 为其路径和参数加引号。
-  两者启动的都是 Java 版 MockServer，而不是本服务器（[Maven 插件](running.md)、[客户端启动器](running.md)）。
+  两者启动的都是 Java 版 MockServer，而不是本服务器（[Maven 插件](../../../guide/running.md)、[客户端启动器](../../../guide/running.md)）。
 
 ## 另请参阅
 

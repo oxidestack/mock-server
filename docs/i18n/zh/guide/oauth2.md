@@ -9,7 +9,7 @@
 让你的测试决定签发哪个令牌、它能开启哪些调用，以及它何时过期或被拒绝。
 
 期望让你手工给出每个令牌、每个声明和每种错误，这正是测试异常路径所需要的。当被测代码要获取 discovery 文档，
-并用密钥集校验令牌签名时，[内置的 OpenID Connect 提供方](oidc-provider.md) 是更省事的办法：一次调用就搭起整个提供方，
+并用密钥集校验令牌签名时，[内置的 OpenID Connect 提供方](../../../guide/oidc-provider.md) 是更省事的办法：一次调用就搭起整个提供方，
 令牌由它所发布的密钥签名。
 
 ```mermaid
@@ -25,7 +25,7 @@ sequenceDiagram
 ```
 
 示例围绕一个仓库展开。后台服务 `warehouse-sync` 用它为自己获取的令牌，从库存 API（`GET /inventory/42`）读取库存水平。
-Web 应用 `warehouse-web` 让员工登录，并代表他们行事。授权服务器和 API 都位于 [快速开始](getting-started.md) 中的服务器上，
+Web 应用 `warehouse-web` 让员工登录，并代表他们行事。授权服务器和 API 都位于 [快速开始](../../../guide/getting-started.md) 中的服务器上，
 地址是 `localhost:1080`；请把代码的令牌 URL 和 API 基础 URL 指向那里。
 
 ## 为服务获取令牌
@@ -571,7 +571,7 @@ curl -i -X POST http://localhost:1080/oauth/token \
 机密客户端，即持有密钥的服务端应用，把 `client_secret` 作为又一个表单字段，或作为 Basic 凭据发送，如 [为服务获取令牌](#为服务获取令牌) 中所示；请把它加入匹配器。
 
 这些期望不检查 verifier 的哈希是否与 challenge 一致，而且 `wc-id-token-1` 只是占位符，不是 JWT。
-当应用要校验其中任何一项时，请使用 [内置的 OpenID Connect 提供方](oidc-provider.md)：它会检查 PKCE 这一对值，并签发真正的 ID 令牌。
+当应用要校验其中任何一项时，请使用 [内置的 OpenID Connect 提供方](../../../guide/oidc-provider.md)：它会检查 PKCE 这一对值，并签发真正的 ID 令牌。
 
 ## 刷新过期的令牌
 
@@ -745,7 +745,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 <!-- /tabs -->
 
 同样的验证，换成 `"grant_type": ["refresh_token"]` 和 `"atMost": 1`，可以抓住刷新次数超出应有次数的应用；
-在这里它会以 `406` 失败，因为上面的应用刷新了两次。[验证](verification.md) 讲解了计数、顺序，以及等待稍后才到达的请求。
+在这里它会以 `406` 失败，因为上面的应用刷新了两次。[验证](../../../guide/verification.md) 讲解了计数、顺序，以及等待稍后才到达的请求。
 
 ## 为每个请求签发独立的令牌
 
@@ -784,7 +784,7 @@ curl -s -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credenti
 
 Mustache 模板有相同的值，写作 `{{uuid}}` 和 `{{now_epoch}}`。创建期望时会接受 `JAVASCRIPT` 模板，但本服务器没有 JavaScript 引擎：
 匹配到它的请求会得到 `500`，带头 `x-mockserver-template-error: true`。请使用 Velocity 或 Mustache。
-[响应模板](response-templates.md) 列出了每个变量，以及模板可以从请求中读取什么。
+[响应模板](../../../guide/response-templates.md) 列出了每个变量，以及模板可以从请求中读取什么。
 
 ## 模拟授权服务器的错误
 
@@ -865,7 +865,7 @@ curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=password&userna
 ```
 
 只是偶尔发生的失败，例如令牌端点先应答一次 `503` 然后恢复，可用 `times` 和 `priority` 来模拟，
-参见 [快速开始](getting-started.md) 中服务器如何挑选应答的部分。
+参见 [快速开始](../../../guide/getting-started.md) 中服务器如何挑选应答的部分。
 
 ## 提供 discovery、JWKS 和 userinfo
 
@@ -967,7 +967,7 @@ curl -s -X POST http://localhost:1080/token \
 curl -s http://localhost:1080/.well-known/jwks.json
 ```
 
-[模拟 OIDC / OAuth2 提供方](oidc-provider.md) 介绍了它的端点、声明、签名密钥和算法，以及让它拒绝请求的各种开关。
+[模拟 OIDC / OAuth2 提供方](../../../guide/oidc-provider.md) 介绍了它的端点、声明、签名密钥和算法，以及让它拒绝请求的各种开关。
 
 ## 匹配是如何工作的
 
@@ -1005,9 +1005,9 @@ curl -s http://localhost:1080/.well-known/jwks.json
 
 | 想做的事 | 阅读 |
 | --- | --- |
-| 搭起一个带有可校验的签名令牌的提供方 | [模拟 OIDC / OAuth2 提供方](oidc-provider.md) |
+| 搭起一个带有可校验的签名令牌的提供方 | [模拟 OIDC / OAuth2 提供方](../../../guide/oidc-provider.md) |
 | 匹配请求中的其他任何内容 | [创建期望](creating-expectations.md) |
-| 根据请求构建应答 | [响应模板](response-templates.md) |
-| 通过 HTTPS 提供令牌端点 | [HTTPS 与 TLS](tls.md) |
+| 根据请求构建应答 | [响应模板](../../../guide/response-templates.md) |
+| 通过 HTTPS 提供令牌端点 | [HTTPS 与 TLS](../../../guide/tls.md) |
 | 让浏览器应用从另一个 origin 调用令牌端点 | [CORS](cors.md) |
 | 要求服务器自己的 REST API 带 JWT | [控制面认证](control-plane-auth.md) |

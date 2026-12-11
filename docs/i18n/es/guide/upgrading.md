@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/upgrading.md: afacd85342c0 -->
 
 Cómo pasar un despliegue de mock-server de la versión que ejecuta a una más nueva; el paso de un proyecto desde el
-servidor de Java está en [Moving from MockServer](../../../guide/migrating.md).
+servidor de Java está en [Moving from MockServer](migrating.md).
 Busca la sección de cada versión más nueva que la tuya y aplícalas de la más antigua a la más reciente: pasar de la
 9.2.0 a una versión posterior significa la sección de cada versión intermedia y después la de la versión que quieres.
 Una versión sin nada que cambiar lo dice. Después [actualiza](#cómo-actualizar) a la versión más reciente de una sola
@@ -47,7 +47,7 @@ La primera versión de mock-server. Sirve la API REST, el plano de datos y la co
 número lleva, incluida la cabecera `version`, de modo que los clientes de la versión 9.2.0 no necesitan cambios. Todas
 las diferencias conocidas están en [`docs/divergences.md`](../../../divergences.md); abajo está lo que debe cambiar
 un despliegue que viene de la imagen de Java, y el paso completo en
-[Moving from MockServer](../../../guide/migrating.md).
+[Moving from MockServer](migrating.md).
 
 ### Action required
 

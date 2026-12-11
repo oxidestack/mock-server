@@ -11,7 +11,7 @@ modo que tus pruebas deciden qué token se emite, qué llamadas abre y cuándo c
 
 Con las expectativas defines a mano cada token, cada claim y cada error, que es lo que necesita una prueba de los
 caminos desafortunados. Cuando el código bajo prueba obtiene un documento de discovery y comprueba las firmas de los
-tokens con un conjunto de claves, el [proveedor OpenID Connect integrado](oidc-provider.md) es el camino más corto: una
+tokens con un conjunto de claves, el [proveedor OpenID Connect integrado](../../../guide/oidc-provider.md) es el camino más corto: una
 sola llamada levanta el proveedor completo, con tokens firmados por una clave que él mismo publica.
 
 ```mermaid
@@ -29,7 +29,7 @@ sequenceDiagram
 Los ejemplos giran en torno a un almacén. Un servicio en segundo plano, `warehouse-sync`, lee los niveles de existencias
 de la API de inventario, `GET /inventory/42`, con un token que obtiene para sí mismo. Una aplicación web,
 `warehouse-web`, inicia la sesión del personal y actúa en su nombre. El servidor de autorización y la API viven ambos en
-el servidor de [Primeros pasos](getting-started.md), en `localhost:1080`; apunta allí la URL de tokens y la URL base de
+el servidor de [Primeros pasos](../../../guide/getting-started.md), en `localhost:1080`; apunta allí la URL de tokens y la URL base de
 la API del código.
 
 ## Obtener un token para un servicio
@@ -593,7 +593,7 @@ añádelo al comparador.
 
 Estas expectativas no comprueban que el verificador produzca el desafío al aplicarle el hash, y `wc-id-token-1` es un
 marcador de posición, no un JWT. Cuando la aplicación valide cualquiera de los dos, usa el
-[proveedor OpenID Connect integrado](oidc-provider.md): comprueba la pareja PKCE y firma tokens de ID reales.
+[proveedor OpenID Connect integrado](../../../guide/oidc-provider.md): comprueba la pareja PKCE y firma tokens de ID reales.
 
 ## Renovar un token caducado
 
@@ -774,7 +774,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 
 La misma verificación con `"grant_type": ["refresh_token"]` y `"atMost": 1` atrapa a una aplicación que renueva más a
 menudo de lo debido; aquí falla, con `406`, porque la aplicación de arriba renovó dos veces.
-[Verificación](verification.md) trata los recuentos, las secuencias y la espera de una petición que llega más tarde.
+[Verificación](../../../guide/verification.md) trata los recuentos, las secuencias y la espera de una petición que llega más tarde.
 
 ## Dar a cada petición su propio token
 
@@ -816,7 +816,7 @@ curl -s -X POST http://localhost:1080/oauth/token -d 'grant_type=client_credenti
 Las plantillas Mustache tienen los mismos valores como `{{uuid}}` y `{{now_epoch}}`. Una plantilla `JAVASCRIPT` se acepta
 al crear la expectativa, pero este servidor no tiene motor de JavaScript: una petición con la que coincide se responde
 con `500`, con la cabecera `x-mockserver-template-error: true`. Usa Velocity o Mustache.
-[Plantillas de respuesta](response-templates.md) enumera cada variable y lo que una plantilla puede leer de la petición.
+[Plantillas de respuesta](../../../guide/response-templates.md) enumera cada variable y lo que una plantilla puede leer de la petición.
 
 ## Preparar errores del servidor de autorización
 
@@ -898,7 +898,7 @@ curl -i -X POST http://localhost:1080/oauth/token -d 'grant_type=password&userna
 ```
 
 Un fallo que ocurre solo a veces, como un endpoint de tokens que responde `503` una vez y luego se recupera, se prepara
-con `times` y `priority`, como en [Cómo elige el servidor una respuesta](getting-started.md).
+con `times` y `priority`, como en [Cómo elige el servidor una respuesta](../../../guide/getting-started.md).
 
 ## Servir discovery, JWKS y userinfo
 
@@ -1006,7 +1006,7 @@ curl -s -X POST http://localhost:1080/token \
 curl -s http://localhost:1080/.well-known/jwks.json
 ```
 
-[Simular un proveedor OIDC / OAuth2](oidc-provider.md) tiene sus endpoints, sus claims, sus claves y algoritmos de firma
+[Simular un proveedor OIDC / OAuth2](../../../guide/oidc-provider.md) tiene sus endpoints, sus claims, sus claves y algoritmos de firma
 y los interruptores que le hacen rechazar peticiones.
 
 ## Cómo funciona la coincidencia
@@ -1048,9 +1048,9 @@ expectativa coincidente.
 
 | Para | Lee |
 | --- | --- |
-| levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](oidc-provider.md) |
+| levantar un proveedor con tokens firmados y verificables | [Simular un proveedor OIDC / OAuth2](../../../guide/oidc-provider.md) |
 | comparar cualquier otra cosa de una petición | [Crear expectativas](creating-expectations.md) |
-| construir respuestas a partir de la petición | [Plantillas de respuesta](response-templates.md) |
-| servir el endpoint de tokens por HTTPS | [HTTPS y TLS](tls.md) |
+| construir respuestas a partir de la petición | [Plantillas de respuesta](../../../guide/response-templates.md) |
+| servir el endpoint de tokens por HTTPS | [HTTPS y TLS](../../../guide/tls.md) |
 | permitir que una aplicación de navegador llame al endpoint de tokens desde otro origen | [CORS](cors.md) |
 | exigir un JWT en la propia API REST del servidor | [Autenticación del plano de control](control-plane-auth.md) |
