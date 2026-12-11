@@ -1,5 +1,9 @@
 # Configuring the system under test
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/configuring-sut.md) · [中文](../i18n/zh/guide/configuring-sut.md) · [Español](../i18n/es/guide/configuring-sut.md)
+<!-- languages:end -->
+
 To record or verify what your code sends, its requests must reach mock-server. This page shows how to send them there:
 by pointing the code at the server as if it were the service, or by setting the server as the proxy of an HTTP client,
 a JVM or a whole machine. It continues the order service of [Getting started proxying](proxy.md), whose requests to

@@ -1,5 +1,9 @@
 # Control plane authentication
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/control-plane-auth.md) · [中文](../i18n/zh/guide/control-plane-auth.md) · [Español](../i18n/es/guide/control-plane-auth.md)
+<!-- languages:end -->
+
 <!-- example-env: MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_REQUIRED=true MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read -->
 
 Anyone who can reach the server's port can, by default, create expectations, read every recorded request and reset

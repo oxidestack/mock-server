@@ -1,5 +1,9 @@
 # Compared with MockServer
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/comparison.md) · [中文](../i18n/zh/guide/comparison.md) · [Español](../i18n/es/guide/comparison.md)
+<!-- languages:end -->
+
 mock-server is a reimplementation of MockServer 9.2.0 in Rust: the same REST API, the same expectation JSON, the same
 command line and configuration, held to the answers of MockServer's own 9.2.0 image. This page is for deciding
 whether to move a test suite or an environment across: what stays the same, what you gain, and when MockServer's

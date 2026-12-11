@@ -1,5 +1,9 @@
 # Clock control
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/clock-control.md) · [中文](../i18n/zh/guide/clock-control.md) · [Español](../i18n/es/guide/clock-control.md)
+<!-- languages:end -->
+
 A response that carries the current time, or an expectation that stops answering after a few minutes, makes a test
 depend on when it runs. The server's clock can be stopped at an instant you choose and moved forward on command, so
 such a test gets the same answers every time and does not have to wait for minutes to pass.

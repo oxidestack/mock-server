@@ -1,5 +1,9 @@
 # Contract testing
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/contract-testing.md) · [中文](../i18n/zh/guide/contract-testing.md) · [Español](../i18n/es/guide/contract-testing.md)
+<!-- languages:end -->
+
 A contract is only useful while both sides keep it. mock-server checks that in three ways: it drives a running
 service with a request for each operation of its OpenAPI specification and checks the answers, it checks the
 traffic it has already seen against a specification, and it works with Pact contracts written by consumers.

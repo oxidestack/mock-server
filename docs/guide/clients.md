@@ -1,5 +1,9 @@
 # Clients
 
+<!-- languages:begin -->
+**English** · [Русский](../i18n/ru/guide/clients.md) · [中文](../i18n/zh/guide/clients.md) · [Español](../i18n/es/guide/clients.md)
+<!-- languages:end -->
+
 Your tests set up expectations and check what was sent through the server's **control plane**, the REST API under
 `/mockserver/` on port `1080`. You can call it with any HTTP client, or use a client library that wraps it in your
 test language: there is one for Java, JavaScript, Python, Ruby, Go, .NET, Rust and PHP. This page says where to get
