@@ -2519,7 +2519,7 @@ fn logged_expectation(e: &crate::store::Evaluated) -> std::rc::Rc<LoggedExpectat
         }
         let snapshot = e.expectation.current_at(remaining);
         let json = crate::log_entry::Json::new(crate::canonical::logged_matched_expectation(&snapshot, e.expectation.end_date_millis()));
-        let shown = std::rc::Rc::new(LoggedExpectation { json, block: Default::default(), weight: Default::default() });
+        let shown = std::rc::Rc::new(LoggedExpectation { json, block: Default::default(), console: Default::default(), weight: Default::default() });
         if logged.len() >= REMEMBERED {
             logged.clear();
         }
@@ -2533,6 +2533,8 @@ fn logged_expectation(e: &crate::store::Evaluated) -> std::rc::Rc<LoggedExpectat
 struct LoggedExpectation {
     json: crate::log_entry::Json,
     block: std::cell::OnceCell<String>,
+    /// [`LoggedExpectation::console_block`]: the block and the bytes of long strings it leaves out.
+    console: std::cell::OnceCell<Option<(String, usize)>>,
     weight: std::cell::OnceCell<u64>,
 }
 
@@ -2540,6 +2542,31 @@ impl LoggedExpectation {
     /// Its text (`log_value`) as an argument of a log message shows it ([`crate::matcher::argument_block_into`]).
     fn block(&self) -> &str {
         self.block.get_or_init(|| argument_block(|text| crate::recorded::log_value_into(text, &self.json)))
+    }
+
+    /// [`LoggedExpectation::block`] for a console line, which shows only [`crate::log::CONSOLE_BLOCK_SHOWN`] bytes of it:
+    /// a string of the expectation longer than that is cut before the text is rendered, so a multi-megabyte exact
+    /// body is not escaped, indented and copied whole to be cut after. The second is the bytes the cut strings lose.
+    fn console_block(&self) -> (&str, usize) {
+        let cut = self.console.get_or_init(|| {
+            let mut omitted = 0;
+            let cut = cut_long_strings(&self.json, crate::log::CONSOLE_BLOCK_SHOWN + 8, &mut omitted)?;
+            Some((argument_block(|text| crate::recorded::log_value_into(text, &cut)), omitted))
+        });
+        match cut {
+            Some((block, omitted)) => (block, *omitted),
+            None => (self.block(), 0),
+        }
+    }
+
+    /// [`crate::log::push_block`] of [`LoggedExpectation::console_block`] on a console line, the whole block otherwise.
+    fn push_block(&self, out: &mut String) {
+        if crate::log::writing_console_line() {
+            let (block, omitted) = self.console_block();
+            crate::log::push_block_of(out, block, omitted)
+        } else {
+            crate::log::push_block(out, self.block())
+        }
     }
 
     /// Its weight against the event log's byte budget.
@@ -2759,7 +2786,7 @@ fn log_evaluations_logged(
                 let text = |out: &mut String, scratch: &mut String| {
                     crate::matcher::format_log_message_blocks_into(out, 0, FORMAT, 2, |i, out| match i {
                         0 => shown.json.write_block(out, scratch),
-                        _ => crate::log::push_block(out, logged_form.block()),
+                        _ => logged_form.push_block(out),
                     })
                 };
                 let shown = shown.clone();
@@ -2780,7 +2807,7 @@ fn log_evaluations_logged(
                 let text = |out: &mut String, scratch: &mut String| {
                     crate::matcher::format_log_message_blocks_into(out, 0, &format, arguments, |i, out| match i {
                         0 => shown.json.write_block(out, scratch),
-                        1 => crate::log::push_block(out, logged_form.block()),
+                        1 => logged_form.push_block(out),
                         _ => crate::log::push_text_block(out, &because),
                     })
                 };
@@ -2867,7 +2894,7 @@ fn log_evaluations_logged(
             let weight = || crate::recorded::message_weight(*request_weight.get_or_init(|| crate::recorded::request_weight(subject)), logged_form.weight(), "");
             let text = |out: &mut String, scratch: &mut String| {
                 crate::matcher::format_log_message_blocks_into(out, 0, &format, 2, |i, out| match i {
-                    0 => crate::log::push_block(out, logged_form.block()),
+                    0 => logged_form.push_block(out),
                     _ => shown.json.write_block(out, scratch),
                 })
             };
@@ -2906,6 +2933,42 @@ fn not_matched_format(id: &str, because: &str) -> String {
         format.push_str(":{}because:{}");
     }
     format
+}
+
+/// `value` with every string longer than `limit` bytes cut there (back to a character's start), the bytes cut added
+/// to `omitted`; `None` when no string is that long, which is nearly always.
+fn cut_long_strings(value: &serde_json::Value, limit: usize, omitted: &mut usize) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    match value {
+        Value::String(s) if s.len() > limit => {
+            let cut = s.floor_char_boundary(limit);
+            *omitted += s.len() - cut;
+            Some(Value::String(s[..cut].to_owned()))
+        }
+        Value::Array(items) => {
+            let mut cut: Option<Vec<Value>> = None;
+            for (i, item) in items.iter().enumerate() {
+                if let Some(c) = cut_long_strings(item, limit, omitted) {
+                    cut.get_or_insert_with(|| items[..i].to_vec()).push(c);
+                } else if let Some(cut) = &mut cut {
+                    cut.push(item.clone());
+                }
+            }
+            cut.map(Value::Array)
+        }
+        Value::Object(map) => {
+            let mut cut: Option<serde_json::Map<String, Value>> = None;
+            for (i, (key, item)) in map.iter().enumerate() {
+                if let Some(c) = cut_long_strings(item, limit, omitted) {
+                    cut.get_or_insert_with(|| map.iter().take(i).map(|(k, v)| (k.clone(), v.clone())).collect()).insert(key.clone(), c);
+                } else if let Some(cut) = &mut cut {
+                    cut.insert(key.clone(), item.clone());
+                }
+            }
+            cut.map(Value::Object)
+        }
+        _ => None,
+    }
 }
 
 /// The text `write` writes, as an argument of a log message shows it ([`crate::matcher::argument_block_into`]); the

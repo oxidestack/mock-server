@@ -1007,12 +1007,17 @@ pub(crate) const CONSOLE_BLOCK_SHOWN: usize = 2 * crate::recorded::CONSOLE_BODY_
 /// whole length. An expectation of a multi-megabyte string was copied whole onto each line about a request it
 /// matched or missed, then scanned and written out.
 pub(crate) fn push_block(out: &mut String, block: &str) {
-    if block.len() <= CONSOLE_BLOCK_SHOWN || !writing_console_line() {
+    push_block_of(out, block, 0)
+}
+
+/// [`push_block`] of a block that is `omitted` bytes shorter than the text it stands for (cut before it was rendered).
+pub(crate) fn push_block_of(out: &mut String, block: &str, omitted: usize) {
+    if (block.len() <= CONSOLE_BLOCK_SHOWN && omitted == 0) || !writing_console_line() {
         return out.push_str(block);
     }
     let cut = block.floor_char_boundary(CONSOLE_BLOCK_SHOWN);
     out.push_str(&block[..cut]);
-    shown_note(out, cut, block.len());
+    shown_note(out, cut, block.len() + omitted);
 }
 
 /// [`crate::matcher::argument_block_into`] of `text` (a because) appended to `out`, cut on a console line as
