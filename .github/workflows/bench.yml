@@ -1,0 +1,49 @@
+# The full benchmark (bench/run.sh) on a GitHub-hosted amd64 runner: the image built natively as ci.yml's and
+# release.yml's image jobs build it, then ours and MockServer's image under the same load, both `--cpus 2 --memory 1g`.
+# The run takes about three hours; the run directory and results.json are kept as an artifact.
+name: bench
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['bench-*']
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # As in ci.yml: the image's build stages outgrow the runner's free disk without these.
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: build the image
+        env:
+          IMAGE: mock-server:latest
+          IMAGE_VERSION: ${{ github.sha }}
+          IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          IMAGE_KEEP: '1'
+          SKIP_JAVA: '1'  # the benchmark needs the image, not MockServer's Testcontainers tests
+        run: sh tools/ci/image-job.sh
+      - name: bench/run.sh
+        run: |
+          cpu=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)
+          export MACHINE_KIND="GitHub-hosted runner"
+          export NOTE="Measured on a GitHub-hosted ubuntu-24.04 runner (2 vCPUs of shared hardware, $cpu), not a machine of its own: requests a second vary more than on a dedicated host, CPU time a request is the figure to trust."
+          mkdir -p out
+          RESULTS="$PWD/out/results.json" RUN_DIR="$PWD/out/run" bash bench/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bench-results
+          path: out
+          if-no-files-found: error
+          retention-days: 30
