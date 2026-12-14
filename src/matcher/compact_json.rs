@@ -37,9 +37,12 @@ impl Raw {
             data[..s.len()].copy_from_slice(s.as_bytes());
             return Raw { tag, len: s.len() as u8, data };
         }
-        let at = arena.len() as u32;
+        // The unchecked read in `text_at` relies on offset and length fitting in u32 unchanged.
+        let fits = |n: usize| u32::try_from(n).expect("an expected JSON body's text fits in 4 GiB");
+        let (at, len) = (fits(arena.len()), fits(s.len()));
+        fits(arena.len() + s.len());
         arena.push_str(s);
-        Raw::pair(tag, at, s.len() as u32)
+        Raw::pair(tag, at, len)
     }
 
     fn a(self) -> u32 {
@@ -116,8 +119,11 @@ impl Compact {
             // SAFETY: `Raw::text` copied these bytes from a `&str` and nothing writes them after.
             return unsafe { std::str::from_utf8_unchecked(&raw.data[..raw.len as usize]) };
         }
-        // SAFETY: `Raw::text` pushed a whole `&str` at this offset, so both ends are in the arena on char boundaries.
-        unsafe { self.arena.get_unchecked(raw.a() as usize..(raw.a() + raw.b()) as usize) }
+        let (start, len) = (raw.a() as usize, raw.b() as usize);
+        // SAFETY: `Raw::text` pushed a whole `&str` at offset `start` and refused one whose offset, length or end
+        // did not fit in u32, so `start..start + len` lies in the arena, on char boundaries, and the arena is
+        // never written after the tree is built.
+        unsafe { self.arena.get_unchecked(start..start + len) }
     }
 }
 
