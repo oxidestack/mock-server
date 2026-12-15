@@ -1636,6 +1636,51 @@ impl Difference {
     }
 }
 
+impl Difference {
+    /// The start of [`Difference::hint_reason`], at least `max` characters of it when it has that many, worked out
+    /// from no more of the texts than that: the hint keeps 256 characters, and a 4 MB expected text was formatted
+    /// whole to be cut to them. Each argument is cut to `max` characters first: it yields at least as many in the
+    /// message, since every line break is followed by an indent and so never collapses with the next.
+    pub fn hint_reason_start(&self, max: usize) -> String {
+        let cut = |text: &str| text.char_indices().nth(max).map_or(text.len(), |(at, _)| at);
+        match self {
+            Difference::String { expected, found } => {
+                let (expected, found) = (&expected[..cut(expected)], &found[..cut(found)]);
+                collapse_line_breaks(format_log_message(1, "string or regex match failed expected:{}found:{}", &[expected, found]))
+            }
+            Difference::ExactString { expected, found } => {
+                let (expected, found) = (&expected[..cut(expected)], &found[..cut(found)]);
+                collapse_line_breaks(format_log_message(1, "exact string match failed expected:{}found:{}", &[expected, found]))
+            }
+            Difference::Text(text) => collapse_line_breaks_start(text, max),
+            _ => self.hint_reason(),
+        }
+    }
+}
+
+/// The first `max` characters (or all) of [`collapse_line_breaks`] of `text`, read as far as they need.
+fn collapse_line_breaks_start(text: &str, max: usize) -> String {
+    let mut out = String::with_capacity(text.len().min(max * 4));
+    let (mut in_breaks, mut chars) = (false, 0);
+    for c in text.chars() {
+        if c == '\r' || c == '\n' {
+            if !in_breaks {
+                out.push(' ');
+                chars += 1;
+            }
+            in_breaks = true;
+        } else {
+            out.push(c);
+            chars += 1;
+            in_breaks = false;
+        }
+        if chars >= max {
+            break;
+        }
+    }
+    out
+}
+
 /// `text` with each run of line breaks (`[\r\n]+`) replaced by one space.
 fn collapse_line_breaks(text: String) -> String {
     if !text.contains(['\r', '\n']) {
@@ -1899,6 +1944,29 @@ mod tests {
 
     fn get(path: &str) -> HttpRequest {
         HttpRequest { method: "GET".into(), path: path.into(), ..HttpRequest::default() }
+    }
+
+    /// The bounded reason is the start of the whole one, whatever the texts hold.
+    #[test]
+    fn hint_reason_start_is_a_prefix_of_hint_reason() {
+        use super::Difference;
+        let long = "line one\r\n\r\nline \u{e9}\u{2028}two\n".repeat(200);
+        let texts = ["".to_string(), "short".to_string(), "a\nb".to_string(), long.clone(), "x".repeat(5000)];
+        let mut differences = vec![Difference::Text(long.clone()), Difference::Text("\n\n\n".repeat(400) + "tail")];
+        for expected in &texts {
+            for found in &texts {
+                differences.push(Difference::String { expected: expected.clone(), found: found.clone() });
+                differences.push(Difference::ExactString { expected: expected.clone(), found: found.clone() });
+            }
+        }
+        for difference in &differences {
+            let whole = difference.hint_reason();
+            for max in [1, 5, 40, 256] {
+                let start = difference.hint_reason_start(max);
+                let want = whole.chars().take(max).collect::<String>();
+                assert_eq!(start.chars().take(max).collect::<String>(), want, "{difference:?} at {max}");
+            }
+        }
     }
 
     /// `format_log_message` splits the message at `{}` as `String.split` does: trailing empty parts dropped, a `{`

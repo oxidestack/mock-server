@@ -4077,7 +4077,8 @@ fn closest_match_hint(id: &str, differences: &[(&'static str, crate::matcher::Di
     }
     let (field, first) = &differences[0];
     use std::fmt::Write;
-    let reason = first.hint_reason();
+    // the hint keeps 256 characters: no more of the reason is worked out
+    let reason = first.hint_reason_start(256);
     // written once into a buffer of its length: `format!` grew it a few times
     let mut hint = String::with_capacity(id.len() + field.len() + reason.len() + 64);
     let _ = write!(hint, "expectation {id}: {field} did not match ({reason})");
