@@ -666,7 +666,7 @@ async fn relay(state: Arc<State>, mut conn: Connection, stream: Box<dyn Io>, buf
     let match_expectations = state.config.bool_property("matchBinaryExpectationsWhenProxying", true);
     let mut untracked_warned = false;
     let server_first = buf.is_empty();
-    let mut messages = Messages::new(&state, !secure, buf);
+    let mut messages = Messages::new(&state, !secure, buf, None);
     // `PostgresqlReplies`, with binaryMessageFraming POSTGRESQL only: nothing else says where a reply ends
     let mut tracker = (messages.framer.as_ref().map(crate::binary_framing::Framer::name) == Some("PostgreSQL")).then(replies::PostgresqlReplies::default);
     let mut to_client_side = ToClient::default();
@@ -932,6 +932,9 @@ async fn relay(state: Arc<State>, mut conn: Connection, stream: Box<dyn Io>, buf
 /// a message is not cut by a buffer that has followed small messages down.
 const BINARY_READ_SIZE: usize = 64 * 1024;
 
+/// How long the read after one that left a message not yet whole is waited for: see [`Messages::gather`].
+const GATHER_GRACE: std::time::Duration = std::time::Duration::from_millis(20);
+
 /// `TLS_CLIENT_HELLO_START_LENGTH`: the bytes that tell whether a read opens a TLS handshake.
 const TLS_CLIENT_HELLO_START_LENGTH: usize = 6;
 
@@ -989,10 +992,12 @@ struct Messages {
     /// What one read delivered without a framer, so far.
     gathered: BytesMut,
     ready: std::collections::VecDeque<Event>,
+    /// Set where a message is answered by an expectation: the reads of a message that is not yet whole are waited for.
+    awaiting: Option<Arc<State>>,
 }
 
 impl Messages {
-    fn new(state: &State, in_clear: bool, first: BytesMut) -> Messages {
+    fn new(state: &State, in_clear: bool, first: BytesMut, awaiting: Option<Arc<State>>) -> Messages {
         Messages {
             framer: crate::binary_framing::Framer::for_config(&state.config),
             in_clear,
@@ -1002,6 +1007,7 @@ impl Messages {
             pending: first,
             gathered: BytesMut::new(),
             ready: std::collections::VecDeque::new(),
+            awaiting,
         }
     }
 
@@ -1012,33 +1018,29 @@ impl Messages {
                 return event;
             }
             if self.first {
-                // Netty's read loop (`continueReading`): a read that filled its buffer is followed by another in the
-                // same loop, up to `maxMessagesPerRead` (16), so a message larger than the connection's first buffer
-                // (the bytes the protocol was sniffed from) is gathered whole, not cut at it.
-                let mut reads = 1;
-                while reads < 16 && !self.pending.is_empty() && self.pending.len() == self.pending.capacity() {
-                    self.pending.reserve(BINARY_READ_SIZE);
-                    let room = self.pending.capacity() - self.pending.len();
-                    match futures_util::FutureExt::now_or_never(stream.read_buf(&mut self.pending)) {
-                        Some(Ok(n)) if n > 0 => {
-                            reads += 1;
-                            if n < room {
-                                break;
-                            }
-                        }
-                        _ => break,
-                    }
-                }
+                let filled = !self.pending.is_empty() && self.pending.len() == self.pending.capacity();
+                self.gather(stream, filled).await;
+                self.look(false);
+                continue;
+            }
+            if !self.pending.is_empty() && self.undecided_until.is_none() {
+                // a gather cut short (the caller's select took a due reply instead): bytes not held as a possible
+                // handshake are always looked at, so these are a message whose rest was being waited for
+                self.gather(stream, false).await;
                 self.look(false);
                 continue;
             }
             self.pending.reserve(BINARY_READ_SIZE);
+            let room = self.pending.capacity() - self.pending.len();
             let read = match self.undecided_until {
                 Some(until) => tokio::time::timeout_at(until, stream.read_buf(&mut self.pending)).await.ok(),
                 None => Some(stream.read_buf(&mut self.pending).await),
             };
             match read {
-                Some(Ok(n)) if n > 0 => self.look(false),
+                Some(Ok(n)) if n > 0 => {
+                    self.gather(stream, n >= room).await;
+                    self.look(false)
+                }
                 // the client fell silent while bytes were held: they are taken as they are
                 None => self.look(true),
                 // `decodeLast`: the client has closed, so the bytes held are all there will be
@@ -1046,6 +1048,45 @@ impl Messages {
                     self.look(true);
                     self.ready.push_back(Event::Closed);
                 }
+            }
+        }
+    }
+
+    /// What follows one read of a message: Netty's read loop (`continueReading`), then, where an expectation answers
+    /// the message, a wait for the rest of one that is not whole yet.
+    ///
+    /// A read that filled its buffer is followed by another at once, up to `maxMessagesPerRead` (16), so a message
+    /// larger than one buffer is gathered whole while its reads follow each other.
+    ///
+    /// Over a slow link or through a forwarding proxy they follow a little apart, and a read may bring any part of the
+    /// message, however short. The next read is then waited for, up to [`GATHER_GRACE`], but only while the bytes held
+    /// match no expectation and are the start of one that is longer ([`crate::store::Store::binary_awaits_more`]). A
+    /// message that matches, or can match nothing whatever follows it, is answered at once. A TLS handshake the
+    /// connection may turn to is not held back.
+    ///
+    /// Cancel-safe: a wait cut short leaves its bytes in `pending`, and [`Messages::next`] resumes it.
+    async fn gather<S: tokio::io::AsyncRead + Unpin + ?Sized>(&mut self, stream: &mut S, mut filled: bool) {
+        let mut reads = 1;
+        while reads < 16 && filled {
+            self.pending.reserve(BINARY_READ_SIZE);
+            let room = self.pending.capacity() - self.pending.len();
+            match futures_util::FutureExt::now_or_never(stream.read_buf(&mut self.pending)) {
+                Some(Ok(n)) if n > 0 => {
+                    reads += 1;
+                    filled = n >= room;
+                }
+                _ => break,
+            }
+        }
+        let Some(state) = self.awaiting.as_deref() else { return };
+        if self.framer.is_some() || (self.in_clear && client_hello(&self.pending) != Hello::No) {
+            return;
+        }
+        while state.store.binary_awaits_more(&self.pending) {
+            self.pending.reserve(BINARY_READ_SIZE);
+            match tokio::time::timeout(GATHER_GRACE, stream.read_buf(&mut self.pending)).await {
+                Ok(Ok(n)) if n > 0 => {}
+                _ => break,
             }
         }
     }
@@ -1227,7 +1268,7 @@ async fn serve_on_event_loop<S: Io + 'static>(state: Arc<State>, conn: Connectio
 /// TLS on (a protocol that upgrades part way through, as PostgreSQL's SSLRequest does); what is decrypted from then on
 /// is binary too.
 async fn serve_messages(state: Arc<State>, mut conn: Connection, mut stream: Box<dyn Io>, buf: BytesMut, secure: bool) {
-    let mut messages = Messages::new(&state, !secure, buf);
+    let mut messages = Messages::new(&state, !secure, buf, Some(state.clone()));
     let mut replies = LocalReplies::default();
     // refused by the framing: what is still handled writes nothing
     let mut closed = false;

@@ -726,6 +726,36 @@ fn ttl(v: &Value) -> Option<Duration> {
     })
 }
 
+/// The decoded length of standard base64 `data` (`None` when it does not decode), and whether what it decodes to begins
+/// with `prefix`. Decodes no further than `prefix` reaches, a stack buffer at a time.
+fn base64_begins_with(data: &[u8], prefix: &[u8]) -> (Option<usize>, bool) {
+    use base64::Engine;
+    const CHUNK: usize = 1024; // base64 characters, a whole number of 4-character groups
+    let engine = &base64::engine::general_purpose::STANDARD;
+    if !data.len().is_multiple_of(4) {
+        return (None, false);
+    }
+    let padding = data.iter().rev().take(2).take_while(|&&c| c == b'=').count();
+    let len = data.len() / 4 * 3 - padding;
+    if len < prefix.len() {
+        return (Some(len), false);
+    }
+    let mut out = [0u8; CHUNK / 4 * 3];
+    let mut compared = 0;
+    for chars in data.chunks(CHUNK) {
+        if compared >= prefix.len() {
+            break;
+        }
+        let Ok(n) = engine.decode_slice(chars, &mut out) else { return (None, false) };
+        let take = n.min(prefix.len() - compared);
+        if out[..take] != prefix[compared..compared + take] {
+            return (Some(len), false);
+        }
+        compared += take;
+    }
+    (Some(len), true)
+}
+
 /// The one namespace gate (`RequestMatchers.matchesNamespace`) every gated scan goes through: the expectations of
 /// `candidates` that a request of namespace `namespace` may see (global ones, and its own).
 fn admissible<'a>(candidates: impl Iterator<Item = &'a Arc<Expectation>>, namespace: Option<&'a str>) -> impl Iterator<Item = &'a Arc<Expectation>> {
@@ -1964,6 +1994,32 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         snapshot.iter().filter(|e| e.alive(now)).map(|e| Evaluated { expectation: e.clone(), remaining: Some(e.remaining_now()), matched: e.matcher.matches(request, Mode::DataPlane), active: true, warning: None }).collect()
     }
 
+    /// Whether `bytes`, a binary message read so far, are only the start of one: no live binary expectation matches
+    /// them, and one that needs more bytes begins with them. Matching is by equality, so a message that matches, or
+    /// that no expectation begins with, is whole as it stands. Evaluates nothing it would log or count, and allocates
+    /// nothing: each expectation's `binaryData` is compared in its base64 form, decoded a slice at a time and only as
+    /// far as `bytes` reach.
+    pub fn binary_awaits_more(&self, bytes: &[u8]) -> bool {
+        let now = self.clock.now_millis();
+        let view = self.view();
+        let mut longer = false;
+        for e in admissible(view.list.iter(), None).filter(|e| e.alive(now)) {
+            let input = e.marked_input();
+            let Some(request) = input.get("httpRequest") else { continue };
+            let Some(data) = request.get("binaryData").and_then(Value::as_str) else { continue };
+            let not = request.get("not").and_then(Value::as_bool).unwrap_or(false);
+            let (expected_len, begins) = base64_begins_with(data.as_bytes(), bytes);
+            // `expected.is_empty() || expected == bytes`, as `first_binary_match` decides it (data that does not
+            // decode is empty there)
+            let equal = expected_len == Some(bytes.len()) && begins;
+            if (expected_len.is_none_or(|n| n == 0) || equal) != not {
+                return false;
+            }
+            longer |= !not && begins && expected_len.is_some_and(|n| n > bytes.len());
+        }
+        longer
+    }
+
     /// `firstMatchingExpectation` for a binary request: every live expectation is evaluated in match order until a
     /// binary request matcher (`binaryData`, optionally negated, an empty one matching everything) accepts `bytes` and
     /// the expectation commits as an HTTP one does (scenario gate, percentage, a use consumed — through the backend's
@@ -2333,6 +2389,27 @@ mod tests {
 
     use crate::config::Config;
     use crate::state::State;
+
+    #[test]
+    fn base64_is_compared_with_a_prefix_only_as_far_as_the_prefix_reaches() {
+        use base64::Engine;
+        use super::base64_begins_with;
+        let message: Vec<u8> = (0..5000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let data = base64::engine::general_purpose::STANDARD.encode(&message);
+        for cut in [0, 1, 2, 3, 767, 768, 769, 4999, 5000] {
+            assert_eq!(base64_begins_with(data.as_bytes(), &message[..cut]), (Some(5000), true), "cut at {cut}");
+        }
+        let mut wrong = message[..2000].to_vec();
+        wrong[1999] ^= 1;
+        assert_eq!(base64_begins_with(data.as_bytes(), &wrong), (Some(5000), false));
+        assert_eq!(base64_begins_with(data.as_bytes(), &[message.clone(), vec![0]].concat()), (Some(5000), false), "longer than the data");
+        assert_eq!(base64_begins_with(b"AQI=", &[1]), (Some(2), true));
+        assert_eq!(base64_begins_with(b"AQ==", &[1]), (Some(1), true));
+        assert_eq!(base64_begins_with(b"", &[]), (Some(0), true));
+        assert_eq!(base64_begins_with(b"AQ", &[1]), (None, false), "unpadded does not decode");
+        assert_eq!(base64_begins_with(b"A=QI", &[]), (Some(3), true), "an empty prefix decodes nothing");
+        assert_eq!(base64_begins_with(b"A=QI", &[0]), (None, false));
+    }
     use crate::store::Expectation;
     use crate::state_backend::memory::InMemoryStateBackend;
     use crate::state_backend::{BlobStore, ExpectationEntry, InvalidationListener, KeyValueStore, StateBackend};
