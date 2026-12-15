@@ -281,6 +281,11 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless maven > /dev/null
           # The runner's JAVA_HOME names its own preinstalled JDK 17, which mvn would take.
           echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)" >> "$GITHUB_ENV"
+      # The scenario replay against the image (tools/ci/image-scenarios.sh) builds tests/oracle.rs: the toolchain the
+      # `test` job's container has, with the runner's own cargo registry.
+      - run: |
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=1.98.0" >> "$GITHUB_ENV"
       - run: sh tools/ci/image-job.sh
         env:
           IMAGE_KEEP: "1"

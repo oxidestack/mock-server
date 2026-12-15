@@ -8,22 +8,25 @@
 #    once as PID 1 (well inside the 10 s grace, exit status 143 as MockServer's image); then replays README.md's
 #    quick start against it as a reader types it (tools/ci/quickstart.sh: its `docker run` and its curls, the answer
 #    its last line names);
-# 3. runs MockServer's own Testcontainers module tests against it (conformance/java, `make conformance` without its
+# 3. replays the oracle's golden scenarios against it (tools/ci/image-scenarios.sh: every scenario of tests/scenarios,
+#    the harvested cases too, answered as its golden says, under the in-process replay's skips);
+# 4. runs MockServer's own Testcontainers module tests against it (conformance/java, `make conformance` without its
 #    rebuild): the image under the MockServer tag those tests pin, so a test written for MockServer's image passes
 #    unchanged with this one;
-# 4. writes the image's SBOMs (syft: SPDX and CycloneDX JSON) to target/sbom/mock-server-<arch>.{spdx,cdx}.json and
+# 5. writes the image's SBOMs (syft: SPDX and CycloneDX JSON) to target/sbom/mock-server-<arch>.{spdx,cdx}.json and
 #    checks they list the crates the binary was built from (the Dockerfile builds it with cargo-auditable, which
 #    embeds that list);
-# 5. saves the tested image with `docker save` when IMAGE_SAVE names a file, for the release to push.
+# 6. saves the tested image with `docker save` when IMAGE_SAVE names a file, for the release to push.
 #
 #   sh tools/ci/image-job.sh
 #
-# Needs Docker, git, curl, a JDK 21 and Maven (the runner's), and the upstream/mockserver submodule checked out.
+# Needs Docker, git, curl, a JDK 21 and Maven (the runner's), a Rust toolchain for step 3, and the upstream/mockserver
+# submodule checked out.
 # Everything it starts is named after the job and removed at exit, the image too unless it was saved or kept.
 #
 # Environment: IMAGE, the tag to build (default mock-server-ci:<arch>); IMAGE_VERSION and IMAGE_SOURCE, the OCI
 # version and source labels (default the commit, and nothing); IMAGE_SAVE, the file `docker save` writes; SKIP_JAVA=1
-# leaves out step 3 (a quick local run); IMAGE_KEEP=1 keeps the image at exit, for tools/ci/e2e-job.sh after it.
+# leaves out step 4 and SKIP_SCENARIOS=1 step 3 (a quick local run); IMAGE_KEEP=1 keeps the image at exit, for tools/ci/e2e-job.sh after it.
 # Exit 0: every step passed; 1: one failed.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -108,10 +111,17 @@ docker rm -f -v "$name" > /dev/null
 say "2. the README's quick start"
 sh tools/ci/quickstart.sh "$IMAGE"
 
-if [ "${SKIP_JAVA:-}" = 1 ]; then
-	say "3. skipped (SKIP_JAVA=1)"
+if [ "${SKIP_SCENARIOS:-}" = 1 ]; then
+	say "3. skipped (SKIP_SCENARIOS=1)"
 else
-	say "3. MockServer's Testcontainers tests against the image"
+	say "3. the oracle's scenarios against the image"
+	sh tools/ci/image-scenarios.sh "$IMAGE"
+fi
+
+if [ "${SKIP_JAVA:-}" = 1 ]; then
+	say "4. skipped (SKIP_JAVA=1)"
+else
+	say "4. MockServer's Testcontainers tests against the image"
 	pinned=$(sed -n 's/.*PINNED_MOCKSERVER_IMAGE = "\([^"]*\)".*/\1/p' \
 		upstream/mockserver/mockserver/mockserver-testcontainers/src/test/java/org/mockserver/testcontainers/TestcontainersImages.java)
 	[ -n "$pinned" ] || {
@@ -122,7 +132,7 @@ else
 	(cd conformance/java && ../../scripts/with-image-tags.sh "$IMAGE" "$pinned" -- mvn -B -q test -DmockServerImage="$IMAGE")
 fi
 
-say "4. the SBOMs"
+say "5. the SBOMs"
 out="$ROOT/target/sbom"
 mkdir -p "$out"
 tar="$out/mock-server-$arch.tar"
@@ -144,7 +154,7 @@ for f in "$out/mock-server-$arch.spdx.json" "$out/mock-server-$arch.cdx.json"; d
 done
 
 if [ -n "${IMAGE_SAVE:-}" ]; then
-	say "5. save to $IMAGE_SAVE"
+	say "6. save to $IMAGE_SAVE"
 	docker save -o "$IMAGE_SAVE" "$IMAGE"
 fi
 say "passed"
