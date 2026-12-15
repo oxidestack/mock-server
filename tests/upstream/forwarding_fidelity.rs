@@ -201,7 +201,10 @@ fn gunzip(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+/// `Connection: close`, as the upstream does close each connection after its answer: a forward must not pool one,
+/// for a request written to a pooled connection the upstream has already closed is not sent again, and a POST
+/// then answers 502 whenever the close had not yet reached the forward's pool.
+const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
 
 // --- cc8fb880a: a Content-Encoding request body forwarded intact -------------------------------------------------
 
