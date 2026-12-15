@@ -451,9 +451,21 @@ jobs:
       - run: cargo deny --locked check advisories
       - run: python3 tools/check-noncargo-licenses.py npm
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless maven >/dev/null
+      # Maven Central answers 429 to a share of runners' fetches: the local repository is cached, and a failed
+      # resolution is tried twice more after a pause.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: /tmp/m2
+          key: licenses-m2-${{ hashFiles('java-launcher/pom.xml') }}
       # Maven's local repository named on both sides: in a job container mvn takes root's home, while $HOME (which the
       # script's default follows) is the runner's.
-      - run: mvn -B -q -Dmaven.repo.local=/tmp/m2 -f java-launcher/pom.xml dependency:list -DincludeScope=runtime -DoutputFile=/tmp/java-launcher-deps.txt
+      - run: |
+          for attempt in 1 2 3; do
+            mvn -B -q -Dmaven.repo.local=/tmp/m2 -f java-launcher/pom.xml dependency:list -DincludeScope=runtime \
+              -DoutputFile=/tmp/java-launcher-deps.txt && exit 0
+            [ "$attempt" = 3 ] || sleep $((attempt * 30))
+          done
+          exit 1
       - run: python3 tools/check-noncargo-licenses.py maven --list /tmp/java-launcher-deps.txt --repo /tmp/m2
 
   lint-security-insights:
