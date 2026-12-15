@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -337,7 +338,28 @@ public final class ServerProcess {
         return result;
     }
 
+    /**
+     * A free TCP port from the test port band (below every ephemeral range) when one is found there, else any free
+     * port. Upstream corpus tests name the server's port and their client's local port to a normaliser that keys
+     * placeholders by port number; a client socket the kernel hands the number the server listens on (TCP and UDP
+     * ports are separate spaces) makes the client placeholder replace the server's. A client's ephemeral port is
+     * never in the band, so a server port chosen there cannot meet it.
+     */
     static int freePort() {
+        int first = Integer.getInteger("mockserver.testPortRangeStart", 20000);
+        int last = Integer.getInteger("mockserver.testPortRangeEnd", 32767);
+        if (last > first) {
+            ThreadLocalRandom random = ThreadLocalRandom.current();
+            for (int attempt = 0; attempt < 64; attempt++) {
+                int port = random.nextInt(first, last + 1);
+                try (ServerSocket s = new ServerSocket(port)) {
+                    s.setReuseAddress(true);
+                    return port;
+                } catch (IOException inUse) {
+                    // try another
+                }
+            }
+        }
         try (ServerSocket s = new ServerSocket(0)) {
             s.setReuseAddress(true);
             return s.getLocalPort();
