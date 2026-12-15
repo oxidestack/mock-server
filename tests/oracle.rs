@@ -1485,28 +1485,33 @@ async fn send_h2(t: &Target, step: &Value) -> Value {
         }
     }
     let req = req.body(()).expect("h2 request");
+    // What ended an exchange without an answer goes to stderr: the step records only `connectionError`, which on a
+    // loaded runner says nothing of which side ended it, and how (a reset stream, a GOAWAY, a closed socket).
+    let failed = |at: &str, e: &h2::Error| {
+        eprintln!("{} {}: h2 {at}: {e}", step["method"].as_str().unwrap_or("GET"), path);
+    };
     let exchange = async {
         let stream = connect(&t.addr).await;
-        let (mut client, conn) = h2::client::handshake(stream).await.ok()?;
+        let (mut client, conn) = h2::client::handshake(stream).await.inspect_err(|e| failed("handshake", e)).ok()?;
         tokio::spawn(conn);
-        let (response, mut out) = client.send_request(req, body.is_empty() && frames.is_none()).ok()?;
+        let (response, mut out) = client.send_request(req, body.is_empty() && frames.is_none()).inspect_err(|e| failed("send_request", e)).ok()?;
         if let Some(frames) = frames {
             let last = frames.len().saturating_sub(1);
             for (i, frame) in frames.into_iter().enumerate() {
-                out.send_data(Bytes::from(frame), i == last).ok()?;
+                out.send_data(Bytes::from(frame), i == last).inspect_err(|e| failed(&format!("send_data {i} of {last}"), e)).ok()?;
             }
         } else if !body.is_empty() {
-            out.send_data(Bytes::from(body), true).ok()?;
+            out.send_data(Bytes::from(body), true).inspect_err(|e| failed("send_data", e)).ok()?;
         }
-        let response = response.await.ok()?;
+        let response = response.await.inspect_err(|e| failed("response", e)).ok()?;
         let (parts, mut incoming) = response.into_parts();
         let mut data = Vec::new();
         while let Some(chunk) = incoming.data().await {
-            let chunk = chunk.ok()?;
+            let chunk = chunk.inspect_err(|e| failed("body", e)).ok()?;
             let _ = incoming.flow_control().release_capacity(chunk.len());
             data.extend_from_slice(&chunk);
         }
-        let trailers = incoming.trailers().await.ok()?;
+        let trailers = incoming.trailers().await.inspect_err(|e| failed("trailers", e)).ok()?;
         Some((parts, data, trailers))
     };
     let Ok(answer) = tokio::time::timeout(max, exchange).await else { return json!({"timeout": true}) };
@@ -3867,6 +3872,13 @@ fn process_wide(scenario: &Value) -> Option<&'static str> {
     // own cut needs the server to fill the socket within its stall.
     if text.contains("\"stallMillis\"") {
         return Some("a write stall moves tens of MB, starving the timed steps of scenarios replayed beside it");
+    }
+    // An idle timeout of 600 ms against chunks 200-400 ms apart leaves the client and the server a margin of 200-400 ms,
+    // which a runner replaying eight scenarios at once (and starting a container for each) takes: the server closes the
+    // connection before the next chunk is read, or the client writes it late (measured on CI: a request after an
+    // abandoned one unanswered, a SOCKS command never answered).
+    if scenario.pointer("/properties/inboundConnectionIdleTimeoutMillis").is_some() {
+        return Some("an idle timeout of a few hundred milliseconds is timed against its client's chunks, which load beside it delays");
     }
     None
 }
