@@ -49,6 +49,11 @@ COPY --from=build --chown=65532:65532 /tmp /config
 # (`directoryToSaveDynamicSSLCertificate` defaults to the working directory).
 COPY --from=build --chown=65532:65532 /tmp /home/nonroot
 WORKDIR /home/nonroot
+# MockServer's image has a `/tmp` (the JVM's `java.io.tmpdir`, where its file tools and scenarios write) and its user's
+# password entry (the JVM's `user.name` and `user.home`, which the templates' `systemValue` reads); a scratch image has
+# neither without these lines.
+COPY --from=build --chown=65532:65532 /tmp /tmp
+COPY image/etc/passwd image/etc/group /etc/
 COPY LICENSE NOTICE /licenses/
 COPY --from=ui /out/DASHBOARD-THIRD-PARTY-NOTICES.txt /licenses/
 USER 65532:65532
