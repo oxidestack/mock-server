@@ -67,10 +67,10 @@
    ]
   },
   {"note": "a delayed response pipelined behind an abandoned request is answered; then idle", "tcp": [{"text": "GET /held HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\nGET /slow HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "text": true},
-  {"note": "a request sent after an abandoned one is answered", "tcp": [{"text": "GET /held HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /slow HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "chunkMillis": 200, "text": true},
-  {"note": "the same inside a CONNECT tunnel", "tcp": [{"text": "CONNECT localhost:{{port}} HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /held HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\nGET /slow HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "chunkMillis": 200, "text": true},
+  {"note": "a request sent after an abandoned one is answered", "tcp": [{"text": "GET /held HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /slow HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "chunkMillis": 100, "text": true},
+  {"note": "the same inside a CONNECT tunnel", "tcp": [{"text": "CONNECT localhost:{{port}} HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /held HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\nGET /slow HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "chunkMillis": 100, "text": true},
   {"note": "a 101 response makes the connection long-lived: it stays open past the timeout", "tcp": [{"text": "GET /upgrade HTTP/1.1\r\nHost: localhost:{{port}}\r\nConnection: Upgrade\r\nUpgrade: custom\r\n\r\n"}], "text": true},
-  {"note": "the same inside a CONNECT tunnel", "tcp": [{"text": "CONNECT localhost:{{port}} HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /upgrade HTTP/1.1\r\nHost: localhost:{{port}}\r\nConnection: Upgrade\r\nUpgrade: custom\r\n\r\n"}], "chunkMillis": 200, "text": true},
+  {"note": "the same inside a CONNECT tunnel", "tcp": [{"text": "CONNECT localhost:{{port}} HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}, {"text": "GET /upgrade HTTP/1.1\r\nHost: localhost:{{port}}\r\nConnection: Upgrade\r\nUpgrade: custom\r\n\r\n"}], "chunkMillis": 100, "text": true},
   {"note": "a 101 without Sec-WebSocket-Version keeps its content-length and body (HttpResponseEncoder.isContentAlwaysEmpty)", "tcp": [{"text": "GET /upgrade-with-body HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "text": true},
   {"note": "one with it has neither", "tcp": [{"text": "GET /upgrade-websocket-version HTTP/1.1\r\nHost: localhost:{{port}}\r\n\r\n"}], "text": true}
  ]

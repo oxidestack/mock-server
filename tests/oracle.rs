@@ -548,7 +548,8 @@ fn h3_result(t: &Target, step: &Value, exchange: &Value) -> Value {
     result
 }
 
-/// A `"tcp": [base64, …]` step: one connection to the server's port, each chunk written 200 ms (`chunkMillis`) after the one before,
+/// A `"tcp": [base64, …]` step: one connection to the server's port, each chunk written 200 ms (`chunkMillis`, or the chunk's own
+/// `afterMillis`) after the one before,
 /// then everything read until the server closes the connection or two seconds pass: `{"tcp": base64, "closed": bool}`.
 /// Its `minMillis` asserts how long the server took, from connecting, to close the connection (`closeSocketDelay`).
 async fn send_tcp(t: &Target, step: &Value) -> Value {
@@ -624,7 +625,16 @@ async fn send_tcp(t: &Target, step: &Value) -> Value {
             continue;
         }
         if i > 0 {
+            // `"afterMillis"` on a chunk: the pause before this one, where the step's pause does not fit every gap
+            // (a short one before a chunk the server must read within its idle timeout, a long one after it)
+            let pause = chunk.get("afterMillis").and_then(Value::as_u64).map_or(pause, Duration::from_millis);
+            let due = std::time::Instant::now() + pause;
             tokio::time::sleep(pause).await;
+            // a client that woke late shortens the margin a timed step leaves its server: say so, for a run that fails
+            let late = due.elapsed();
+            if late > Duration::from_millis(100) {
+                eprintln!("{}: tcp chunk {i} written {} ms late", step["note"].as_str().unwrap_or("a tcp step"), late.as_millis());
+            }
         }
         // `{"raw": hex}` writes the bytes on the socket itself, under a `"tls"` step's TLS session, e.g. a record no
         // TLS library would send (a corrupt one).
