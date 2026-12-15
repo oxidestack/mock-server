@@ -2800,7 +2800,8 @@ fn log_evaluations_logged(
                 });
             } else {
                 // A used-up or expired one has an empty because, which the format drops and the arguments keep.
-                let because = if e.active { because.unwrap_or_default() } else { String::new() };
+                // shared with the deferred entry below: a 4 MB text is not copied to hand it over
+                let because = Arc::new(if e.active { because.unwrap_or_default() } else { String::new() });
                 let format = not_matched_format(&e.expectation.id, &because);
                 let weight = || crate::recorded::message_weight(weight_of_request(), logged_form.weight(), &because);
                 let arguments = if e.active && because.is_empty() { 2 } else { 3 };
@@ -2817,7 +2818,7 @@ fn log_evaluations_logged(
                     let entry = match (active, because.is_empty()) {
                         (false, _) => entry.because("").args([shown.arg(), expectation.clone().into(), String::new().into()]),
                         (true, true) => entry.args([shown.arg(), Arg::from(expectation.clone())]),
-                        (true, false) => entry.with_format(not_matched_format(&live.id, &because)).because(because.clone()).args([shown.arg(), expectation.clone().into(), because.clone().into()]),
+                        (true, false) => entry.with_format(not_matched_format(&live.id, &because)).because(String::clone(&because)).args([shown.arg(), expectation.clone().into(), String::clone(&because).into()]),
                     };
                     let live = live.clone();
                     entry.live_expectation(move || crate::canonical::logged_matched_expectation(&live.current(), live.end_date_millis()), None)

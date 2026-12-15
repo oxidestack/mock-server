@@ -1775,8 +1775,8 @@ pub fn argument_block_into(out: &mut String, indent: usize, argument: &str) {
     // (`C2 85`), U+2028 (`E2 80 A8`) or U+2029 (`E2 80 A9`); every other byte is copied as it is.
     let bytes = argument.as_bytes();
     let (mut start, mut at) = (0, 0);
-    while let Some(found) = next_terminator_lead(&bytes[at..]) {
-        let i = at + found;
+    let mut long = LongLeads::default();
+    while let Some(i) = if bytes.len() < LONG_TEXT { next_terminator_lead(&bytes[at..]).map(|found| at + found) } else { long.next(bytes, at) } {
         let length = match (bytes[i], bytes.get(i + 1), bytes.get(i + 2)) {
             (b'\n', ..) => 1,
             (b'\r', next, _) => usize::from(next != Some(&b'\n')),
@@ -1794,6 +1794,43 @@ pub fn argument_block_into(out: &mut String, indent: usize, argument: &str) {
     }
     out.push_str(&argument[start..]);
     out.push('\n');
+}
+
+/// A text from this many bytes is scanned for line terminators with `memchr`, which runs at memory speed; a shorter
+/// one with [`next_terminator_lead`], which has no set-up to pay.
+const LONG_TEXT: usize = 1 << 14;
+
+/// The places of the next lead bytes of [`next_terminator_lead`] in a long text, each kind looked for to the end of the
+/// text once and again only after the place it found is passed: a text of many lines is no longer scanned for a rare
+/// byte at each of them.
+#[derive(Default)]
+struct LongLeads {
+    /// The next `\n` or `\r`, `0xC2`, `0xE2` at or after the last asked place: `Some(None)` when there is none.
+    next: [Option<Option<usize>>; 3],
+}
+
+impl LongLeads {
+    /// The first lead byte of `bytes` at or after `at`.
+    fn next(&mut self, bytes: &[u8], at: usize) -> Option<usize> {
+        let mut first: Option<usize> = None;
+        for (kind, slot) in self.next.iter_mut().enumerate() {
+            if !matches!(slot, Some(Some(place)) if *place >= at) && !matches!(slot, Some(None)) {
+                let rest = &bytes[at..];
+                *slot = Some(
+                    match kind {
+                        0 => memchr::memchr2(b'\n', b'\r', rest),
+                        1 => memchr::memchr(0xC2, rest),
+                        _ => memchr::memchr(0xE2, rest),
+                    }
+                    .map(|found| at + found),
+                );
+            }
+            if let Some(Some(place)) = slot {
+                first = Some(first.map_or(*place, |f| f.min(*place)));
+            }
+        }
+        first
+    }
 }
 
 /// The first byte of `bytes` that may start a line terminator for [`argument_block_into`]: `\n`, `\r`, or a lead byte of
@@ -1944,6 +1981,31 @@ mod tests {
 
     fn get(path: &str) -> HttpRequest {
         HttpRequest { method: "GET".into(), path: path.into(), ..HttpRequest::default() }
+    }
+
+    /// A long text is scanned with `memchr`, a short one by blocks: both indent the same lines.
+    #[test]
+    fn argument_block_of_a_long_text_indents_like_a_char_walk() {
+        let unit = "ab\ncd\r\nef\rgh \u{e9}\u{85}x\u{2028}y\u{2029}z \u{2014} \u{c2}\n\n";
+        for text in [unit.repeat(2000), "x".repeat(100_000), format!("{}\n", "y".repeat(50_000)), format!("{unit}{}\u{2014}", "z".repeat(70_000))] {
+            let mut expected = String::from("\n\n    ");
+            let chars: Vec<char> = text.chars().collect();
+            for (i, c) in chars.iter().enumerate() {
+                expected.push(*c);
+                let terminator = match c {
+                    '\n' | '\u{85}' | '\u{2028}' | '\u{2029}' => true,
+                    '\r' => chars.get(i + 1) != Some(&'\n'),
+                    _ => false,
+                };
+                if terminator && i + 1 < chars.len() {
+                    expected.push_str("    ");
+                }
+            }
+            expected.push('\n');
+            let mut out = String::new();
+            super::argument_block_into(&mut out, 1, &text);
+            assert!(out == expected, "indented differently");
+        }
     }
 
     /// The bounded reason is the start of the whole one, whatever the texts hold.
