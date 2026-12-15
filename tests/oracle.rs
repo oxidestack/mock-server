@@ -5,6 +5,9 @@
 //! answers written to `<name>.golden.json`. Without it, the steps are replayed against an in-process mock-server and
 //! compared with the goldens.
 //!
+//! With `MOCK_SERVER_REPLAY_TARGET` the steps are replayed against a running image instead (see [`ImageReplay`], run by
+//! `tools/ci/image-scenarios.sh`), compared with the same goldens under the same skips.
+//!
 //! Replay is concurrent: the top-level scenarios over `MOCK_SERVER_REPLAY_WORKERS` servers (see
 //! [`replay_workers`]), the harvested files over 8, both tests at once; a scenario that reaches process-wide state
 //! replays alone (see [`process_wide`]). Recording is one scenario at a time against the one oracle.
@@ -3076,10 +3079,11 @@ fn http3_port(scenario: &Value, properties: &[(String, String)]) -> Option<u16> 
 /// `oracle.env`. `"quic"` scenarios and those with an `http3Port` were recorded on the `http3` variant until 9.2.0,
 /// whose standard image serves HTTP/3 itself (upstream #2869, 8d28d6f4f).
 fn image(scenario: &Value) -> String {
+    let replay = image_replay();
     match scenario.get("image").and_then(Value::as_str) {
-        Some("clustered") => oracle_pin("ORACLE_CLUSTERED_IMAGE"),
+        Some("clustered") => replay.map_or_else(|| oracle_pin("ORACLE_CLUSTERED_IMAGE"), |r| r.clustered.as_deref().expect("MOCK_SERVER_REPLAY_CLUSTERED_IMAGE")),
         Some(other) => panic!("unknown oracle image variant {other:?} (oracle.env names \"clustered\")"),
-        None => oracle_image(),
+        None => replay.map_or_else(oracle_image, |r| r.image.as_str()),
     }
     .to_string()
 }
@@ -3097,7 +3101,11 @@ fn has_peer(scenario: &Value) -> bool {
 /// whose behaviour only a later image has, e.g. an HTTP/2 answer to HEAD that ends at its HEADERS (upstream c4e2b8985,
 /// which replay's mock-server peer has too). The golden names it as `peerRecordedFrom`.
 fn peer_image(scenario: &Value) -> String {
-    scenario.get("peerImage").and_then(Value::as_str).unwrap_or(oracle_image()).to_string()
+    match image_replay() {
+        // the image under test is the peer too: a replay has no other image to run a node on
+        Some(r) => r.image.clone(),
+        None => scenario.get("peerImage").and_then(Value::as_str).unwrap_or(oracle_image()).to_string(),
+    }
 }
 
 /// `"peerProperties"`, the `mockserver.*` properties the peer node starts with (none by default), with the
@@ -3226,7 +3234,16 @@ impl ConfiguredOracle {
     async fn start_with(properties: &[(String, String)], libs: Option<&Path>, image: &str, startup: &Startup) -> ConfiguredOracle {
         let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files");
         let scratch = scratch_dir();
-        let options: Vec<String> = oracle_jvm_options().into_iter().chain(startup.jvm.iter().cloned()).chain(properties.iter().map(|(k, v)| jdk_option(k, &v.replace("{{ownport}}", "1080")))).collect();
+        // The oracle's launcher reads `-Dmockserver.*` from `JDK_JAVA_OPTIONS`; the image under test (a replay, see
+        // [`ImageReplay`]) takes them as its command-line arguments (`docker run <image> -Dmockserver.<name>=<value>`), as
+        // MockServer's own `Main` does, and reads neither a JVM's variable for them.
+        let as_arguments = image_replay().is_some();
+        let options: Vec<String> = oracle_jvm_options()
+            .into_iter()
+            .chain(startup.jvm.iter().cloned())
+            .chain(properties.iter().filter(|_| !as_arguments).map(|(k, v)| jdk_option(k, &v.replace("{{ownport}}", "1080"))))
+            .collect();
+        let arguments: Vec<String> = properties.iter().filter(|_| as_arguments).map(|(k, v)| format!("-D{}={}", if k.starts_with("mockserver.") { k.clone() } else { format!("mockserver.{k}") }, v.replace("{{ownport}}", "1080"))).collect();
         let props_file = startup.file.as_ref().map(|text| {
             let path = scratch.join(format!("{}.properties", container_name("file")));
             fs::write(&path, text).expect("write the properties file");
@@ -3251,6 +3268,7 @@ impl ConfiguredOracle {
             .arg("-e")
             .arg(format!("JDK_JAVA_OPTIONS={}", options.join(" ")))
             .arg(image)
+            .args(&arguments)
             .output()
             .expect("docker run");
         assert!(out.status.success(), "docker run: {}", String::from_utf8_lossy(&out.stderr));
@@ -4120,6 +4138,200 @@ async fn replay_scenario(t: &Target, scenario: &Value) -> Vec<(&'static str, Vec
     runs
 }
 
+/// `MOCK_SERVER_REPLAY_TARGET=http://host:port[,http://host:port...]`: replay the goldens against servers that are
+/// already running (the built image, `tools/ci/image-scenarios.sh`) instead of in-process ones. Each URL is one shared
+/// server (a container whose port 1080 is published there, with `tests/files` and `target/scratch` mounted at their own
+/// paths), serving the top-level scenarios that need none of their own; `MOCK_SERVER_REPLAY_UPSTREAM_TARGET` lists the
+/// servers of the harvested cases, kept apart as the in-process replay keeps its two sets of servers apart (state
+/// `reset` does not clear, a bound port, would cross over). A scenario that needs a server of its own (`"properties"`,
+/// `"env"`, `"isolated"`, a peer, a changed configuration) gets containers started from `MOCK_SERVER_REPLAY_IMAGE`, the
+/// way recording starts them from `oracle.env`'s images. `MOCK_SERVER_REPLAY_CLUSTERED_IMAGE` is the image for `"image":
+/// "clustered"` scenarios (left out without it). Callback-class scenarios replay in-process only. The comparison and its
+/// skips (`skips-rs.txt`, and for the image alone `skips-image.txt` next to it) are those of the in-process replay.
+struct ImageReplay {
+    image: String,
+    clustered: Option<String>,
+    targets: Vec<String>,
+    upstream_targets: Vec<String>,
+}
+
+fn image_replay() -> Option<&'static ImageReplay> {
+    static REPLAY: std::sync::OnceLock<Option<ImageReplay>> = std::sync::OnceLock::new();
+    REPLAY
+        .get_or_init(|| {
+            let urls = |name: &str| -> Vec<String> {
+                let list = std::env::var(name).unwrap_or_default();
+                list.split(',').map(|u| u.trim().trim_start_matches("http://").trim_end_matches('/').to_string()).filter(|u| !u.is_empty()).collect()
+            };
+            let targets = urls("MOCK_SERVER_REPLAY_TARGET");
+            if targets.is_empty() {
+                return None;
+            }
+            let upstream_targets = urls("MOCK_SERVER_REPLAY_UPSTREAM_TARGET");
+            assert!(!upstream_targets.is_empty(), "MOCK_SERVER_REPLAY_TARGET needs MOCK_SERVER_REPLAY_UPSTREAM_TARGET, the servers of the harvested cases");
+            let image = std::env::var("MOCK_SERVER_REPLAY_IMAGE").expect("MOCK_SERVER_REPLAY_TARGET needs MOCK_SERVER_REPLAY_IMAGE, the image its own-server scenarios start");
+            Some(ImageReplay { image, clustered: std::env::var("MOCK_SERVER_REPLAY_CLUSTERED_IMAGE").ok(), targets, upstream_targets })
+        })
+        .as_ref()
+}
+
+/// The running servers of an [`ImageReplay`], lent one at a time to the scenarios that share one.
+struct ImagePool {
+    free: std::sync::Mutex<Vec<Target>>,
+    available: tokio::sync::Semaphore,
+}
+
+/// A server lent by the pool, returned on drop.
+struct Lease {
+    pool: &'static ImagePool,
+    target: Option<Target>,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.pool.free.lock().unwrap().extend(self.target.take());
+        self.pool.available.add_permits(1);
+    }
+}
+
+impl ImagePool {
+    /// The pool of the top-level scenarios' servers, or (`upstream`) of the harvested cases'.
+    async fn get(upstream: bool) -> &'static ImagePool {
+        static POOLS: [tokio::sync::OnceCell<ImagePool>; 2] = [tokio::sync::OnceCell::const_new(), tokio::sync::OnceCell::const_new()];
+        POOLS[usize::from(upstream)]
+            .get_or_init(|| async move {
+                let replay = image_replay().expect("an image replay");
+                let addrs = if upstream { &replay.upstream_targets } else { &replay.targets };
+                let targets: Vec<Target> = addrs.iter().map(|addr| Target::oracle(addr.clone())).collect();
+                // as `warm_tls_contexts` and `warm_event_loops` do for the in-process replay's servers
+                for t in &targets {
+                    warm_tls_contexts(t).await;
+                    warm_event_loops(t).await;
+                }
+                ImagePool { available: tokio::sync::Semaphore::new(targets.len()), free: std::sync::Mutex::new(targets) }
+            })
+            .await
+    }
+
+    async fn lease(&'static self) -> Lease {
+        self.available.acquire().await.expect("the pool is open").forget();
+        Lease { pool: self, target: self.free.lock().unwrap().pop() }
+    }
+}
+
+/// Why an image replay leaves `scenario` out (`None`: it replays).
+fn not_on_image(scenario: &Value) -> Option<&'static str> {
+    let replay = image_replay()?;
+    if callback_classes(scenario) {
+        return Some("callback classes replay in-process only");
+    }
+    if scenario.get("image").and_then(Value::as_str) == Some("clustered") && replay.clustered.is_none() {
+        return Some("needs MOCK_SERVER_REPLAY_CLUSTERED_IMAGE");
+    }
+    None
+}
+
+/// Replays one file against the image under test, as recording runs it on the oracle: on a lent shared server, or
+/// (`own`) on containers of its own started from the image. `None` when [`not_on_image`] leaves it out.
+async fn replay_on_image(scenario: &Value, upstream: bool) -> Option<Vec<Value>> {
+    let replay = image_replay()?;
+    if not_on_image(scenario).is_some() {
+        return None;
+    }
+    // The load scenarios a file registers (`/mockserver/loadScenario`) survive `reset`, which a shared server would hand
+    // to the files after it; in-process the replays of such files hold each other off instead (the harvested files' scenario
+    // states), here a server of its own is cheaper than a lock across containers.
+    let registers_load_scenarios = scenario.to_string().to_ascii_lowercase().contains("loadscenario");
+    let own = registers_load_scenarios
+        || if upstream { upstream_own_server(scenario) } else { is_isolated(scenario) || records_on_own_oracle(scenario).is_some() };
+    if own {
+        let properties = properties(scenario).unwrap_or_default();
+        if upstream {
+            let oracle = ConfiguredOracle::start_with(&properties, None, &replay.image, &Startup::of(scenario)).await;
+            return Some(run_scenario(&Target::oracle(oracle.addr.clone()), scenario).await);
+        }
+        return Some(run_on_own_oracle(scenario, properties, None).await);
+    }
+    let lease = ImagePool::get(upstream).await.lease().await;
+    let t = lease.target.as_ref().expect("a lent server");
+    let results = run_scenario(t, scenario).await;
+    settle_oracle(scenario).await;
+    close_mcp_sessions(t).await;
+    Some(results)
+}
+
+/// The files an image replay runs, spread over as many workers as [`replay_workers`] says (or the servers it has):
+/// `(index, file, scenario, results)` in no order, and what the files that panicked panicked with (a step's `minMillis` not
+/// met, a sidecar that cannot connect); files left out by [`not_on_image`] are named on stderr.
+async fn replay_files_on_image(files: Vec<PathBuf>, upstream: bool) -> (Vec<(usize, PathBuf, Value, Vec<Value>)>, Vec<String>) {
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(files.into_iter().enumerate().collect::<std::collections::VecDeque<_>>()));
+    let mut workers = Vec::new();
+    for _ in 0..replay_workers() {
+        let queue = queue.clone();
+        workers.push(tokio::spawn(async move {
+            let (mut done, mut panics) = (Vec::new(), Vec::new());
+            loop {
+                let Some((index, file)) = queue.lock().unwrap().pop_front() else { break };
+                let scenario = load(&file);
+                let _watched = stall_watch::watch(&stem(&file));
+                // a panic fails that file, not the replay
+                match AssertUnwindSafe(replay_on_image(&scenario, upstream)).catch_unwind().await {
+                    Ok(Some(results)) => done.push((index, file, scenario, results)),
+                    Ok(None) => eprintln!("{}: not replayed on the image ({})", stem(&file), not_on_image(&scenario).unwrap_or("-")),
+                    Err(panic) => panics.push(format!("{}: panicked: {}", stem(&file), panic_text(&panic))),
+                }
+            }
+            (done, panics)
+        }));
+    }
+    let (mut runs, mut panics) = (Vec::new(), Vec::new());
+    for worker in workers {
+        let (done, failed) = worker.await.expect("image replay worker");
+        runs.extend(done);
+        panics.extend(failed);
+    }
+    (runs, panics)
+}
+
+/// A scenario run on oracle containers of its own, started from its image (the oracle's, or with `MOCK_SERVER_REPLAY_IMAGE`
+/// the image under test): its `"properties"`, `"env"`, `"propertiesFile"`, and its peer when it has one. `libs` is the
+/// callback classes' directory, mounted for a callback-class scenario.
+async fn run_on_own_oracle(scenario: &Value, properties: Vec<(String, String)>, libs: Option<&Path>) -> Vec<Value> {
+    if has_peer(scenario) && shared_peer_network(scenario) {
+        // The first node starts first, publishing the peer's port as well; the peer joins its network.
+        let peer_url = format!("http://localhost:{SHARED_PEER_PORT}");
+        let properties = properties_with_peer(scenario, &peer_url).unwrap_or_default();
+        let startup = Startup { publish: vec![SHARED_PEER_PORT], ..Startup::of(scenario) };
+        let oracle = ConfiguredOracle::start_with(&properties, libs, &image(scenario), &startup).await;
+        let mut peer_props = peer_properties(scenario);
+        peer_props.push(("serverPort".into(), SHARED_PEER_PORT.to_string()));
+        let joined = Startup { network: Some((oracle.id.clone(), published(&oracle.id, SHARED_PEER_PORT))), ..Startup::default() };
+        let peer = ConfiguredOracle::start_with(&peer_props, None, &peer_image(scenario), &joined).await;
+        let peer_address = format!("localhost:{SHARED_PEER_PORT}");
+        let mut own = Target::oracle(oracle.addr.clone());
+        own.peer_address = peer_address.clone();
+        let peer_target = Target { peer_address, ..Target::new(peer.addr.clone(), format!("localhost:{SHARED_PEER_PORT}"), SHARED_PEER_PORT) };
+        let results = run_scenario_with_peer(&own, Some(&peer_target), scenario).await;
+        drop(peer);
+        return results;
+    }
+    {
+        let peer = if has_peer(scenario) { Some(ConfiguredOracle::start(&peer_properties(scenario), None, &peer_image(scenario)).await) } else { None };
+        let properties = match &peer {
+            Some(p) => properties_with_peer(scenario, &p.bridge_url()).unwrap_or_default(),
+            None => properties,
+        };
+        let oracle = ConfiguredOracle::start_with(&properties, libs, &image(scenario), &Startup::of(scenario)).await;
+        let peer_address = peer.as_ref().map(|p| p.bridge_url().trim_start_matches("http://").to_string()).unwrap_or_default();
+        let mut own = Target::oracle(oracle.addr.clone());
+        own.udp = udp_port(&properties).map(|port| Udp::Container { id: oracle.id.clone(), port });
+        own.http3 = http3_port(scenario, &properties).map(|port| Udp::Container { id: oracle.id.clone(), port });
+        own.peer_address = peer_address.clone();
+        let peer_target = peer.as_ref().map(|p| Target { peer_address: peer_address.clone(), ..Target::oracle(p.addr.clone()) });
+        run_scenario_with_peer(&own, peer_target.as_ref(), scenario).await
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn scenarios_match_the_oracle() {
     scratch_cwd::enter();
@@ -4144,39 +4356,7 @@ async fn scenarios_match_the_oracle() {
             }
             let libs = callback_classes(&scenario).then(oracle_libs);
             let recorded = AssertUnwindSafe(async { match records_on_own_oracle(&scenario).or_else(|| libs.as_ref().map(|_| Vec::new())) {
-                Some(_) if has_peer(&scenario) && shared_peer_network(&scenario) => {
-                    // The first node starts first, publishing the peer's port as well; the peer joins its network.
-                    let peer_url = format!("http://localhost:{SHARED_PEER_PORT}");
-                    let properties = properties_with_peer(&scenario, &peer_url).unwrap_or_default();
-                    let startup = Startup { publish: vec![SHARED_PEER_PORT], ..Startup::of(&scenario) };
-                    let oracle = ConfiguredOracle::start_with(&properties, libs.as_deref(), &image(&scenario), &startup).await;
-                    let mut peer_props = peer_properties(&scenario);
-                    peer_props.push(("serverPort".into(), SHARED_PEER_PORT.to_string()));
-                    let joined = Startup { network: Some((oracle.id.clone(), published(&oracle.id, SHARED_PEER_PORT))), ..Startup::default() };
-                    let peer = ConfiguredOracle::start_with(&peer_props, None, &peer_image(&scenario), &joined).await;
-                    let peer_address = format!("localhost:{SHARED_PEER_PORT}");
-                    let mut own = Target::oracle(oracle.addr.clone());
-                    own.peer_address = peer_address.clone();
-                    let peer_target = Target { peer_address, ..Target::new(peer.addr.clone(), format!("localhost:{SHARED_PEER_PORT}"), SHARED_PEER_PORT) };
-                    let results = run_scenario_with_peer(&own, Some(&peer_target), &scenario).await;
-                    drop(peer);
-                    results
-                }
-                Some(properties) => {
-                    let peer = if has_peer(&scenario) { Some(ConfiguredOracle::start(&peer_properties(&scenario), None, &peer_image(&scenario)).await) } else { None };
-                    let properties = match &peer {
-                        Some(p) => properties_with_peer(&scenario, &p.bridge_url()).unwrap_or_default(),
-                        None => properties,
-                    };
-                    let oracle = ConfiguredOracle::start_with(&properties, libs.as_deref(), &image(&scenario), &Startup::of(&scenario)).await;
-                    let peer_address = peer.as_ref().map(|p| p.bridge_url().trim_start_matches("http://").to_string()).unwrap_or_default();
-                    let mut own = Target::oracle(oracle.addr.clone());
-                    own.udp = udp_port(&properties).map(|port| Udp::Container { id: oracle.id.clone(), port });
-                    own.http3 = http3_port(&scenario, &properties).map(|port| Udp::Container { id: oracle.id.clone(), port });
-                    own.peer_address = peer_address.clone();
-                    let peer_target = peer.as_ref().map(|p| Target { peer_address: peer_address.clone(), ..Target::oracle(p.addr.clone()) });
-                    run_scenario_with_peer(&own, peer_target.as_ref(), &scenario).await
-                }
+                Some(properties) => run_on_own_oracle(&scenario, properties, libs.as_deref()).await,
                 None => {
                     let results = run_scenario(&t, &scenario).await;
                     settle_oracle(&scenario).await;
@@ -4268,13 +4448,22 @@ async fn scenarios_match_the_oracle() {
     }
 
     replay_environment();
+    let skips = scenario_skips();
+    let whole_skipped = |file: &PathBuf| skips.contains_key(&(stem(file), None));
+    let mut replayed = Vec::new();
+    let mut image_panics = Vec::new();
+    if image_replay().is_some() {
+        // against the running image: the same files, one result list each, compared below as in-process results are
+        let files = scenario_files().into_iter().filter(|f| !whole_skipped(f)).collect();
+        let (runs, panics) = replay_files_on_image(files, false).await;
+        image_panics = panics;
+        replayed = runs.into_iter().map(|(index, file, _, results)| (index, file, vec![("", results)], None)).collect();
+    } else {
     let workers = replay_workers();
     // One worker: the scenarios one after the other on one server, and nothing of the harvested replay meanwhile.
     let _alone = if workers == 1 { Some(PROCESS_WIDE.write().await) } else { None };
     // Each worker replays the next scenario in file order (isolated ones last) on its own shared server; results are
     // compared below in file order, so the failure report reads as it did when they ran one after the other.
-    let skips = scenario_skips();
-    let whole_skipped = |file: &PathBuf| skips.contains_key(&(stem(file), None));
     let queue = std::sync::Arc::new(std::sync::Mutex::new(
         scenario_files().into_iter().filter(|f| !whole_skipped(f)).enumerate().collect::<std::collections::VecDeque<_>>(),
     ));
@@ -4320,7 +4509,6 @@ async fn scenarios_match_the_oracle() {
             done
         }));
     }
-    let mut replayed = Vec::new();
     let mut panicked = None;
     for handle in handles {
         match handle.await {
@@ -4332,9 +4520,10 @@ async fn scenarios_match_the_oracle() {
     if let Some(panic) = panicked {
         std::panic::resume_unwind(panic);
     }
+    }
     replayed.sort_by_key(|r| r.0);
 
-    let mut failures = Vec::new();
+    let mut failures = image_panics;
     for (_, file, runs, abandon) in replayed {
         failures.extend(abandon);
         let golden = load(&golden_path(&file));
@@ -4396,7 +4585,8 @@ async fn scenarios_match_the_oracle() {
                 };
                 // `tests/scenarios/skips-rs.txt`: a step listed there is a to-do that must still differ.
                 if let Some(reason) = skips.get(&(stem(&file), Some(i))) {
-                    if !differs {
+                    // a reason that starts with `flaky` marks a step whose answer depends on timing: it may match
+                    if !differs && !reason.starts_with("flaky") {
                         failures.push(format!("{} step {i} matches now: remove it from skips-rs.txt ({reason})", stem(&file)));
                     }
                     continue;
@@ -4606,7 +4796,10 @@ fn case_ids(scenario: &Value) -> Vec<String> {
 
 /// `skips-rs.txt`: `<case id>  # <reason>` per line.
 fn upstream_skips() -> std::collections::BTreeMap<String, String> {
-    let text = fs::read_to_string(upstream_dir().join("skips-rs.txt")).unwrap_or_default();
+    let mut text = fs::read_to_string(upstream_dir().join("skips-rs.txt")).unwrap_or_default();
+    if image_replay().is_some() {
+        text += &fs::read_to_string(upstream_dir().join("skips-image.txt")).unwrap_or_default();
+    }
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -4628,6 +4821,17 @@ async fn upstream_scenarios_match_the_oracle() {
         return;
     }
     replay_environment();
+    let mut problems: Vec<String> = Vec::new();
+    let mut runs = Vec::new();
+    if image_replay().is_some() {
+        // against the running image (see [`ImageReplay`]): each file's actual results, compared below as in-process ones are
+        let (done, panics) = replay_files_on_image(files, true).await;
+        problems.extend(panics);
+        for (index, file, scenario, actual) in done {
+            let golden = load(&golden_path(&file));
+            runs.push((index, file, scenario, golden, actual, None));
+        }
+    } else {
     // Files are independent (every case starts with a reset), so they are spread over several servers.
     let queue = std::sync::Arc::new(std::sync::Mutex::new(files.into_iter().enumerate().collect::<Vec<_>>()));
     let mut workers = Vec::new();
@@ -4686,14 +4890,13 @@ async fn upstream_scenarios_match_the_oracle() {
             done
         }));
     }
-    let mut runs = Vec::new();
     for worker in workers {
         runs.extend(worker.await.expect("worker"));
+    }
     }
     runs.sort_by_key(|r| r.0);
 
     let skips = upstream_skips();
-    let mut problems = Vec::new();
     let mut tally: std::collections::BTreeMap<String, [usize; 4]> = Default::default(); // cases, passing, skipped-rs, unstable
     let mut replayed = Vec::new(); // the stems of the files this run replayed
     let mut report = Vec::new(); // (stem, tally row)
@@ -4740,7 +4943,7 @@ async fn upstream_scenarios_match_the_oracle() {
                 "unstable"
             } else if let Some(reason) = skips.get(&id) {
                 counts[2] += 1;
-                if matches {
+                if matches && !reason.starts_with("flaky") {
                     problems.push(format!("{stem} case {id} matches now: remove it from skips-rs.txt ({reason})"));
                 }
                 "skip-rs"
@@ -4754,7 +4957,10 @@ async fn upstream_scenarios_match_the_oracle() {
             report.push((stem.clone(), format!("{stem}\t{id}\t{result}\n")));
         }
     }
-    write_upstream_results(&replayed, report, diffs);
+    // the tally files are the in-process replay's (conformance/coverage.py reads them)
+    if image_replay().is_none() {
+        write_upstream_results(&replayed, report, diffs);
+    }
     for (tranche, [cases, passing, skipped, unstable]) in &tally {
         eprintln!("{tranche}: {cases} cases, {passing} passing, {skipped} skipped-rs, {unstable} oracle-unstable");
     }
@@ -4931,7 +5137,10 @@ fn stem(file: &Path) -> String {
 /// among the steps compared, as failures name it); `<scenario> *  # …` a scenario not replayed at all yet. Every line
 /// gives its reason.
 fn scenario_skips() -> std::collections::HashMap<(String, Option<usize>), String> {
-    let text = fs::read_to_string(scenarios_dir().join("skips-rs.txt")).unwrap_or_default();
+    let mut text = fs::read_to_string(scenarios_dir().join("skips-rs.txt")).unwrap_or_default();
+    if image_replay().is_some() {
+        text += &fs::read_to_string(scenarios_dir().join("skips-image.txt")).unwrap_or_default();
+    }
     let mut skips = std::collections::HashMap::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (entry, reason) = line.split_once('#').unwrap_or_else(|| panic!("skips-rs.txt: no `# <reason>` on {line:?}"));

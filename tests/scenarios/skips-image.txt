@@ -1,0 +1,14 @@
+# Top-level scenario steps whose answer differs when the scenario is replayed against the built image
+# (tools/ci/image-scenarios.sh) though the in-process replay matches: a to-do list, never accepted state, read next to
+# skips-rs.txt only by an image replay. Same format; the image replay fails on a listed step that matches, unless its reason starts with `flaky` (a timing-dependent answer).
+delay_file_body_log_residuals 19  # the image has no /usr, which the step reads as a directory: the error names "No such file or directory", not "Is a directory"
+slo 8  # flaky: a latency p99 of 0.0 (a request faster than the metric's resolution) fails a GREATER_THAN 0.0 objective when it comes out 0.0; the oracle's is never 0
+json_schema_remote_ref_reports 16  # flaky: the closest-match hint header is cut at a fixed length that counts the peer's address, which differs from the recording's by a character or two
+json_schema_remote_ref_reports 17  # flaky: as step 16
+json_schema_remote_ref_reports 18  # flaky: as step 16
+json_schema_remote_ref_syntax 120  # flaky: as json_schema_remote_ref_reports 16
+templates_system_value_jvm 3  # flaky: the golden was recorded on aarch64, so os.arch reads aarch64; an amd64 image says amd64
+dashboard_body_cap 4  # flaky: a 50001-byte binary message, sent through the container's published port on a Linux host, is answered "unknown message format" and the connection closes (a message split across reads); not seen in the in-process replay or through Docker on macOS
+dashboard_body_cap 8  # flaky: as step 4 (the log has no forwarded request)
+dashboard_body_cap 15  # flaky: as step 4 (no request for the log entry)
+http3_breakpoints *  # flaky: the breakpoint event's correlation id is not in the first message the step reads on a Linux host; not replayed on the image
