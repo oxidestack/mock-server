@@ -2492,6 +2492,9 @@ fn log_commit_warning(state: &State, e: &crate::store::Evaluated) {
     }
 }
 
+/// An expectation whose JSON text is this long is kept parsed when a request is logged against it ([`logged_expectation`]).
+const KEEP_PARSED_BYTES: usize = 256 << 10;
+
 /// An evaluated expectation as its matching entries print it (`logged_expectation_ending` of its snapshot), shared
 /// between the requests that evaluate it while its `times` stay the same: building, comparing
 /// (`share_expectation`) and dropping a fresh copy per request was most of the INFO cost of a match. The printed form
@@ -2516,6 +2519,11 @@ fn logged_expectation(e: &crate::store::Evaluated) -> std::rc::Rc<LoggedExpectat
         // the weak reference keeps the address taken while it is remembered, so an entry is always this expectation's
         if let Some((.., shown)) = logged.get(&key).filter(|(_, cached, _)| *cached == remaining) {
             return shown.clone();
+        }
+        // Each thread has its own form, and an expectation kept as text is parsed again for each: a large one (a
+        // multi-megabyte exact body) is kept parsed, which is a copy of its tree per thread instead of a parse.
+        if e.expectation.input_len() >= KEEP_PARSED_BYTES {
+            e.expectation.hot();
         }
         let snapshot = e.expectation.current_at(remaining);
         let json = crate::log_entry::Json::new(crate::canonical::logged_matched_expectation(&snapshot, e.expectation.end_date_millis()));

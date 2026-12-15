@@ -417,6 +417,11 @@ impl Expectation {
         Arc::new(self)
     }
 
+    /// The bytes of the JSON text the expectation keeps ([`Expectation::input`]).
+    pub fn input_len(&self) -> usize {
+        self.input.len()
+    }
+
     /// Both forms parsed and kept from now on: for what a served request reads, so that a rarely used feature
     /// (scenarios, side actions, forwards, templates, …) parses its expectation once rather than per request.
     pub fn hot(&self) -> &Trees {
