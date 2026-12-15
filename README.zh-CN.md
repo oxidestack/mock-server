@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · [Русский](README.ru.md) · **中文** · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: dccbfa67e996 -->
+<!-- translation of README.md: b123158fbb1b -->
 
 ![mock-server 标志](site/src/assets/mock-server-mark.svg)
 
@@ -17,8 +17,8 @@ MockServer 的 REST API，并接受其命令行、环境变量和属性，因此
 原生 REST）、Testcontainers 模块和 Helm chart 只需改动镜像名称即可驱动它：单个静态二进制文件，没有 JVM。
 
 在相同负载和相同 CPU 与内存限制下，它在每个测量场景中每秒处理的请求都多于 MockServer 镜像，为其
-[1.4×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [38×](https://oxidestack.github.io/mock-server/benchmarks/)；其容器内存峰值最多 [199 MiB](https://oxidestack.github.io/mock-server/benchmarks/)，而 MockServer 的达到
-[473 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 到 [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/)（在一台 amd64 机器上的一次运行）。[与 MockServer 对比](docs/guide/comparison.md)
+[1.4×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [33×](https://oxidestack.github.io/mock-server/benchmarks/)；其容器内存峰值最多 [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/)，而 MockServer 的达到
+[487 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 到 [619 MiB](https://oxidestack.github.io/mock-server/benchmarks/)（在一台 amd64 机器上的一次运行）。[与 MockServer 对比](docs/guide/comparison.md)
 说明了哪些相同，以及在哪些情况下 MockServer 自己的镜像仍是更好的选择。
 
 **文档：[oxidestack.github.io/mock-server](https://oxidestack.github.io/mock-server/)**
