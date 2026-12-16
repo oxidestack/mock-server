@@ -16,7 +16,9 @@
 # `MOCKSERVER_REPORTED_VERSION=<reported-version>` and the cell is labelled `java-reportedVersion`; the control runs
 # unchanged, as MockServer's image has no such setting.
 # Exit 0: ours passed (the control's outcome is only reported: a client that MockServer's own image refuses is no
-# finding about this one); 1: ours failed; 2: usage.
+# finding about this one), or both refused the client by its version check alone (a Java client of another
+# major.minor, refused by MockServer's image the same way: the reportedVersion cells cover it); 1: ours failed;
+# 2: usage.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 client=${1:?client} version=${2:?version} reported=${3:-}
@@ -81,16 +83,27 @@ attempt() {
 		sleep 1
 	done
 	echo "== $target ($image) on port $port"
-	if MS_HOST=127.0.0.1 MS_PORT=$port MS_IMAGE=$image $run; then
+	# both outcomes are kept: the exit below tells a version refusal from any other failure
+	if MS_HOST=127.0.0.1 MS_PORT=$port MS_IMAGE=$image $run > "$tmp/$target.log" 2>&1; then
 		eval "${target}_result=pass"
 	else
 		eval "${target}_result=fail"
 	fi
+	cat "$tmp/$target.log"
 	docker rm -f -v "$name" > /dev/null 2>&1
 }
 
+tmp=$(mktemp -d)
 ours_result=fail oracle_result=fail
 attempt ours "$OURS_IMAGE"
 attempt oracle "$ORACLE_IMAGE"
 echo "RESULT $label $version ours=$ours_result oracle=$oracle_result"
+refusal='major and minor versions do not match server version'
+if [ "$ours_result" = fail ] && [ "$oracle_result" = fail ] && grep -q "$refusal" "$tmp/ours.log" 2>/dev/null \
+	&& grep -q "$refusal" "$tmp/oracle.log" 2>/dev/null; then
+	echo "RESULT $label $version refused by the client's version check, as MockServer's image refuses it"
+	rm -rf "$tmp"
+	exit 0
+fi
+rm -rf "$tmp"
 [ "$ours_result" = pass ]
