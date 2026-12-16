@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · **中文** · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 279a20353995 -->
+<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
 
 mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移时测试套件可以保留原有的客户端。本页说明本项目的 CI
 用哪些客户端和版本对这台服务器运行测试，API 本身如何与 MockServer 对齐，以及如何把客户端接入各语言的测试框架，使每个
@@ -55,7 +55,8 @@ Testcontainers 自身的两个 Testcontainers 模块负责启动容器，在这�
   次版本号不同的服务器，并返回
   `Client version "…" major and minor versions do not match server version "9.2.0"`。MockServer 9.2.0 自己的镜像给出同样的回答，
   本镜像也一样：它报告 9.2.0，与它所替代的镜像相同。固定了其他客户端版本（例如 5.15.0）的测试套件，需要对应的 9.2.0 客户端，
-  或者同一版本线的服务器镜像。
+  或者在本镜像上设置 [`reportedVersion`](configuration.md#报告的版本)（`MOCKSERVER_REPORTED_VERSION=5.15.0`），
+  而 MockServer 的镜像做不到这一点（[从 MockServer 迁移](migrating.md#替换镜像)）。
 
 其他客户端发送同样的 REST API，并且不检查版本；[`docs/divergences.md`](../../../divergences.md) 列出服务器回答中所有已知的差异，
 无论由哪个客户端发出请求。单元格证明的是场景中的调用（重置、期望、请求、验证、清除）可用，而不是客户端的全部调用；第一张表中的

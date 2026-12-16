@@ -85,7 +85,12 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 In Testcontainers, give the module this image and declare it a substitute with
 `asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). With Helm, use this
 project's chart or set this image in MockServer's ([Helm and Kubernetes](kubernetes.md)). The client libraries need no
-change ([Clients](clients.md), [Client compatibility](client-compatibility.md)).
+change ([Clients](clients.md)), with one rule for the Java client: **the Java client must match the image's major and
+minor version, or set `reportedVersion`.** The Java client refuses a server that reports another major and minor
+version than its own, and this image reports 9.2.0 as MockServer's does. A suite pinned to a 5.x or 9.1 client either
+moves to the 9.2 client or sets `MOCKSERVER_REPORTED_VERSION=5.15.0` (its own version) on the image
+([`reportedVersion`](configuration.md#reported-version)); the other clients do not check the version
+([Client compatibility](client-compatibility.md)).
 
 Two things about the image differ:
 

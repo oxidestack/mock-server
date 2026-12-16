@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 217938c5c17e -->
+<!-- translation of docs/guide/configuration.md: 427d33fd1555 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -352,6 +352,20 @@ Class-колбэки, классы-инициализаторы и подобн�
 - **Тип** список из `s3`, `gcs`, `azure`, **по умолчанию** пусто
 - **Системное свойство и ключ файла свойств:** `mockserver.blobStoreModules`
 - **Переменная окружения:** `MOCKSERVER_BLOB_STORE_MODULES`
+
+### Сообщаемая версия
+
+Версия, которую сервер сообщает клиентам: в заголовке ответа `version`, в ответе `PUT /mockserver/status`, в сведениях о
+сборке в метриках и в сведениях о сервере MCP. Java-клиент сравнивает свои мажорную и минорную версии с ней и отказывается
+работать с сервером, у которого они другие, поэтому набор тестов, закреплённый за более старым Java-клиентом, например
+5.15.0, задаёт здесь версию клиента и запускается на этом образе без изменений
+([Совместимость клиентов](client-compatibility.md)). Меняется только сообщаемая версия; сервер обслуживает тот же API.
+Значение, которое не является набором из двух-четырёх чисел через точку с необязательным `-квалификатором`, игнорируется.
+Оно читается при запуске и не меняется через `PUT /mockserver/configuration`.
+
+- **Тип** версия, например `5.15.0`, **по умолчанию** версия образа, `9.2.0`
+- **Системное свойство и ключ файла свойств:** `mockserver.reportedVersion`
+- **Переменная окружения:** `MOCKSERVER_REPORTED_VERSION`
 
 ## Конфигурация логирования и метрик
 
@@ -5094,6 +5108,7 @@ upstream, чей сертификат называет другой хост (о
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Скрытие секретов в журнале событий и панели](#скрытие-секретов-в-журнале-событий-и-панели) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Скрытие секретов в записанных ожиданиях](#скрытие-секретов-в-записанных-ожиданиях) |
 | `mockserver.regexMatchingTimeoutMillis` | `MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS` | [Тайм-аут сопоставления регулярных выражений](#тайм-аут-сопоставления-регулярных-выражений) |
+| `mockserver.reportedVersion` | `MOCKSERVER_REPORTED_VERSION` | [Сообщаемая версия](#сообщаемая-версия) |
 | `mockserver.responseWriteStallTimeoutMillis` | `MOCKSERVER_RESPONSE_WRITE_STALL_TIMEOUT_MILLIS` | [Тайм-аут зависания записи ответа](#тайм-аут-зависания-записи-ответа) |
 | `mockserver.ringBufferSize` | `MOCKSERVER_RING_BUFFER_SIZE` | [Размер кольцевого буфера событий лога](#размер-кольцевого-буфера-событий-лога) |
 | `mockserver.serverPort` | `MOCKSERVER_SERVER_PORT` | [Порт сервера](#порт-сервера) |

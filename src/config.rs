@@ -57,6 +57,8 @@ pub struct Config {
     /// on first use: they do not change after startup, and resolving one formatted its key and
     /// environment name on every read. Emptied by [`Config::sources_changed`] whenever a tier changes.
     startup_cache: std::sync::OnceLock<std::sync::Arc<StartupCache>>,
+    /// The version the server reports to clients (`reportedVersion`), resolved once from the startup tiers.
+    reported_version: std::sync::OnceLock<std::sync::Arc<str>>,
     /// Values an embedder set through `Server::set_property` (upstream's `ConfigurationProperties.<name>(value)`,
     /// which writes a system property that `PUT /mockserver/configuration` never touches). The effective
     /// configuration reports them with the `system-property` source.
@@ -290,6 +292,24 @@ impl Config {
     /// A startup tier changed: what [`Config::startup_cache`] resolved is dropped.
     fn sources_changed(&mut self) {
         self.startup_cache = std::sync::OnceLock::new();
+        self.reported_version = std::sync::OnceLock::new();
+    }
+
+    /// The version the server reports to clients: the `version` response header, the status document, the metrics'
+    /// build info and the MCP server info. The mock-server property `reportedVersion` (a startup tier only, never
+    /// `PUT /mockserver/configuration`), when it holds a dotted numeric version such as `5.15.0`, else the version of
+    /// the image. The Java client refuses a server whose major and minor differ from its own.
+    pub fn reported_version(&self) -> &str {
+        self.reported_version.get_or_init(|| {
+            let explicit = self.startup_property("reportedVersion").map(|v| v.trim().to_string()).filter(|v| valid_reported_version(v));
+            explicit.map_or_else(|| std::sync::Arc::from(crate::control::VERSION), |v| std::sync::Arc::from(v.as_str()))
+        })
+    }
+
+    /// `major.minor` of [`Config::reported_version`], the metrics' `major_minor_version`.
+    pub fn reported_major_minor(&self) -> &str {
+        let v = self.reported_version();
+        v.match_indices('.').nth(1).map_or(v, |(i, _)| &v[..i])
     }
 
     /// An environment variable of the server's process (`System.getenv`); none for a test configuration.
@@ -1628,7 +1648,17 @@ pub struct ResolvedProperty {
 /// The mock-server properties ("The rule": outside upstream's names). They are honoured, so the startup
 /// key check knows them, but they stay out of [`recognised_properties`], whose table the oracle's configuration dump
 /// echoes.
-pub const RS_PROPERTIES: [&str; 2] = ["callbackPlugins", "blobStoreModules"];
+pub const RS_PROPERTIES: [&str; 3] = ["callbackPlugins", "blobStoreModules", "reportedVersion"];
+
+/// A version `reportedVersion` accepts: two to four dot-separated runs of digits, optionally followed by a
+/// `-qualifier` (`5.15.0`, `9.1`, `9.2.0-rc1`).
+fn valid_reported_version(value: &str) -> bool {
+    let (numbers, qualifier) = value.split_once('-').map_or((value, None), |(n, q)| (n, Some(q)));
+    let parts = numbers.split('.').count();
+    (2..=4).contains(&parts)
+        && numbers.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        && qualifier.is_none_or(|q| !q.is_empty() && q.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+}
 
 /// Every recognised property with its `MOCKSERVER_*` environment key, sorted by name: the `MOCKSERVER_*` constants of
 /// upstream's `ConfigurationProperties` (the constant's value is the key, its name the environment variable).
@@ -3192,6 +3222,24 @@ mod tests {
         assert_eq!(env_name("enableCORSForAllResponses"), "MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES");
         assert_eq!(env_name("maxLogEntries"), "MOCKSERVER_MAX_LOG_ENTRIES");
         assert_eq!(env_name("privateKeyPath"), "MOCKSERVER_TLS_PRIVATE_KEY_PATH");
+    }
+
+    #[test]
+    fn reported_version_is_the_image_unless_a_valid_setting_names_another() {
+        let config = super::Config::default();
+        assert_eq!(config.reported_version(), crate::MOCKSERVER_VERSION);
+        assert_eq!(config.reported_major_minor(), "9.2");
+        let set = super::Config::default().with_property("reportedVersion", " 5.15.0 ");
+        assert_eq!((set.reported_version(), set.reported_major_minor()), ("5.15.0", "5.15"));
+        assert_eq!(super::Config::default().with_env("MOCKSERVER_REPORTED_VERSION", "9.1.0").reported_version(), "9.1.0");
+        assert_eq!(super::Config::default().with_property("reportedVersion", "9.1").reported_major_minor(), "9.1");
+        for bad in ["", "banana", "5", "5..0", "5.x.0", "5.15.0-", "1.2.3.4.5"] {
+            assert_eq!(super::Config::default().with_property("reportedVersion", bad).reported_version(), crate::MOCKSERVER_VERSION, "{bad:?}");
+        }
+        // a runtime update never changes it
+        let running = super::Config::default();
+        running.set_runtime("reportedVersion", "5.15.0".into());
+        assert_eq!(running.reported_version(), crate::MOCKSERVER_VERSION);
     }
 
     #[test]

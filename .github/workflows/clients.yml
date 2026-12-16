@@ -54,7 +54,7 @@ jobs:
           retention-days: 1
 
   cell:
-    name: ${{ matrix.client }} ${{ matrix.version }}
+    name: ${{ matrix.client }} ${{ matrix.version }}${{ matrix.reported && ' reported' || '' }}
     needs: [image]
     strategy:
       fail-fast: false
@@ -65,6 +65,12 @@ jobs:
           - {client: java, version: 9.1.0}
           - {client: java, version: 9.2.0}
           - {client: java, version: 9.4.1}
+          # The same Java clients against this image with `reportedVersion` set to the client's own version
+          # (docs/guide/configuration.md): the setting that lets a suite pinned to an older client swap the image.
+          # MockServer's image has no such setting, so the control column stays the refusal of the first cells.
+          - {client: java, version: 5.15.0, reported: 5.15.0}
+          - {client: java, version: 9.1.0, reported: 9.1.0}
+          - {client: java, version: 9.4.1, reported: 9.4.1}
           # The Testcontainers modules: Testcontainers' own 1.x and 2.x (with client 9.2.0), MockServer's
           - {client: testcontainers-1x, version: 1.21.4}
           - {client: testcontainers-2x, version: 2.0.5}
@@ -128,17 +134,19 @@ jobs:
         env:
           CLIENT: ${{ matrix.client }}
           VERSION: ${{ matrix.version }}
+          REPORTED: ${{ matrix.reported }}
         run: |
           set -o pipefail
           mkdir -p results
           rc=0
-          sh tools/clients/matrix.sh "$CLIENT" "$VERSION" 2>&1 | tee "results/$CLIENT-$VERSION.txt" || rc=$?
-          { echo "### $CLIENT $VERSION"; echo '```'; grep '^RESULT' "results/$CLIENT-$VERSION.txt" || echo 'no result'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          out="results/$CLIENT${REPORTED:+-reported}-$VERSION.txt"
+          sh tools/clients/matrix.sh "$CLIENT" "$VERSION" ${REPORTED:+"$REPORTED"} 2>&1 | tee "$out" || rc=$?
+          { echo "### $CLIENT $VERSION${REPORTED:+ (reportedVersion=$REPORTED)}"; echo '```'; grep '^RESULT' "$out" || echo 'no result'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: result-${{ matrix.client }}-${{ matrix.version }}
+          name: result-${{ matrix.client }}${{ matrix.reported && '-reported' || '' }}-${{ matrix.version }}
           path: results/
           if-no-files-found: ignore
 

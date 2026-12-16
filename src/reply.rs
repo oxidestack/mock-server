@@ -287,7 +287,7 @@ impl Reply {
     pub fn finalize(mut self, request: &HttpRequest, config: &crate::Config) -> Reply {
         self.add_writer_headers(request, config);
         if self.api {
-            self.headers.push(("version".into(), crate::control::VERSION.into()));
+            self.headers.push(("version".into(), config.reported_version().into()));
             if !request.path.starts_with("/mockserver") && !self.status_path {
                 let path = &request.path;
                 self.headers.push(("deprecated".into(), format!("\"{path}\" is deprecated use \"/mockserver{path}\" instead")));

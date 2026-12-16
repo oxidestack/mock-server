@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · [中文](../../zh/guide/migrating.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: f904cc386673 -->
+<!-- translation of docs/guide/migrating.md: 659e53631050 -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
 las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.2.0, en el mismo puerto,
@@ -87,7 +87,12 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 En Testcontainers, dale al módulo esta imagen y decláralo sustituto con
 `asCompatibleSubstituteFor("mockserver/mockserver")` ([Testcontainers](testcontainers.md)). Con Helm, usa el chart de
 este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](kubernetes.md)). Las bibliotecas cliente no
-necesitan cambios ([Clientes](clients.md), [Compatibilidad de los clientes](client-compatibility.md)).
+necesitan cambios ([Clientes](clients.md)), con una regla para el cliente Java: **el cliente Java debe coincidir con la
+versión mayor y menor de la imagen, o hay que fijar `reportedVersion`.** El cliente Java rechaza un servidor que informa
+otra versión mayor y menor que la suya, y esta imagen informa 9.2.0, como la de MockServer. Un conjunto de pruebas fijado a
+un cliente 5.x o 9.1 pasa al cliente 9.2 o fija en la imagen `MOCKSERVER_REPORTED_VERSION=5.15.0` (la versión de su
+cliente) ([`reportedVersion`](configuration.md#versión-informada)); los demás clientes no comprueban la versión
+([Compatibilidad de los clientes](client-compatibility.md)).
 
 Dos cosas de la imagen son distintas:
 

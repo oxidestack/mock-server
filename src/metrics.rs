@@ -1349,7 +1349,7 @@ pub fn snapshots(state: &crate::state::State) -> Vec<Snapshot> {
         "Number of active service-scoped chaos profiles configured with each fault type",
         active_service_chaos(state).iter().map(|(t, n)| (label("fault_type", t), *n as f64)).collect(),
     ));
-    let build_info = [("artifact_id", "mockserver-core"), ("git_hash", crate::control::UPSTREAM_GIT_HASH), ("group_id", "org.mock-server"), ("major_minor_version", "9.2"), ("version", crate::control::VERSION)];
+    let build_info = [("artifact_id", "mockserver-core"), ("git_hash", crate::control::UPSTREAM_GIT_HASH), ("group_id", "org.mock-server"), ("major_minor_version", state.config.reported_major_minor()), ("version", state.config.reported_version())];
     families.push(Snapshot::gauge(
         "mock_server_build_info",
         "Mock Server build information",

@@ -1671,12 +1671,12 @@ fn debug_mismatch(state: &State, request: &HttpRequest) -> Reply {
 /// `PUT /mockserver/status`: the bound ports and, while `dnsEnabled` runs a DNS listener, its UDP port
 /// (`HttpRequestHandler.dnsPort`); a bind's answer leaves the DNS port out.
 fn status(state: &State) -> Reply {
-    port_binding(&state.ports(), state.dns.get().map(|dns| dns.port))
+    port_binding(&state.ports(), state.dns.get().map(|dns| dns.port), state.config.reported_version())
 }
 
 /// Upstream's `PortBinding` document, keys in Jackson's alphabetical order; an empty port list and an absent DNS
 /// port are left out.
-fn port_binding(ports: &[u16], dns_port: Option<u16>) -> Reply {
+fn port_binding(ports: &[u16], dns_port: Option<u16>, version: &str) -> Reply {
     let mut body = json!({"artifactId": "mockserver-core"});
     if let Some(port) = dns_port.filter(|port| *port > 0) {
         body["dnsPort"] = json!(port);
@@ -1686,7 +1686,7 @@ fn port_binding(ports: &[u16], dns_port: Option<u16>) -> Reply {
     if !ports.is_empty() {
         body["ports"] = json!(ports);
     }
-    body["version"] = json!(VERSION);
+    body["version"] = json!(version);
     Reply::api_header(200, "application/json", json::pretty(&body))
 }
 
@@ -1710,7 +1710,7 @@ fn bind(state: &Arc<State>, request: &HttpRequest) -> Reply {
     };
     let Some(requested) = requested.filter(|_| input.is_object()) else { return unparsable() };
     match crate::server::bind(state, &requested) {
-        Ok(bound) => port_binding(&bound, None),
+        Ok(bound) => port_binding(&bound, None, state.config.reported_version()),
         Err(message) => text(400, message),
     }
 }

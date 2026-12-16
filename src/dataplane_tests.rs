@@ -299,3 +299,23 @@ async fn a_large_body_is_cut_short_on_the_console_lines_about_it() {
     let whole = |what: &str| logs.iter().any(|l| l.contains(what) && l.contains("S-59999") && !l.contains("the console shows"));
     assert!(about_request.iter().all(|what| whole(what)), "{} entries", logs.len());
 }
+
+/// `reportedVersion` changes the version every control-plane answer reports (the header the Java client compares with
+/// its own major and minor, and the status document); without it the image's version is reported.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_reported_version_follows_the_setting_and_defaults_to_the_image() {
+    let default = crate::Server::start(crate::Config::for_tests()).await.unwrap();
+    let port = default.ports()[0];
+    let written = put(port, "/mockserver/status", "").await;
+    assert!(written.contains(&format!("\r\nversion: {}\r\n", crate::MOCKSERVER_VERSION)), "{written}");
+    assert!(written.contains(&format!("\"version\" : \"{}\"", crate::MOCKSERVER_VERSION)), "{written}");
+    default.shutdown().await;
+
+    let set = crate::Server::start(crate::Config::for_tests().with_property("reportedVersion", "5.15.0")).await.unwrap();
+    let port = set.ports()[0];
+    let written = put(port, "/mockserver/status", "").await;
+    assert!(written.contains("\r\nversion: 5.15.0\r\n"), "{written}");
+    assert!(written.contains("\"version\" : \"5.15.0\""), "{written}");
+    assert!(!written.contains(crate::MOCKSERVER_VERSION), "{written}");
+    set.shutdown().await;
+}

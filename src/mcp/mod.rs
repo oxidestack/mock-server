@@ -335,7 +335,7 @@ fn initialize(state: &State, rpc: &Rpc) -> (Value, String) {
             "prompts": {"listChanged": false},
             "sampling": {},
         },
-        "serverInfo": {"name": "MockServer", "version": crate::control::VERSION},
+        "serverInfo": {"name": "MockServer", "version": state.config.reported_version()},
         "instructions": INSTRUCTIONS,
     });
     (response(&rpc.id, result), id)

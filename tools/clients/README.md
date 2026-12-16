@@ -20,6 +20,10 @@ image (`oracle.env`) as the control, each in a container of its own, and prints
 `RESULT <client> <version> ours=<pass|fail> oracle=<pass|fail>`. The workflow `.github/workflows/clients.yml` runs every
 cell on GitHub's amd64 runners and `report.py` collects the results into the matrix.
 
+A third argument, `matrix.sh java <version> <reported-version>`, runs this project's image with
+`MOCKSERVER_REPORTED_VERSION` set (the control unchanged) and reports the cell as `java-reportedVersion`: the proof that a
+suite pinned to an older Java client can swap the image.
+
 Two things the scenarios must not do, and why: send a request to the server without a port in its `Host` header (an
 unmatched request is then proxied to that host's port 80, as MockServer does), and close the Java client against a
 shared server (`MockServerClient.close()` stops the server).

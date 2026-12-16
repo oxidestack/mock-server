@@ -60,7 +60,9 @@ is a difference between the two servers:
   `mockserver-testcontainers` module of the same versions, refuse a server of another major and minor version with
   `Client version "…" major and minor versions do not match server version "9.2.0"`. MockServer 9.2.0's own image
   answers the same, and so does this one: it reports 9.2.0, as the image it replaces does. A suite that pins another
-  client version, such as 5.15.0, needs the matching 9.2.0 client, or a server image of its own line.
+  client version, such as 5.15.0, needs the matching 9.2.0 client, or sets
+  [`reportedVersion`](configuration.md#reported-version) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) on this image, which
+  MockServer's image cannot do ([Moving from MockServer](migrating.md#swap-the-image)).
 
 The other clients send the same REST API and do not check the version; [`docs/divergences.md`](../divergences.md)
 lists every known difference in the server's answers, whichever client sends the request. A cell proves that the

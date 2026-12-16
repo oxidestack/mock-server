@@ -197,7 +197,7 @@ fn policy_finding(value: &str, found: jvm_policy::Finding) -> Finding {
 
 /// The mock-server properties (outside upstream's names), which upstream's key check does not
 /// know; the startup key check reads the same list.
-pub const RS_KEYS: [&str; 2] = crate::config::RS_PROPERTIES;
+pub const RS_KEYS: [&str; 3] = crate::config::RS_PROPERTIES;
 
 /// A `mockserver.*`/`MOCKSERVER_*` name the server does not recognise: its own `findUnknownConfigurationKeys` text.
 fn unknown_setting(name: &str, value: &str, source: Source) -> Vec<Finding> {

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 217938c5c17e -->
+<!-- translation of docs/guide/configuration.md: 427d33fd1555 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -319,6 +319,17 @@ Maven 插件、Spring Boot starter 以及 Java 服务器 jar 的 `java -jar` 都
 - **类型** `s3`、`gcs`、`azure` 的列表，**默认值** 空
 - **系统属性和属性文件键：** `mockserver.blobStoreModules`
 - **环境变量：** `MOCKSERVER_BLOB_STORE_MODULES`
+
+### 报告的版本
+
+服务器向客户端报告的版本：出现在 `version` 响应头、`PUT /mockserver/status` 的回答、指标的构建信息和 MCP 服务器信息中。
+Java 客户端会拿自己的主版本号和次版本号与之比较，并拒绝不同的服务器，因此固定了较旧 Java 客户端（例如 5.15.0）的测试套件，
+把它设为客户端的版本，就能原样对本镜像运行（[客户端兼容性](client-compatibility.md)）。改变的只是报告的版本；服务器提供的 API 不变。
+不是由点分隔的两到四个数字（可带 `-限定符`）的值会被忽略。它在启动时读取，不能通过 `PUT /mockserver/configuration` 更改。
+
+- **类型** 版本，如 `5.15.0`，**默认值** 镜像的版本，`9.2.0`
+- **系统属性和属性文件键：** `mockserver.reportedVersion`
+- **环境变量：** `MOCKSERVER_REPORTED_VERSION`
 
 ## 日志与指标配置
 
@@ -4287,6 +4298,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [在事件日志和仪表板中遮蔽机密](#在事件日志和仪表板中遮蔽机密) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [在录制的期望中遮蔽机密](#在录制的期望中遮蔽机密) |
 | `mockserver.regexMatchingTimeoutMillis` | `MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS` | [正则匹配超时](#正则匹配超时) |
+| `mockserver.reportedVersion` | `MOCKSERVER_REPORTED_VERSION` | [报告的版本](#报告的版本) |
 | `mockserver.responseWriteStallTimeoutMillis` | `MOCKSERVER_RESPONSE_WRITE_STALL_TIMEOUT_MILLIS` | [响应写入停滞超时](#响应写入停滞超时) |
 | `mockserver.ringBufferSize` | `MOCKSERVER_RING_BUFFER_SIZE` | [日志事件环形缓冲区大小](#日志事件环形缓冲区大小) |
 | `mockserver.serverPort` | `MOCKSERVER_SERVER_PORT` | [服务器端口](#服务器端口) |

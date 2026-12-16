@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 217938c5c17e -->
+<!-- translation of docs/guide/configuration.md: 427d33fd1555 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -350,6 +350,20 @@ Los almacenes en la nube de [`blobStoreType`](#tipo-de-almacén-de-blobs) están
 aquí, como lo estaría el módulo de un almacén en un class path.
 
 - **Tipo** lista de `s3`, `gcs`, `azure`, **valor predeterminado** vacío
+
+### Versión informada
+
+La versión que el servidor informa a los clientes: en el encabezado de respuesta `version`, en la respuesta de
+`PUT /mockserver/status`, en la información de compilación de las métricas y en la información del servidor MCP. El cliente
+Java compara su versión mayor y menor con ella y rechaza un servidor que difiera, así que un conjunto de pruebas fijado a un
+cliente Java más antiguo, como 5.15.0, la fija a la versión del cliente y se ejecuta con esta imagen sin cambios
+([Compatibilidad de los clientes](client-compatibility.md)). Solo cambia la versión informada; el servidor ofrece la misma API.
+Un valor que no sean de dos a cuatro números separados por puntos, con un `-calificador` opcional, se ignora. Se lee al
+arrancar y no se puede cambiar con `PUT /mockserver/configuration`.
+
+- **Tipo** versión, como `5.15.0`, **valor predeterminado** la versión de la imagen, `9.2.0`
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.reportedVersion`
+- **Variable de entorno:** `MOCKSERVER_REPORTED_VERSION`
 
 ## Configuración de registro y métricas
 
@@ -5165,6 +5179,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Censurar secretos en el registro de eventos y el panel](#censurar-secretos-en-el-registro-de-eventos-y-el-panel) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Censurar secretos en las expectativas grabadas](#censurar-secretos-en-las-expectativas-grabadas) |
 | `mockserver.regexMatchingTimeoutMillis` | `MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS` | [Tiempo límite de coincidencia de regex](#tiempo-límite-de-coincidencia-de-regex) |
+| `mockserver.reportedVersion` | `MOCKSERVER_REPORTED_VERSION` | [Versión informada](#versión-informada) |
 | `mockserver.responseWriteStallTimeoutMillis` | `MOCKSERVER_RESPONSE_WRITE_STALL_TIMEOUT_MILLIS` | [Tiempo límite de bloqueo de escritura de respuesta](#tiempo-límite-de-bloqueo-de-escritura-de-respuesta) |
 | `mockserver.ringBufferSize` | `MOCKSERVER_RING_BUFFER_SIZE` | [Tamaño del búfer circular de eventos de registro](#tamaño-del-búfer-circular-de-eventos-de-registro) |
 | `mockserver.serverPort` | `MOCKSERVER_SERVER_PORT` | [Puerto del servidor](#puerto-del-servidor) |

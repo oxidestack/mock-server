@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · **Русский** · [中文](../../zh/guide/client-compatibility.md) · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 279a20353995 -->
+<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
 
 mock-server отвечает на REST API, на котором говорят клиентские библиотеки MockServer, поэтому набор тестов
 сохраняет своего клиента при переходе. Эта страница говорит, с какими клиентами и версиями CI этого проекта
@@ -61,7 +61,9 @@ HTTP-клиентом языка, проверить его, очистить о
   тех же версий отказываются работать с сервером другой мажорной и минорной версии, отвечая
   `Client version "…" major and minor versions do not match server version "9.2.0"`. Образ MockServer 9.2.0 отвечает
   так же, и этот тоже: он сообщает 9.2.0, как и образ, который он заменяет. Набору тестов, закрепившему другую версию
-  клиента, например 5.15.0, нужен соответствующий клиент 9.2.0 или серверный образ своей линии.
+  клиента, например 5.15.0, нужен соответствующий клиент 9.2.0 или
+  [`reportedVersion`](configuration.md#сообщаемая-версия) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) на этом образе, чего
+  образ MockServer не умеет ([Переход с MockServer](migrating.md#замените-образ)).
 
 Остальные клиенты шлют тот же REST API и версию не проверяют; [`docs/divergences.md`](../../../divergences.md)
 перечисляет все известные различия в ответах сервера, каким бы клиентом ни отправлялся запрос. Ячейка доказывает, что

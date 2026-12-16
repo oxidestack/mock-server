@@ -3853,7 +3853,7 @@ fn reason(status: u32) -> String {
 /// only the requested method is allowed.
 fn data_plane_preflight(state: &State, request: &HttpRequest) -> Reply {
     let mut reply = Reply::status(200);
-    reply.headers.push(("version".into(), crate::control::VERSION.into()));
+    reply.headers.push(("version".into(), state.config.reported_version().into()));
     let requested = request.first_header("access-control-request-method").filter(|m| !m.is_empty());
     if let Some(method) = requested.filter(|_| crate::cors_origin::is_control_plane_path_candidate(&request.path)) {
         reply.headers.push(("access-control-allow-methods".into(), method.to_string()));

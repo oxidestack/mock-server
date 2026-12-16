@@ -356,6 +356,20 @@ store's module would be on a class path.
 - **System property and properties-file key:** `mockserver.blobStoreModules`
 - **Environment variable:** `MOCKSERVER_BLOB_STORE_MODULES`
 
+### Reported version
+
+The version the server reports to clients: in the `version` response header, in the `PUT /mockserver/status` answer,
+in the metrics' build information and in the MCP server information. The Java client compares its own major and minor
+version with it and refuses a server that differs, so a suite pinned to an older Java client, 5.15.0 for example, sets
+this to the client's version and runs against this image unchanged ([Client compatibility](client-compatibility.md)).
+Only the version that is reported changes; the server serves the same API. A value that is not two to four dot-separated
+numbers, with an optional `-qualifier`, is ignored. It is read at start and cannot be changed with
+`PUT /mockserver/configuration`.
+
+- **Type** version, such as `5.15.0`, **default** the image's version, `9.2.0`
+- **System property and properties-file key:** `mockserver.reportedVersion`
+- **Environment variable:** `MOCKSERVER_REPORTED_VERSION`
+
 ## Logging and metrics configuration
 
 What the server prints, what it keeps in its event log, and what it counts.
@@ -5058,6 +5072,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Redact secrets in event log and dashboard](#redact-secrets-in-event-log-and-dashboard) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Redact secrets in recorded expectations](#redact-secrets-in-recorded-expectations) |
 | `mockserver.regexMatchingTimeoutMillis` | `MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS` | [Regex matching timeout](#regex-matching-timeout) |
+| `mockserver.reportedVersion` | `MOCKSERVER_REPORTED_VERSION` | [Reported version](#reported-version) |
 | `mockserver.responseWriteStallTimeoutMillis` | `MOCKSERVER_RESPONSE_WRITE_STALL_TIMEOUT_MILLIS` | [Response write stall timeout](#response-write-stall-timeout) |
 | `mockserver.ringBufferSize` | `MOCKSERVER_RING_BUFFER_SIZE` | [Log event ring buffer size](#log-event-ring-buffer-size) |
 | `mockserver.serverPort` | `MOCKSERVER_SERVER_PORT` | [Server port](#server-port) |

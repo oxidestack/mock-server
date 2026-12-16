@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · [中文](../../zh/guide/client-compatibility.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 279a20353995 -->
+<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
 
 mock-server responde a la API REST que hablan las bibliotecas cliente de MockServer, así que un conjunto de pruebas
 conserva su cliente al migrar. Esta página dice contra qué clientes y versiones ejecuta el CI de este proyecto este
@@ -62,8 +62,9 @@ ninguno es una diferencia entre los dos servidores:
   `mockserver-testcontainers` de las mismas versiones, rechazan un servidor de otra versión mayor y menor con
   `Client version "…" major and minor versions do not match server version "9.2.0"`. La propia imagen de MockServer 9.2.0
   responde lo mismo, y esta también: informa 9.2.0, como la imagen a la que sustituye. Un conjunto de pruebas que fije
-  otra versión del cliente, como 5.15.0, necesita el cliente 9.2.0 correspondiente o una imagen de servidor de su propia
-  línea.
+  otra versión del cliente, como 5.15.0, necesita el cliente 9.2.0 correspondiente o fijar
+  [`reportedVersion`](configuration.md#versión-informada) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) en esta imagen, algo que
+  la imagen de MockServer no puede hacer ([Migrar desde MockServer](migrating.md#cambiar-la-imagen)).
 
 Los demás clientes envían la misma API REST y no comprueban la versión; [`docs/divergences.md`](../../../divergences.md)
 enumera todas las diferencias conocidas en las respuestas del servidor, sea cual sea el cliente que envíe la petición.
