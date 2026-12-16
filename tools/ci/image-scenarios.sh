@@ -12,6 +12,9 @@
 #
 #   sh tools/ci/image-scenarios.sh <image>
 #
+# The scenarios whose steps are timed within a second or a few hundred milliseconds (`timing_tight` in tests/oracle.rs)
+# replay last, one at a time, with no other scenario running; the rest replay WORKERS at once.
+#
 # Left out (named on stderr): the callback-class scenarios, which run in-process only, and the `"image": "clustered"`
 # ones unless CLUSTERED_IMAGE names the clustered target's image.
 #
@@ -87,9 +90,9 @@ bin=$(cargo test --locked --test oracle --no-run --message-format=json | jq -r '
 as_root=""
 if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then as_root="sudo -E"; fi
 
-say "replaying against $image on $urls and $upstream_urls"
+say "replaying against $image on $urls and $upstream_urls (load average $(cut -d' ' -f1-3 /proc/loadavg 2> /dev/null || echo n/a), $(nproc 2> /dev/null || echo '?') CPUs)"
 # shellcheck disable=SC2086 # `sudo -E` or nothing
 MOCK_SERVER_REPLAY_TARGET=$urls MOCK_SERVER_REPLAY_UPSTREAM_TARGET=$upstream_urls MOCK_SERVER_REPLAY_IMAGE=$image MOCK_SERVER_REPLAY_WORKERS=$WORKERS \
 	MOCK_SERVER_ORACLE_NAME=$prefix ${CLUSTERED_IMAGE:+MOCK_SERVER_REPLAY_CLUSTERED_IMAGE=$CLUSTERED_IMAGE} \
 	$as_root "$bin" --nocapture scenarios_match_the_oracle
-say "passed"
+say "passed (load average now $(cut -d' ' -f1-3 /proc/loadavg 2> /dev/null || echo n/a))"

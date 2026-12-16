@@ -3883,12 +3883,27 @@ fn process_wide(scenario: &Value) -> Option<&'static str> {
     if text.contains("\"stallMillis\"") {
         return Some("a write stall moves tens of MB, starving the timed steps of scenarios replayed beside it");
     }
+    timing_tight(scenario)
+}
+
+/// Why a scenario's timing leaves so little margin that it replays alone, on an image as in-process: its steps are
+/// timed against a server-side clock of a second or a few hundred milliseconds, which a runner replaying eight
+/// scenarios at once (each starting containers) delays past the margin. In-process it is one more group of
+/// [`process_wide`]; on an image ([`replay_files_on_image`]) it is the only reason a scenario holds [`PROCESS_WIDE`]
+/// exclusively, queued after every other scenario so the others drain once.
+fn timing_tight(scenario: &Value) -> Option<&'static str> {
     // An idle timeout of 600 ms against chunks 200-400 ms apart leaves the client and the server a margin of 200-400 ms,
     // which a runner replaying eight scenarios at once (and starting a container for each) takes: the server closes the
     // connection before the next chunk is read, or the client writes it late (measured on CI: a request after an
     // abandoned one unanswered, a SOCKS command never answered).
     if scenario.pointer("/properties/inboundConnectionIdleTimeoutMillis").is_some() {
         return Some("an idle timeout of a few hundred milliseconds is timed against its client's chunks, which load beside it delays");
+    }
+    // The failed-attempt throttle blocks an address for a second, then two: the steps inside the block (six, one a
+    // remembered admit) and the next failure, which must answer "retry in 2 seconds", have to fit in it (measured on CI:
+    // the block over before step 26, the sixth failure unblocked, "retry in 1 seconds" where two were expected).
+    if scenario.pointer("/properties/controlPlaneBasicAuthenticationCredentials").is_some() && scenario.to_string().contains("\"sleepMillis\"") {
+        return Some("the basic-authentication throttle's one-second block must still hold at the steps that expect it");
     }
     None
 }
@@ -4286,7 +4301,11 @@ async fn replay_on_image(scenario: &Value, upstream: bool) -> Option<Vec<Value>>
 /// `(index, file, scenario, results)` in no order, and what the files that panicked panicked with (a step's `minMillis` not
 /// met, a sidecar that cannot connect); files left out by [`not_on_image`] are named on stderr.
 async fn replay_files_on_image(files: Vec<PathBuf>, upstream: bool) -> (Vec<(usize, PathBuf, Value, Vec<Value>)>, Vec<String>) {
-    let queue = std::sync::Arc::new(std::sync::Mutex::new(files.into_iter().enumerate().collect::<std::collections::VecDeque<_>>()));
+    // The timing-tight files last (the sort is stable, so each group keeps file order): every other file drains once,
+    // and each of them then replays with nothing else running in this process.
+    let mut files = files.into_iter().enumerate().collect::<Vec<_>>();
+    files.sort_by_key(|(_, file)| timing_tight(&load(file)).is_some());
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(files.into_iter().collect::<std::collections::VecDeque<_>>()));
     let mut workers = Vec::new();
     for _ in 0..replay_workers() {
         let queue = queue.clone();
@@ -4296,6 +4315,9 @@ async fn replay_files_on_image(files: Vec<PathBuf>, upstream: bool) -> (Vec<(usi
                 let Some((index, file)) = queue.lock().unwrap().pop_front() else { break };
                 let scenario = load(&file);
                 let _watched = stall_watch::watch(&stem(&file));
+                let tight = timing_tight(&scenario).is_some();
+                let _exclusive = if tight { Some(PROCESS_WIDE.write().await) } else { None };
+                let _shared = if tight { None } else { Some(PROCESS_WIDE.read().await) };
                 // a panic fails that file, not the replay
                 match AssertUnwindSafe(replay_on_image(&scenario, upstream)).catch_unwind().await {
                     Ok(Some(results)) => done.push((index, file, scenario, results)),
