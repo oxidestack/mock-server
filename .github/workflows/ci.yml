@@ -210,6 +210,8 @@ jobs:
             /usr/local/cargo/registry/cache
             /root/.m2/repository
           key: conformance-${{ hashFiles('Cargo.lock', 'conformance/upstream/pom.xml', 'java-launcher/pom.xml') }}
+          # A changed pom still starts from the last run's repository and fetches only what is new.
+          restore-keys: conformance-
       - run: git submodule update --init --depth 1 upstream/mockserver
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -224,6 +226,18 @@ jobs:
       # site (tools/docs/pages.py; `make tools-test` runs it too, without the site).
       - run: python3 tools/docs/pages.py --strict
       - run: python3 tools/docs/examples.py --bin target/release/mock-server
+      # Maven Central answers 429 to a share of runners' fetches: what the two builds need is resolved first, a
+      # failed resolution tried twice more after a pause, so the test runs below fetch nothing.
+      - run: |
+          resolve() {
+            for attempt in 1 2 3; do
+              "$@" && return 0
+              [ "$attempt" = 3 ] || sleep $((attempt * 30))
+            done
+            return 1
+          }
+          resolve mvn -B -q -f conformance/upstream/pom.xml test-compile -Dtarget=rs-process
+          resolve mvn -B -q -f java-launcher/pom.xml test-compile -DmockServerBin="$GITHUB_WORKSPACE/target/release/mock-server"
       - run: cd conformance/upstream && mvn -B -q test -Dtarget=rs-process
       # The Java launcher (`make java-launcher`): upstream's own tests of ClientAndServer, the JUnit rule and extension,
       # the Spring listener and starter, over the same release binary. `verify`: nothing is installed.
