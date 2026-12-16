@@ -56,7 +56,7 @@ Rows of `docs/divergences.md`'s main table. *To do*: a difference still to remov
 
 | rows | to do | adopted | deliberate | unreproducible |
 |--:|--:|--:|--:|--:|
-| 59 | 15 | 0 | 35 | 9 |
+| 60 | 15 | 0 | 36 | 9 |
 
 ## Known flakiness
 
