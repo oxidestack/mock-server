@@ -1,0 +1,20 @@
+--- a/org/mockserver/netty/integration/Http2TestClient.java
++++ b/org/mockserver/netty/integration/Http2TestClient.java
+@@ -214,9 +214,14 @@
+             .build();
+         SslHandler sslHandler = sslContext.newHandler(channel.alloc(), host, port);
+         Http2TestClient client = new Http2TestClient(channel);
+-        // h2 is the only protocol offered, and the preface waits in the TLS handler until the handshake is done
+-        channel.pipeline().addLast(sslHandler);
+-        client.addHttp2Handlers();
++        // h2 is the only protocol offered, and the preface waits in the TLS handler until the handshake is done.
++        // Both handlers are added in one task on the channel's event loop, so no read runs between them: a server
++        // that sends its SETTINGS as the handshake completes (inside a CONNECT tunnel it does) would otherwise have
++        // them dropped by a pipeline with no codec yet, and the codec would take the SETTINGS ACK as the first frame.
++        channel.eventLoop().submit(() -> {
++            channel.pipeline().addLast(sslHandler);
++            client.addHttp2Handlers();
++        }).sync();
+         sslHandler.handshakeFuture().sync();
+         assertThat(sslHandler.applicationProtocol(), is(ApplicationProtocolNames.HTTP_2));
+         return client;

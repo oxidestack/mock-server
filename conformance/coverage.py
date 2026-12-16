@@ -311,7 +311,8 @@ def render(snapshot, flakiness):
       "`new MockServer(…)`/`ClientAndServer` resolve to process-backed stand-ins. *Skipped in-JVM*: fails on "
       "oracle-process too (`skips/in-jvm/`). *Not applicable*: cannot run unmodified against mock-server; "
       "skipped on rs-process only and checked by the Rust port its `skips/not-applicable/` entry names (`tests/upstream/`). *Skipped rs*: a to-do entry giving the reason (`skips/rs/`). "
-      "*Upstream @Ignore*: ignored in upstream's own sources.")
+      "*Upstream @Ignore*: ignored in upstream's own sources. The test code is compiled as upstream has it but for "
+      "the patches in `conformance/upstream/patches/` (see Known flakiness), the only deviations.")
     w("")
     w("| Tranche | classes | executions | oracle-process passing | rs-process run | rs-process passing | rs failing | skipped in-JVM | not applicable (Rust port) | skipped rs | upstream @Ignore | not yet wired |")
     w("|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|")

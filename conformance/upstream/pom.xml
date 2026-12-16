@@ -18,6 +18,7 @@
         <target>oracle-process</target>
         <mockServerBin>${project.basedir}/../../target/release/mock-server</mockServerBin>
         <upstreamNetty>${project.basedir}/../../upstream/mockserver/mockserver/mockserver-netty</upstreamNetty>
+        <upstreamNettyTestJava>${project.build.directory}/upstream-netty-test-java</upstreamNettyTestJava>
         <classes></classes>
         <!-- -partial for runs narrowed with -Dclasses, so they never overwrite a full tranche report -->
         <reportSuffix></reportSuffix>
@@ -243,12 +244,13 @@
                 <version>3.6.0</version>
                 <executions>
                     <execution>
-                        <!-- mockserver-netty's own test tree, unmodified: the category-A classes of tranches T2-T5. -->
+                        <!-- mockserver-netty's own test tree: the category-A classes of tranches T2-T5. Unmodified but for
+                             patches/*.patch, applied to the copy the antrun execution `patch-upstream-tests` makes. -->
                         <id>upstream-netty-tests</id>
                         <phase>generate-test-sources</phase>
                         <goals><goal>add-test-source</goal><goal>add-test-resource</goal></goals>
                         <configuration>
-                            <sources><source>${upstreamNetty}/src/test/java</source></sources>
+                            <sources><source>${upstreamNettyTestJava}</source></sources>
                             <resources><resource><directory>${upstreamNetty}/src/test/resources</directory></resource></resources>
                         </configuration>
                     </execution>
@@ -364,6 +366,28 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.1.0</version>
                 <executions>
+                    <execution>
+                        <!-- The deviations from upstream's test code (conformance/upstream/patches/, listed in
+                             docs/coverage.md): a fresh copy of the test tree with each patch applied, which the
+                             upstream-netty-tests execution above compiles in place of the submodule's own. -->
+                        <id>patch-upstream-tests</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <delete dir="${upstreamNettyTestJava}"/>
+                                <copy todir="${upstreamNettyTestJava}">
+                                    <fileset dir="${upstreamNetty}/src/test/java"/>
+                                </copy>
+                                <apply executable="patch" dir="${upstreamNettyTestJava}" failonerror="true" parallel="false" skipemptyfilesets="true">
+                                    <arg value="-p1"/>
+                                    <arg value="--no-backup-if-mismatch"/>
+                                    <arg value="-i"/>
+                                    <fileset dir="${project.basedir}/patches" includes="*.patch"/>
+                                </apply>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <!-- The test JVM's working directory looks like upstream's module directory, so tests that read
                              src/test/resources/... or ../mockserver-core/... relative to it find the files. -->
