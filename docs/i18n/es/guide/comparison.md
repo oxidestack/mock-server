@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · [中文](../../zh/guide/comparison.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 55b392154523 -->
+<!-- translation of docs/guide/comparison.md: 03808b49a307 -->
 
 mock-server es una reimplementación de MockServer 9.2.0 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
 línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.2.0 de MockServer. Esta
@@ -60,7 +60,7 @@ mock-server frente a la imagen de MockServer:
 | --- | --- |
 | Peticiones por segundo | más en todos los casos: de [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) a [33×](https://oxidestack.github.io/mock-server/benchmarks/) |
 | Tiempo de CPU por petición | menos en todos los casos: de [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) a [34×](https://oxidestack.github.io/mock-server/benchmarks/) menos |
-| Memoria máxima del contenedor | como mucho [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) en cualquier caso; la imagen de MockServer llega a entre [487 MiB](https://oxidestack.github.io/mock-server/benchmarks/) y [619 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Memoria máxima del contenedor | como mucho [151 MiB](https://oxidestack.github.io/mock-server/benchmarks/) en cualquier caso; la imagen de MockServer llega a entre [484 MiB](https://oxidestack.github.io/mock-server/benchmarks/) y [621 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
 | Latencia p99 | menor en todos los casos ([la tabla](https://oxidestack.github.io/mock-server/benchmarks/)) |
 
 La diferencia es menor en la petición más simple, un `GET` vacío, con o sin coincidencia, y mayor donde la coincidencia y

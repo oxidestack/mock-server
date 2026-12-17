@@ -55,7 +55,7 @@ each, over every case of the run (matched and unmatched requests, JSON bodies, h
 | --- | --- |
 | Requests a second | more in every case: from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [33×](https://oxidestack.github.io/mock-server/benchmarks/) as many |
 | CPU time a request | less in every case: from [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) to [34×](https://oxidestack.github.io/mock-server/benchmarks/) less |
-| Peak memory of the container | at most [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) in any case; MockServer's image peaks between [487 MiB](https://oxidestack.github.io/mock-server/benchmarks/) and [619 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Peak memory of the container | at most [151 MiB](https://oxidestack.github.io/mock-server/benchmarks/) in any case; MockServer's image peaks between [484 MiB](https://oxidestack.github.io/mock-server/benchmarks/) and [621 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
 | p99 latency | lower in every case ([the table](https://oxidestack.github.io/mock-server/benchmarks/)) |
 
 The gap is narrowest on the simplest request, an empty `GET`, matched or not, and widest where matching and the
