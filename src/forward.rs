@@ -927,6 +927,8 @@ pub fn should_fallback(status: Option<u32>, status_codes: &[i64]) -> bool {
 
 /// What [`send_to`] made of a forward: blocked by the SSRF policy, not sendable (`handleAnyException`'s 404 with
 /// the exception's message), or sent; with the request as sent (its JSON and curl command) when it got that far.
+// Boxing the sent variant would allocate once per forward, which the perf gate counts.
+#[allow(clippy::large_enum_variant)]
 enum Sent {
     Blocked((Value, String)),
     Threw(String),
@@ -1932,6 +1934,10 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
     let filtered: MultiMap = all.iter().filter(|(k, _)| !HOP_BY_HOP.iter().any(|h| k.eq_ignore_ascii_case(h))).cloned().collect();
     let kept_all = filtered.is_empty();
     let mut headers = if kept_all { all } else { filtered };
+    let mut trailers: MultiMap = MultiMap::new();
+    for (k, v) in &upstream.trailers {
+        request::push(&mut trailers, k, v.clone());
+    }
     let mut status = upstream.status;
     let mut reason = upstream.reason.clone();
     let mut body = upstream.body.clone();
@@ -2083,6 +2089,11 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
             reply.headers.push((k.clone(), v.clone()));
         }
     }
+    for (k, vs) in &trailers {
+        for v in vs {
+            reply.trailers.push((k.clone(), v.clone()));
+        }
+    }
     reply.body = body.clone();
     reply.default_content_type = body_content_type;
 
@@ -2165,6 +2176,9 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
         o.insert("statusCode".into(), status.into());
         o.insert("reasonPhrase".into(), reason.clone().into());
         o.insert("headers".into(), recorded::literal_map_value(&logged_headers));
+        if !trailers.is_empty() {
+            o.insert("trailers".into(), recorded::literal_map_value(&trailers));
+        }
         if let Some(c) = cookies_json(false) {
             o.insert("cookies".into(), c);
         }
@@ -2188,6 +2202,9 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
     input_response.insert("statusCode".into(), status.into());
     input_response.insert("reasonPhrase".into(), reason.clone().into());
     input_response.insert("headers".into(), recorded::literal_list_form(&input_headers));
+    if !trailers.is_empty() {
+        input_response.insert("trailers".into(), recorded::literal_list_form(&trailers));
+    }
     if let Some(c) = cookies_json(true) {
         input_response.insert("cookies".into(), c);
     }

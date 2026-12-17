@@ -333,8 +333,9 @@ fn log_query(name: &str) -> bool {
 }
 
 fn header_values(message: &Value, sensitive: &dyn Fn(&str) -> bool, values: &mut Vec<String>, cookie_values: &mut Vec<String>) {
-    let Some(headers) = message.get("headers") else { return };
-    for (name, list) in entries(headers) {
+    // a response's trailers (gRPC trailing metadata) carry credentials like its headers
+    let fields = ["headers", "trailers"].into_iter().filter_map(|key| message.get(key)).flat_map(entries);
+    for (name, list) in fields {
         if !sensitive(&name) {
             continue;
         }

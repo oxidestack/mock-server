@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · **中文** · [Español](../../es/guide/grpc.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: a0bee03d2b67 -->
+<!-- translation of docs/guide/grpc.md: aa4182520dcf -->
 
 mock-server 在它通常的端口上响应 gRPC 调用，依据用 JSON 编写的期望（expectation）。把你的服务的 proto 描述符交给它，它就会把每次调用的
 protobuf 消息转换成 JSON，像匹配任何 HTTP 请求一样匹配它，并把你作为响应给出的 JSON 重新编码为 protobuf。一元调用、服务端流、客户端流和双向流都能工作，
@@ -238,6 +238,8 @@ grpcurl -plaintext -d '{"sku": "42"}' localhost:1080 inventory.v1.InventoryServi
 
 一个匹配到的、以 `OK` 作答但没有请求体的期望，会得到按描述符中响应类型构造的消息：字符串是 `"string"`，数字是 `0`，布尔值是 `true`，枚举取其第一个值，重复字段有一个元素，嵌套消息以同样方式构造，
 `google.protobuf.Timestamp` 这类已知类型会得到有效的值。当测试需要一个格式正确的响应而不关心内容时使用它；你给出的请求体总是原样发送。
+
+响应体为 JSON 数组时，每个元素作为一条消息发送，`[]` 表示完全没有消息：调用以其状态和空响应体结束。一元方法同样如此，因此模拟可以用零条、一条或多条消息来应答服务端流调用。响应类型为 `google.protobuf.Value` 或 `google.protobuf.ListValue` 时，它本身就被写成 JSON 数组，因此其响应体始终是一条消息。
 
 ## 返回错误
 
@@ -721,6 +723,9 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d @recorded.json
 - 一元请求和客户端流请求，一元响应和服务端流响应；双向流不会被转发；
 - 没有描述符时，调用仍会被转发，但按二进制记录；
 - 通过 TLS 访问的真实服务器经 ALPN 获得 HTTP/2；明文的上游可能收到通过 HTTP/1.1 发送的调用，而大多数 gRPC 服务器会拒绝它。
+- 没有消息的 `OK` 应答以请求体 `[]` 记录，并作为没有消息、带真实 `grpc-status` 的流转发和回放；没有消息的失败状态则记录为没有请求体。真实服务器为类型是 `google.protobuf.Value` 或 `google.protobuf.ListValue` 的方法发送多条消息时，JSON 数组无法保留消息数量，因此该调用被记录为一条消息，服务器会记录一条警告；
+- 真实服务器的尾部元数据（`x-cost`、`-bin` 键）以 trailer 的形式到达客户端，并记录在响应的 `trailers` 下并以 trailer 回放，而不是作为响应头；`grpc-status` 和 `grpc-message` 仍留在记录的响应头中。`redactSecretsInLog` 和 `redactSecretsInRecordedExpectations` 会像遮蔽请求头一样遮蔽敏感的 trailer，例如 `x-api-key`；
+- 请求头 `grpc-timeout` 和 `grpc-previous-rpc-attempts` 不会被记录，因此使用不同截止时间或重试次数回放的调用仍能匹配。
 
 ## 健康检查
 

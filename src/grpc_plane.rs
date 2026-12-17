@@ -787,17 +787,34 @@ fn convert_response(state: &State, request: &HttpRequest, reply: Reply, pool: &c
         set_status_trailers(&mut converted, status, message.as_deref());
         return trailers_only(converted, request.protocol).finalize(request, &state.config);
     }
-    match pool.from_json(output_type, &body) {
-        Ok(bytes) => {
-            converted.body = Bytes::from(encode_frame(&bytes));
+    // `GrpcResponseBody.toFrames`: a JSON array is one frame per element (none for `[]`), except for the types that are
+    // written as an array themselves.
+    let framed = if preserves_message_count(output_type) && body.trim_start().starts_with('[') {
+        serde_json::from_str::<Vec<serde_json::Value>>(&body).map_err(|_| "Failed to convert JSON array to gRPC messages").and_then(|items| {
+            let mut frames = Vec::new();
+            for item in items {
+                frames.extend(encode_frame(&pool.from_json(output_type, &item.to_string()).map_err(|_| "Failed to convert JSON to protobuf")?));
+            }
+            Ok(frames)
+        })
+    } else {
+        pool.from_json(output_type, &body).map(|bytes| encode_frame(&bytes)).map_err(|_| "Failed to convert JSON to protobuf")
+    };
+    match framed {
+        Ok(frames) if frames.is_empty() => {
+            converted.body = Bytes::new();
+            set_status_trailers(&mut converted, status, message.as_deref());
+            trailers_only(converted, request.protocol).finalize(request, &state.config)
+        }
+        Ok(frames) => {
+            converted.body = Bytes::from(frames);
             set_status_trailers(&mut converted, status, message.as_deref());
             converted.finalize(request, &state.config)
         }
         Err(e) => {
-            // `GrpcJsonMessageConverter.toProtobuf`'s `GrpcException` message (the parser's error is its cause).
-            let _ = e;
+            // The `GrpcException`'s message (the parser's error is its cause).
             let (service, method) = parse_path(&request.path);
-            let entry = LogEntry::at(Level::Warn, "failed to convert response to gRPC for {}/{}:{}").args([service, method, "Failed to convert JSON to protobuf".into()]);
+            let entry = LogEntry::at(Level::Warn, "failed to convert response to gRPC for {}/{}:{}").args([service, method, e.into()]);
             crate::log::warn_event(state, entry);
             // The error response is the original one with its content type replaced and the status headers
             // removed: no `grpc-accept-encoding` is added.
@@ -1288,39 +1305,81 @@ pub fn forward_request(state: &State, out: &crate::client::Outbound, secure: boo
     Some((encoded, service, method))
 }
 
-/// `decodeResponseFromUpstream`: the upstream's framed protobuf response as JSON, with the method in the derived
-/// headers and `grpc-message` percent-decoded.
+/// `GrpcResponseBody.preservesMessageCount`: a `Value` or `ListValue` response is itself written as a JSON array, so a
+/// JSON array cannot stand for several messages of that type.
+pub fn preserves_message_count(type_name: &str) -> bool {
+    !matches!(type_name.trim_start_matches('.'), "google.protobuf.Value" | "google.protobuf.ListValue")
+}
+
+/// `GrpcResponseStatusResolver.resolve(..).isOk()` for an upstream response (its trailers are merged into `headers`).
+fn upstream_status_ok(upstream: &crate::client::Upstream) -> bool {
+    let header = |name: &str| upstream.headers.iter().find(|(k, v)| k.eq_ignore_ascii_case(name) && !v.is_empty()).map(|(_, v)| v.as_str());
+    if let Some(name) = header("grpc-status-name") {
+        return code_from_name(name) == Code::Ok;
+    }
+    if let Some(value) = header("grpc-status").and_then(|v| v.trim().parse::<i64>().ok()) {
+        return value == 0;
+    }
+    (200..=299).contains(&upstream.status)
+}
+
+/// `decodeResponseFromUpstream`: the upstream's framed protobuf response as JSON (`[]` for no message, a JSON array for
+/// several), with the method in the derived headers, the status and its message in the headers (taken off the trailers)
+/// and `grpc-message` percent-decoded. The other trailers stay trailers.
 pub fn forward_response(state: &State, mut upstream: crate::client::Upstream, service: &str, method: &str) -> crate::client::Upstream {
     let Some(descriptor) = state.grpc.method(service, method) else { return upstream };
     let pool = state.grpc.pool();
-    let json = if upstream.body.is_empty() {
-        Some(String::new())
-    } else {
-        decode_frames(state, &upstream.body, None).ok().and_then(|messages| {
-            let json: Result<Vec<String>, String> = messages.iter().map(|m| pool.to_json(&descriptor.output_type, m)).collect();
-            json.ok().map(|j| match j.len() {
-                0 => String::new(),
-                1 => j[0].clone(),
-                _ => format!("[{}]", j.join(",")),
-            })
+    let messages = if upstream.body.is_empty() { Ok(Vec::new()) } else { decode_frames(state, &upstream.body, None) };
+    let json = messages.ok().and_then(|messages| {
+        // An empty body with a failing status is a Trailers-Only answer: no body to print.
+        if messages.is_empty() && !upstream_status_ok(&upstream) {
+            return Some(String::new());
+        }
+        let json: Result<Vec<String>, String> = messages.iter().map(|m| pool.to_json(&descriptor.output_type, m)).collect();
+        let json = json.ok()?;
+        if json.len() != 1 && !preserves_message_count(&descriptor.output_type) {
+            let entry = LogEntry::at(Level::Warn, "upstream gRPC response for {}/{} had {} messages, but a response of type {} is written as a JSON array itself, so it is relayed and recorded as one message").args([
+                crate::recorded::Arg::from(service.to_string()),
+                crate::recorded::Arg::from(method.to_string()),
+                crate::recorded::Arg::from(serde_json::json!(json.len())),
+                crate::recorded::Arg::from(descriptor.output_type.trim_start_matches('.').to_string()),
+            ]);
+            crate::log::warn_event(state, entry);
+        }
+        Some(match json.len() {
+            1 => json.into_iter().next().unwrap_or_default(),
+            _ => format!("[{}]", json.join(",")),
         })
-    };
+    });
     let Some(json) = json else {
         crate::log::warn(state, &format!("failed to decode upstream gRPC response for {service}/{method}, forwarding it unchanged:"));
         return upstream;
     };
     upstream.body = Bytes::from(json.into_bytes());
     upstream.text_body = true;
+    // The trailers come off the headers they were merged into; the status and its message move to the headers (the
+    // trailer first, else a header of that name), the rest are relayed and recorded as trailers.
+    let mut trailers = std::mem::take(&mut upstream.merged_trailers);
+    upstream.headers.truncate(upstream.headers.len().saturating_sub(trailers.len()));
     upstream.headers.push((SERVICE.into(), service.to_string()));
     upstream.headers.push((METHOD.into(), method.to_string()));
-    // `withHeader(GRPC_STATUS_HEADER, String.valueOf(Integer.parseInt(...)))` adds a value to the upstream's own.
-    let status = upstream.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("grpc-status")).and_then(|(k, v)| Some((k.clone(), v.trim().parse::<i32>().ok()?)));
-    if let Some((name, n)) = status {
-        upstream.headers.push((name, n.to_string()));
+    let mut field = |headers: &[(String, String)], name: &str| -> Option<String> {
+        match trailers.iter().position(|(k, v)| k.eq_ignore_ascii_case(name) && !v.is_empty()) {
+            Some(i) => Some(trailers.remove(i).1),
+            None => headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()),
+        }
+    };
+    // `replaceHeader(GRPC_STATUS_HEADER, String.valueOf(Integer.parseInt(...)))`
+    if let Some(status) = field(&upstream.headers, "grpc-status").filter(|v| !v.is_empty()) {
+        upstream.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("grpc-status"));
+        let status = status.trim().parse::<i32>().map(|n| n.to_string()).unwrap_or(status);
+        upstream.headers.push(("grpc-status".into(), status));
     }
-    if let Some((_, v)) = upstream.headers.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("grpc-message")) {
-        *v = percent_decode(v).chars().filter(|c| !c.is_control()).collect();
+    if let Some(message) = field(&upstream.headers, "grpc-message").filter(|v| !v.is_empty()) {
+        upstream.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("grpc-message"));
+        upstream.headers.push(("grpc-message".into(), percent_decode(&message).chars().filter(|c| !c.is_control()).collect()));
     }
+    upstream.trailers = trailers;
     upstream
 }
 

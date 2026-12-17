@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · [中文](../../zh/guide/grpc.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: a0bee03d2b67 -->
+<!-- translation of docs/guide/grpc.md: aa4182520dcf -->
 
 mock-server responde a llamadas gRPC en su puerto habitual, a partir de expectativas (expectations) escritas en JSON. Dale los descriptores proto de tu
 servicio y convertirá el mensaje protobuf de cada llamada en JSON, lo comparará como cualquier petición HTTP y volverá a codificar en protobuf el JSON con el
@@ -236,6 +236,8 @@ Los metadatos que envía el cliente, como `x-tenant-id`, son una cabecera de pet
 ### Dejar que el servidor invente el mensaje
 
 Una expectativa coincidente que responde `OK` sin cuerpo recibe un mensaje construido a partir del tipo de respuesta del descriptor: las cadenas son `"string"`, los números `0`, los booleanos `true`, un enum su primer valor, un campo repetido un elemento, un mensaje anidado se construye igual, y los tipos conocidos como `google.protobuf.Timestamp` reciben un valor válido. Úsalo cuando la prueba necesite una respuesta bien formada y no le importe su contenido; un cuerpo que des tú siempre se envía tal cual.
+
+Un cuerpo de respuesta que es un arreglo JSON se envía como un mensaje por elemento, y `[]` como ningún mensaje: la llamada termina con su estado y un cuerpo vacío. Vale también para un método unario, de modo que un mock puede responder a una llamada de streaming de servidor con cero, uno o muchos mensajes. Una respuesta cuyo tipo es `google.protobuf.Value` o `google.protobuf.ListValue` se escribe ella misma como un arreglo JSON, así que su cuerpo es siempre un solo mensaje.
 
 ## Devolver un error
 
@@ -707,6 +709,9 @@ Qué cubre el reenvío:
 - peticiones unarias y con streaming del cliente, respuestas unarias y con streaming del servidor; los streams bidireccionales no se reenvían;
 - sin un descriptor, la llamada se reenvía igualmente, pero se registra como binaria;
 - un servidor real al que se llega por TLS obtiene HTTP/2 mediante ALPN; un upstream en texto plano puede recibir la llamada por HTTP/1.1, que la mayoría de los servidores gRPC rechazan.
+- una respuesta `OK` sin mensajes se registra con el cuerpo `[]`, y se retransmite y se reproduce como un flujo sin mensajes y con el `grpc-status` real; un estado de error sin mensajes se registra sin cuerpo. Si un servidor real envía varios mensajes para un método cuyo tipo es `google.protobuf.Value` o `google.protobuf.ListValue`, un arreglo JSON no puede conservar la cuenta: la llamada se registra como un solo mensaje y el servidor registra una advertencia;
+- los metadatos finales del servidor real (`x-cost`, una clave `-bin`) llegan al cliente como trailers, y se registran y reproducen bajo `trailers` de la respuesta, no como cabeceras de la respuesta; `grpc-status` y `grpc-message` se quedan con las cabeceras de la respuesta de una grabación. `redactSecretsInLog` y `redactSecretsInRecordedExpectations` enmascaran un trailer sensible como `x-api-key` igual que una cabecera;
+- las cabeceras de petición `grpc-timeout` y `grpc-previous-rpc-attempts` no se registran, así que una llamada reproducida con otro plazo u otro número de reintentos sigue coincidiendo.
 
 ## Comprobaciones de estado
 

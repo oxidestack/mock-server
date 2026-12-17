@@ -3523,6 +3523,9 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
             // `postProcessRecordedExpectations`'s `redactSecretsInRecordedExpectations` step — every
             // format below but `LOG_ENTRIES`/`CURL` shares this redacted view.
             let recorded = crate::recorded::redact_recorded_expectations(recorded, &state.config);
+            if post_processed && state.config.redact_secrets_in_recorded_expectations() && !recorded.is_empty() {
+                crate::log::info_event(state, crate::recorded::LogEntry::new(crate::recorded::Kind::Info, format!("redacted secrets in {} recorded expectations", recorded.len())));
+            }
             // Paged after post-processing and redaction, before the body files are extracted (`postProcessRecordedExpectations`).
             let recorded = expectation_filter.page(recorded);
             // Its last step, `?extractBodiesLargerThan`.

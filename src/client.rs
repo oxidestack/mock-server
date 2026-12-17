@@ -62,6 +62,11 @@ pub struct Upstream {
     pub status: u32,
     pub reason: String,
     pub headers: Vec<(String, String)>,
+    /// The trailers an aggregated response carried, which `headers` also ends with (they are merged into the model's
+    /// headers); a gRPC forward takes them off again ([`Upstream::trailers`]).
+    pub merged_trailers: Vec<(String, String)>,
+    /// The trailers the response model carries as trailers, relayed and recorded as such: a gRPC forward's.
+    pub trailers: Vec<(String, String)>,
     pub body: Bytes,
     /// A streamed body (`StreamingAwareHttpObjectAggregator` switched to relaying): `body` is empty and the chunks
     /// arrive here as the upstream sends them.
@@ -1175,7 +1180,8 @@ async fn receive_h2(config: &Config, connection: &crate::h2::ClientConnection, r
     if let Ok(Ok((trailers, block_len))) = tokio::time::timeout(Duration::from_millis(100), trailers).await {
         // A trailer block is measured on its own, as a header block of the stream (`ForwardHeaderLimit.Http2Stream`).
         refuse_h2(connection, h2_header_limit(block_len, list_size(&trailers), TRAILERS, max_header(config)), max_header(config))?;
-        headers.extend(trailers);
+        headers.extend(trailers.iter().cloned());
+        return Ok(Upstream { status, reason: String::new(), headers, merged_trailers: trailers, body, stream: None, ..Default::default() });
     }
     Ok(Upstream { status, reason: String::new(), headers, body, stream: None, ..Default::default() })
 }
@@ -3043,8 +3049,8 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, mut buf: BytesMut, head
                 Bytes::from(body)
             }
         };
-        headers.extend(chunked_trailers);
-        Ok((Upstream { status, reason, headers, body, stream: None, ..Default::default() }, reusable))
+        headers.extend(chunked_trailers.iter().cloned());
+        Ok((Upstream { status, reason, headers, merged_trailers: chunked_trailers, body, stream: None, ..Default::default() }, reusable))
     }
 }
 

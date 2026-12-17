@@ -10,9 +10,22 @@ use serde_json::Value;
 
 use crate::recorded::Exchange;
 
-/// The hop-by-hop headers of RFC 9110 section 7.6.1, `content-length` and the forward loop guard's
-/// `x-mockserver-forwarded-by` (whose values identify one run of a server), besides every `proxy-*` header.
-const TRANSPORT_HEADERS: &[&str] = &["connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "content-length", crate::forward_loop::HEADER];
+/// The hop-by-hop headers of RFC 9110 section 7.6.1, `content-length`, the forward loop guard's
+/// `x-mockserver-forwarded-by` (whose values identify one run of a server) and gRPC's per-call `grpc-timeout` and
+/// `grpc-previous-rpc-attempts` (a deadline and a retry count, never part of what a call is), besides every
+/// `proxy-*` header.
+const TRANSPORT_HEADERS: &[&str] = &[
+    "connection",
+    "keep-alive",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+    "content-length",
+    "grpc-timeout",
+    "grpc-previous-rpc-attempts",
+    crate::forward_loop::HEADER,
+];
 
 /// `isTransportHeader`: judged by the name alone, in any case.
 pub fn is_transport_header(name: &str) -> bool {
@@ -94,4 +107,19 @@ pub fn recorded_view(exchange: Arc<Exchange>, strip_host: bool) -> Arc<Exchange>
     copy.recorded = recorded;
     copy.recorded_input = input;
     Arc::new(copy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grpc_deadline_and_retry_headers_are_transport_headers() {
+        assert!(is_transport_header("grpc-timeout"));
+        assert!(is_transport_header("Grpc-Previous-Rpc-Attempts"));
+        assert!(!is_transport_header("grpc-encoding"));
+        let mut request = serde_json::json!({"path": "/p", "headers": {"grpc-timeout": ["5S"], "grpc-previous-rpc-attempts": ["1"], "x-keep": ["a"]}});
+        assert!(strip_request(&mut request, false));
+        assert_eq!(request["headers"], serde_json::json!({"x-keep": ["a"]}));
+    }
 }

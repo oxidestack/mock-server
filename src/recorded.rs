@@ -2349,8 +2349,11 @@ pub(crate) fn response_body_text(body: &Value) -> Option<String> {
 pub(crate) fn redact_value(v: &Value, fields: &[String], has_query: bool) -> Value {
     let Some(obj) = v.as_object() else { return v.clone() };
     let mut o = obj.clone();
-    if let Some(h) = o.get_mut("headers") {
-        redact_headers_json(h);
+    // a response's trailers carry credentials like its headers (gRPC trailing metadata)
+    for name in ["headers", "trailers"] {
+        if let Some(h) = o.get_mut(name) {
+            redact_headers_json(h);
+        }
     }
     if has_query && let Some(q) = o.get_mut("queryStringParameters") {
         redact_query_json(q);
@@ -2453,8 +2456,10 @@ fn redact_list_form_json(v: &mut Value, names: &[&str]) {
 /// A canonical (map-form headers/query) `httpRequest`/`httpResponse` object from `recorded`, redacted in place.
 fn redact_recorded_map(v: &mut Value, is_request: bool) {
     let Some(o) = v.as_object_mut() else { return };
-    if let Some(h) = o.get_mut("headers") {
-        redact_headers_json(h);
+    for name in ["headers", "trailers"] {
+        if let Some(h) = o.get_mut(name) {
+            redact_headers_json(h);
+        }
     }
     if let Some(c) = o.get_mut("cookies") {
         redact_cookies_json(c);
@@ -2467,8 +2472,10 @@ fn redact_recorded_map(v: &mut Value, is_request: bool) {
 /// As [`redact_recorded_map`], for the list form `recorded_input` carries its `httpRequest`/`httpResponse` in.
 fn redact_recorded_list(v: &mut Value, is_request: bool) {
     let Some(o) = v.as_object_mut() else { return };
-    if let Some(h) = o.get_mut("headers") {
-        redact_list_form_json(h, LOG_REDACT_HEADERS);
+    for name in ["headers", "trailers"] {
+        if let Some(h) = o.get_mut(name) {
+            redact_list_form_json(h, LOG_REDACT_HEADERS);
+        }
     }
     if let Some(c) = o.get_mut("cookies") {
         redact_cookies_json(c);

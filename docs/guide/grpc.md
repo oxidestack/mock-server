@@ -252,6 +252,11 @@ strings are `"string"`, numbers `0`, booleans `true`, an enum its first value, a
 message is built the same way, and well-known types such as `google.protobuf.Timestamp` get a valid value. Use it when
 the test needs a well-formed answer and does not care what is in it; a body you give is always sent as it is.
 
+A response body that is a JSON array is sent as one message per element, and `[]` as no message at all: the call ends
+with its status and an empty body. That holds for a unary method too, so a mock can answer a server-streaming call with
+zero, one or many messages. A response whose type is `google.protobuf.Value` or `google.protobuf.ListValue` is itself
+written as a JSON array, so its body is always one message.
+
 ## Return an error
 
 Set the gRPC status as a response header: `grpc-status` with the number, or `grpc-status-name` with the name, and
@@ -769,6 +774,16 @@ What forwarding covers:
 - without a descriptor, the call is still forwarded, but recorded as binary;
 - a real server reached over TLS gets HTTP/2 through ALPN; a plaintext upstream may get the call over HTTP/1.1, which
   most gRPC servers refuse.
+- an `OK` answer with no message is recorded with the body `[]`, and relayed and replayed as a stream with no message
+  and the real `grpc-status`; a failing status with no message is recorded without a body. A real server that sends
+  several messages for a method whose type is `google.protobuf.Value` or `google.protobuf.ListValue` cannot keep the
+  count in a JSON array, so the call is recorded as one message and the server logs a warning;
+- the real server's trailing metadata (`x-cost`, a `-bin` key) reaches the client as trailers, and is recorded and
+  replayed under `trailers` of the response, not as response headers; `grpc-status` and `grpc-message` stay with the
+  response headers of a recording. `redactSecretsInLog` and `redactSecretsInRecordedExpectations` mask a sensitive
+  trailer such as `x-api-key` as they mask a header;
+- the `grpc-timeout` and `grpc-previous-rpc-attempts` request headers are not recorded, so a replayed call with another
+  deadline or retry count still matches.
 
 ## Health checks
 
