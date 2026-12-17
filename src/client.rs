@@ -1360,15 +1360,10 @@ struct IdleH2 {
 }
 
 impl ForwardConnections {
-    /// The connections of a server started with `config`. As `ProxyConfiguration.proxyConfiguration` builds each
-    /// configured upstream proxy's `new InetSocketAddress(host, port)` when the server starts, its name is looked up
-    /// then: one that does not resolve is in the JDK's negative cache, so a forward through it soon after fails with
-    /// `UnknownHostException(host)` alone, without the resolver's reason.
-    pub fn for_config(config: &Config) -> ForwardConnections {
-        let proxies = UpstreamProxies::from(config);
-        for proxy in [&proxies.http, &proxies.https, &proxies.socks].into_iter().flatten() {
-            let _ = crate::inet_address::lookup_blocking(&proxy.host, proxy.port);
-        }
+    /// The connections of a server started with `config`. An upstream proxy set by host name is looked up for each
+    /// connection, not once at startup (upstream 08554a772, 9.3.0): a name that does not resolve is not in the JDK's
+    /// negative cache, so a forward through it fails with `UnknownHostException: host: reason`.
+    pub fn for_config(_config: &Config) -> ForwardConnections {
         ForwardConnections::default()
     }
 
@@ -1850,7 +1845,10 @@ async fn resolve(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, Err
         Err(e) => {
             // The resolver's reason (`gai_strerror`), as `UnknownHostException` carries it after the host.
             let reason = e.to_string();
-            let reason = reason.strip_prefix("failed to lookup address information: ").unwrap_or(&reason).to_string();
+            let reason = reason.strip_prefix("failed to lookup address information: ").unwrap_or(&reason);
+            // the JDK's `UnknownHostException` carries glibc's `gai_strerror(EAI_NONAME)`, which is what the oracle's
+            // image prints; musl and macOS word the same failure differently
+            let reason = if reason.contains("nodename nor servname") || reason.contains("Name does not resolve") { "Name or service not known" } else { reason }.to_string();
             return Err(Error::Resolve { host: host.to_string(), port, reason });
         }
     };
