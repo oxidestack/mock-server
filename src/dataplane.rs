@@ -3484,9 +3484,17 @@ async fn sse_stream(state: &Arc<State>, sse: &action::Sse, request: &HttpRequest
             if tx.is_closed() {
                 return;
             }
+            // Only SSE has comments: elsewhere a comment-only event keeps its delay and writes nothing.
+            if format != crate::llm::codec::Format::Sse && event.comment_only() {
+                continue;
+            }
             let mut event = event;
-            if let (Some(engine), Some(data)) = (template, event.data.as_ref()) && let Ok(rendered) = crate::templates::render_text(&state, &state.velocity_engines.sse, engine, data, &request) {
-                event.data = Some(rendered);
+            if let Some(engine) = template {
+                for field in [&mut event.data, &mut event.comment] {
+                    if let Some(text) = field.as_ref() && let Ok(rendered) = crate::templates::render_text(&state, &state.velocity_engines.sse, engine, text, &request) {
+                        *field = Some(rendered);
+                    }
+                }
             }
             // CLOSE ends the stream there, without a JSON array's closing bracket (`finishStream`).
             let Some(frames) = crate::breakpoint::pass(held.as_ref(), event.framed(format), Vec::clone, |_, bytes| bytes).await else { return };

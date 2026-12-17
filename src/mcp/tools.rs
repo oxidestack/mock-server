@@ -1267,6 +1267,13 @@ impl Redactor {
                         crate::recorded::redact_cookies_json(c);
                     }
                     self.body(&mut resp);
+                } else if let Some(Value::Array(events)) = resp.get_mut("events") {
+                    // a comment is free text, so one that names a sensitive field is replaced whole
+                    for event in events.iter_mut().filter_map(Value::as_object_mut) {
+                        if event.get("comment").and_then(Value::as_str).is_some_and(|c| self.mentions(c)) {
+                            event.insert("comment".into(), json!(UNPARSEABLE_BODY));
+                        }
+                    }
                 }
                 out.insert(key.into(), Value::Object(resp));
             }
@@ -1576,5 +1583,13 @@ mod tests {
     fn sse_blocks_become_events() {
         let events = parse_sse("event: a\ndata: {\"x\":1}\n\ndata: two\n\n", None);
         assert_eq!(events, vec![json!({"data": "{\"x\":1}", "event": "a"}), json!({"data": "two", "delay": {"timeUnit": "MILLISECONDS", "value": 50}})]);
+    }
+
+    #[test]
+    fn sse_comment_naming_a_sensitive_field_is_replaced_whole() {
+        let redactor = Redactor { body_fields: vec!["password".into()] };
+        let e = json!({"httpSseResponse": {"events": [{"comment": "the Password is x"}, {"comment": "hb", "data": "d"}]}});
+        let out = redactor.expectation(&e);
+        assert_eq!(out["httpSseResponse"]["events"], json!([{"comment": UNPARSEABLE_BODY}, {"comment": "hb", "data": "d"}]));
     }
 }

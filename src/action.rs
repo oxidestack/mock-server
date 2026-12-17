@@ -600,6 +600,8 @@ pub struct SseEvent {
     pub data: Option<String>,
     pub id: Option<String>,
     pub retry: Option<i64>,
+    /// Written before the other fields, as `:` plus each line of the comment as written.
+    pub comment: Option<String>,
     pub delay: Option<Box<Delay>>,
 }
 
@@ -620,7 +622,7 @@ impl Sse {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .map(|e| SseEvent { event: text(e, "event"), data: text(e, "data"), id: text(e, "id"), retry: e.get("retry").and_then(Value::as_i64), delay: e.get("delay").and_then(delay) })
+                .map(|e| SseEvent { event: text(e, "event"), data: text(e, "data"), id: text(e, "id"), retry: e.get("retry").and_then(Value::as_i64), comment: text(e, "comment"), delay: e.get("delay").and_then(delay) })
                 .collect(),
             delay: v.get("delay").and_then(delay),
             template: v.get("templateType").and_then(Value::as_str).map(|t| crate::templates::Engine::parse(Some(t))),
@@ -631,7 +633,12 @@ impl Sse {
 }
 
 impl SseEvent {
-    /// `formatSseEvent`: `id`, `event`, `retry`, then one `data:` line per line of data, and a blank line.
+    /// `isCommentOnly`: an event that carries nothing but a comment, a heartbeat that only SSE can write.
+    pub fn comment_only(&self) -> bool {
+        self.comment.is_some() && self.data.is_none() && self.event.is_none() && self.id.is_none() && self.retry.is_none()
+    }
+
+    /// `formatSseEvent`: the comment, `id`, `event`, `retry`, then one `data:` line per line of data, and a blank line.
     /// `formatChunkBytes`: the event framed for `format`.
     pub fn framed(&self, format: crate::llm::codec::Format) -> Vec<u8> {
         match format {
@@ -646,6 +653,15 @@ impl SseEvent {
     pub fn format(&self) -> String {
         let clean = |v: &str| v.replace(['\n', '\r'], "");
         let mut out = String::new();
+        if let Some(comment) = &self.comment {
+            // `:` then each line exactly as written; a line break starts another comment line, so a comment can
+            // never start a field or end the event (`COMMENT_LINE_BREAK`: CRLF, CR, LF, NEL, LS, PS).
+            for line in comment.split("\r\n").flat_map(|l| l.split(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}'])) {
+                out.push(':');
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
         if let Some(id) = &self.id {
             out.push_str(&format!("id: {}\n", clean(id)));
         }
@@ -862,5 +878,43 @@ pub fn response_body(v: &Value, content_type_header: Option<&str>) -> (Bytes, Op
             }
         }
         other => (Bytes::from(other.to_string()), None),
+    }
+}
+
+#[cfg(test)]
+mod sse_comment_tests {
+    use super::SseEvent;
+    use crate::llm::codec::Format;
+
+    fn comment(text: &str) -> SseEvent {
+        SseEvent { comment: Some(text.into()), ..SseEvent::default() }
+    }
+
+    #[test]
+    fn a_comment_is_a_colon_and_each_line_as_written() {
+        assert_eq!(comment("keep-alive").format(), ":keep-alive\n\n");
+        assert_eq!(comment(" keep-alive").format(), ": keep-alive\n\n");
+        assert_eq!(comment("").format(), ":\n\n");
+    }
+
+    #[test]
+    fn a_line_break_only_starts_another_comment_line() {
+        assert_eq!(comment("a\r\nb\rc\nd\u{85}e\u{2028}f\u{2029}g\n").format(), ":a\n:b\n:c\n:d\n:e\n:f\n:g\n:\n\n");
+        assert_eq!(comment("x\n\ndata: y").format(), ":x\n:\n:data: y\n\n");
+    }
+
+    #[test]
+    fn the_comment_comes_before_the_other_fields() {
+        let e = SseEvent { comment: Some("hb".into()), id: Some("1".into()), event: Some("e".into()), retry: Some(5), data: Some("a\nb".into()), ..SseEvent::default() };
+        assert_eq!(e.format(), ":hb\nid: 1\nevent: e\nretry: 5\ndata: a\ndata: b\n\n");
+        assert!(!e.comment_only());
+        assert!(comment("hb").comment_only());
+    }
+
+    #[test]
+    fn other_formats_leave_the_comment_out() {
+        let e = SseEvent { comment: Some("hb".into()), data: Some("{}".into()), ..SseEvent::default() };
+        assert_eq!(e.framed(Format::Ndjson), b"{}\n");
+        assert_eq!(e.framed(Format::JsonArray), b"{}");
     }
 }

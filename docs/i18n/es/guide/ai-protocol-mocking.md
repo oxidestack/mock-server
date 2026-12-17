@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-protocol-mocking.md) · [Русский](../../ru/guide/ai-protocol-mocking.md) · [中文](../../zh/guide/ai-protocol-mocking.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-protocol-mocking.md: bfff5a992817 -->
+<!-- translation of docs/guide/ai-protocol-mocking.md: 16b45598661c -->
 
 Una aplicación de IA rara vez habla solo con un modelo. Llama a herramientas de servidores MCP, delega trabajo en otros
 agentes mediante A2A y lee respuestas transmitidas como server-sent events o enviadas por un WebSocket. Para probarla,
@@ -557,7 +557,7 @@ todos.
 
 El transporte Streamable HTTP de MCP, el streaming de A2A y la mayoría de las API de modelos envían sus respuestas como
 **server-sent events** (SSE): una respuesta de tipo `text/event-stream` que permanece abierta y entrega eventos uno a
-uno. Un `httpSseResponse` responde con los eventos que enumere, cada uno con un nombre `event`, `id`, `retry` y `delay`
+uno. Un `httpSseResponse` responde con los eventos que enumere, cada uno con un nombre `event`, `id`, `retry`, `comment` y `delay`
 opcionales. Aquí las existencias del artículo 42 cambian dos veces, con medio segundo de diferencia, y luego sigue una
 nota:
 
@@ -665,6 +665,12 @@ data: line 2
 Los datos que ocupan varias líneas salen como varias líneas `data:`, como exige SSE. `closeConnection` termina el flujo
 tras el último evento; sin ella, la conexión permanece abierta. `delay` en el propio `httpSseResponse` retrasa toda la
 respuesta.
+
+Un `comment` se escribe antes de los demás campos del evento: dos puntos y luego cada línea del comentario tal como
+está escrita, de modo que `"keep-alive"` envía `:keep-alive` y `" keep-alive"` envía `: keep-alive`. Un salto de línea
+dentro de un comentario solo inicia otra línea de comentario. Los clientes ignoran los comentarios, así que un evento con
+solo un comentario es un latido que mantiene viva la conexión y no entrega nada; conserva su `delay`. Con
+`templateType` definido, el comentario se procesa como `data`.
 
 **Eventos a partir de la solicitud.** Con `templateType` en `VELOCITY` o `MUSTACHE`, el `data` de cada evento es una
 [plantilla de respuesta](response-templates.md) renderizada contra la solicitud, con todo lo que puede usar una plantilla

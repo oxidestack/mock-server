@@ -129,7 +129,7 @@ pub fn encode(c: &Completion) -> String {
 }
 
 fn event(name: &str, payload: Value) -> SseEvent {
-    SseEvent { event: Some(name.to_string()), data: Some(payload.to_string()), id: None, retry: None, delay: None }
+    SseEvent { event: Some(name.to_string()), data: Some(payload.to_string()), id: None, retry: None, comment: None, delay: None }
 }
 
 /// `encodeStreaming`: `messageStart`, the blocks (text and reasoning as deltas only, tool uses opened by a

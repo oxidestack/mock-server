@@ -492,6 +492,10 @@ fn sse_response(v: &Value) -> Value {
                     .map(|e| {
                         let mut e = e.as_object().cloned().unwrap_or_default();
                         e.retain(|_, v| !v.is_null());
+                        // `SseEventDTO.comment` under `NON_EMPTY`: an empty comment is sent (`:`) but not written back.
+                        if e.get("comment").and_then(Value::as_str).is_some_and(str::is_empty) {
+                            e.remove("comment");
+                        }
                         if let Some(d) = e.get("delay").map(delay) {
                             e.insert("delay".into(), d);
                         }

@@ -1,0 +1,19 @@
+{"steps": [
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "c1", "httpRequest": {"path": "/comment"}, "httpSseResponse": {"events": [
+    {"comment": "keep-alive"},
+    {"comment": " spaced"},
+    {"comment": ""},
+    {"comment": "one\ntwo\r\nthree\rfour\u0085five six seven\n", "delay": {"timeUnit": "MILLISECONDS", "value": 20}},
+    {"comment": "with fields", "id": "7", "event": "tick", "data": "a\nb", "retry": 1000},
+    {"data": "no comment"}
+  ]}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "c2", "httpRequest": {"path": "/comment-template"}, "httpSseResponse": {"templateType": "VELOCITY", "events": [
+    {"comment": "path $request.path"},
+    {"comment": "both", "data": "method $request.method"}
+  ]}}},
+  {"note": "comments", "method": "GET", "path": "/comment"},
+  {"note": "comments rendered as templates", "method": "GET", "path": "/comment-template"},
+  {"note": "active expectations keep the comment", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"},
+  {"note": "as Java", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS&format=JAVA"},
+  {"note": "exchanges", "method": "PUT", "path": "/mockserver/retrieve?type=REQUEST_RESPONSES"}
+]}

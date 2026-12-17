@@ -549,7 +549,7 @@ use a `JSON_PATH` matcher, `$[?(@.method == 'tools/call' && @.params.name == 'ch
 
 MCP's Streamable HTTP transport, A2A's streaming and most model APIs send their answers as **server-sent events**
 (SSE): a response of type `text/event-stream` that stays open and delivers events one by one. An `httpSseResponse`
-answers with the events you list, each with an optional `event` name, `id`, `retry` and `delay`. Here the stock of
+answers with the events you list, each with an optional `event` name, `id`, `retry`, `comment` and `delay`. Here the stock of
 item 42 changes twice, half a second apart, then a note follows:
 
 <!-- tabs -->
@@ -656,6 +656,12 @@ data: line 2
 Data spanning several lines goes out as several `data:` lines, as SSE requires. `closeConnection` ends the stream after
 the last event; without it, the connection stays open. `delay` on the `httpSseResponse` itself holds back the whole
 response.
+
+A `comment` is written before the event's other fields: a colon, then each line of the comment exactly as written, so
+`"keep-alive"` sends `:keep-alive` and `" keep-alive"` sends `: keep-alive`. A line break inside a comment only starts
+another comment line. Clients ignore comments, so an event with nothing but a comment is a heartbeat that keeps the
+connection warm and dispatches nothing; it keeps its `delay`. With `templateType` set, the comment is rendered like
+`data`.
 
 **Events from the request.** With `templateType` set to `VELOCITY` or `MUSTACHE`, each event's `data` is a
 [response template](response-templates.md) rendered against the request, with everything a response template can use:

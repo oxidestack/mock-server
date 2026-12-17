@@ -1305,6 +1305,7 @@ fn sse_event(n: usize, v: &Value) -> Result<String> {
         .with("withData", "data", Lit::Str)
         .with("withId", "id", Lit::Str)
         .with("withRetry", "retry", Lit::Int)
+        .with("withComment", "comment", Lit::Str)
         .with_delay("withDelay", "delay")?
         .build())
 }

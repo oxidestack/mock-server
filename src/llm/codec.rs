@@ -66,7 +66,7 @@ fn nonzero(c: &Completion, key: &str) -> Option<i64> {
 }
 
 fn event(name: Option<&str>, data: String) -> SseEvent {
-    SseEvent { event: name.map(str::to_string), data: Some(data), id: None, retry: None, delay: None }
+    SseEvent { event: name.map(str::to_string), data: Some(data), id: None, retry: None, comment: None, delay: None }
 }
 
 /// A Java `double` as Jackson writes it (`Double.toString`).
