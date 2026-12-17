@@ -22,7 +22,7 @@ flowchart LR
 
 A library adds nothing the server does not do: every call is one request to the control plane, so whatever a
 library sends, `curl` can send too, and the [API reference](api.md) documents it. Which library versions run against
-this server in CI is on [Client compatibility](client-compatibility.md). The libraries' version is `9.2.0`, the
+this server in CI is on [Client compatibility](client-compatibility.md). The libraries' version is `9.3.0`, the
 version of the REST API this server serves.
 
 The examples follow one scenario, from [Getting started](getting-started.md): the code under test reads the stock
@@ -33,13 +33,13 @@ level of item 42 from an inventory service, `GET /inventory/42`, and the test mo
 | Language | Package | Install | Needs |
 | --- | --- | --- | --- |
 | [Java](#java) | `org.mock-server:mockserver-client-java` on Maven Central | Maven or Gradle, below | Java 17 |
-| [JavaScript](#javascript) | `mockserver-client` on npm | `npm install --save-dev mockserver-client@9.2.0` | Node.js |
-| [Python](#python) | `mockserver-client` on PyPI | `pip install mockserver-client==9.2.0` | Python 3.9 |
-| [Ruby](#ruby) | `mockserver-client` gem | `gem install mockserver-client -v 9.2.0` | Ruby 3.0 |
-| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0` | Go 1.21 |
-| [.NET](#net) | `MockServerClient` on NuGet | `dotnet add package MockServerClient --version 9.2.0` | .NET Standard 2.0 or .NET 8 |
-| [Rust](#rust) | `mockserver-client` crate | `cargo add --dev mockserver-client@9.2.0` | Rust 1.75 |
-| [PHP](#php) | `mock-server/mockserver-client` on Packagist | `composer require --dev mock-server/mockserver-client:9.2.0` | PHP 8.1 |
+| [JavaScript](#javascript) | `mockserver-client` on npm | `npm install --save-dev mockserver-client@9.3.0` | Node.js |
+| [Python](#python) | `mockserver-client` on PyPI | `pip install mockserver-client==9.3.0` | Python 3.9 |
+| [Ruby](#ruby) | `mockserver-client` gem | `gem install mockserver-client -v 9.3.0` | Ruby 3.0 |
+| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0` | Go 1.21 |
+| [.NET](#net) | `MockServerClient` on NuGet | `dotnet add package MockServerClient --version 9.3.0` | .NET Standard 2.0 or .NET 8 |
+| [Rust](#rust) | `mockserver-client` crate | `cargo add --dev mockserver-client@9.3.0` | Rust 1.75 |
+| [PHP](#php) | `mock-server/mockserver-client` on Packagist | `composer require --dev mock-server/mockserver-client:9.3.0` | PHP 8.1 |
 
 No language on the list? Send the requests of the **REST API** tabs below with your language's HTTP client.
 
@@ -323,7 +323,7 @@ The Java client is `mockserver-client-java`, in Maven Central's `org.mock-server
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-client-java</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -331,7 +331,7 @@ The Java client is `mockserver-client-java`, in Maven Central's `org.mock-server
 Gradle:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-java:9.2.0")
+testImplementation("org.mock-server:mockserver-client-java:9.3.0")
 ```
 
 Its POM declares its own dependencies (Netty, Jackson and others), which Maven and Gradle resolve together with
@@ -349,7 +349,7 @@ of their third-party dependencies:
         <dependency>
             <groupId>org.mock-server</groupId>
             <artifactId>mockserver-bom</artifactId>
-            <version>9.2.0</version>
+            <version>9.3.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -357,7 +357,7 @@ of their third-party dependencies:
 </dependencyManagement>
 ```
 
-In Gradle the same is `testImplementation(platform("org.mock-server:mockserver-bom:9.2.0"))`.
+In Gradle the same is `testImplementation(platform("org.mock-server:mockserver-bom:9.3.0"))`.
 
 ### Connect to the server
 
@@ -427,7 +427,7 @@ represent; `importDocument` logs those warnings.
 that an expectation reads as one Kotlin block. It brings in `mockserver-client-java` and the Kotlin standard library:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-kotlin:9.2.0")
+testImplementation("org.mock-server:mockserver-client-kotlin:9.3.0")
 ```
 
 ```kotlin
@@ -498,7 +498,7 @@ server](running.md)); their `-no-dependencies` forms carry a Java server inside 
 | `mockserver-spring-test-listener` | a Spring `TestExecutionListener`, `@MockServerTest` | plain form, with the launcher |
 | `mockserver-spring-boot-starter` | the [Spring Boot](#spring-boot) bean | plain form, with the launcher |
 | `mockserver-integration-testing` | assertion helpers and base classes for integration tests | either form |
-| `mockserver-netty:9.2.0:jar-with-dependencies` | a server run as `java -jar` | the mock-server binary instead ([Installation](installation.md#build-the-binary)) |
+| `mockserver-netty:9.3.0:jar-with-dependencies` | a server run as `java -jar` | the mock-server binary instead ([Installation](installation.md#build-the-binary)) |
 | `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | a server started by a Maven build, or deployed in a servlet container | none: start the image or the binary ([Running the server](running.md)) |
 
 ## JavaScript
@@ -506,7 +506,7 @@ server](running.md)); their `-no-dependencies` forms carry a Java server inside 
 The Node client is the `mockserver-client` package on npm:
 
 ```sh
-npm install --save-dev mockserver-client@9.2.0
+npm install --save-dev mockserver-client@9.3.0
 ```
 
 `mockServerClient(host, port)` returns a client whose every call returns a promise. The full signature is
@@ -549,7 +549,7 @@ server before the test run instead ([Start the server for the tests](#start-the-
 The Python client is the `mockserver-client` package on PyPI:
 
 ```sh
-pip install mockserver-client==9.2.0
+pip install mockserver-client==9.3.0
 ```
 
 It has two clients with the same calls: `MockServerClient`, which blocks, and `AsyncMockServerClient`, whose calls
@@ -598,7 +598,7 @@ MOCKSERVER_HOST=localhost MOCKSERVER_PORT=1080 pytest
 The Ruby client is the `mockserver-client` gem. In a `Gemfile`:
 
 ```ruby
-gem 'mockserver-client', '9.2.0'
+gem 'mockserver-client', '9.3.0'
 ```
 
 `MockServer::Client.new(host, port)` takes the keywords `context_path:`, `secure:`, `ca_cert_path:`, `tls_verify:`
@@ -623,7 +623,7 @@ end
 The Go client is a module of the client's source repository:
 
 ```sh
-go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0
+go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0
 ```
 
 `mockserver.New(host, port, options...)` takes options for the connection: `WithTLS()`, `WithContextPath(path)`,
@@ -643,7 +643,7 @@ The .NET client is the `MockServerClient` package on NuGet; its namespace is `Mo
 and response types in `MockServer.Client.Models`:
 
 ```xml
-<PackageReference Include="MockServerClient" Version="9.2.0" />
+<PackageReference Include="MockServerClient" Version="9.3.0" />
 ```
 
 `new MockServerClient(host, port, contextPath, secure)` connects to the server; the client is `IDisposable`, so
@@ -666,7 +666,7 @@ runtime:
 
 ```toml
 [dev-dependencies]
-mockserver-client = "9.2.0"
+mockserver-client = "9.3.0"
 ```
 
 `ClientBuilder::new(host, port)` configures the connection, with `.secure(true)` for HTTPS and
@@ -689,7 +689,7 @@ fn reads_the_stock_level() -> mockserver_client::Result<()> {
 The PHP client is the `mock-server/mockserver-client` package on Packagist, built on Guzzle:
 
 ```sh
-composer require --dev mock-server/mockserver-client:9.2.0
+composer require --dev mock-server/mockserver-client:9.3.0
 ```
 
 `new MockServerClient($host, $port, $contextPath, $secure, $guzzleOptions, $controlPlaneBearerToken)` connects to

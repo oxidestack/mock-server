@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-openapi.md) · **Русский** · [中文](../../zh/guide/ai-openapi.md) · [Español](../../es/guide/ai-openapi.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-openapi.md: 3626a5f48c4b -->
+<!-- translation of docs/guide/ai-openapi.md: 6741784d1ae7 -->
 
 Не каждый ИИ-инструмент говорит на MCP. Для тех, кто не умеет, например для собственного GPT или чат-ассистента без
 поддержки инструментов, сервер описывает свой REST API в документе OpenAPI 3: дайте инструменту этот документ, и он
@@ -25,7 +25,7 @@ servers:
   - url: 'https://localhost:1080/'
 info:
   title: MockServer API
-  version: 9.2.0
+  version: 9.3.0
 ```
 
 Он описывает 84 пути под `/mockserver/`: ожидания, проверку, получение, очистку и остальной control plane

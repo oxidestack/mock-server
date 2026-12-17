@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/clients.md) · [Русский](../../ru/guide/clients.md) · **中文** · [Español](../../es/guide/clients.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/clients.md: 44539c12526a -->
+<!-- translation of docs/guide/clients.md: 8ab9cb878138 -->
 
 你的测试通过服务器的**控制面**创建期望（expectation）并检查经过服务器的内容，控制面就是端口 `1080` 上 `/mockserver/` 之下的 REST API。
 你可以用任何 HTTP 客户端调用它，也可以使用以测试语言封装了它的客户端库：Java、JavaScript、Python、Ruby、Go、.NET、Rust 和 PHP 都有。
@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 库不会增加服务器所没有的功能：每个调用都是对控制面的一次请求，所以库发送的任何内容，`curl` 也都能发送，[API 参考](api.md)对此都有记载。
-哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](client-compatibility.md)。这些库的版本是 `9.2.0`，即本服务器所提供的 REST API 的版本。
+哪些库版本在 CI 中针对本服务器运行，见[客户端兼容性](client-compatibility.md)。这些库的版本是 `9.3.0`，即本服务器所提供的 REST API 的版本。
 
 示例沿用[快速入门](getting-started.md)中的同一个场景：被测代码从库存服务读取商品 42 的库存量，即 `GET /inventory/42`，测试则模拟这个服务。
 
@@ -30,13 +30,13 @@ flowchart LR
 | 语言 | 包 | 安装 | 要求 |
 | --- | --- | --- | --- |
 | [Java](#java) | Maven Central 上的 `org.mock-server:mockserver-client-java` | Maven 或 Gradle，见下文 | Java 17 |
-| [JavaScript](#javascript) | npm 上的 `mockserver-client` | `npm install --save-dev mockserver-client@9.2.0` | Node.js |
-| [Python](#python) | PyPI 上的 `mockserver-client` | `pip install mockserver-client==9.2.0` | Python 3.9 |
-| [Ruby](#ruby) | gem `mockserver-client` | `gem install mockserver-client -v 9.2.0` | Ruby 3.0 |
-| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0` | Go 1.21 |
-| [.NET](#net) | NuGet 上的 `MockServerClient` | `dotnet add package MockServerClient --version 9.2.0` | .NET Standard 2.0 或 .NET 8 |
-| [Rust](#rust) | crate `mockserver-client` | `cargo add --dev mockserver-client@9.2.0` | Rust 1.75 |
-| [PHP](#php) | Packagist 上的 `mock-server/mockserver-client` | `composer require --dev mock-server/mockserver-client:9.2.0` | PHP 8.1 |
+| [JavaScript](#javascript) | npm 上的 `mockserver-client` | `npm install --save-dev mockserver-client@9.3.0` | Node.js |
+| [Python](#python) | PyPI 上的 `mockserver-client` | `pip install mockserver-client==9.3.0` | Python 3.9 |
+| [Ruby](#ruby) | gem `mockserver-client` | `gem install mockserver-client -v 9.3.0` | Ruby 3.0 |
+| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0` | Go 1.21 |
+| [.NET](#net) | NuGet 上的 `MockServerClient` | `dotnet add package MockServerClient --version 9.3.0` | .NET Standard 2.0 或 .NET 8 |
+| [Rust](#rust) | crate `mockserver-client` | `cargo add --dev mockserver-client@9.3.0` | Rust 1.75 |
+| [PHP](#php) | Packagist 上的 `mock-server/mockserver-client` | `composer require --dev mock-server/mockserver-client:9.3.0` | PHP 8.1 |
 
 列表中没有你的语言？用你所用语言的 HTTP 客户端发送下面 **REST API** 标签页中的请求即可。
 
@@ -312,7 +312,7 @@ Java 客户端是 `mockserver-client-java`，位于 Maven Central 的 `org.mock-
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-client-java</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -320,7 +320,7 @@ Java 客户端是 `mockserver-client-java`，位于 Maven Central 的 `org.mock-
 Gradle：
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-java:9.2.0")
+testImplementation("org.mock-server:mockserver-client-java:9.3.0")
 ```
 
 它的 POM 声明了自己的依赖（Netty、Jackson 等），Maven 和 Gradle 会把它们与你的依赖一起解析。如果这些版本与你项目中的冲突，请改用同一版本的 **`mockserver-client-java-no-dependencies`**：
@@ -334,7 +334,7 @@ testImplementation("org.mock-server:mockserver-client-java:9.2.0")
         <dependency>
             <groupId>org.mock-server</groupId>
             <artifactId>mockserver-bom</artifactId>
-            <version>9.2.0</version>
+            <version>9.3.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -342,7 +342,7 @@ testImplementation("org.mock-server:mockserver-client-java:9.2.0")
 </dependencyManagement>
 ```
 
-在 Gradle 中等价的写法是 `testImplementation(platform("org.mock-server:mockserver-bom:9.2.0"))`。
+在 Gradle 中等价的写法是 `testImplementation(platform("org.mock-server:mockserver-bom:9.3.0"))`。
 
 ### 连接到服务器
 
@@ -405,7 +405,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/import?format=wiremock" -d '{
 `mockserver-client-kotlin` 为 Java 客户端添加了一个 DSL：`MockServerClient` 上的构建器和扩展函数，使期望读起来就像一个 Kotlin 代码块。它会引入 `mockserver-client-java` 和 Kotlin 标准库：
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-kotlin:9.2.0")
+testImplementation("org.mock-server:mockserver-client-kotlin:9.3.0")
 ```
 
 ```kotlin
@@ -469,7 +469,7 @@ mockserver.port=1080
 | `mockserver-spring-test-listener` | Spring 的 `TestExecutionListener`，`@MockServerTest` | 普通形式，加启动器 |
 | `mockserver-spring-boot-starter` | [Spring Boot](#spring-boot) bean | 普通形式，加启动器 |
 | `mockserver-integration-testing` | 集成测试的断言辅助工具和基类 | 两种形式皆可 |
-| `mockserver-netty:9.2.0:jar-with-dependencies` | 以 `java -jar` 运行的服务器 | 改用 mock-server 二进制文件（[安装](installation.md)） |
+| `mockserver-netty:9.3.0:jar-with-dependencies` | 以 `java -jar` 运行的服务器 | 改用 mock-server 二进制文件（[安装](installation.md)） |
 | `mockserver-maven-plugin`、`mockserver-war`、`mockserver-proxy-war` | 由 Maven 构建启动或部署在 Servlet 容器中的服务器 | 无：启动镜像或二进制文件（[运行服务器](running.md)） |
 
 ## JavaScript
@@ -477,7 +477,7 @@ mockserver.port=1080
 Node 客户端是 npm 上的 `mockserver-client` 包：
 
 ```sh
-npm install --save-dev mockserver-client@9.2.0
+npm install --save-dev mockserver-client@9.3.0
 ```
 
 `mockServerClient(host, port)` 返回一个客户端，它的每个调用都返回 promise。完整签名是 `mockServerClient(host, port, contextPath, tls, caCertPemFilePath, options)`；`tls` 设为 `true` 时使用 HTTPS，`options` 接受：
@@ -512,7 +512,7 @@ const mockServer = mockServerClient('localhost', 1080, undefined, true, undefine
 Python 客户端是 PyPI 上的 `mockserver-client` 包：
 
 ```sh
-pip install mockserver-client==9.2.0
+pip install mockserver-client==9.3.0
 ```
 
 它有两个调用相同的客户端：会阻塞的 `MockServerClient`，以及调用都是协程的 `AsyncMockServerClient`。两者都可用作上下文管理器，在代码块结束时关闭客户端的连接：
@@ -557,7 +557,7 @@ MOCKSERVER_HOST=localhost MOCKSERVER_PORT=1080 pytest
 Ruby 客户端是 gem `mockserver-client`。在 `Gemfile` 中：
 
 ```ruby
-gem 'mockserver-client', '9.2.0'
+gem 'mockserver-client', '9.3.0'
 ```
 
 `MockServer::Client.new(host, port)` 接受关键字 `context_path:`、`secure:`、`ca_cert_path:`、`tls_verify:` 和 `control_plane_basic_auth:`。给定代码块时，它把客户端传给代码块，并在块结束后关闭它。
@@ -581,7 +581,7 @@ end
 Go 客户端是客户端源代码仓库中的一个模块：
 
 ```sh
-go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0
+go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0
 ```
 
 `mockserver.New(host, port, options...)` 接受连接选项：`WithTLS()`、`WithContextPath(path)`、`WithCACertPEMPath(path)`、`WithClientCertPEM(certPath, keyPath)`、`WithTimeout(duration)`、
@@ -598,7 +598,7 @@ requests, err := mockServer.RetrieveRecordedRequests(mockserver.Request().Path("
 .NET 客户端是 NuGet 上的 `MockServerClient` 包；其命名空间是 `MockServer.Client`，请求和响应类型在 `MockServer.Client.Models` 中：
 
 ```xml
-<PackageReference Include="MockServerClient" Version="9.2.0" />
+<PackageReference Include="MockServerClient" Version="9.3.0" />
 ```
 
 `new MockServerClient(host, port, contextPath, secure)` 连接到服务器；客户端实现了 `IDisposable`，所以 `using var` 会在作用域结束时释放它。每个调用都有返回 `Task` 的 `...Async` 形式：
@@ -618,7 +618,7 @@ Rust 客户端是 crate `mockserver-client`。它使用 `reqwest` 的阻塞客�
 
 ```toml
 [dev-dependencies]
-mockserver-client = "9.2.0"
+mockserver-client = "9.3.0"
 ```
 
 `ClientBuilder::new(host, port)` 配置连接，用 `.secure(true)` 启用 HTTPS，用 `.control_plane_basic_authentication(user, password)` 连接启用认证的控制面，`.build()` 返回 `MockServerClient`。
@@ -639,7 +639,7 @@ fn reads_the_stock_level() -> mockserver_client::Result<()> {
 PHP 客户端是 Packagist 上的 `mock-server/mockserver-client` 包，基于 Guzzle 构建：
 
 ```sh
-composer require --dev mock-server/mockserver-client:9.2.0
+composer require --dev mock-server/mockserver-client:9.3.0
 ```
 
 `new MockServerClient($host, $port, $contextPath, $secure, $guzzleOptions, $controlPlaneBearerToken)` 连接到服务器；每个参数都有默认值（`'localhost'`、`1080`、无上下文路径、明文 HTTP），

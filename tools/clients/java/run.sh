@@ -1,8 +1,8 @@
 #!/bin/sh
 # The Java scenario of variant $1 at version $2:
 #   client  the Java client $2 against the server MS_HOST:MS_PORT
-#   tc1     Testcontainers' `org.testcontainers:mockserver` $2 (1.x), with client 9.2.0, starting the image MS_IMAGE
-#   tc2     Testcontainers' `org.testcontainers:testcontainers-mockserver` $2 (2.x), with client 9.2.0, starting MS_IMAGE
+#   tc1     Testcontainers' `org.testcontainers:mockserver` $2 (1.x), with client 9.3.0, starting the image MS_IMAGE
+#   tc2     Testcontainers' `org.testcontainers:testcontainers-mockserver` $2 (2.x), with client 9.3.0, starting MS_IMAGE
 #   mstc    MockServer's `org.mock-server:mockserver-testcontainers` $2, with its own client, starting MS_IMAGE
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

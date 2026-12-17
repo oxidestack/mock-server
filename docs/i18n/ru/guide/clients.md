@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/clients.md) · **Русский** · [中文](../../zh/guide/clients.md) · [Español](../../es/guide/clients.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/clients.md: 44539c12526a -->
+<!-- translation of docs/guide/clients.md: 8ab9cb878138 -->
 
 Ваши тесты создают ожидания и проверяют, что прошло через сервер, через его **control plane** — REST API под
 `/mockserver/` на порту `1080`. Вызывать его можно любым HTTP-клиентом или клиентской библиотекой, которая оборачивает его
@@ -24,7 +24,7 @@ flowchart LR
 Библиотека не добавляет ничего, чего не делал бы сервер: каждый вызов — один запрос к control plane, так что всё, что
 отправляет библиотека, может отправить и `curl`, а [Справочник API](api.md) это описывает. Какие версии библиотек
 проверяются на этом сервере в CI, сказано на странице [Совместимость клиентов](client-compatibility.md). Версия библиотек —
-`9.2.0`, версия REST API, который обслуживает этот сервер.
+`9.3.0`, версия REST API, который обслуживает этот сервер.
 
 Примеры следуют одному сценарию из раздела [Первые шаги](getting-started.md): тестируемый код читает остаток товара 42 из
 сервиса склада, `GET /inventory/42`, а тест имитирует этот сервис.
@@ -34,13 +34,13 @@ flowchart LR
 | Язык | Пакет | Установка | Требуется |
 | --- | --- | --- | --- |
 | [Java](#java) | `org.mock-server:mockserver-client-java` в Maven Central | Maven или Gradle, ниже | Java 17 |
-| [JavaScript](#javascript) | `mockserver-client` в npm | `npm install --save-dev mockserver-client@9.2.0` | Node.js |
-| [Python](#python) | `mockserver-client` в PyPI | `pip install mockserver-client==9.2.0` | Python 3.9 |
-| [Ruby](#ruby) | гем `mockserver-client` | `gem install mockserver-client -v 9.2.0` | Ruby 3.0 |
-| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0` | Go 1.21 |
-| [.NET](#net) | `MockServerClient` в NuGet | `dotnet add package MockServerClient --version 9.2.0` | .NET Standard 2.0 или .NET 8 |
-| [Rust](#rust) | крейт `mockserver-client` | `cargo add --dev mockserver-client@9.2.0` | Rust 1.75 |
-| [PHP](#php) | `mock-server/mockserver-client` в Packagist | `composer require --dev mock-server/mockserver-client:9.2.0` | PHP 8.1 |
+| [JavaScript](#javascript) | `mockserver-client` в npm | `npm install --save-dev mockserver-client@9.3.0` | Node.js |
+| [Python](#python) | `mockserver-client` в PyPI | `pip install mockserver-client==9.3.0` | Python 3.9 |
+| [Ruby](#ruby) | гем `mockserver-client` | `gem install mockserver-client -v 9.3.0` | Ruby 3.0 |
+| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0` | Go 1.21 |
+| [.NET](#net) | `MockServerClient` в NuGet | `dotnet add package MockServerClient --version 9.3.0` | .NET Standard 2.0 или .NET 8 |
+| [Rust](#rust) | крейт `mockserver-client` | `cargo add --dev mockserver-client@9.3.0` | Rust 1.75 |
+| [PHP](#php) | `mock-server/mockserver-client` в Packagist | `composer require --dev mock-server/mockserver-client:9.3.0` | PHP 8.1 |
 
 Вашего языка нет в списке? Отправляйте запросы из вкладок **REST API** ниже HTTP-клиентом вашего языка.
 
@@ -324,7 +324,7 @@ JavaScript (через пакет `mockserver-node`), фикстура pytest `m
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-client-java</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -332,7 +332,7 @@ JavaScript (через пакет `mockserver-node`), фикстура pytest `m
 Gradle:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-java:9.2.0")
+testImplementation("org.mock-server:mockserver-client-java:9.3.0")
 ```
 
 Его POM объявляет собственные зависимости (Netty, Jackson и другие), которые Maven и Gradle разрешают вместе с вашими. Если
@@ -350,7 +350,7 @@ testImplementation("org.mock-server:mockserver-client-java:9.2.0")
         <dependency>
             <groupId>org.mock-server</groupId>
             <artifactId>mockserver-bom</artifactId>
-            <version>9.2.0</version>
+            <version>9.3.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -358,7 +358,7 @@ testImplementation("org.mock-server:mockserver-client-java:9.2.0")
 </dependencyManagement>
 ```
 
-В Gradle то же самое — `testImplementation(platform("org.mock-server:mockserver-bom:9.2.0"))`.
+В Gradle то же самое — `testImplementation(platform("org.mock-server:mockserver-bom:9.3.0"))`.
 
 ### Подключение к серверу
 
@@ -428,7 +428,7 @@ curl -s -X PUT "http://localhost:1080/mockserver/import?format=wiremock" -d '{
 которым ожидание читается как один блок Kotlin. Он подтягивает `mockserver-client-java` и стандартную библиотеку Kotlin:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-kotlin:9.2.0")
+testImplementation("org.mock-server:mockserver-client-kotlin:9.3.0")
 ```
 
 ```kotlin
@@ -499,7 +499,7 @@ Bean можно внедрять как `MockServerClient` или `ClientAndServ
 | `mockserver-spring-test-listener` | Spring `TestExecutionListener`, `@MockServerTest` | обычная форма, с лаунчером |
 | `mockserver-spring-boot-starter` | bean [Spring Boot](#spring-boot) | обычная форма, с лаунчером |
 | `mockserver-integration-testing` | вспомогательные средства утверждений и базовые классы для интеграционных тестов | любая форма |
-| `mockserver-netty:9.2.0:jar-with-dependencies` | сервер, запускаемый как `java -jar` | вместо него бинарный файл mock-server ([Установка](installation.md)) |
+| `mockserver-netty:9.3.0:jar-with-dependencies` | сервер, запускаемый как `java -jar` | вместо него бинарный файл mock-server ([Установка](installation.md)) |
 | `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | сервер, запускаемый сборкой Maven или развёрнутый в сервлет-контейнере | нет: запустите образ или бинарный файл ([Запуск сервера](running.md)) |
 
 ## JavaScript
@@ -507,7 +507,7 @@ Bean можно внедрять как `MockServerClient` или `ClientAndServ
 Клиент Node — это пакет `mockserver-client` в npm:
 
 ```sh
-npm install --save-dev mockserver-client@9.2.0
+npm install --save-dev mockserver-client@9.3.0
 ```
 
 `mockServerClient(host, port)` возвращает клиента, каждый вызов которого возвращает promise. Полная сигнатура —
@@ -550,7 +550,7 @@ const mockServer = mockServerClient('localhost', 1080, undefined, true, undefine
 Клиент Python — это пакет `mockserver-client` в PyPI:
 
 ```sh
-pip install mockserver-client==9.2.0
+pip install mockserver-client==9.3.0
 ```
 
 В нём два клиента с одними и теми же вызовами: `MockServerClient`, который блокируется, и `AsyncMockServerClient`, чьи
@@ -599,7 +599,7 @@ MOCKSERVER_HOST=localhost MOCKSERVER_PORT=1080 pytest
 Клиент Ruby — это гем `mockserver-client`. В `Gemfile`:
 
 ```ruby
-gem 'mockserver-client', '9.2.0'
+gem 'mockserver-client', '9.3.0'
 ```
 
 `MockServer::Client.new(host, port)` принимает ключевые слова `context_path:`, `secure:`, `ca_cert_path:`, `tls_verify:` и
@@ -624,7 +624,7 @@ end
 Клиент Go — это модуль репозитория исходников клиента:
 
 ```sh
-go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.2.0
+go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.3.0
 ```
 
 `mockserver.New(host, port, options...)` принимает параметры соединения: `WithTLS()`, `WithContextPath(path)`,
@@ -644,7 +644,7 @@ requests, err := mockServer.RetrieveRecordedRequests(mockserver.Request().Path("
 находятся в `MockServer.Client.Models`:
 
 ```xml
-<PackageReference Include="MockServerClient" Version="9.2.0" />
+<PackageReference Include="MockServerClient" Version="9.3.0" />
 ```
 
 `new MockServerClient(host, port, contextPath, secure)` подключается к серверу; клиент реализует `IDisposable`, так что
@@ -667,7 +667,7 @@ await mockServer.VerifyAsync(
 
 ```toml
 [dev-dependencies]
-mockserver-client = "9.2.0"
+mockserver-client = "9.3.0"
 ```
 
 `ClientBuilder::new(host, port)` настраивает соединение, `.secure(true)` — для HTTPS, а
@@ -690,7 +690,7 @@ fn reads_the_stock_level() -> mockserver_client::Result<()> {
 Клиент PHP — это пакет `mock-server/mockserver-client` в Packagist, построенный на Guzzle:
 
 ```sh
-composer require --dev mock-server/mockserver-client:9.2.0
+composer require --dev mock-server/mockserver-client:9.3.0
 ```
 
 `new MockServerClient($host, $port, $contextPath, $secure, $guzzleOptions, $controlPlaneBearerToken)` подключается к
