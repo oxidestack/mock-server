@@ -23,6 +23,7 @@ mod asyncapi_kafka_subscriber;
 mod asyncapi_mqtt5_security;
 mod asyncapi_mqtt5_subscriber;
 mod asyncapi_mqtt_security;
+mod asyncapi_ssl_startup_only;
 mod asyncapi_mqtt_stub;
 mod asyncapi_mqtt_subscriber;
 mod asyncapi_serde;

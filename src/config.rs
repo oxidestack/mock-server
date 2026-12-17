@@ -2409,6 +2409,11 @@ pub mod credentials {
         "blobStoreConnectionString",
         "controlPlaneBasicAuthenticationCredentials",
         "asyncKafkaSaslJaasConfig",
+        "asyncKafkaSslTruststorePassword",
+        "asyncKafkaSslKeystorePassword",
+        "asyncKafkaSslKeyPassword",
+        "asyncMqttSslKeystorePassword",
+        "asyncMqttSslTruststorePassword",
     ];
     /// `READABLE_DESPITE_CREDENTIAL_SHAPED_NAME`: disclosed in clear despite a credential-shaped name (a file
     /// path, a header *name* rather than its value, an ingest-only analytics key), but still guarded on write

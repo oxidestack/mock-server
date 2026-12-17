@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · **Русский** · [中文](../../zh/guide/migrating.md) · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 659e53631050 -->
+<!-- translation of docs/guide/migrating.md: 11f997ed589f -->
 
 Эта страница для команды, которая сегодня запускает MockServer и хочет заменить его этим сервером. Для большинства
 наборов тестов переход сводится к одному изменённому имени образа: mock-server отвечает так же, как MockServer 9.2.0, на
@@ -165,6 +165,7 @@ MockServer до 9.2.0 и те небоевые изменения, которы�
 | [Настройки безопасности фиксируются при запуске](#настройки-фиксируемые-при-запуске) (9.2.0) | вы меняете `forwardProxyBlockPrivateNetworks`, пути к файлам, аутентификацию, авторизацию или аудит control plane, `dashboardAnalyticsEndpoint`, `noProxyHosts` или настройки fan-in кластера во время работы сервера | задайте их до запуска |
 | [Новый конечный адрес LLM сбрасывает ключ](#новый-конечный-адрес-llm-сбрасывает-ключ) (9.2.0) | вы меняете `llmBaseUrl` или `llmProvider` во время работы и рассчитываете на прежний ключ | отправьте `llmApiKey` в том же запросе |
 | [Kafka SASL задаётся при запуске](#вход-sasl-и-брокеры-kafka-фиксируются-при-запуске) (9.2.0) | вы отправляете `kafkaSecurity.saslJaasConfig` или запросы SASL с другими брокерами | задайте `asyncKafkaSaslJaasConfig` и `asyncKafkaBootstrapServers` при запуске |
+| [Хранилища TLS для Kafka и MQTT задаются при запуске](#хранилища-tls-для-kafka-и-mqtt-задаются-при-запуске) (9.3.0) | вы отправляете `kafkaSecurity.ssl*` или `mqttSecurity.sslProperties` либо меняете `asyncMqttBrokerUrl` при заданном хранилище MQTT | задайте свойства `asyncKafkaSsl*` и `asyncMqttSsl*` при запуске |
 | [Запись через retrieve требует `MUTATE`](#запись-через-retrieve-требует-роли-mutate) (9.2.0) | при `controlPlaneAuthorizationEnabled` субъект только для чтения отправляет `forwardUnmatchedTo` | дайте ему `MUTATE` |
 | [WAR применяют mTLS](#war-применяют-взаимный-tls) (9.2.0) | вы развёртываете `mockserver-war` или `mockserver-proxy-war` | не этот сервер, он не WAR |
 
@@ -675,6 +676,25 @@ curl -X PUT http://localhost:1080/mockserver/configuration \
 ```sh
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9093 \
 -e MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="user" password="pass";'
+```
+
+### Хранилища TLS для Kafka и MQTT задаются при запуске
+
+До 9.2.0 `PUT /mockserver/asyncapi` мог называть хранилище ключей и хранилище доверия клиентов Kafka и MQTT
+(`kafkaSecurity.sslKeystoreLocation` и подобные, `mqttSecurity.sslProperties`), так что любой, кто мог обратиться к API,
+заставлял сервер читать любой файл формата keystore, доступный ему. Теперь эти поля отклоняются с `400`; хранилища —
+это свойства `asyncKafkaSsl*` и `asyncMqttSsl*`, задаваемые при запуске ([Kafka](configuration.md),
+[MQTT](configuration.md)), а `PUT /mockserver/configuration` игнорирует их с предупреждением.
+
+Раз сертификат держит сервер, он уходит только на выбранные вами брокеры: пока хранилище задано, запрос Kafka `SSL`
+опускает `kafkaBootstrapServers` или называет те же брокеры, что и `asyncKafkaBootstrapServers`, а запрос MQTT с URL,
+не являющимся `tcp://` или `ws://`, опускает `mqttBrokerUrl` или повторяет `asyncMqttBrokerUrl`, который при этом тоже
+фиксируется при запуске; иначе он получает `400`. Запросы без хранилищ не меняются.
+
+```sh
+-e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
 ```
 
 ### Запись через retrieve требует роли MUTATE

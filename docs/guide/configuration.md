@@ -3803,6 +3803,44 @@ with `400`, `PUT /mockserver/configuration` ignores it with a warning, and it is
 MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="inventory" password="change-me";'
 ```
 
+### Kafka TLS key and trust stores
+
+The trust store, and the key store for mutual TLS, the Kafka client uses when a request asks for the `SSL` or `SASL_SSL`
+`securityProtocol`. Each of the five is a system property, a properties-file key and an environment variable:
+
+- `mockserver.asyncKafkaSslTruststoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` (a file path)
+- `mockserver.asyncKafkaSslTruststorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` (a password; secret)
+- `mockserver.asyncKafkaSslKeystoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` (a file path)
+- `mockserver.asyncKafkaSslKeystorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` (a password; secret)
+- `mockserver.asyncKafkaSslKeyPassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` (a password; secret)
+
+They are set at start. `PUT /mockserver/asyncapi` refuses a `kafkaSecurity` `ssl*` field (in any spelling, and the same
+keys directly in `brokerConfig`) with `400` naming the property and the environment variable that replace it, never
+echoing the value; `PUT /mockserver/configuration` ignores all five with a warning, a password whatever its value. The
+passwords are never returned, printed or logged; `GET /mockserver/configuration` shows the two locations. While any is
+set, an `SSL` request is bound to [`asyncKafkaBootstrapServers`](#default-kafka-bootstrap-servers) as a SASL request is,
+so the certificate goes only to brokers you chose.
+
+### MQTT TLS key and trust stores
+
+The key store and trust store the MQTT client uses for an `ssl://` or `wss://` broker (any scheme but `tcp://` and
+`ws://`), with their passwords and types (`PKCS12` or `JKS`). Each of the six is a system property, a properties-file
+key and an environment variable:
+
+- `mockserver.asyncMqttSslKeystoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` (a file path)
+- `mockserver.asyncMqttSslKeystorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` (a password; secret)
+- `mockserver.asyncMqttSslKeystoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` (a store type)
+- `mockserver.asyncMqttSslTruststoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` (a file path)
+- `mockserver.asyncMqttSslTruststorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` (a password; secret)
+- `mockserver.asyncMqttSslTruststoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` (a store type)
+
+They are set at start. `PUT /mockserver/asyncapi` refuses every `mqttSecurity.sslProperties` key with `400`, never
+echoing the value; `PUT /mockserver/configuration` ignores all six with a warning, a password whatever its value. The
+passwords are never returned, printed or logged; `GET /mockserver/configuration` shows the other four. While any is set,
+a request's `mqttBrokerUrl` that is not `tcp://` or `ws://` must be omitted or equal (ignoring ASCII case)
+[`asyncMqttBrokerUrl`](#default-mqtt-broker-url), which the client then connects to, and `asyncMqttBrokerUrl` is itself
+fixed at start.
+
 ### Maximum recorded messages per channel
 
 The most messages a subscriber keeps per channel; past it the oldest go first, so a busy topic cannot fill the memory.
@@ -4774,7 +4812,18 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.asyncAmqpUri` | `MOCKSERVER_ASYNC_AMQP_URI` | [Default AMQP (RabbitMQ) URI](#default-amqp-rabbitmq-uri) |
 | `mockserver.asyncKafkaBootstrapServers` | `MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS` | [Default Kafka bootstrap servers](#default-kafka-bootstrap-servers) |
 | `mockserver.asyncKafkaSaslJaasConfig` | `MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG` | [Kafka SASL JAAS configuration](#kafka-sasl-jaas-configuration) |
+| `mockserver.asyncKafkaSslKeyPassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` | [Kafka TLS key and trust stores](#kafka-tls-key-and-trust-stores) |
+| `mockserver.asyncKafkaSslKeystoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` | [Kafka TLS key and trust stores](#kafka-tls-key-and-trust-stores) |
+| `mockserver.asyncKafkaSslKeystorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` | [Kafka TLS key and trust stores](#kafka-tls-key-and-trust-stores) |
+| `mockserver.asyncKafkaSslTruststoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` | [Kafka TLS key and trust stores](#kafka-tls-key-and-trust-stores) |
+| `mockserver.asyncKafkaSslTruststorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` | [Kafka TLS key and trust stores](#kafka-tls-key-and-trust-stores) |
 | `mockserver.asyncMqttBrokerUrl` | `MOCKSERVER_ASYNC_MQTT_BROKER_URL` | [Default MQTT broker URL](#default-mqtt-broker-url) |
+| `mockserver.asyncMqttSslKeystoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
+| `mockserver.asyncMqttSslKeystorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
+| `mockserver.asyncMqttSslKeystoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
+| `mockserver.asyncMqttSslTruststoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
+| `mockserver.asyncMqttSslTruststorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
+| `mockserver.asyncMqttSslTruststoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` | [MQTT TLS key and trust stores](#mqtt-tls-key-and-trust-stores) |
 | `mockserver.asyncRecordedMessageMaxEntries` | `MOCKSERVER_ASYNC_RECORDED_MESSAGE_MAX_ENTRIES` | [Maximum recorded messages per channel](#maximum-recorded-messages-per-channel) |
 | `mockserver.attachMismatchDiagnosticToResponse` | `MOCKSERVER_ATTACH_MISMATCH_DIAGNOSTIC_TO_RESPONSE` | [Attach mismatch diagnostic to unmatched response](#attach-mismatch-diagnostic-to-unmatched-response) |
 | `mockserver.attemptToProxyIfNoMatchingExpectation` | `MOCKSERVER_ATTEMPT_TO_PROXY_IF_NO_MATCHING_EXPECTATION` | [Attempt to proxy request if no matching expectation](#attempt-to-proxy-request-if-no-matching-expectation) |

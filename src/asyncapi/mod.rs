@@ -195,15 +195,26 @@ impl BrokerConfig {
     /// properties the server started with). The error is upstream's `IllegalArgumentException` message.
     pub fn parse(node: Option<&Value>, config: &crate::config::Config) -> Result<BrokerConfig, String> {
         let mut out = BrokerConfig::default();
+        let mut requested_mqtt_broker_url = None;
         if let Some(node) = node {
-            // a JAAS configuration misplaced outside `kafkaSecurity` is refused too, never silently dropped
-            if node.as_object().is_some_and(|o| o.iter().any(|(name, value)| name.to_lowercase().contains("jaas") && !value.is_null())) {
-                return Err(kafka::SASL_JAAS_CONFIG_STARTUP_ONLY.to_string());
+            // a JAAS configuration or Kafka or MQTT SSL setting misplaced outside its security object is refused too, never
+            // silently dropped
+            for (name, _) in node.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
+                if name.to_lowercase().contains("jaas") {
+                    return Err(kafka::SASL_JAAS_CONFIG_STARTUP_ONLY.to_string());
+                }
+                if mqtt::misplaced_ssl_setting(name) {
+                    return Err(mqtt::misplaced_ssl_refusal(name));
+                }
+                if let Some(field) = kafka::ssl_startup_only_field_for(name) {
+                    return Err(kafka::ssl_field_startup_only(field));
+                }
             }
             let bool_or = |f: &str, d: bool| node.get(f).and_then(Value::as_bool).unwrap_or(d);
             let number = |f: &str| node.get(f).and_then(|v| if let Value::Number(n) = v { Some(n.clone()) } else { None });
             out.kafka_bootstrap_servers = text_or_null(node, "kafkaBootstrapServers");
             out.mqtt_broker_url = text_or_null(node, "mqttBrokerUrl");
+            requested_mqtt_broker_url.clone_from(&out.mqtt_broker_url);
             out.amqp_uri = text_or_null(node, "amqpUri");
             out.mqtt_client_id = text_or_null(node, "mqttClientId");
             out.kafka_group_id = text_or_null(node, "kafkaGroupId");
@@ -216,7 +227,6 @@ impl BrokerConfig {
                 return Err(format!("Unsupported 'mqttProtocolVersion' value {} — allowed values are 3 or 5", out.mqtt_protocol_version));
             }
             out.kafka_security = kafka::KafkaSecurity::parse(node.get("kafkaSecurity"), out.kafka_bootstrap_servers.as_deref(), config)?;
-            out.mqtt_security = mqtt_security(node.get("mqttSecurity"));
             if let Some(format) = text_or_null(node, "kafkaValueFormat") {
                 let normalised = format.to_lowercase();
                 if normalised == "protobuf" {
@@ -245,6 +255,8 @@ impl BrokerConfig {
         if out.amqp_uri.is_none() {
             out.amqp_uri = default("asyncAmqpUri");
         }
+        // after the broker URL fallback: the startup SSL settings depend on the broker actually used
+        out.mqtt_security = mqtt_security(node.and_then(|n| n.get("mqttSecurity")), requested_mqtt_broker_url.as_deref(), &mut out.mqtt_broker_url, config)?;
         Ok(out)
     }
 }
@@ -254,16 +266,78 @@ pub fn recorded_message_max_entries(config: &crate::config::Config) -> i64 {
     config.int_property("asyncRecordedMessageMaxEntries", store::DEFAULT_MAX_RECORDED_MESSAGES as i64)
 }
 
-/// `parseMqttSecurity`: `username`, `password` and the textual `sslProperties`; nothing when all are blank.
-fn mqtt_security(node: Option<&Value>) -> Option<mqtt::MqttSecurity> {
-    let node = node.filter(|n| n.is_object())?;
-    let ssl_properties = node
-        .get("sslProperties")
-        .and_then(Value::as_object)
-        .map(|o| o.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect())
-        .unwrap_or_default();
-    let security = mqtt::MqttSecurity { username: text_or_null(node, "username"), password: text_or_null(node, "password"), ssl_properties };
-    (!security.is_empty()).then_some(security)
+/// `parseMqttSecurity` (the SSL settings startup-only in 9.3.0): `username` and `password` of `mqttSecurity`, nothing when both
+/// are blank. Every `sslProperties` entry, and every `com.ibm.ssl.*` key misplaced in `mqttSecurity`, is refused (a JSON
+/// null is absent). For a broker URL that is not `tcp://` or `ws://` the startup `asyncMqttSsl*` settings are the client's
+/// SSL properties, and while any is set the URL must be omitted or match the startup `asyncMqttBrokerUrl`, which the
+/// client then connects to (`broker_url` is the one in force, the request's or the default).
+fn mqtt_security(
+    node: Option<&Value>,
+    requested_broker_url: Option<&str>,
+    broker_url: &mut Option<String>,
+    config: &crate::config::Config,
+) -> Result<Option<mqtt::MqttSecurity>, String> {
+    let mut security = mqtt::MqttSecurity::default();
+    if let Some(node) = node.and_then(Value::as_object) {
+        for (name, value) in node {
+            let reason = if value.is_null() || name == "username" || name == "password" {
+                continue;
+            } else if name == "sslProperties" {
+                match value {
+                    Value::Object(entries) => match entries.iter().find(|(_, v)| !v.is_null()) {
+                        Some((key, _)) => mqtt::ssl_property_refusal(key),
+                        None => continue,
+                    },
+                    _ => mqtt::MQTT_SSL_PROPERTIES_STARTUP_ONLY.to_string(),
+                }
+            } else if mqtt::misplaced_ssl_setting(name) || mqtt_ssl_key_named(name) {
+                mqtt::misplaced_ssl_refusal(name)
+            } else {
+                continue;
+            };
+            return Err(reason);
+        }
+        security.username = text_or_null_of(node, "username");
+        security.password = text_or_null_of(node, "password");
+    }
+    if broker_url.as_deref().is_some_and(mqtt::uses_tls) {
+        let startup = |name: &str| config.property(name).filter(|v| !v.trim().is_empty());
+        let properties = [
+            ("com.ibm.ssl.keyStore", "asyncMqttSslKeystoreLocation"),
+            ("com.ibm.ssl.keyStorePassword", "asyncMqttSslKeystorePassword"),
+            ("com.ibm.ssl.keyStoreType", "asyncMqttSslKeystoreType"),
+            ("com.ibm.ssl.trustStore", "asyncMqttSslTruststoreLocation"),
+            ("com.ibm.ssl.trustStorePassword", "asyncMqttSslTruststorePassword"),
+            ("com.ibm.ssl.trustStoreType", "asyncMqttSslTruststoreType"),
+        ];
+        security.ssl_properties = properties.iter().filter_map(|(key, name)| startup(name).map(|v| ((*key).to_string(), v))).collect();
+        if !security.ssl_properties.is_empty() {
+            // the request's spelling never reaches the client
+            *broker_url = Some(startup_mqtt_broker_url_for(requested_broker_url, config)?);
+        }
+    }
+    Ok((!security.is_empty()).then_some(security))
+}
+
+fn mqtt_ssl_key_named(name: &str) -> bool {
+    !mqtt::ssl_property_refusal(name).starts_with("unknown key")
+}
+
+fn text_or_null_of(node: &serde_json::Map<String, Value>, field: &str) -> Option<String> {
+    node.get(field).and_then(Value::as_str).map(str::to_string)
+}
+
+/// `startupMqttBrokerUrlFor`: the startup MQTT client certificate and truststore are held by the server, so they are used
+/// only with the broker chosen at startup: a request may omit `mqttBrokerUrl` or repeat the startup `asyncMqttBrokerUrl`
+/// (trimmed and ASCII-lower-cased; a non-ASCII request URL is refused). It returns the startup value.
+fn startup_mqtt_broker_url_for(requested: Option<&str>, config: &crate::config::Config) -> Result<String, String> {
+    let Some(startup) = config.property("asyncMqttBrokerUrl").filter(|v| !v.trim().is_empty()) else {
+        return Err(mqtt::MQTT_SSL_NEEDS_STARTUP_BROKER_URL.to_string());
+    };
+    if requested.is_some_and(|r| !r.is_ascii() || mqtt::normalised_broker_url(&startup) != mqtt::normalised_broker_url(r)) {
+        return Err(mqtt::MQTT_BROKER_URL_BOUND_TO_STARTUP.to_string());
+    }
+    Ok(startup)
 }
 
 /// `createBrokerConnections`: Kafka, then AMQP, then MQTT. What was created is kept in `connections` whether or

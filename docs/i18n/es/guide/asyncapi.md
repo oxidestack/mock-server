@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/asyncapi.md) · [Русский](../../ru/guide/asyncapi.md) · [中文](../../zh/guide/asyncapi.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/asyncapi.md: ff27cc0ac8b8 -->
+<!-- translation of docs/guide/asyncapi.md: d562936923c6 -->
 
 Cuando el código bajo prueba habla con Kafka, MQTT o RabbitMQ, mock-server puede hacer de la otra parte de la
 conversación a partir de un documento AsyncAPI: publica mensajes de ejemplo de cada canal en un broker real, para que un
@@ -497,12 +497,12 @@ el draft que nombre el `$schema` del esquema: 4, 6 o 2019-09):
   `avroSchema`, enviado en línea, con el id `avroSchemaId` (por defecto `1`); un mensaje consumido con otro id se
   registra como texto en bruto con una advertencia en el registro, ya que datos Avro decodificados con el esquema
   equivocado darían valores erróneos sin ningún error.
-- **Seguridad.** `kafkaSecurity` fija `securityProtocol` (`PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`),
-  `saslMechanism` (`GSSAPI`, `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER`) y los almacenes de claves:
-  `sslTruststoreLocation`, `sslTruststorePassword`, `sslKeystoreLocation`, `sslKeystorePassword`, `sslKeyPassword`.
-  Cualquier otro campo se rechaza con `400`. El inicio de sesión SASL no se acepta por el plano de control: se fija al
-  arrancar el servidor ([Configuración SASL JAAS de Kafka](configuration.md)), y una petición SASL debe usar los brokers
-  fijados al arrancar, omitiendo `kafkaBootstrapServers` o nombrando los mismos.
+- **Seguridad.** `kafkaSecurity` fija `securityProtocol` (`PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`) y
+  `saslMechanism` (`GSSAPI`, `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER`). Cualquier otro campo se rechaza
+  con `400`. El inicio de sesión SASL y los almacenes de claves no se aceptan por el plano de control: se fijan al
+  arrancar el servidor ([Configuración SASL JAAS de Kafka](configuration.md), [Almacenes TLS de Kafka](configuration.md)),
+  y una petición SASL, o `SSL` con un almacén fijado, debe usar los brokers fijados al arrancar, omitiendo
+  `kafkaBootstrapServers` o nombrando los mismos.
 
 ### MQTT
 
@@ -513,11 +513,11 @@ el draft que nombre el `$schema` del esquema: 4, 6 o 2019-09):
   `bindings.mqtt.retain: true` los publica retenidos.
 - Los ids de cliente son `mqttClientId` con `-pub` y `-sub` añadidos; por defecto `mockserver-mqtt-pub` y
   `mockserver-mqtt-sub`.
-- `mqttSecurity` contiene `username`, `password` y `sslProperties`, un mapa de ajustes TLS cuyas claves son
-  `com.ibm.ssl.` seguido de `protocol`, `keyStore`, `keyStorePassword`, `keyStoreType`, `trustStore`,
-  `trustStorePassword`, `trustStoreType`, `enabledCipherSuites`, `clientAuthentication` y similares
-  (`{"com.ibm.ssl.trustStore": "/certs/broker.jks", "com.ibm.ssl.trustStorePassword": "changeit"}`). Cualquier otra
-  clave hace fallar la carga.
+- `mqttSecurity` contiene `username` y `password`. Su `sslProperties` se rechaza con `400` sea cual sea la clave: los
+  almacenes de claves y de confianza de un broker `ssl://` o `wss://` se fijan al arrancar el servidor
+  ([Almacenes TLS de MQTT](configuration.md)), y los demás ajustes TLS vienen de los valores predeterminados del entorno
+  de ejecución. Mientras estén fijados, una URL de broker que no sea `tcp://` ni `ws://` debe omitirse o ser igual a
+  `asyncMqttBrokerUrl`.
 - El `channel` de una verificación puede ser un filtro de topics: `orders/+` o `orders/#` cuenta los mensajes
   registrados en cada topic con el que coincide.
 - Una conexión perdida no se restablece: carga la especificación de nuevo.

@@ -750,7 +750,7 @@ fn configuration(state: &State, request: &HttpRequest) -> Reply {
         for (name, value) in &update {
             // `ConfigurationDTO.applyTo` deliberately leaves the startup-only properties alone (9.2.0;
             // `apply_configuration_update` warns about each instead)
-            if let Some(shown) = startup_only(name) {
+            if let Some(shown) = startup_only(name, &state.config) {
                 let default = current.get(name).cloned().or_else(|| crate::config::optional_default(name)).unwrap_or_else(|| shown.stand_in());
                 if crate::config::coerce_update(name, value, &default).is_err() {
                     return invalid();
@@ -898,6 +898,10 @@ fn apply_configuration_update(state: &State, update: &serde_json::Map<String, Va
         crate::log::warn_event(state, crate::recorded::LogEntry::new(crate::log_entry::Kind::ServerConfiguration, "llmApiKey has been CLEARED because this update changed where the default LLM backend sends requests (llmBaseUrl, or llmProvider with no llmBaseUrl) without supplying llmApiKey, so the key held for the previous destination is never sent to the new one; supply llmApiKey again, in the same update as the destination, to use the backend"));
     }
     startup_only(STARTUP_ONLY_AFTER_LLM);
+    if mqtt_ssl_configured(&state.config) {
+        startup_only(&[("asyncMqttBrokerUrl", Shown::Quoted, MQTT_BROKER_URL)]);
+    }
+    startup_only(STARTUP_ONLY_MQTT_SSL);
     int_init_only("maxWebSocketExpectations", state.init_only_in_force.1, "the local callback registries are sized once when first used");
 }
 
@@ -952,10 +956,8 @@ fn startup_only_change(state: &State, effective: &Value, update: &serde_json::Ma
     let default = in_force_json.clone().or_else(|| crate::config::optional_default(name)).unwrap_or_else(|| shown.stand_in());
     let supplied = crate::config::coerce_update(name, given, &default).ok().flatten()?;
     match shown {
-        Shown::Hidden => {
-            let in_force = state.config.property(name).unwrap_or_default();
-            (supplied != in_force).then(|| ("(not shown)".to_string(), "(not shown)".to_string()))
-        }
+        // `warnIfInitOnlySecretSupplied`: whenever one is supplied, whatever its value, or a caller could confirm a guess
+        Shown::Hidden => Some(("(not shown)".to_string(), "(not shown)".to_string())),
         Shown::Quoted => {
             let in_force = match in_force_json {
                 Some(Value::String(text)) => text,
@@ -1021,8 +1023,11 @@ fn java_collection_text(value: &Value) -> String {
 }
 
 /// The startup-only property `name` is, if it is one (9.2.0): `ConfigurationDTO.applyTo` never applies it.
-fn startup_only(name: &str) -> Option<Shown> {
-    STARTUP_ONLY_BEFORE_LLM.iter().chain(STARTUP_ONLY_AFTER_LLM).find(|(n, _, _)| *n == name).map(|&(_, shown, _)| shown)
+fn startup_only(name: &str, config: &crate::config::Config) -> Option<Shown> {
+    if name == "asyncMqttBrokerUrl" {
+        return mqtt_ssl_configured(config).then_some(Shown::Quoted);
+    }
+    STARTUP_ONLY_BEFORE_LLM.iter().chain(STARTUP_ONLY_AFTER_LLM).chain(STARTUP_ONLY_MQTT_SSL).find(|(n, _, _)| *n == name).map(|&(_, shown, _)| shown)
 }
 
 const WHO_MAY_USE: &str = "it decides who may use the control plane, so a request to the control plane cannot change it";
@@ -1098,7 +1103,33 @@ const STARTUP_ONLY_AFTER_LLM: &[(&str, Shown, &str)] = &[
     ("clusterFanInPeerAuthToken", Shown::Hidden, "the cluster peer client reads the token once, when the server starts"),
     ("asyncKafkaSaslJaasConfig", Shown::Hidden, "a JAAS configuration chooses which login module class the Kafka client loads, so a request to the control plane cannot set it"),
     ("asyncKafkaBootstrapServers", Shown::Quoted, "every Kafka SASL credential is held by the server and is sent only to the Kafka brokers chosen at startup"),
+    ("asyncKafkaSslTruststoreLocation", Shown::Quoted, KAFKA_KEYSTORE),
+    ("asyncKafkaSslKeystoreLocation", Shown::Quoted, KAFKA_KEYSTORE),
+    ("asyncKafkaSslTruststorePassword", Shown::Hidden, KAFKA_KEYSTORE),
+    ("asyncKafkaSslKeystorePassword", Shown::Hidden, KAFKA_KEYSTORE),
+    ("asyncKafkaSslKeyPassword", Shown::Hidden, KAFKA_KEYSTORE),
 ];
+
+/// `HttpState.reportInitOnlyProperties`, after `asyncMqttBrokerUrl` (which is warned about only while an MQTT SSL
+/// setting is set, see [`mqtt_ssl_configured`]).
+const STARTUP_ONLY_MQTT_SSL: &[(&str, Shown, &str)] = &[
+    ("asyncMqttSslKeystoreLocation", Shown::Quoted, MQTT_KEYSTORE),
+    ("asyncMqttSslKeystoreType", Shown::Quoted, MQTT_KEYSTORE),
+    ("asyncMqttSslTruststoreLocation", Shown::Quoted, MQTT_KEYSTORE),
+    ("asyncMqttSslTruststoreType", Shown::Quoted, MQTT_KEYSTORE),
+    ("asyncMqttSslKeystorePassword", Shown::Hidden, MQTT_KEYSTORE),
+    ("asyncMqttSslTruststorePassword", Shown::Hidden, MQTT_KEYSTORE),
+];
+
+const KAFKA_KEYSTORE: &str = "a request to the control plane that could name a Kafka keystore or truststore could make the Kafka client read any keystore-format file the server can read";
+const MQTT_KEYSTORE: &str = "a request to the control plane that could name an MQTT keystore or truststore could make the MQTT client read any keystore-format file the server can read";
+const MQTT_BROKER_URL: &str = "while an MQTT SSL keystore or truststore setting (or the JVM's javax.net.ssl.keyStore) is set, the MQTT client certificate and truststore are only used with the MQTT broker chosen at startup";
+
+/// `AsyncMqttSsl.isConfigured`: any `asyncMqttSsl*` property is set (the JVM's `javax.net.ssl.keyStore` has no counterpart
+/// here). While it is, `asyncMqttBrokerUrl` is startup-only.
+pub fn mqtt_ssl_configured(config: &crate::config::Config) -> bool {
+    STARTUP_ONLY_MQTT_SSL.iter().any(|(name, _, _)| config.property(name).is_some_and(|v| !v.trim().is_empty()))
+}
 
 /// The exception classes of the serializer's failure, outermost first, as the console prints them.
 const MAPPING_FAILURE_CLASSES: [&str; 3] =

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 427d33fd1555 -->
+<!-- translation of docs/guide/configuration.md: f13b50e48b6c -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -3169,6 +3169,35 @@ AsyncAPI 代理 mock（[AsyncAPI](asyncapi.md)）的默认值。`PUT /mockserver
 MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="inventory" password="change-me";'
 ```
 
+### Kafka TLS 密钥库和信任库
+
+请求要求 `SSL` 或 `SASL_SSL` 的 `securityProtocol` 时，Kafka 客户端使用的信任库，以及用于双向 TLS 的密钥库。五个设置各自都是系统属性、属性文件键和环境变量：
+
+- `mockserver.asyncKafkaSslTruststoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` （文件路径）
+- `mockserver.asyncKafkaSslTruststorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` （密码；机密）
+- `mockserver.asyncKafkaSslKeystoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` （文件路径）
+- `mockserver.asyncKafkaSslKeystorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` （密码；机密）
+- `mockserver.asyncKafkaSslKeyPassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` （密码；机密）
+
+它们在启动时设置。`PUT /mockserver/asyncapi` 以 `400` 拒绝 `kafkaSecurity` 的 `ssl*` 字段（任何写法，以及直接放在 `brokerConfig` 中的同名键），并指明取而代之的属性和环境变量，绝不回显其值；
+`PUT /mockserver/configuration` 会忽略这五个并给出警告，密码无论取何值都是如此。密码从不被返回、打印或写入日志；`GET /mockserver/configuration` 会显示两个路径。只要设置了其中任何一个，
+`SSL` 请求就像 SASL 请求一样被绑定到 [`asyncKafkaBootstrapServers`](#默认-kafka-引导服务器)，因此证书只会发往你选定的代理。
+
+### MQTT TLS 密钥库和信任库
+
+MQTT 客户端连接 `ssl://` 或 `wss://` 代理（除 `tcp://` 和 `ws://` 之外的任何协议）时使用的密钥库和信任库，及其密码和类型（`PKCS12` 或 `JKS`）。六个设置各自都是系统属性、属性文件键和环境变量：
+
+- `mockserver.asyncMqttSslKeystoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` （文件路径）
+- `mockserver.asyncMqttSslKeystorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` （密码；机密）
+- `mockserver.asyncMqttSslKeystoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` （存储类型）
+- `mockserver.asyncMqttSslTruststoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` （文件路径）
+- `mockserver.asyncMqttSslTruststorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` （密码；机密）
+- `mockserver.asyncMqttSslTruststoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` （存储类型）
+
+它们在启动时设置。`PUT /mockserver/asyncapi` 以 `400` 拒绝 `mqttSecurity.sslProperties` 的每个键，绝不回显其值；`PUT /mockserver/configuration` 会忽略这六个并给出警告，密码无论取何值都是如此。
+密码从不被返回、打印或写入日志；`GET /mockserver/configuration` 会显示其余四个。只要设置了其中任何一个，请求中不是 `tcp://` 或 `ws://` 的 `mqttBrokerUrl` 就必须省略，或与
+[`asyncMqttBrokerUrl`](#默认-mqtt-代理-url) 相等（忽略 ASCII 大小写），客户端随后连接的就是它；`asyncMqttBrokerUrl` 本身也在启动时固定。
+
 ### 每个通道记录的最大消息数
 
 订阅者为每个通道保留的消息数量上限；超出后最旧的先被丢弃，因此繁忙的主题无法占满内存。
@@ -4002,7 +4031,18 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.asyncAmqpUri` | `MOCKSERVER_ASYNC_AMQP_URI` | [默认 AMQP（RabbitMQ）URI](#默认-amqprabbitmquri) |
 | `mockserver.asyncKafkaBootstrapServers` | `MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS` | [默认 Kafka 引导服务器](#默认-kafka-引导服务器) |
 | `mockserver.asyncKafkaSaslJaasConfig` | `MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG` | [Kafka SASL JAAS 配置](#kafka-sasl-jaas-配置) |
+| `mockserver.asyncKafkaSslKeyPassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` | [Kafka TLS 密钥库和信任库](#kafka-tls-密钥库和信任库) |
+| `mockserver.asyncKafkaSslKeystoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` | [Kafka TLS 密钥库和信任库](#kafka-tls-密钥库和信任库) |
+| `mockserver.asyncKafkaSslKeystorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` | [Kafka TLS 密钥库和信任库](#kafka-tls-密钥库和信任库) |
+| `mockserver.asyncKafkaSslTruststoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` | [Kafka TLS 密钥库和信任库](#kafka-tls-密钥库和信任库) |
+| `mockserver.asyncKafkaSslTruststorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` | [Kafka TLS 密钥库和信任库](#kafka-tls-密钥库和信任库) |
 | `mockserver.asyncMqttBrokerUrl` | `MOCKSERVER_ASYNC_MQTT_BROKER_URL` | [默认 MQTT 代理 URL](#默认-mqtt-代理-url) |
+| `mockserver.asyncMqttSslKeystoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
+| `mockserver.asyncMqttSslKeystorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
+| `mockserver.asyncMqttSslKeystoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
+| `mockserver.asyncMqttSslTruststoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
+| `mockserver.asyncMqttSslTruststorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
+| `mockserver.asyncMqttSslTruststoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` | [MQTT TLS 密钥库和信任库](#mqtt-tls-密钥库和信任库) |
 | `mockserver.asyncRecordedMessageMaxEntries` | `MOCKSERVER_ASYNC_RECORDED_MESSAGE_MAX_ENTRIES` | [每个通道记录的最大消息数](#每个通道记录的最大消息数) |
 | `mockserver.attachMismatchDiagnosticToResponse` | `MOCKSERVER_ATTACH_MISMATCH_DIAGNOSTIC_TO_RESPONSE` | [在未匹配的响应上附加不匹配诊断](#在未匹配的响应上附加不匹配诊断) |
 | `mockserver.attemptToProxyIfNoMatchingExpectation` | `MOCKSERVER_ATTEMPT_TO_PROXY_IF_NO_MATCHING_EXPECTATION` | [没有匹配期望时尝试代理请求](#没有匹配期望时尝试代理请求) |

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 427d33fd1555 -->
+<!-- translation of docs/guide/configuration.md: f13b50e48b6c -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -3898,6 +3898,46 @@ advertencia, y nunca se devuelve ni se imprime.
 MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="inventory" password="change-me";'
 ```
 
+### Almacenes TLS de claves y de confianza de Kafka
+
+El almacén de confianza, y el almacén de claves para TLS mutuo, que usa el cliente de Kafka cuando una petición pide el
+`securityProtocol` `SSL` o `SASL_SSL`. Cada uno de los cinco es una propiedad del sistema, una clave del archivo de
+propiedades y una variable de entorno:
+
+- `mockserver.asyncKafkaSslTruststoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` (una ruta de archivo)
+- `mockserver.asyncKafkaSslTruststorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` (una contraseña; secreto)
+- `mockserver.asyncKafkaSslKeystoreLocation` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` (una ruta de archivo)
+- `mockserver.asyncKafkaSslKeystorePassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` (una contraseña; secreto)
+- `mockserver.asyncKafkaSslKeyPassword` / `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` (una contraseña; secreto)
+
+Se fijan al arrancar. `PUT /mockserver/asyncapi` rechaza un campo `ssl*` de `kafkaSecurity` (con cualquier grafía, y las
+mismas claves directamente en `brokerConfig`) con `400`, nombrando la propiedad y la variable de entorno que lo
+sustituyen y sin repetir el valor; `PUT /mockserver/configuration` ignora los cinco con una advertencia, una contraseña
+sea cual sea su valor. Las contraseñas nunca se devuelven, imprimen ni registran; `GET /mockserver/configuration`
+muestra las dos rutas. Mientras haya alguno fijado, una petición `SSL` queda ligada a
+[`asyncKafkaBootstrapServers`](#servidores-bootstrap-de-kafka-predeterminados) como una petición SASL, de modo que el
+certificado va solo a los brokers que elegiste.
+
+### Almacenes TLS de claves y de confianza de MQTT
+
+El almacén de claves y el almacén de confianza que usa el cliente MQTT para un broker `ssl://` o `wss://` (cualquier
+esquema salvo `tcp://` y `ws://`), con sus contraseñas y tipos (`PKCS12` o `JKS`). Cada uno de los seis es una propiedad
+del sistema, una clave del archivo de propiedades y una variable de entorno:
+
+- `mockserver.asyncMqttSslKeystoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` (una ruta de archivo)
+- `mockserver.asyncMqttSslKeystorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` (una contraseña; secreto)
+- `mockserver.asyncMqttSslKeystoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` (un tipo de almacén)
+- `mockserver.asyncMqttSslTruststoreLocation` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` (una ruta de archivo)
+- `mockserver.asyncMqttSslTruststorePassword` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` (una contraseña; secreto)
+- `mockserver.asyncMqttSslTruststoreType` / `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` (un tipo de almacén)
+
+Se fijan al arrancar. `PUT /mockserver/asyncapi` rechaza con `400` cada clave de `mqttSecurity.sslProperties`, sin
+repetir el valor; `PUT /mockserver/configuration` ignora los seis con una advertencia, una contraseña sea cual sea su
+valor. Las contraseñas nunca se devuelven, imprimen ni registran; `GET /mockserver/configuration` muestra los otros
+cuatro. Mientras haya alguno fijado, el `mqttBrokerUrl` de una petición que no sea `tcp://` ni `ws://` debe omitirse o ser
+igual (sin distinguir mayúsculas ASCII) a [`asyncMqttBrokerUrl`](#url-predeterminada-del-broker-mqtt), al que el cliente se
+conecta entonces; el propio `asyncMqttBrokerUrl` queda fijado al arrancar.
+
 ### Máximo de mensajes registrados por canal
 
 El mayor número de mensajes que conserva un suscriptor por canal; superado, salen primero los más antiguos, de modo que
@@ -4881,7 +4921,18 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.asyncAmqpUri` | `MOCKSERVER_ASYNC_AMQP_URI` | [URI AMQP (RabbitMQ) predeterminado](#uri-amqp-rabbitmq-predeterminado) |
 | `mockserver.asyncKafkaBootstrapServers` | `MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS` | [Servidores bootstrap de Kafka predeterminados](#servidores-bootstrap-de-kafka-predeterminados) |
 | `mockserver.asyncKafkaSaslJaasConfig` | `MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG` | [Configuración JAAS de SASL para Kafka](#configuración-jaas-de-sasl-para-kafka) |
+| `mockserver.asyncKafkaSslKeyPassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEY_PASSWORD` | [Almacenes TLS de claves y de confianza de Kafka](#almacenes-tls-de-claves-y-de-confianza-de-kafka) |
+| `mockserver.asyncKafkaSslKeystoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_LOCATION` | [Almacenes TLS de claves y de confianza de Kafka](#almacenes-tls-de-claves-y-de-confianza-de-kafka) |
+| `mockserver.asyncKafkaSslKeystorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_KEYSTORE_PASSWORD` | [Almacenes TLS de claves y de confianza de Kafka](#almacenes-tls-de-claves-y-de-confianza-de-kafka) |
+| `mockserver.asyncKafkaSslTruststoreLocation` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION` | [Almacenes TLS de claves y de confianza de Kafka](#almacenes-tls-de-claves-y-de-confianza-de-kafka) |
+| `mockserver.asyncKafkaSslTruststorePassword` | `MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD` | [Almacenes TLS de claves y de confianza de Kafka](#almacenes-tls-de-claves-y-de-confianza-de-kafka) |
 | `mockserver.asyncMqttBrokerUrl` | `MOCKSERVER_ASYNC_MQTT_BROKER_URL` | [URL predeterminada del broker MQTT](#url-predeterminada-del-broker-mqtt) |
+| `mockserver.asyncMqttSslKeystoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_LOCATION` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
+| `mockserver.asyncMqttSslKeystorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_PASSWORD` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
+| `mockserver.asyncMqttSslKeystoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_KEYSTORE_TYPE` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
+| `mockserver.asyncMqttSslTruststoreLocation` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_LOCATION` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
+| `mockserver.asyncMqttSslTruststorePassword` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_PASSWORD` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
+| `mockserver.asyncMqttSslTruststoreType` | `MOCKSERVER_ASYNC_MQTT_SSL_TRUSTSTORE_TYPE` | [Almacenes TLS de claves y de confianza de MQTT](#almacenes-tls-de-claves-y-de-confianza-de-mqtt) |
 | `mockserver.asyncRecordedMessageMaxEntries` | `MOCKSERVER_ASYNC_RECORDED_MESSAGE_MAX_ENTRIES` | [Máximo de mensajes registrados por canal](#máximo-de-mensajes-registrados-por-canal) |
 | `mockserver.attachMismatchDiagnosticToResponse` | `MOCKSERVER_ATTACH_MISMATCH_DIAGNOSTIC_TO_RESPONSE` | [Adjuntar el diagnóstico de discrepancia a la respuesta sin coincidencia](#adjuntar-el-diagnóstico-de-discrepancia-a-la-respuesta-sin-coincidencia) |
 | `mockserver.attemptToProxyIfNoMatchingExpectation` | `MOCKSERVER_ATTEMPT_TO_PROXY_IF_NO_MATCHING_EXPECTATION` | [Intentar hacer proxy de la petición si no hay expectativa coincidente](#intentar-hacer-proxy-de-la-petición-si-no-hay-expectativa-coincidente) |

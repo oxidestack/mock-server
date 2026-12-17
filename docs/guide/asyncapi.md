@@ -492,12 +492,13 @@ the schema's `$schema` names: 4, 6 or 2019-09):
   registry it uses `avroSchema`, sent inline, under the id `avroSchemaId` (default `1`); a consumed message with
   another id is recorded as raw text with a warning in the log, since Avro data decoded with the wrong schema would
   give wrong values without an error.
-- **Security.** `kafkaSecurity` sets `securityProtocol` (`PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`),
-  `saslMechanism` (`GSSAPI`, `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER`), and the key stores:
-  `sslTruststoreLocation`, `sslTruststorePassword`, `sslKeystoreLocation`, `sslKeystorePassword`, `sslKeyPassword`.
-  Any other field is refused with `400`. The SASL login is not accepted over the control plane: it is set when the
-  server starts ([Kafka SASL JAAS configuration](configuration.md#kafka-sasl-jaas-configuration)), and a SASL request
-  must use the brokers set at start-up, by leaving out `kafkaBootstrapServers` or naming the same ones.
+- **Security.** `kafkaSecurity` sets `securityProtocol` (`PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`) and
+  `saslMechanism` (`GSSAPI`, `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER`). Any other field is refused
+  with `400`. The SASL login and the key stores are not accepted over the control plane: they are set when the server
+  starts ([Kafka SASL JAAS configuration](configuration.md#kafka-sasl-jaas-configuration),
+  [Kafka TLS key and trust stores](configuration.md#kafka-tls-key-and-trust-stores)), and a SASL request, or an `SSL` one
+  while a key store is set, must use the brokers set at start-up, by leaving out `kafkaBootstrapServers` or naming the
+  same ones.
 
 ### MQTT
 
@@ -508,11 +509,11 @@ the schema's `$schema` names: 4, 6 or 2019-09):
   `bindings.mqtt.retain: true` publishes them retained.
 - The client ids are `mqttClientId` with `-pub` and `-sub` appended; by default `mockserver-mqtt-pub` and
   `mockserver-mqtt-sub`.
-- `mqttSecurity` holds `username`, `password` and `sslProperties`, a map of TLS settings whose keys are
-  `com.ibm.ssl.` followed by `protocol`, `keyStore`, `keyStorePassword`, `keyStoreType`, `trustStore`,
-  `trustStorePassword`, `trustStoreType`, `enabledCipherSuites`, `clientAuthentication` and the like
-  (`{"com.ibm.ssl.trustStore": "/certs/broker.jks", "com.ibm.ssl.trustStorePassword": "changeit"}`). Any other key
-  fails the load.
+- `mqttSecurity` holds `username` and `password`. Its `sslProperties` is refused with `400`, whatever the key: the key
+  stores and trust stores of an `ssl://` or `wss://` broker are set when the server starts
+  ([MQTT TLS key and trust stores](configuration.md#mqtt-tls-key-and-trust-stores)), and the other TLS settings come from
+  the defaults of the runtime. While they are set, a broker URL that is not `tcp://` or `ws://` must be omitted or equal
+  `asyncMqttBrokerUrl`.
 - A verification's `channel` may be a topic filter: `orders/+` or `orders/#` counts the messages recorded on every
   topic it matches.
 - A lost connection is not re-established: load the spec again.

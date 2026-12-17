@@ -139,7 +139,7 @@ fn should_refuse_every_sasl_request_when_no_startup_bootstrap_is_set() {
     let mut omitted = named.clone();
     omitted.as_object_mut().unwrap().remove("kafkaBootstrapServers");
     for node in [&named, &omitted] {
-        assert!(refusal(node, &without).contains("a SASL securityProtocol needs mockserver.asyncKafkaBootstrapServers"));
+        assert!(refusal(node, &without).contains("a SASL securityProtocol, or the SSL securityProtocol while a startup mockserver.asyncKafkaSsl* keystore or truststore setting is set, needs mockserver.asyncKafkaBootstrapServers"));
     }
     let with_jaas = config(&[("asyncKafkaBootstrapServers", ""), ("asyncKafkaSaslJaasConfig", STARTUP_JAAS)]);
     assert!(refusal(&omitted, &with_jaas).contains("to be set before the server starts"));
@@ -235,14 +235,19 @@ async fn should_ignore_and_warn_without_showing_either_value_when_a_put_supplies
     assert!(warnings[0].contains("login module class"));
     assert!(!warnings[0].contains("JndiLoginModule"));
     assert!(!warnings[0].contains("startup-secret"));
-    // the startup value is still the one in force: echoing it is not warned about
-    assert_eq!(put_warnings(&r, &json!({"asyncKafkaSaslJaasConfig": STARTUP_SECRET_JAAS})).await, Vec::<String>::new());
+    // 9.3.0: a secret is warned about whenever it is supplied, whatever its value, or a caller could confirm a guess
+    let echoed = put_warnings(&r, &json!({"asyncKafkaSaslJaasConfig": STARTUP_SECRET_JAAS})).await;
+    assert_eq!(echoed.len(), 1, "{echoed:?}");
+    assert!(echoed[0].contains("(not shown)") && !echoed[0].contains("startup-secret"), "{}", echoed[0]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn should_not_warn_when_a_put_echoes_the_value_in_force() {
+async fn should_warn_when_a_put_echoes_the_value_in_force_too() {
+    // `warnIfInitOnlySecretSupplied` (9.3.0): warning only on a different value would confirm a guess at the secret
     let r = startup_server().await;
-    assert_eq!(put_warnings(&r, &json!({"asyncKafkaSaslJaasConfig": STARTUP_SECRET_JAAS})).await, Vec::<String>::new());
+    let warnings = put_warnings(&r, &json!({"asyncKafkaSaslJaasConfig": STARTUP_SECRET_JAAS})).await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(!warnings[0].contains("startup-secret"), "{}", warnings[0]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

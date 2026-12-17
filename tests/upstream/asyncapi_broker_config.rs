@@ -22,16 +22,23 @@ fn parsed(node: Value) -> BrokerConfig {
     parse(&node).unwrap()
 }
 
-fn ssl_property<'a>(config: &'a BrokerConfig, name: &str) -> Option<&'a str> {
-    config.mqtt_security.as_ref()?.ssl_properties.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
-}
-
 // ---- AsyncApiControlPlaneSecurityTest ----
 
 /// 9.2.0 (#119): the class's control plane starts with `asyncKafkaBootstrapServers` `broker:9093`, the only brokers
 /// a SASL request may name.
 fn parsed_security(node: Value) -> BrokerConfig {
-    BrokerConfig::parse(Some(&node), &Config::for_tests().with_property("asyncKafkaBootstrapServers", "broker:9093")).unwrap()
+    BrokerConfig::parse(Some(&node), &security_config()).unwrap()
+}
+
+/// 9.3.0: the Kafka SSL settings are startup-only too, so this control plane starts with them as well.
+fn security_config() -> Config {
+    Config::for_tests()
+        .with_property("asyncKafkaBootstrapServers", "broker:9093")
+        .with_property("asyncKafkaSslTruststoreLocation", "/t.jks")
+        .with_property("asyncKafkaSslTruststorePassword", "tpass")
+        .with_property("asyncKafkaSslKeystoreLocation", "/k.jks")
+        .with_property("asyncKafkaSslKeystorePassword", "kpass")
+        .with_property("asyncKafkaSslKeyPassword", "keypass")
 }
 
 #[test]
@@ -40,12 +47,7 @@ fn should_parse_kafka_security_from_broker_config() {
         "kafkaBootstrapServers": "broker:9093",
         "kafkaSecurity": {
             "securityProtocol": "SASL_SSL",
-            "saslMechanism": "PLAIN",
-            "sslTruststoreLocation": "/t.jks",
-            "sslTruststorePassword": "tpass",
-            "sslKeystoreLocation": "/k.jks",
-            "sslKeystorePassword": "kpass",
-            "sslKeyPassword": "keypass"
+            "saslMechanism": "PLAIN"
         }
     }));
     assert_eq!(config.kafka_bootstrap_servers.as_deref(), Some("broker:9093"));
@@ -74,10 +76,10 @@ fn should_return_null_kafka_security_when_empty_object() {
 
 #[test]
 fn should_parse_partial_kafka_security() {
-    let config = parsed(json!({"kafkaBootstrapServers": "broker:9093", "kafkaSecurity": {"securityProtocol": "SSL", "sslTruststoreLocation": "/ca.jks"}}));
+    let config = parsed_security(json!({"kafkaBootstrapServers": "broker:9093", "kafkaSecurity": {"securityProtocol": "SSL"}}));
     let security = config.kafka_security.expect("kafkaSecurity");
     assert_eq!(security.security_protocol.as_deref(), Some("SSL"));
-    assert_eq!(security.ssl_truststore_location.as_deref(), Some("/ca.jks"));
+    assert_eq!(security.ssl_truststore_location.as_deref(), Some("/t.jks"));
     assert_eq!(security.sasl_mechanism, None);
     assert_eq!(security.sasl_jaas_config, None);
 }
@@ -86,24 +88,15 @@ fn should_parse_partial_kafka_security() {
 fn should_parse_mqtt_security_from_broker_config() {
     let config = parsed(json!({
         "mqttBrokerUrl": "ssl://broker:8883",
-        "mqttSecurity": {
-            "username": "mqttuser",
-            "password": "mqttpass",
-            "sslProperties": {
-                "com.ibm.ssl.trustStore": "/t.jks",
-                "com.ibm.ssl.trustStorePassword": "tpass",
-                "com.ibm.ssl.protocol": "TLSv1.2"
-            }
-        }
+        "mqttSecurity": {"username": "mqttuser", "password": "mqttpass"}
     }));
     assert_eq!(config.mqtt_broker_url.as_deref(), Some("ssl://broker:8883"));
     let security = config.mqtt_security.as_ref().expect("mqttSecurity");
     assert!(!security.is_empty());
     assert_eq!(security.username.as_deref(), Some("mqttuser"));
     assert_eq!(security.password.as_deref(), Some("mqttpass"));
-    assert_eq!(ssl_property(&config, "com.ibm.ssl.trustStore"), Some("/t.jks"));
-    assert_eq!(ssl_property(&config, "com.ibm.ssl.trustStorePassword"), Some("tpass"));
-    assert_eq!(ssl_property(&config, "com.ibm.ssl.protocol"), Some("TLSv1.2"));
+    // 9.3.0: the TLS settings come from the startup properties, never the request
+    assert!(security.ssl_properties.is_empty());
 }
 
 #[test]
@@ -126,11 +119,10 @@ fn should_parse_mqtt_security_with_username_only() {
 }
 
 #[test]
-fn should_parse_mqtt_security_with_ssl_properties_only() {
-    let config = parsed(json!({"mqttBrokerUrl": "ssl://broker:8883", "mqttSecurity": {"sslProperties": {"com.ibm.ssl.trustStore": "/t.jks"}}}));
-    let security = config.mqtt_security.as_ref().expect("mqttSecurity");
-    assert_eq!((security.username.as_deref(), security.password.as_deref()), (None, None));
-    assert_eq!(ssl_property(&config, "com.ibm.ssl.trustStore"), Some("/t.jks"));
+fn should_refuse_mqtt_ssl_properties_in_a_request() {
+    let node = json!({"mqttBrokerUrl": "ssl://broker:8883", "mqttSecurity": {"sslProperties": {"com.ibm.ssl.trustStore": "/t.jks"}}});
+    let refused = parse(&node).unwrap_err();
+    assert!(refused.contains("mockserver.asyncMqttSslTruststoreLocation") && !refused.contains("/t.jks"), "{refused}");
 }
 
 #[test]
@@ -162,15 +154,6 @@ fn should_ignore_non_object_kafka_security_node() {
 #[test]
 fn should_ignore_non_object_mqtt_security_node() {
     assert!(parsed(json!({"mqttBrokerUrl": "tcp://b:1883", "mqttSecurity": 42})).mqtt_security.is_none());
-}
-
-#[test]
-fn should_ignore_non_textual_ssl_property_values() {
-    let config = parsed(json!({
-        "mqttBrokerUrl": "ssl://broker:8883",
-        "mqttSecurity": {"username": "u", "sslProperties": {"com.ibm.ssl.trustStore": "/t.jks", "numericValue": 42}}
-    }));
-    assert_eq!(config.mqtt_security.as_ref().unwrap().ssl_properties, [("com.ibm.ssl.trustStore".to_string(), "/t.jks".to_string())]);
 }
 
 #[test]

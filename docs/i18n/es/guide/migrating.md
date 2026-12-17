@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · [中文](../../zh/guide/migrating.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 659e53631050 -->
+<!-- translation of docs/guide/migrating.md: 11f997ed589f -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
 las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.2.0, en el mismo puerto,
@@ -170,6 +170,7 @@ comandos o en un archivo de propiedades o, para una que pueda cambiar mientras e
 | [Ajustes de seguridad fijados al arrancar](#ajustes-fijados-al-arrancar) (9.2.0) | cambias `forwardProxyBlockPrivateNetworks`, rutas de archivos, la autenticación, la autorización o la auditoría del plano de control, `dashboardAnalyticsEndpoint`, `noProxyHosts` o los ajustes de fan-in del clúster mientras el servidor funciona | fíjalos antes de que arranque |
 | [Un nuevo endpoint LLM descarta la clave](#un-nuevo-endpoint-llm-descarta-la-clave) (9.2.0) | cambias `llmBaseUrl` o `llmProvider` en ejecución y cuentas con la clave anterior | envía `llmApiKey` en la misma petición |
 | [SASL de Kafka fijado al arrancar](#el-inicio-de-sesión-sasl-de-kafka-y-los-brokers-se-fijan-al-arrancar) (9.2.0) | envías `kafkaSecurity.saslJaasConfig`, o peticiones SASL que nombran otros brokers | fija `asyncKafkaSaslJaasConfig` y `asyncKafkaBootstrapServers` al arrancar |
+| [Almacenes TLS de Kafka y MQTT fijados al arrancar](#los-almacenes-tls-de-kafka-y-mqtt-se-fijan-al-arrancar) (9.3.0) | envías `kafkaSecurity.ssl*` o `mqttSecurity.sslProperties`, o cambias `asyncMqttBrokerUrl` con un almacén MQTT fijado | fija las propiedades `asyncKafkaSsl*` y `asyncMqttSsl*` al arrancar |
 | [Grabar mediante retrieve requiere `MUTATE`](#grabar-mediante-retrieve-requiere-el-rol-mutate) (9.2.0) | con `controlPlaneAuthorizationEnabled`, un principal de solo lectura envía `forwardUnmatchedTo` | concédele `MUTATE` |
 | [Los WAR aplican mTLS](#los-war-aplican-tls-mutuo) (9.2.0) | despliegas `mockserver-war` o `mockserver-proxy-war` | no es este servidor, que no es un WAR |
 
@@ -691,6 +692,25 @@ petición:
 ```sh
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9093 \
 -e MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="user" password="pass";'
+```
+
+### Los almacenes TLS de Kafka y MQTT se fijan al arrancar
+
+Hasta 9.2.0, `PUT /mockserver/asyncapi` podía nombrar el almacén de claves y el de confianza de los clientes de Kafka y
+MQTT (`kafkaSecurity.sslKeystoreLocation` y similares, `mqttSecurity.sslProperties`), de modo que quien alcanzara la API
+hacía que el servidor leyera cualquier archivo en formato keystore que pueda leer. Ahora esos campos se rechazan con
+`400`; los almacenes son las propiedades `asyncKafkaSsl*` y `asyncMqttSsl*`, fijadas al arrancar
+([Kafka](configuration.md), [MQTT](configuration.md)), y `PUT /mockserver/configuration` las ignora con una advertencia.
+
+Como el servidor guarda el certificado, este va solo a los brokers que elegiste: con un almacén fijado, una petición
+Kafka `SSL` omite `kafkaBootstrapServers` o nombra los mismos brokers que `asyncKafkaBootstrapServers`, y una petición
+MQTT cuya URL no es `tcp://` ni `ws://` omite `mqttBrokerUrl` o repite `asyncMqttBrokerUrl`, que queda fijado también al
+arrancar; si no, recibe `400`. Las peticiones que no usan almacenes no cambian.
+
+```sh
+-e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
 ```
 
 ### Grabar mediante retrieve requiere el rol MUTATE

@@ -1,0 +1,781 @@
+{
+ "source": "upstream f656364d1 (9.3.0). The Kafka SSL key store and trust store come only from the startup asyncKafkaSsl* properties; a request's kafkaSecurity ssl fields are refused with a 400 naming the startup property; an SSL request is bound to the startup asyncKafkaBootstrapServers while any is set; PUT /mockserver/configuration ignores them with an init-only WARN, a password whatever its value.",
+ "properties": {
+  "asyncKafkaBootstrapServers": "{{deadhost}}",
+  "asyncKafkaSslTruststoreLocation": "{{files}}/asyncapi/mqtt-ssl/trust.jks",
+  "asyncKafkaSslTruststorePassword": "changeit",
+  "asyncKafkaSslKeystoreLocation": "{{files}}/asyncapi/kafka-ssl/client-keypass.jks",
+  "asyncKafkaSslKeystorePassword": "changeit",
+  "asyncKafkaSslKeyPassword": "keypass-secret"
+ },
+ "isolated": true,
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "SSL with the startup stores, the startup brokers by omission: the producer is built"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the log: SSL with the startup stores",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+",
+    "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+    "content-length: \\d+",
+    {
+     "regex": "\"content-length\" : \\[\\s*\"\\d+\"\\s*\\]",
+     "reason": "the logged request's length varies with the dead host's port and the checkout path"
+    },
+    {
+     "regex": "\\n\\s*\"port\" : (<port>|\\d+),",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "kafkaBootstrapServers": " {{deadhost}} ,",
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "ssl"
+     }
+    }
+   },
+   "note": "the startup brokers repeated (blanks, empty entry): accepted"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslTruststoreLocation": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "kafkaSecurity.sslTruststoreLocation: refused naming its startup property, the value not echoed"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslTruststorePassword": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "kafkaSecurity.sslTruststorePassword: refused naming its startup property, the value not echoed"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslKeystoreLocation": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "kafkaSecurity.sslKeystoreLocation: refused naming its startup property, the value not echoed"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslKeystorePassword": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "kafkaSecurity.sslKeystorePassword: refused naming its startup property, the value not echoed"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslKeyPassword": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "kafkaSecurity.sslKeyPassword: refused naming its startup property, the value not echoed"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "ssl.keystore.location": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "the spelling ssl.keystore.location: refused naming the startup property"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "SSL_TRUSTSTORE_LOCATION": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "the spelling SSL_TRUSTSTORE_LOCATION: refused naming the startup property"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "kafkaSslKeystorePassword": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "the spelling kafkaSslKeystorePassword: refused naming the startup property"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "SslKeyPassword": "/proc/self/environ"
+     }
+    }
+   },
+   "note": "the spelling SslKeyPassword: refused naming the startup property"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslKeystoreLocation": {
+       "path": "/proc/self/environ"
+      }
+     }
+    }
+   },
+   "note": "an object in place of an SSL field: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "ssl": {
+       "keystore": {
+        "location": "/proc/self/environ"
+       }
+      }
+     }
+    }
+   },
+   "note": "a nested ssl object: an unknown field"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "sslKeystoreLocation": "/proc/self/environ",
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "sslKeystoreLocation at the top level of brokerConfig: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "ssl.truststore.location": "/proc/self/environ",
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "ssl.truststore.location at the top level of brokerConfig: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSslKeyPassword": "/proc/self/environ",
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "kafkaSslKeyPassword at the top level of brokerConfig: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "sslKeystoreLocation": null,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL",
+      "sslKeyPassword": null
+     }
+    }
+   },
+   "note": "null SSL fields are absent: the producer is built"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "kafkaBootstrapServers": "elsewhere.invalid:9092",
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "SSL to other brokers while a startup store is set: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "kafkaBootstrapServers": "elsewhere.invalid:9092",
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SASL_SSL",
+      "saslMechanism": "PLAIN"
+     }
+    }
+   },
+   "note": "SASL_SSL to other brokers: refused"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "kafkaBootstrapServers": "elsewhere.invalid:9092",
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "PLAINTEXT"
+     }
+    }
+   },
+   "note": "PLAINTEXT to other brokers: not bound"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "asyncKafkaSslTruststoreLocation": "/etc/passwd",
+    "asyncKafkaSslKeystoreLocation": "/etc/shadow",
+    "asyncKafkaSslTruststorePassword": "guess",
+    "asyncKafkaSslKeystorePassword": "guess",
+    "asyncKafkaSslKeyPassword": "guess"
+   },
+   "note": "PUT /mockserver/configuration supplies all five: none applied, the locations shown unchanged",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"asyncAmqpUri\".*?\"asyncRecordedMessageMaxEntries\" : \\d+,).*$",
+     "replace": "$1",
+     "reason": "only the asyncapi properties: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "asyncKafkaSslTruststorePassword": "changeit",
+    "asyncKafkaSslKeystorePassword": "changeit",
+    "asyncKafkaSslKeyPassword": "keypass-secret"
+   },
+   "note": "the passwords in force supplied again: still warned about, whatever the value",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"asyncAmqpUri\".*?\"asyncRecordedMessageMaxEntries\" : \\d+,).*$",
+     "replace": "$1",
+     "reason": "only the asyncapi properties: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the log: the init-only warnings, the secrets as (not shown)",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+",
+    "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+    "content-length: \\d+",
+    {
+     "regex": "\"content-length\" : \\[\\s*\"\\d+\"\\s*\\]",
+     "reason": "the logged request's length varies with the dead host's port and the checkout path"
+    },
+    {
+     "regex": "\\n\\s*\"port\" : (<port>|\\d+),",
+     "replace": ""
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/asyncapi",
+   "body": {
+    "spec": {
+     "asyncapi": "2.6.0",
+     "info": {
+      "title": "Startup stores"
+     },
+     "channels": {
+      "orders": {
+       "publish": {
+        "message": {
+         "payload": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "brokerConfig": {
+     "publishOnLoad": false,
+     "kafkaSecurity": {
+      "securityProtocol": "SSL"
+     }
+    }
+   },
+   "note": "after the update the startup stores still apply"
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/config",
+   "note": "the effective configuration: the passwords redacted, from the system properties",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\\{\"name\":\"mockserver.asyncAmqpUri\".*?\\{\"name\":\"mockserver.asyncRecordedMessageMaxEntries\"[^}]*\\}).*$",
+     "replace": "$1",
+     "reason": "only the asyncapi properties: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  }
+ ]
+}

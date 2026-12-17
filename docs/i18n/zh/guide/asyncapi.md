@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/asyncapi.md) · [Русский](../../ru/guide/asyncapi.md) · **中文** · [Español](../../es/guide/asyncapi.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/asyncapi.md: ff27cc0ac8b8 -->
+<!-- translation of docs/guide/asyncapi.md: d562936923c6 -->
 
 当被测代码与 Kafka、MQTT 或 RabbitMQ 通信时，mock-server 可以依据 AsyncAPI 文档扮演对话的另一方：它把每个通道的示例消息发布到真实的代理（broker），让消费者有东西可读；
 它还订阅这些通道并记录你的代码发布的内容，让测试可以对其进行验证。在不涉及代理的情况下，同一份文档也可以变成普通的 HTTP 期望，每个通道一个。
@@ -453,9 +453,9 @@ content-length: 67
 - **Avro。** 设置 `"kafkaValueFormat": "avro"` 后，服务器以 Confluent 线路格式（Avro 数据之前有一个魔术字节和模式 id）写入和读取值，并把消费到的值解码为 JSON 后记录。
   配置了 `kafkaSchemaRegistryUrl` 时，发布时在其中注册模式，消费时按 id 查找模式。没有注册中心时，使用随请求内联发送的 `avroSchema`，其 id 为 `avroSchemaId`（默认 `1`）；
   消费到 id 不同的消息时，按原始文本记录并在日志中给出警告，因为用错误的模式解码 Avro 数据会在没有错误的情况下得到错误的值。
-- **安全。** `kafkaSecurity` 设置 `securityProtocol`（`PLAINTEXT`、`SSL`、`SASL_PLAINTEXT`、`SASL_SSL`）、`saslMechanism`（`GSSAPI`、`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`、`OAUTHBEARER`）以及密钥库：
-  `sslTruststoreLocation`、`sslTruststorePassword`、`sslKeystoreLocation`、`sslKeystorePassword`、`sslKeyPassword`。其他任何字段都会以 `400` 被拒绝。SASL 登录不接受通过控制面设置：
-  它在服务器启动时设置（[Kafka SASL JAAS 配置](configuration.md)），SASL 请求必须使用启动时设置的代理，做法是省略 `kafkaBootstrapServers` 或指明相同的代理。
+- **安全。** `kafkaSecurity` 设置 `securityProtocol`（`PLAINTEXT`、`SSL`、`SASL_PLAINTEXT`、`SASL_SSL`）和 `saslMechanism`（`GSSAPI`、`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`、`OAUTHBEARER`）。其他任何字段都会以 `400` 被拒绝。
+  SASL 登录和密钥库不接受通过控制面设置：它们在服务器启动时设置（[Kafka SASL JAAS 配置](configuration.md)、[Kafka TLS 密钥库和信任库](configuration.md)），SASL 请求，或在设置了密钥库时的 `SSL` 请求，
+  必须使用启动时设置的代理，做法是省略 `kafkaBootstrapServers` 或指明相同的代理。
 
 ### MQTT
 
@@ -463,9 +463,8 @@ content-length: 67
 - `mqttProtocolVersion` 为 `3`（MQTT 3.1.1，默认）或 `5`。只有 MQTT 5 以用户属性的形式携带消息头，并把收到的记录为 `headers`。
 - 消息以 `mqttQos`（默认 `1`）发布，除非通道的 `bindings.mqtt.qos` 另有规定；`bindings.mqtt.retain: true` 会以保留（retained）方式发布。
 - 客户端 id 是 `mqttClientId` 加上 `-pub` 和 `-sub`；默认是 `mockserver-mqtt-pub` 和 `mockserver-mqtt-sub`。
-- `mqttSecurity` 包含 `username`、`password` 和 `sslProperties`；`sslProperties` 是一个 TLS 设置映射，其键为 `com.ibm.ssl.` 加上 `protocol`、`keyStore`、`keyStorePassword`、`keyStoreType`、`trustStore`、
-  `trustStorePassword`、`trustStoreType`、`enabledCipherSuites`、`clientAuthentication` 等
-  （`{"com.ibm.ssl.trustStore": "/certs/broker.jks", "com.ibm.ssl.trustStorePassword": "changeit"}`）。其他任何键都会使加载失败。
+- `mqttSecurity` 包含 `username` 和 `password`。它的 `sslProperties` 无论什么键都会以 `400` 被拒绝：`ssl://` 或 `wss://` 代理的密钥库和信任库在服务器启动时设置（[MQTT TLS 密钥库和信任库](configuration.md)），
+  其他 TLS 设置来自运行时的默认值。设置了它们时，不是 `tcp://` 或 `ws://` 的代理 URL 必须省略，或与 `asyncMqttBrokerUrl` 相等。
 - 验证的 `channel` 可以是主题过滤器：`orders/+` 或 `orders/#` 会统计它所匹配的每个主题上记录的消息。
 - 丢失的连接不会重新建立：请再次加载规范。
 

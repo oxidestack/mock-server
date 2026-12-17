@@ -166,6 +166,7 @@ change while the server runs, `PUT /mockserver/configuration` ([Configuration](c
 | [Security settings fixed at start-up](#settings-fixed-at-start-up) (9.2.0) | you change `forwardProxyBlockPrivateNetworks`, file paths, control-plane authentication, authorization or auditing, `dashboardAnalyticsEndpoint`, `noProxyHosts` or the cluster fan-in settings while the server runs | set them before it starts |
 | [A new LLM endpoint drops the key](#a-new-llm-endpoint-drops-the-key) (9.2.0) | you change `llmBaseUrl` or `llmProvider` at runtime and rely on the earlier key | send `llmApiKey` in the same request |
 | [Kafka SASL set at start-up](#kafka-sasl-login-and-brokers-are-fixed-at-start-up) (9.2.0) | you send `kafkaSecurity.saslJaasConfig`, or SASL requests naming other brokers | set `asyncKafkaSaslJaasConfig` and `asyncKafkaBootstrapServers` at start-up |
+| [Kafka and MQTT TLS stores set at start-up](#kafka-and-mqtt-tls-stores-are-fixed-at-start-up) (9.3.0) | you send `kafkaSecurity.ssl*` or `mqttSecurity.sslProperties`, or change `asyncMqttBrokerUrl` while an MQTT store is set | set the `asyncKafkaSsl*` and `asyncMqttSsl*` properties at start-up |
 | [Recording through retrieve needs `MUTATE`](#recording-through-retrieve-needs-the-mutate-role) (9.2.0) | with `controlPlaneAuthorizationEnabled`, a read-only principal sends `forwardUnmatchedTo` | grant it `MUTATE` |
 | [WARs enforce mTLS](#wars-enforce-mutual-tls) (9.2.0) | you deploy `mockserver-war` or `mockserver-proxy-war` | not this server, which is not a WAR |
 
@@ -668,6 +669,25 @@ keep `securityProtocol` and `saslMechanism` in the request:
 ```sh
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9093 \
 -e MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required username="user" password="pass";'
+```
+
+### Kafka and MQTT TLS stores are fixed at start-up
+
+Up to 9.2.0, `PUT /mockserver/asyncapi` could name the key store and trust store of the Kafka and MQTT clients
+(`kafkaSecurity.sslKeystoreLocation` and the like, `mqttSecurity.sslProperties`), so anyone who could reach the API
+made the server read any keystore-format file it can read. Now those fields are refused with `400`; the stores are the
+`asyncKafkaSsl*` and `asyncMqttSsl*` properties, set at start-up ([Kafka](configuration.md#kafka-tls-key-and-trust-stores),
+[MQTT](configuration.md#mqtt-tls-key-and-trust-stores)), and `PUT /mockserver/configuration` ignores them with a warning.
+
+Since the server holds the certificate, it goes only to the brokers you chose: while a store is set, an `SSL` Kafka
+request leaves out `kafkaBootstrapServers` or names the same brokers as `asyncKafkaBootstrapServers`, and an MQTT
+request whose URL is not `tcp://` or `ws://` leaves out `mqttBrokerUrl` or repeats `asyncMqttBrokerUrl`, which is then
+fixed at start-up too; otherwise it gets `400`. Requests that use no store are unchanged.
+
+```sh
+-e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
+-e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
 ```
 
 ### Recording through retrieve needs the MUTATE role

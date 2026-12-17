@@ -78,12 +78,14 @@ impl KafkaSecurity {
         .all(|v| present(v).is_none())
     }
 
-    /// `parseKafkaSecurity` (9.2.0, upstream #119): the textual fields of `kafkaSecurity`, nothing when all are
-    /// blank. A `saslJaasConfig` or any other field outside [`KAFKA_SECURITY_FIELDS`] is refused (a JSON null is
-    /// absent), `securityProtocol` is upper-cased and, like `saslMechanism`, limited to Kafka's own values. A `SASL_*`
-    /// protocol takes the startup `asyncKafkaSaslJaasConfig` and may only use the startup
-    /// `asyncKafkaBootstrapServers` (`requested_bootstrap` is the request's own, before the default applies). The
-    /// error is upstream's `IllegalArgumentException` message.
+    /// `parseKafkaSecurity` (9.2.0, upstream #119; the SSL stores startup-only in 9.3.0): `securityProtocol` and
+    /// `saslMechanism` of `kafkaSecurity`, nothing when both are blank. A `saslJaasConfig`, an SSL store field or
+    /// any other field outside [`KAFKA_SECURITY_FIELDS`] is refused (a JSON null is absent), `securityProtocol` is
+    /// upper-cased and, like `saslMechanism`, limited to Kafka's own values. A `SASL_*` protocol takes the startup
+    /// `asyncKafkaSaslJaasConfig`, an `SSL` or `SASL_SSL` one the startup `asyncKafkaSsl*` stores, and either may only use
+    /// the startup `asyncKafkaBootstrapServers` (`requested_bootstrap` is the request's own, before the default
+    /// applies; an SSL protocol is bound only while a startup store setting is set). The error is upstream's
+    /// `IllegalArgumentException` message.
     pub fn parse(node: Option<&Value>, requested_bootstrap: Option<&str>, config: &crate::config::Config) -> Result<Option<KafkaSecurity>, String> {
         let Some(node) = node.and_then(Value::as_object) else { return Ok(None) };
         for (name, value) in node {
@@ -92,6 +94,9 @@ impl KafkaSecurity {
             }
             if name == "saslJaasConfig" {
                 return Err(SASL_JAAS_CONFIG_STARTUP_ONLY.to_string());
+            }
+            if let Some(field) = ssl_startup_only_field_for(name) {
+                return Err(ssl_field_startup_only(field));
             }
             let shown: String = name.chars().map(|c| if c.is_control() { '?' } else { c }).collect();
             return Err(format!(
@@ -115,35 +120,43 @@ impl KafkaSecurity {
         if let Some(mechanism) = &sasl_mechanism && !KAFKA_SASL_MECHANISMS.contains(&mechanism.as_str()) {
             return Err(format!("Unsupported 'kafkaSecurity.saslMechanism' value '{mechanism}' — allowed values are [{}]", KAFKA_SASL_MECHANISMS.join(", ")));
         }
-        let mut sasl_jaas_config = None;
-        if security_protocol.as_deref().is_some_and(|p| p.starts_with("SASL_")) {
-            let startup = normalised_bootstrap_servers(&config.property("asyncKafkaBootstrapServers").unwrap_or_default());
-            if startup.is_empty() {
-                return Err(KAFKA_SASL_NEEDS_STARTUP_BOOTSTRAP_SERVERS.to_string());
-            }
-            if requested_bootstrap.is_some_and(|r| normalised_bootstrap_servers(r) != startup) {
-                return Err(KAFKA_BOOTSTRAP_SERVERS_BOUND_TO_STARTUP.to_string());
-            }
-            sasl_jaas_config = config.property("asyncKafkaSaslJaasConfig").filter(|j| !j.trim().is_empty());
+        let startup = |name: &str| config.property(name).filter(|v| !v.trim().is_empty());
+        let mut security = KafkaSecurity { security_protocol: security_protocol.clone(), sasl_mechanism, ..KafkaSecurity::default() };
+        let protocol = security_protocol.as_deref().unwrap_or_default();
+        let sasl = protocol.starts_with("SASL_");
+        if sasl {
+            refuse_non_startup_bootstrap_servers(requested_bootstrap, config)?;
+            security.sasl_jaas_config = startup("asyncKafkaSaslJaasConfig");
         }
-        let security = KafkaSecurity {
-            security_protocol,
-            sasl_mechanism,
-            sasl_jaas_config,
-            ssl_truststore_location: text("sslTruststoreLocation"),
-            ssl_truststore_password: text("sslTruststorePassword"),
-            ssl_keystore_location: text("sslKeystoreLocation"),
-            ssl_keystore_password: text("sslKeystorePassword"),
-            ssl_key_password: text("sslKeyPassword"),
-        };
+        if protocol.ends_with("SSL") {
+            security.ssl_truststore_location = startup("asyncKafkaSslTruststoreLocation");
+            security.ssl_truststore_password = startup("asyncKafkaSslTruststorePassword");
+            security.ssl_keystore_location = startup("asyncKafkaSslKeystoreLocation");
+            security.ssl_keystore_password = startup("asyncKafkaSslKeystorePassword");
+            security.ssl_key_password = startup("asyncKafkaSslKeyPassword");
+            // SASL_SSL was bound above
+            if !sasl && [&security.ssl_truststore_location, &security.ssl_truststore_password, &security.ssl_keystore_location, &security.ssl_keystore_password, &security.ssl_key_password]
+                .iter()
+                .any(|v| v.is_some())
+            {
+                refuse_non_startup_bootstrap_servers(requested_bootstrap, config)?;
+            }
+        }
         Ok((!security.is_empty()).then_some(security))
     }
 }
 
 /// `AsyncApiControlPlaneImpl.KAFKA_SECURITY_FIELDS`: the `kafkaSecurity` fields a request may set, none naming a
-/// class the Kafka client loads.
-pub const KAFKA_SECURITY_FIELDS: &[&str] =
-    &["securityProtocol", "saslMechanism", "sslTruststoreLocation", "sslTruststorePassword", "sslKeystoreLocation", "sslKeystorePassword", "sslKeyPassword"];
+/// class the Kafka client loads or a file it reads.
+pub const KAFKA_SECURITY_FIELDS: &[&str] = &["securityProtocol", "saslMechanism"];
+/// `KAFKA_SSL_STARTUP_ONLY_FIELDS`: each refused `kafkaSecurity` SSL field with the startup property that replaces it.
+const KAFKA_SSL_STARTUP_ONLY_FIELDS: &[(&str, &str)] = &[
+    ("sslTruststoreLocation", "asyncKafkaSslTruststoreLocation"),
+    ("sslTruststorePassword", "asyncKafkaSslTruststorePassword"),
+    ("sslKeystoreLocation", "asyncKafkaSslKeystoreLocation"),
+    ("sslKeystorePassword", "asyncKafkaSslKeystorePassword"),
+    ("sslKeyPassword", "asyncKafkaSslKeyPassword"),
+];
 const KAFKA_SECURITY_PROTOCOLS: &[&str] = &["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"];
 const KAFKA_SASL_MECHANISMS: &[&str] = &["GSSAPI", "PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512", "OAUTHBEARER"];
 
@@ -152,11 +165,60 @@ pub const SASL_JAAS_CONFIG_STARTUP_ONLY: &str = "'kafkaSecurity.saslJaasConfig' 
     login module class the Kafka client loads, so it must be set at startup. Set the mockserver.asyncKafkaSaslJaasConfig property (or the \
     MOCKSERVER_ASYNC_KAFKA_SASL_JAAS_CONFIG environment variable) before the server starts, and keep securityProtocol and saslMechanism in kafkaSecurity";
 const KAFKA_BOOTSTRAP_SERVERS_BOUND_TO_STARTUP: &str = "'kafkaBootstrapServers' must be omitted or match the startup mockserver.asyncKafkaBootstrapServers \
-    when a SASL securityProtocol is used: every SASL credential (mockserver.asyncKafkaSaslJaasConfig or the JVM's JAAS login configuration) is held by the \
-    server, so it is sent only to the Kafka brokers chosen when the server starts";
-const KAFKA_SASL_NEEDS_STARTUP_BOOTSTRAP_SERVERS: &str = "a SASL securityProtocol needs mockserver.asyncKafkaBootstrapServers (or the \
-    MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS environment variable) to be set before the server starts: every SASL credential is held by the server, so it \
-    is sent only to the Kafka brokers chosen at startup";
+    when a SASL securityProtocol is used, or the SSL securityProtocol while a startup mockserver.asyncKafkaSsl* keystore or truststore setting is set: every \
+    SASL credential (mockserver.asyncKafkaSaslJaasConfig or the JVM's JAAS login configuration) and the startup Kafka client certificate and truststore are \
+    held by the server, so they are used only with the Kafka brokers chosen when the server starts";
+const KAFKA_SASL_NEEDS_STARTUP_BOOTSTRAP_SERVERS: &str = "a SASL securityProtocol, or the SSL securityProtocol while a startup mockserver.asyncKafkaSsl* \
+    keystore or truststore setting is set, needs mockserver.asyncKafkaBootstrapServers (or the MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS environment variable) \
+    to be set before the server starts: every SASL credential and the startup Kafka client certificate and truststore are held by the server, so they are \
+    used only with the Kafka brokers chosen at startup";
+
+/// `kafkaSslStartupOnlyFieldFor`: the `kafkaSecurity` SSL field a name denotes, ignoring case, separators and any
+/// prefix, so `ssl.keystore.location`, `SSL_KEYSTORE_LOCATION` and `kafkaSslKeystoreLocation` all denote
+/// `sslKeystoreLocation`; `None` for any other name.
+pub fn ssl_startup_only_field_for(name: &str) -> Option<&'static str> {
+    let normalised: String = name.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect();
+    KAFKA_SSL_STARTUP_ONLY_FIELDS.iter().map(|(field, _)| *field).find(|field| normalised.contains(&field["ssl".len()..].to_ascii_lowercase()))
+}
+
+/// `kafkaSslFieldStartupOnly`: the refusal of a request's `kafkaSecurity` SSL field; it never echoes the value.
+pub fn ssl_field_startup_only(field: &str) -> String {
+    let property = KAFKA_SSL_STARTUP_ONLY_FIELDS.iter().find(|(f, _)| *f == field).map_or("", |(_, p)| *p);
+    format!(
+        "'kafkaSecurity.{field}' cannot be set over the control plane: a request that could name a keystore or truststore could make the Kafka client \
+         read any keystore-format file the server can read, so the Kafka SSL settings are set at startup. Set the mockserver.{property} property (or the \
+         {} environment variable) before the server starts; a request whose securityProtocol is SSL or SASL_SSL uses it",
+        environment_variable_for(property)
+    )
+}
+
+/// `environmentVariableFor`: `MOCKSERVER_` and the property's camel-case words in upper snake case.
+pub fn environment_variable_for(property: &str) -> String {
+    let mut out = String::from("MOCKSERVER_");
+    let mut previous_lower = false;
+    for c in property.chars() {
+        if c.is_ascii_uppercase() && previous_lower {
+            out.push('_');
+        }
+        previous_lower = c.is_ascii_lowercase();
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+/// `refuseNonStartupKafkaBootstrapServers`: every SASL credential and the startup Kafka client certificate and truststore are
+/// held by the server, so they are used only with the brokers chosen at startup: the request may omit
+/// `kafkaBootstrapServers` or repeat the startup `asyncKafkaBootstrapServers` as a set of `host:port` values.
+fn refuse_non_startup_bootstrap_servers(requested: Option<&str>, config: &crate::config::Config) -> Result<(), String> {
+    let startup = normalised_bootstrap_servers(&config.property("asyncKafkaBootstrapServers").unwrap_or_default());
+    if startup.is_empty() {
+        return Err(KAFKA_SASL_NEEDS_STARTUP_BOOTSTRAP_SERVERS.to_string());
+    }
+    if requested.is_some_and(|r| normalised_bootstrap_servers(r) != startup) {
+        return Err(KAFKA_BOOTSTRAP_SERVERS_BOUND_TO_STARTUP.to_string());
+    }
+    Ok(())
+}
 
 /// `normalisedBootstrapServers`: the set of trimmed, lower-cased, non-empty `host:port` entries.
 fn normalised_bootstrap_servers(servers: &str) -> std::collections::HashSet<String> {

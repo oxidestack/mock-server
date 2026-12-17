@@ -204,6 +204,106 @@ pub fn validate_topic(topic: &str, wildcard_allowed: bool) -> Result<(), Error> 
     Ok(())
 }
 
+/// `MQTT_SSL_STARTUP_ONLY_KEYS`: the Paho `com.ibm.ssl.*` keys that name a keystore or truststore, its password or its
+/// type, each refused with the startup property that replaces it.
+const MQTT_SSL_STARTUP_ONLY_KEYS: &[(&str, &str)] = &[
+    ("com.ibm.ssl.keyStore", "asyncMqttSslKeystoreLocation"),
+    ("com.ibm.ssl.keyStorePassword", "asyncMqttSslKeystorePassword"),
+    ("com.ibm.ssl.keyStoreType", "asyncMqttSslKeystoreType"),
+    ("com.ibm.ssl.trustStore", "asyncMqttSslTruststoreLocation"),
+    ("com.ibm.ssl.trustStorePassword", "asyncMqttSslTruststorePassword"),
+    ("com.ibm.ssl.trustStoreType", "asyncMqttSslTruststoreType"),
+];
+/// `MQTT_SSL_JVM_ONLY_KEYS`: the other client keys choose the TLS protocol, cipher suites, JCA providers and key and trust
+/// manager algorithms, so a request could weaken the MQTT client's TLS; each falls back to the JVM setting named.
+const MQTT_SSL_JVM_ONLY_KEYS: &[(&str, &str)] = &[
+    ("com.ibm.ssl.protocol", "the jdk.tls.client.protocols system property"),
+    ("com.ibm.ssl.enabledCipherSuites", "the jdk.tls.client.cipherSuites system property"),
+    ("com.ibm.ssl.contextProvider", "the security.provider.N entries in java.security"),
+    ("com.ibm.ssl.keyStoreProvider", "the security.provider.N entries in java.security"),
+    ("com.ibm.ssl.trustStoreProvider", "the security.provider.N entries in java.security"),
+    ("com.ibm.ssl.keyManager", "the ssl.KeyManagerFactory.algorithm security property"),
+    ("com.ibm.ssl.trustManager", "the ssl.TrustManagerFactory.algorithm security property"),
+];
+/// Paho reads it only for a TLS server socket, so it never had an effect on the MQTT client.
+const MQTT_SSL_CLIENT_AUTHENTICATION_KEY: &str = "com.ibm.ssl.clientAuthentication";
+pub const MQTT_SSL_PROPERTIES_STARTUP_ONLY: &str = "'mqttSecurity.sslProperties' cannot be set over the control plane: a request that could name a keystore \
+    or truststore could make the MQTT client read any keystore-format file the server can read. Set the mockserver.asyncMqttSsl* properties (or the \
+    MOCKSERVER_ASYNC_MQTT_SSL_* environment variables) before the server starts; the MQTT client takes its other TLS settings from the JVM";
+pub const MQTT_BROKER_URL_BOUND_TO_STARTUP: &str = "'mqttBrokerUrl' must be omitted or match the startup mockserver.asyncMqttBrokerUrl when it uses ssl:// \
+    or wss:// while a startup mockserver.asyncMqttSsl* setting or the JVM's javax.net.ssl.keyStore is set: the startup MQTT client certificate and \
+    truststore are held by the server, so they are used only with the MQTT broker chosen when the server starts";
+pub const MQTT_SSL_NEEDS_STARTUP_BROKER_URL: &str = "an ssl:// or wss:// mqttBrokerUrl, while a startup mockserver.asyncMqttSsl* setting or the JVM's \
+    javax.net.ssl.keyStore is set, needs mockserver.asyncMqttBrokerUrl (or the MOCKSERVER_ASYNC_MQTT_BROKER_URL environment variable) to be set before \
+    the server starts: the startup MQTT client certificate and truststore are held by the server, so they are used only with the MQTT broker chosen at startup";
+
+/// `mqttSslKeyFor`: the Paho `com.ibm.ssl.*` key a name denotes, ignoring case, separators and any prefix, so
+/// `COM_IBM_SSL_KEYSTORE`, `keyStore` and `javax.net.ssl.keyStore` all denote `com.ibm.ssl.keyStore`; the longest
+/// suffix first, so `keyStorePassword` is not taken for `keyStore`. `None` for any other name.
+fn ssl_key_for(name: &str) -> Option<&'static str> {
+    let normalised = normalised_letters(name);
+    MQTT_SSL_STARTUP_ONLY_KEYS
+        .iter()
+        .map(|(key, _)| *key)
+        .chain(MQTT_SSL_JVM_ONLY_KEYS.iter().map(|(key, _)| *key))
+        .chain([MQTT_SSL_CLIENT_AUTHENTICATION_KEY])
+        .filter(|key| normalised.contains(&key["com.ibm.ssl.".len()..].to_ascii_lowercase()))
+        .max_by_key(|key| key.len())
+}
+
+fn normalised_letters(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// `misplacedMqttSslSetting`: a `brokerConfig` field that names an SSL setting (not every name `ssl_key_for` knows:
+/// `mqttProtocolVersion` contains `protocol`).
+pub fn misplaced_ssl_setting(name: &str) -> bool {
+    let normalised = normalised_letters(name);
+    normalised.contains("comibmssl") || normalised == "sslproperties"
+}
+
+/// `misplacedMqttSslRefusal`.
+pub fn misplaced_ssl_refusal(name: &str) -> String {
+    if ssl_key_for(name).is_some() { ssl_property_refusal(name) } else { MQTT_SSL_PROPERTIES_STARTUP_ONLY.to_string() }
+}
+
+/// `mqttSslPropertyRefusal`: every `mqttSecurity.sslProperties` entry is refused; none of Paho's client keys is safe to take
+/// from a request. The refusal names the replacement where there is one, and never echoes the value.
+pub fn ssl_property_refusal(name: &str) -> String {
+    let Some(key) = ssl_key_for(name) else {
+        let shown: String = name.chars().map(|c| if c.is_control() { '?' } else { c }).collect();
+        return format!("unknown key '{shown}' in mqttSecurity.sslProperties; {MQTT_SSL_PROPERTIES_STARTUP_ONLY}");
+    };
+    if let Some((_, property)) = MQTT_SSL_STARTUP_ONLY_KEYS.iter().find(|(k, _)| *k == key) {
+        return format!(
+            "'mqttSecurity.sslProperties' cannot set {key} over the control plane: a request that could name a keystore or truststore could make the MQTT \
+             client read any keystore-format file the server can read, so the MQTT SSL settings are set at startup. Set the mockserver.{property} property \
+             (or the {} environment variable) before the server starts; a request whose mqttBrokerUrl uses ssl:// or wss:// uses it",
+            super::kafka::environment_variable_for(property)
+        );
+    }
+    if let Some((_, setting)) = MQTT_SSL_JVM_ONLY_KEYS.iter().find(|(k, _)| *k == key) {
+        return format!(
+            "'mqttSecurity.sslProperties' cannot set {key} over the control plane: it chooses the TLS protocol, cipher suites, JCA provider or key or trust \
+             manager of the MQTT client, so a request could weaken its TLS. The MQTT client uses {setting}, set before the server starts"
+        );
+    }
+    format!("'mqttSecurity.sslProperties' cannot set {key}: Paho reads it only for a TLS server, so it has no effect on the MQTT client")
+}
+
+/// `usesTls`: Paho applies SSL properties for `ssl://` and `wss://`; anything but `tcp://` and `ws://` is treated as TLS so an
+/// unexpected scheme is bound rather than let through.
+pub fn uses_tls(broker_url: &str) -> bool {
+    let trimmed = broker_url.trim().to_ascii_lowercase();
+    !(trimmed.starts_with("tcp://") || trimmed.starts_with("ws://"))
+}
+
+/// `normalisedMqttBrokerUrl`: trimmed and ASCII-lower-cased (a non-ASCII request URL is refused first, so Unicode case folding
+/// cannot make another URL match).
+pub fn normalised_broker_url(url: &str) -> String {
+    url.trim().to_ascii_lowercase()
+}
+
 /// `SSLSocketFactoryFactory.initialize`: every SSL property key must be one Paho knows.
 fn check_ssl_keys(security: Option<&MqttSecurity>) -> Result<(), Error> {
     for (key, _) in security.map(|s| s.ssl_properties.as_slice()).unwrap_or_default() {
