@@ -1,0 +1,127 @@
+{
+ "properties": {
+  "redactSecretsInLog": "true",
+  "redactSecretsInRecordedExpectations": "true"
+ },
+ "steps": [
+  {
+   "note": "upload greeting descriptor",
+   "method": "PUT",
+   "path": "/mockserver/grpc/descriptors",
+   "bodyFile": "grpc/greeting.dsc"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: upstream answer with a sensitive trailer",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Greeting",
+     "headers": {
+      "x-hop": [
+       "upstream"
+      ]
+     }
+    },
+    "priority": 10,
+    "httpResponse": {
+     "statusCode": 200,
+     "body": {
+      "greeting": "from upstream"
+     },
+     "trailers": {
+      "x-api-key": [
+       "trailer-secret"
+      ],
+      "x-cost": [
+       "12"
+      ]
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "expectation: forward Greeting to itself with a marker",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Greeting"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ],
+       "x-hop": [
+        "upstream"
+       ]
+      }
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "forwarded call",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Greeting",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "the sensitive trailer is masked in the recorded exchange",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON"
+  },
+  {
+   "note": "the sensitive trailer is masked in the recorded expectation",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON"
+  },
+  {
+   "note": "the log shows the masked trailer",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "mask": [
+    {
+     "regex": "-{36}\\n[^\\n]* - HTTP2 requires ALPN but request is not secure \\(i\\.e\\. TLS\\) so protocol changed to HTTP1\\n",
+     "replace": "",
+     "reason": "9.3.0 logs it for a gRPC forward over plaintext (the HTTP/2 forward of the no-descriptor case is another change); not what this scenario checks"
+    },
+    {
+     "regex": "(\"(?:connectionEstablishedMillis|connectionTimeInMillis|requestStartedMillis|responseReceivedMillis|timeToFirstByteInMillis|totalTimeInMillis)\" : )\\d+",
+     "replace": "${1}0",
+     "reason": "measured times"
+    },
+    {
+     "regex": "\\n  curl -v [^\\n]*",
+     "replace": "",
+     "reason": "the oracle orders the override's headers differently in the curl line; not what this scenario checks"
+    }
+   ],
+   "compare": "unordered"
+  },
+  {
+   "note": "clear descriptors",
+   "method": "PUT",
+   "path": "/mockserver/grpc/clear"
+  }
+ ]
+}

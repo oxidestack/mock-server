@@ -1,0 +1,298 @@
+{
+ "steps": [
+  {
+   "note": "upload greeting descriptor",
+   "method": "PUT",
+   "path": "/mockserver/grpc/descriptors",
+   "bodyFile": "grpc/greeting.dsc"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: upstream unary answer with trailing metadata",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Greeting",
+     "headers": {
+      "x-hop": [
+       "upstream"
+      ]
+     }
+    },
+    "priority": 10,
+    "httpResponse": {
+     "statusCode": 200,
+     "body": {
+      "greeting": "from upstream"
+     },
+     "trailers": {
+      "x-cost": [
+       "12"
+      ],
+      "x-meta-bin": [
+       "AQID"
+      ]
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "expectation: forward Greeting to itself with a marker",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Greeting"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ],
+       "x-hop": [
+        "upstream"
+       ]
+      }
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "unary call with a deadline and a retry count: the upstream's trailers reach the client as trailers",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Greeting",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers",
+    "grpc-timeout": "5S",
+    "grpc-previous-rpc-attempts": "1"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "the recorded response keeps the trailers apart from its headers",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON"
+  },
+  {
+   "note": "the recorded expectation requires neither grpc-timeout nor grpc-previous-rpc-attempts and carries the trailers",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: upstream server stream with no message",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/ListGreetings",
+     "headers": {
+      "x-hop": [
+       "upstream"
+      ]
+     }
+    },
+    "priority": 10,
+    "grpcStreamResponse": {
+     "statusName": "OK"
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "expectation: forward ListGreetings to itself with a marker",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/ListGreetings"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ],
+       "x-hop": [
+        "upstream"
+       ]
+      }
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "empty server stream forwarded: no message and the real status",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "the recorded exchange has the body []",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES&format=JSON"
+  },
+  {
+   "note": "the recorded expectation has the body []",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: replay of a recording with trailers",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Greeting"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": {
+      "greeting": "replayed"
+     },
+     "trailers": {
+      "x-cost": [
+       "7"
+      ],
+      "x-meta-bin": [
+       "BAUG"
+      ]
+     }
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "replay with another deadline: trailers and no header",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Greeting",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers",
+    "grpc-timeout": "9S",
+    "grpc-previous-rpc-attempts": "2"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: replay of an empty recording",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/ListGreetings"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "[]"
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "replay of [] sends no message and the status",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "clear expectations and logs",
+   "method": "PUT",
+   "path": "/mockserver/clear?type=ALL"
+  },
+  {
+   "note": "expectation: replay of an array",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/ListGreetings"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": [
+      {
+       "greeting": "one"
+      },
+      {
+       "greeting": "two"
+      }
+     ]
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "note": "replay of an array sends one frame per element",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/ListGreetings",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "note": "clear descriptors",
+   "method": "PUT",
+   "path": "/mockserver/grpc/clear"
+  }
+ ],
+ "isolated": true
+}
