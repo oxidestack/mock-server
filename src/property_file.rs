@@ -389,11 +389,13 @@ pub fn dump_message(path: &str, entries: &[(String, String)]) -> String {
     out
 }
 
-/// `ConfigurationProperties.REMOVED_KEYS`: the properties removed in 9.0.0, by system-property key, with what replaced
-/// them. A leftover one is ignored, and its warning says it was removed rather than suggesting a typo.
-const REMOVED_KEYS: [(&str, &str); 2] = [
-    ("mockserver.forwardBinaryRequestsWithoutWaitingForResponse", "a proxied binary connection is always relayed on one upstream connection, which waits for no response"),
-    ("mockserver.forwardBinaryRequestsUseSingleConnection", "a proxied binary connection is always relayed on one upstream connection"),
+/// `ConfigurationProperties.REMOVED_KEYS`: the properties removed, by system-property key, with the version that removed
+/// them and what replaced them. A leftover one is ignored, and its warning says it was removed rather than suggesting a
+/// typo.
+const REMOVED_KEYS: [(&str, &str, &str); 3] = [
+    ("mockserver.forwardBinaryRequestsWithoutWaitingForResponse", "9.0.0", "a proxied binary connection is always relayed on one upstream connection, which waits for no response"),
+    ("mockserver.forwardBinaryRequestsUseSingleConnection", "9.0.0", "a proxied binary connection is always relayed on one upstream connection"),
+    ("mockserver.http1PipeliningInOrder", "9.3.0", "HTTP/1.1 requests pipelined on one connection are always answered in the order they arrived"),
 ];
 
 /// `SYSTEM_PROPERTY_ONLY_KEYS`: documented tuning knobs read only with `System.getProperty` (`RequestMatchers`,
@@ -434,8 +436,8 @@ pub struct Unrecognised {
     pub suggestions: Vec<String>,
     /// For a known system-property-only key set some other way: that key.
     pub system_property_only: Option<&'static str>,
-    /// For a property removed in 9.0.0: what replaced it.
-    pub removed_because: Option<&'static str>,
+    /// For a removed property: the version that removed it, and what replaced it.
+    pub removed_because: Option<(&'static str, &'static str)>,
 }
 
 impl Unrecognised {
@@ -452,8 +454,8 @@ impl Unrecognised {
 
     /// `getHint`: the suggested keys, or how to set a system-property-only key; `None` when nothing is known.
     pub fn hint(&self) -> Option<String> {
-        if let Some(because) = self.removed_because {
-            return Some(format!("removed in 9.0.0: {because}"));
+        if let Some((version, because)) = self.removed_because {
+            return Some(format!("removed in {version}: {because}"));
         }
         if let Some(key) = self.system_property_only {
             return Some(format!("read only as a system property: set -D{key} instead"));
@@ -464,8 +466,8 @@ impl Unrecognised {
     /// `getWarning`: the startup `WARN`.
     pub fn warning(&self) -> String {
         let description = self.description();
-        if let Some(because) = self.removed_because {
-            return format!("MockServer configuration {description} was removed in 9.0.0 and is ignored: {because}");
+        if let Some((version, because)) = self.removed_because {
+            return format!("MockServer configuration {description} was removed in {version} and is ignored: {because}");
         }
         if let Some(key) = self.system_property_only {
             return format!("unrecognised MockServer configuration {description} - {key} is read only as a system property, so this will be ignored (set -D{key} instead)");
@@ -483,9 +485,9 @@ pub fn normalise_key(key: &str) -> String {
     lower.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
 }
 
-fn removed_because(key: &str) -> Option<&'static str> {
+fn removed_because(key: &str) -> Option<(&'static str, &'static str)> {
     let normalised = normalise_key(key);
-    REMOVED_KEYS.iter().find(|(removed, _)| normalise_key(removed) == normalised).map(|(_, because)| *because)
+    REMOVED_KEYS.iter().find(|(removed, ..)| normalise_key(removed) == normalised).map(|(_, version, because)| (*version, *because))
 }
 
 fn system_property_only_key_for(environment_variable: &str) -> Option<&'static str> {

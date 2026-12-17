@@ -502,35 +502,6 @@ pub fn dispatch_early<'a>(state: &'a Arc<State>, request: Arc<HttpRequest>, chan
     Box::pin(crate::dataplane::with_early_match(found, dispatch(state, request, channel)))
 }
 
-/// [`dispatch`] on a task of its own, for `http1PipeliningInOrder=false`, which handles the requests pipelined on a
-/// connection concurrently: it runs on the connection's worker event loop and carries the connection's gRPC pipeline
-/// flag; dropping the returned future aborts the task, and a panic in it unwinds here, as it does inline.
-pub async fn dispatch_detached(state: &Arc<State>, request: Arc<HttpRequest>, channel: &Arc<TraceChannel>) -> Outcome {
-    struct AbortOnDrop(tokio::task::AbortHandle);
-    impl Drop for AbortOnDrop {
-        fn drop(&mut self) {
-            self.0.abort();
-        }
-    }
-    let (state, channel) = (state.clone(), channel.clone());
-    let work = async move { dispatch(&state, request, &channel).await };
-    // on the connection's event loop, as the handling it is detached from
-    let work = crate::server::on_worker(crate::server::current_worker(), work);
-    let task = match crate::grpc_plane::PIPELINE.try_with(|grpc| *grpc) {
-        Ok(grpc) => tokio::spawn(crate::grpc_plane::PIPELINE.scope(grpc, work)),
-        Err(_) => tokio::spawn(work),
-    };
-    let _abort = AbortOnDrop(task.abort_handle());
-    match task.await {
-        Ok(outcome) => outcome,
-        Err(failed) => match failed.try_into_panic() {
-            Ok(panic) => std::panic::resume_unwind(panic),
-            // cancelled only as the runtime shuts down
-            Err(_) => Outcome::DropConnection,
-        },
-    }
-}
-
 async fn dispatch_scoped(state: &Arc<State>, request: Arc<HttpRequest>, channel: &TraceChannel) -> Outcome {
     // `McpStreamableHttpHandler` sits before `HttpRequestHandler`: not counted, not logged, not decorated.
     if crate::mcp::serves(state, &request.path) {

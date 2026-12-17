@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use bytes::{Buf, Bytes, BytesMut};
-use futures_util::StreamExt;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::handler::{self, Connection, Outcome};
@@ -159,11 +158,6 @@ where
     // `Http1PipeliningGate` (9.2.0, #84): a request whose head was already read while the one before it was being
     // answered is a held one; set by the iteration that dispatches the request before it.
     let mut pending_held = false;
-    // `http1PipeliningInOrder=false` (deprecated upstream), read when the connection is set up: no gate, the requests
-    // pipelined on the connection are handled concurrently and answered in the order they complete
-    let out_of_order = !state.config.bool_property("http1PipeliningInOrder", true);
-    type InFlight = std::pin::Pin<Box<dyn std::future::Future<Output = (Outcome, Flight)> + Send>>;
-    let mut in_flight: futures_util::stream::FuturesUnordered<InFlight> = futures_util::stream::FuturesUnordered::new();
     // A delayed close (`closeSocketDelay`, a chaos `slowCloseDelay`) written with nothing behind it: when the connection
     // closes. Until then `Http1PipeliningGate` answers a request sent without pipelining, as it would without the gate,
     // and holds one pipelined behind it until the close (9.2.0).
@@ -184,11 +178,7 @@ where
             }
             return;
         }
-        let (mut outcome, flight) = 'got: {
-            // `http1PipeliningInOrder=false`: answered as they complete; nothing is read while none is buffered behind one in flight
-            if !in_flight.is_empty() && !head_buffered(&buf) {
-                break 'got in_flight.next().await.expect("one in flight");
-            }
+        let (mut outcome, flight) = {
             let held = std::mem::take(&mut pending_held);
             let mut read_started = None;
             // the idle close, asked of the connection while it waits for a request: the stream is shut down, which a TLS
@@ -599,14 +589,7 @@ where
             let observed = handler::observe(&state, &http_request);
             // `Http1PipeliningGate`: another request is already waiting behind this one
             let held_behind = head_buffered(&buf);
-            pending_held = held_behind && !out_of_order;
-            if out_of_order {
-                // `http1PipeliningInOrder=false`: no gate; each request is handled as it arrives, and answered as it completes
-                let (trace_flight, state_flight) = (trace.clone(), state.clone());
-                let flight = Flight { head_only, tunnel, stream_intent, observed, exchange, decoded };
-                in_flight.push(Box::pin(async move { (handler::dispatch_detached(&state_flight, Arc::new(http_request), &trace_flight).await, flight) }));
-                continue 'conn;
-            }
+            pending_held = held_behind;
             // handled on the connection's task, its deep, rarely taken branches boxed where they are entered ([`crate::boxed`])
             let outcome = if held_behind {
                 tokio::select! {

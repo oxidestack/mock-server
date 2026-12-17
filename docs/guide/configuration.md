@@ -1057,8 +1057,11 @@ Some connections count as idle although an expectation answered on them:
   upgrade) without body or trailers, then resets the stream with `H3_NO_ERROR`; the client may not see the `1xx` first.
   Over HTTP/2 and HTTP/3 the first use of each such expectation logs a warning.
 
-**Pipelined HTTP/1.1 requests.** With [`http1PipeliningInOrder`](#answer-pipelined-http11-requests-in-order) on, a
-request queued behind a response still being produced is not waiting on its own account. If that response makes no
+**Pipelined HTTP/1.1 requests.** Requests pipelined on one connection are always answered in the order they arrived: the
+server handles one request of a connection at a time, so pipelined requests take the sum of their delays rather than the
+longest, and a request queued behind a breakpoint or a stream is not recorded until its turn. The `http1PipeliningInOrder`
+property, which once switched this off, was removed in 9.3.0; a configuration that still sets it is ignored, with a warning
+at start. A request queued behind a response still being produced is not waiting on its own account. If that response makes no
 progress at all, no byte written and no stream event, for the timeout, the connection is closed, so a lost response
 cannot hold the queue forever. This also cuts a long deliberate delay or breakpoint, or a stream gap longer than the
 timeout, when another request is queued behind it: raise the timeout if you rely on both. With the timeout at `0` such
@@ -1443,23 +1446,6 @@ Closes the connection after every response. Otherwise a connection closes only w
 - **Type** boolean, **default** `false`
 - **System property and properties-file key:** `mockserver.alwaysCloseSocketConnections`
 - **Environment variable:** `MOCKSERVER_ALWAYS_CLOSE_SOCKET_CONNECTIONS`
-
-### Answer pipelined HTTP/1.1 requests in order
-
-An HTTP/1.1 client may send several requests on a connection without waiting for the responses (pipelining), and
-pairs the responses with its requests by their order. With this on, the server handles one request of a connection at
-a time, so responses come back in order; pipelined requests then take the sum of their delays rather than the longest,
-and a request queued behind a breakpoint or a stream is not recorded until its turn. A connection whose queue sits
-behind a response that makes no progress is closed after the [idle connection timeout](#idle-connection-timeout).
-
-- **Type** boolean, **default** `true`
-- **System property and properties-file key:** `mockserver.http1PipeliningInOrder`
-- **Environment variable:** `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER`
-
-With it off, each pipelined request is handled as it arrives, and a fast response can overtake a slow one, which the
-client then pairs with the wrong request. Clients that do not pipeline (browsers, curl, most libraries) see no
-difference, and HTTP/2 and HTTP/3 give each request its own stream. It is read when a connection opens. The switch is
-temporary and goes in the next minor release.
 
 ### Local bound IP for accepting socket connection
 
@@ -4987,7 +4973,6 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.grpcEnabled` | `MOCKSERVER_GRPC_ENABLED` | [Enable gRPC support](#enable-grpc-support) |
 | `mockserver.grpcProtocPath` | `MOCKSERVER_GRPC_PROTOC_PATH` | [gRPC protoc path](#grpc-protoc-path) |
 | `mockserver.grpcProtoDirectory` | `MOCKSERVER_GRPC_PROTO_DIRECTORY` | [gRPC proto source directory](#grpc-proto-source-directory) |
-| `mockserver.http1PipeliningInOrder` | `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER` | [Answer pipelined HTTP/1.1 requests in order](#answer-pipelined-http11-requests-in-order) |
 | `mockserver.http2Enabled` | `MOCKSERVER_HTTP2_ENABLED` | [HTTP/2 enabled](#http2-enabled) |
 | `mockserver.http3AdvertiseAltSvc` | `MOCKSERVER_HTTP3_ADVERTISE_ALT_SVC` | [HTTP/3 advertise alt-svc](#http3-advertise-alt-svc) |
 | `mockserver.http3AltSvcMaxAge` | `MOCKSERVER_HTTP3_ALT_SVC_MAX_AGE` | [HTTP/3 alt-svc max age](#http3-alt-svc-max-age) |

@@ -1,0 +1,24 @@
+{
+  "target": "both",
+  "args": ["-serverPort", "0", "-Dmockserver.http1PipeliningInOrder=false"],
+  "env": {
+    "MOCK_SERVER_NO_BROWSER": "1",
+    "MOCKSERVER_LOG_LEVEL": "WARN",
+    "MOCKSERVER_HTTP1_PIPELINING_IN_ORDER": "false"
+  },
+  "readiness": {
+    "logContains": "logger level is"
+  },
+  "timeoutSecs": 150,
+  "expect": {
+    "running": true,
+    "stdoutInOrder": [
+      "[WARN] MockServer configuration environment variable [MOCKSERVER_HTTP1_PIPELINING_IN_ORDER] was removed in 9.3.0 and is ignored: HTTP/1.1 requests pipelined on one connection are always answered in the order they arrived",
+      "[WARN] MockServer configuration system property [mockserver.http1PipeliningInOrder] was removed in 9.3.0 and is ignored: HTTP/1.1 requests pipelined on one connection are always answered in the order they arrived"
+    ],
+    "stdoutNotContains": [
+      "unrecognised MockServer configuration",
+      "[INFO] "
+    ]
+  }
+}

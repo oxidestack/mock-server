@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: f13b50e48b6c -->
+<!-- translation of docs/guide/configuration.md: 4ed980ff132e -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -1075,8 +1075,12 @@ Algunas conexiones cuentan como inactivas aunque una expectativa respondiera por
   que el cliente no vea antes el `1xx`. Con HTTP/2 y HTTP/3 el primer uso de cada una de estas expectativas registra una
   advertencia.
 
-**Peticiones HTTP/1.1 con pipelining.** Con [`http1PipeliningInOrder`](#responder-en-orden-a-las-peticiones-http11-con-pipelining)
-activado, una petición en cola tras una respuesta que aún se está produciendo no espera por su propia cuenta. Si esa
+**Peticiones HTTP/1.1 con pipelining.** Las peticiones con pipelining de una conexión se responden siempre en el orden
+en que llegaron: el servidor atiende una petición de una conexión cada vez, de modo que tardan la suma de sus retrasos y
+no el mayor, y una petición en cola tras un punto de interrupción o un stream no se registra hasta su turno. La
+propiedad `http1PipeliningInOrder`, que antes lo desactivaba, se eliminó en 9.3.0; una configuración que aún la
+establece se ignora, con una advertencia al arrancar. Una petición en cola tras una respuesta que aún se está produciendo
+no espera por su propia cuenta. Si esa
 respuesta no avanza en absoluto, ningún byte escrito ni evento de stream, durante el tiempo límite, la conexión se
 cierra, para que una respuesta perdida no pueda retener la cola para siempre. Esto también corta un retraso deliberado
 largo o un punto de interrupción, o una pausa de stream mayor que el tiempo límite, cuando hay otra petición en cola
@@ -1477,24 +1481,6 @@ Cierra la conexión tras cada respuesta. De lo contrario, una conexión se cierr
 - **Tipo** booleano, **valor predeterminado** `false`
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.alwaysCloseSocketConnections`
 - **Variable de entorno:** `MOCKSERVER_ALWAYS_CLOSE_SOCKET_CONNECTIONS`
-
-### Responder en orden a las peticiones HTTP/1.1 con pipelining
-
-Un cliente HTTP/1.1 puede enviar varias peticiones por una conexión sin esperar las respuestas (pipelining), y empareja
-las respuestas con sus peticiones por su orden. Con esto activado, el servidor atiende una petición de una conexión cada
-vez, de modo que las respuestas vuelven en orden; las peticiones con pipelining tardan entonces la suma de sus retrasos
-y no el mayor, y una petición en cola tras un punto de interrupción o un stream no se registra hasta su turno. Una
-conexión cuya cola está detrás de una respuesta que no avanza se cierra tras el
-[tiempo límite de conexión inactiva](#tiempo-límite-de-conexión-inactiva).
-
-- **Tipo** booleano, **valor predeterminado** `true`
-- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.http1PipeliningInOrder`
-- **Variable de entorno:** `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER`
-
-Con esto desactivado, cada petición con pipelining se atiende según llega, y una respuesta rápida puede adelantar a una
-lenta, que el cliente empareja entonces con la petición equivocada. Los clientes que no usan pipelining (navegadores,
-curl, la mayoría de las bibliotecas) no notan diferencia, y HTTP/2 y HTTP/3 dan a cada petición su propio stream. Se
-lee cuando se abre una conexión. El interruptor es temporal y desaparece en la próxima versión menor.
 
 ### IP local de enlace para aceptar conexiones de socket
 
@@ -5096,7 +5082,6 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.grpcEnabled` | `MOCKSERVER_GRPC_ENABLED` | [Activar la compatibilidad con gRPC](#activar-la-compatibilidad-con-grpc) |
 | `mockserver.grpcProtocPath` | `MOCKSERVER_GRPC_PROTOC_PATH` | [Ruta de protoc de gRPC](#ruta-de-protoc-de-grpc) |
 | `mockserver.grpcProtoDirectory` | `MOCKSERVER_GRPC_PROTO_DIRECTORY` | [Directorio de fuentes proto de gRPC](#directorio-de-fuentes-proto-de-grpc) |
-| `mockserver.http1PipeliningInOrder` | `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER` | [Responder en orden a las peticiones HTTP/1.1 con pipelining](#responder-en-orden-a-las-peticiones-http11-con-pipelining) |
 | `mockserver.http2Enabled` | `MOCKSERVER_HTTP2_ENABLED` | [HTTP/2 activado](#http2-activado) |
 | `mockserver.http3AdvertiseAltSvc` | `MOCKSERVER_HTTP3_ADVERTISE_ALT_SVC` | [Anunciar alt-svc de HTTP/3](#anunciar-alt-svc-de-http3) |
 | `mockserver.http3AltSvcMaxAge` | `MOCKSERVER_HTTP3_ALT_SVC_MAX_AGE` | [Edad máxima de alt-svc de HTTP/3](#edad-máxima-de-alt-svc-de-http3) |

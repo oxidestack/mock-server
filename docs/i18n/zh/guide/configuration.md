@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: f13b50e48b6c -->
+<!-- translation of docs/guide/configuration.md: 4ed980ff132e -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -918,7 +918,7 @@ MOCKSERVER_PERSISTED_RECORDED_REQUESTS_PATH=recordedRequests.ndjson \
   然后重置该流（`RST_STREAM`，`NO_ERROR`），因此客户端的请求立即失败。在 HTTP/3 上，它发送不带请求体或尾部的 `1xx`（由于 HTTP/3 没有升级机制，`101` 也一样），
   然后以 `H3_NO_ERROR` 重置该流；客户端可能先看不到这个 `1xx`。在 HTTP/2 和 HTTP/3 上，每个这样的期望第一次被使用时会记录一条警告。
 
-**流水线化的 HTTP/1.1 请求。** 开启 [`http1PipeliningInOrder`](#按顺序应答流水线化的-http11-请求) 时，排在仍在生成的响应之后的请求，
+**流水线化的 HTTP/1.1 请求。** 在一个连接上流水线发送的请求始终按到达顺序得到应答：服务器一次只处理一个连接上的一个请求，因此流水线化的请求耗时为各延迟之和，而不是其中最长的，排在断点或流之后的请求要等轮到它时才会被记录。曾用于关闭这一行为的 `http1PipeliningInOrder` 属性已在 9.3.0 中移除；仍设置它的配置会被忽略，启动时会记录一条警告。排在仍在生成的响应之后的请求，
 并不是出于自身原因在等待。如果那个响应在整个超时期间毫无进展（没有写入任何字节，也没有流事件），连接就会被关闭，这样丢失的响应就不会永远占着队列。
 当另一个请求排在其后时，这也会切断长时间的有意延迟或断点，或长于超时的流间隙：如果两者你都依赖，请调高超时。超时为 `0` 时，这类连接保持打开，
 服务器在 5 分钟毫无进展后，为每个连接记录一条警告。
@@ -1238,19 +1238,6 @@ CONNECT-UDP 中继可以到达的目标，以逗号分隔，写成 `host` 或 `h
 - **类型** 布尔值，**默认值** `false`
 - **系统属性和属性文件键：** `mockserver.alwaysCloseSocketConnections`
 - **环境变量：** `MOCKSERVER_ALWAYS_CLOSE_SOCKET_CONNECTIONS`
-
-### 按顺序应答流水线化的 HTTP/1.1 请求
-
-HTTP/1.1 客户端可以在一个连接上不等待响应就发送多个请求（流水线），并按顺序把响应与请求配对。开启后，服务器一次只处理一个连接上的一个请求，因此响应按顺序返回；
-流水线化的请求此时耗时为各延迟之和，而不是其中最长的，排在断点或流之后的请求要等轮到它时才会被记录。队列停在没有进展的响应之后的连接，
-会在[空闲连接超时](#空闲连接超时)之后被关闭。
-
-- **类型** 布尔值，**默认值** `true`
-- **系统属性和属性文件键：** `mockserver.http1PipeliningInOrder`
-- **环境变量：** `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER`
-
-关闭后，每个流水线化的请求在到达时就被处理，快的响应可能超过慢的响应，客户端随后会把它与错误的请求配对。不使用流水线的客户端（浏览器、curl、大多数库）看不到任何差别，
-HTTP/2 和 HTTP/3 则为每个请求提供各自的流。它在连接打开时读取。这个开关是临时的，会在下一个次要版本中移除。
 
 ### 接受套接字连接的本地绑定 IP
 
@@ -4205,7 +4192,6 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.grpcEnabled` | `MOCKSERVER_GRPC_ENABLED` | [启用 gRPC 支持](#启用-grpc-支持) |
 | `mockserver.grpcProtocPath` | `MOCKSERVER_GRPC_PROTOC_PATH` | [gRPC protoc 路径](#grpc-protoc-路径) |
 | `mockserver.grpcProtoDirectory` | `MOCKSERVER_GRPC_PROTO_DIRECTORY` | [gRPC proto 源目录](#grpc-proto-源目录) |
-| `mockserver.http1PipeliningInOrder` | `MOCKSERVER_HTTP1_PIPELINING_IN_ORDER` | [按顺序应答流水线化的 HTTP/1.1 请求](#按顺序应答流水线化的-http11-请求) |
 | `mockserver.http2Enabled` | `MOCKSERVER_HTTP2_ENABLED` | [启用 HTTP/2](#启用-http2) |
 | `mockserver.http3AdvertiseAltSvc` | `MOCKSERVER_HTTP3_ADVERTISE_ALT_SVC` | [HTTP/3 通告 alt-svc](#http3-通告-alt-svc) |
 | `mockserver.http3AltSvcMaxAge` | `MOCKSERVER_HTTP3_ALT_SVC_MAX_AGE` | [HTTP/3 alt-svc 最大存活时间](#http3-alt-svc-最大存活时间) |
