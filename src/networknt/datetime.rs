@@ -56,169 +56,126 @@ const LEAP_SECOND_MONTHS: &[(i64, u32)] = &[
     (1995, 12), (1997, 6), (1998, 12), (2005, 12), (2008, 12), (2012, 6), (2015, 6), (2016, 12),
 ];
 
-/// `DateTimeFormat.Ethlo.isValid`: `ITU.parseDateTime` succeeds, or fails only on a leap second in a listed month.
+/// `DateTimeFormat.Ethlo.isValid`: a `full-date`, `T` or `t`, then a `full-time` (`TimeFormat.parse`); a leap second
+/// also has to fall on a June 30 or December 31 in UTC that ethlo's table lists.
 pub fn itu_date_time(s: &str) -> bool {
-    let b: Vec<char> = s.chars().collect();
-    let digits = |from: usize, to: usize| -> Option<i64> {
-        let mut v = 0i64;
-        for i in from..to {
-            let c = *b.get(i)?;
-            v = v * 10 + i64::from(c.to_digit(10)?);
-        }
-        Some(v)
-    };
-    let len = b.len();
-    // `parseLenient`: year, month, day, separator, hour, minute — then seconds, fraction and the offset.
-    let Some(year) = digits(0, 4) else { return false };
-    if len == 4 || b.get(4) != Some(&'-') {
+    let chars: Vec<char> = s.chars().collect();
+    // `DATE_LENGTH`: the date is the first ten characters, the separator the eleventh.
+    if chars.len() <= 10 || !matches!(chars[10], 'T' | 't') {
         return false;
     }
-    let Some(month) = digits(5, 7) else { return false };
-    if len == 7 || b.get(7) != Some(&'-') {
-        return false;
+    let date_text: String = chars[..10].iter().collect();
+    let Some((year, month, day)) = local_date(&date_text).filter(|(y, _, _)| (0..=9999).contains(y)) else { return false };
+    let time_text: String = chars[11..].iter().collect();
+    let Some(time) = full_time(&time_text) else { return false };
+    if time.second != 60 {
+        return true;
     }
-    let Some(day) = digits(8, 10) else { return false };
-    if len == 10 || !matches!(b.get(10), Some('T' | 't' | ' ')) {
-        return false;
-    }
-    let Some(hour) = digits(11, 13) else { return false };
-    if b.get(13) != Some(&':') {
-        return false;
-    }
-    let Some(minute) = digits(14, 16) else { return false };
-    if len == 16 {
-        return false; // no seconds: `parseDateTime` needs them
-    }
-    // `handleTime`: seconds follow, or an offset at minute resolution (still too coarse for `parseDateTime`).
-    if b[16] != ':' {
-        return false;
-    }
-    if len < 19 {
-        return false;
-    }
-    let Some(second) = digits(17, 19) else { return false };
-    if len == 19 {
-        return false; // no offset
-    }
-    let mut idx = 19;
-    let mut nanos = 0i64;
-    if b[19] == '.' {
-        idx = 20;
-        let mut count = 0;
-        while idx < len && b[idx].is_ascii_digit() {
-            count += 1;
-            nanos = nanos * 10 + i64::from(b[idx].to_digit(10).unwrap_or(0));
-            idx += 1;
-        }
-        if count == 0 || count > 9 {
-            return false;
-        }
-    }
-    let _ = nanos;
-    // `parseTimezone`.
-    if idx >= len {
-        return false;
-    }
-    let offset_minutes = match b[idx] {
-        'Z' | 'z' => {
-            if len > idx + 1 {
-                return false;
-            }
-            0
-        }
-        sign @ ('+' | '-') => {
-            if len - idx < 6 {
-                return false;
-            }
-            // The separator between hours and minutes is not checked.
-            let (Some(h), Some(m)) = (digits(idx + 1, idx + 3), digits(idx + 4, idx + 6)) else { return false };
-            if sign == '-' && h == 0 && m == 0 {
-                return false;
-            }
-            if len > idx + 6 {
-                return false;
-            }
-            // `ZoneOffset.ofHoursMinutes`.
-            if h > 18 || m > 59 || (h == 18 && m > 0) {
-                return false;
-            }
-            if sign == '-' { -(h * 60 + m) } else { h * 60 + m }
-        }
-        _ => return false,
-    };
-    // `DateTime` constructor: the leap-second check, then `LocalDate.of` and the second's range.
-    if second == 60 {
-        let listed = LEAP_SECOND_MONTHS.contains(&(year, month as u32));
-        let after_last = (year, month as u32) > (2016, 12);
-        if listed || after_last {
-            let utc_hour = hour - offset_minutes * 60 / 3600;
-            let utc_minute = minute - (offset_minutes * 60) % 3600 / 60;
-            if ((month == 12 && day == 31) || (month == 6 && day == 30)) && utc_hour == 23 && utc_minute == 59 {
-                return listed;
-            }
-        }
-    }
-    if !(1..=12).contains(&month) || !valid_date(year, month as u32, day as u32) || second > 59 {
-        return false;
-    }
-    // `OffsetDateTime.of`.
-    hour <= 23 && minute <= 59
+    // `TimeFormat.parse` checked 23:59:60 UTC; the date that instant falls on.
+    let (utc_year, utc_month, utc_day) = plus_days(year, month, day, time.minutes_in_utc().div_euclid(24 * 60));
+    let possible = (utc_month == 6 && utc_day == 30) || (utc_month == 12 && utc_day == 31);
+    possible && (0..=9999).contains(&utc_year) && LEAP_SECOND_MONTHS.contains(&(utc_year, utc_month))
 }
 
-/// `TimeFormat.matches`: `HH:mm:ss[.fraction]` then `Z` or `+HH:MM` (case-insensitive), with a leap second allowed
-/// only at 23:59:60 UTC. Trailing text after a complete time is not checked (`parseUnresolved`).
+/// `LocalDate.plusDays` for a shift of at most one day either way.
+fn plus_days(year: i64, month: u32, day: u32, days: i64) -> (i64, u32, u32) {
+    let (mut y, mut m, mut d) = (year, month, i64::from(day) + days);
+    let length = |y: i64, m: u32| match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap(y) => 29,
+        _ => 28,
+    };
+    if d < 1 {
+        if m == 1 {
+            y -= 1;
+            m = 12;
+        } else {
+            m -= 1;
+        }
+        d = i64::from(length(y, m));
+    } else if d > i64::from(length(y, m)) {
+        d = 1;
+        if m == 12 {
+            y += 1;
+            m = 1;
+        } else {
+            m += 1;
+        }
+    }
+    (y, m, d as u32)
+}
+
+/// `TimeFormat.FullTime`: a valid full-time's fields as written.
+pub struct FullTime {
+    pub hour: i64,
+    pub minute: i64,
+    pub second: i64,
+    pub offset_minutes: i64,
+}
+
+impl FullTime {
+    /// Minutes from the start of the written date to this time in UTC.
+    fn minutes_in_utc(&self) -> i64 {
+        self.hour * 60 + self.minute - self.offset_minutes
+    }
+}
+
+/// `TimeFormat.matches`.
 pub fn time(value: &str) -> bool {
+    full_time(value).is_some()
+}
+
+/// `TimeFormat.parse`: `HH:mm:ss[.fraction]` then `Z` or `+HH:MM` (case-insensitive), with a leap second allowed
+/// only at 23:59:60 UTC. A fraction may be longer than nine digits. Trailing text after a complete time is not
+/// accepted.
+pub fn full_time(value: &str) -> Option<FullTime> {
     if let Some(pos) = value.find('Z')
         && pos != value.len() - 1
     {
-        return false;
+        return None;
     }
     let b: Vec<char> = value.chars().collect();
     let digits = |from: usize| -> Option<i64> {
         let (a, c) = (b.get(from)?.to_digit(10)?, b.get(from + 1)?.to_digit(10)?);
         Some(i64::from(a * 10 + c))
     };
-    let (Some(hour), Some(minute)) = (digits(0), digits(3)) else { return false };
+    let (hour, minute) = (digits(0)?, digits(3)?);
     if b.get(2) != Some(&':') || b.get(5) != Some(&':') {
-        return false;
+        return None;
     }
-    let Some(second) = digits(6) else { return false };
+    let second = digits(6)?;
     let mut idx = 8;
     if b.get(idx) == Some(&'.') {
         idx += 1;
-        let mut count = 0;
-        while count < 9 && b.get(idx).is_some_and(char::is_ascii_digit) {
+        let start = idx;
+        while b.get(idx).is_some_and(char::is_ascii_digit) {
             idx += 1;
-            count += 1;
+        }
+        if idx == start {
+            return None;
         }
     }
-    let offset = match b.get(idx) {
-        Some('Z' | 'z') => 0,
+    let (offset, end) = match b.get(idx) {
+        Some('Z' | 'z') => (0, idx + 1),
         Some(sign @ ('+' | '-')) => {
-            let (Some(h), Some(m)) = (digits(idx + 1), digits(idx + 4)) else { return false };
+            let (h, m) = (digits(idx + 1)?, digits(idx + 4)?);
             if b.get(idx + 3) != Some(&':') || h > 23 || m > 59 {
-                return false;
+                return None;
             }
-            if *sign == '-' { -(h * 60 + m) } else { h * 60 + m }
+            (if *sign == '-' { -(h * 60 + m) } else { h * 60 + m }, idx + 6)
         }
-        _ => return false,
+        _ => return None,
     };
-    if !(-1439..=1439).contains(&offset) {
-        return false;
+    if end != b.len() || !(-1439..=1439).contains(&offset) || hour > 23 || minute > 59 || second > 60 {
+        return None;
     }
-    if second <= 59 && minute <= 59 && hour <= 23 {
-        return true;
+    let time = FullTime { hour, minute, second, offset_minutes: offset };
+    if second <= 59 {
+        return Some(time);
     }
-    let mut hr = hour - offset / 60;
-    let mut min = minute - offset % 60;
-    if min < 0 {
-        hr -= 1;
-        min += 60;
-    }
-    if hr < 0 {
-        hr += 24;
-    }
-    second == 60 && min == 59 && hr == 23
+    // The remaining second is 60; it must be at 23:59 in UTC.
+    (time.minutes_in_utc().rem_euclid(24 * 60) == 23 * 60 + 59).then_some(time)
 }
 
 #[cfg(test)]
@@ -227,10 +184,10 @@ mod tests {
 
     #[test]
     fn ethlo_date_times() {
-        for ok in ["2020-01-01T00:00:00Z", "2020-01-01t00:00:00z", "2020-01-01 00:00:00Z", "2016-12-31T23:59:60Z", "2020-01-01T00:00:00+01:00", "2015-06-30T23:59:60Z", "1990-12-31T15:59:60-08:00"] {
+        for ok in ["2020-01-01T00:00:00Z", "2020-01-01t00:00:00z", "2016-12-31T23:59:60Z", "2020-01-01T00:00:00.1234567891Z", "2020-01-01T00:00:00+01:00", "2015-06-30T23:59:60Z", "1990-12-31T15:59:60-08:00"] {
             assert!(itu_date_time(ok), "{ok}");
         }
-        for bad in ["2020-02-30T00:00:00Z", "2020-01-01T00:00:00.1234567891Z", "2020-01-01T00:00:00", "2020-01-01T24:00:00Z", "2020-06-30T23:59:60Z", "2020-01-01T00:00:00.Z", "20200101T000000Z", "2020-1-01T00:00:00Z"] {
+        for bad in ["2020-02-30T00:00:00Z", "2020-01-01 00:00:00Z", "2020-01-01T00:00:00", "2020-01-01T24:00:00Z", "2020-06-30T23:59:60Z", "2020-01-01T00:00:00.Z", "20200101T000000Z", "2020-1-01T00:00:00Z"] {
             assert!(!itu_date_time(bad), "{bad}");
         }
     }

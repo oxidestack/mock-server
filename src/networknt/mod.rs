@@ -31,7 +31,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
-use num::{Num, as_string, node_equals, node_text, num, same_value};
+use num::{Num, as_string, node_text, num};
 use refs::{Index, Target};
 
 pub use construct::{construction_error, construction_error_at};
@@ -607,12 +607,12 @@ impl<'a, 'i> Run<'a, 'i> {
             }
             "minItems" | "maxItems" => {
                 if let Value::Array(items) = inst {
-                    let limit = int_limit(value);
+                    let limit = count_limit(value, if keyword == "minItems" { 0 } else { i32::MAX });
                     let size = items.len() as i64;
-                    if keyword == "minItems" && size < limit {
-                        self.error(at, format!("must have at least {} items but found {}", java_int(limit), java_int(size)));
-                    } else if keyword == "maxItems" && size > limit {
-                        self.error(at, format!("must have at most {} items but found {}", java_int(limit), java_int(size)));
+                    if keyword == "minItems" && !limit.minimum_satisfied_by(size) {
+                        self.error(at, format!("must have at least {} items but found {}", limit.argument, java_int(size)));
+                    } else if keyword == "maxItems" && !limit.maximum_satisfied_by(size) {
+                        self.error(at, format!("must have at most {} items but found {}", limit.argument, java_int(size)));
                     }
                 }
             }
@@ -620,7 +620,6 @@ impl<'a, 'i> Run<'a, 'i> {
                 if value.as_bool() == Some(true) {
                     let values: Vec<&Value> = match inst {
                         Value::Array(items) => items.iter().collect(),
-                        Value::Object(fields) => fields.values().collect(),
                         _ => Vec::new(),
                     };
                     let keys: Vec<String> = values.iter().map(|v| comparison_key(v)).collect();
@@ -634,26 +633,26 @@ impl<'a, 'i> Run<'a, 'i> {
             "minimum" | "maximum" => bound_keyword(self, spec, obj, keyword, value, inst, at),
             "exclusiveMinimum" | "exclusiveMaximum" => exclusive_keyword(self, obj, keyword, value, inst, at),
             "multipleOf" => {
-                if let (Some(divisor), Value::Number(n)) = (value.as_number().map(num), inst) {
-                    let d = divisor.as_f64();
-                    let n = num(n);
-                    if d != 0.0 && d.is_finite() && !n.non_finite() {
-                        let divisor = jackson::bigdecimal::BigDecimal::value_of_f64(d).strip_trailing_zeros();
-                        let dividend = jackson::bigdecimal::BigDecimal::value_of_f64(n.as_f64());
-                        if !num::is_multiple(&dividend, &divisor) {
-                            self.error(at, format!("must be multiple of {}", divisor.to_java_string()));
-                        }
+                // `MultipleOfValidator`: integral and decimal nodes keep their exact value, a double goes through
+                // `BigDecimal.valueOf`; a zero or non-finite divisor, or a non-finite dividend, ignores the keyword.
+                if let (Some(divisor), Value::Number(n)) = (value.as_number().map(num), inst)
+                    && let (Some(divisor), Some(dividend)) = (divisor.decimal(), num(n).decimal())
+                    && divisor.signum() != 0
+                {
+                    let divisor = divisor.strip_trailing_zeros();
+                    if !num::is_multiple(&dividend, &divisor) {
+                        self.error(at, format!("must be multiple of {}", divisor_message(&divisor)));
                     }
                 }
             }
             "minLength" | "maxLength" => {
                 if let Value::String(s) = inst {
-                    let limit = int_limit(value);
+                    let limit = count_limit(value, if keyword == "minLength" { i32::MIN } else { i32::MAX });
                     let length = s.chars().count() as i64;
-                    if keyword == "minLength" && length < limit {
-                        self.error(at, format!("must be at least {} characters long", java_int(limit)));
-                    } else if keyword == "maxLength" && length > limit {
-                        self.error(at, format!("must be at most {} characters long", java_int(limit)));
+                    if keyword == "minLength" && !limit.minimum_satisfied_by(length) {
+                        self.error(at, format!("must be at least {} characters long", limit.argument));
+                    } else if keyword == "maxLength" && !limit.maximum_satisfied_by(length) {
+                        self.error(at, format!("must be at most {} characters long", limit.argument));
                     }
                 }
             }
@@ -666,12 +665,12 @@ impl<'a, 'i> Run<'a, 'i> {
             }
             "minProperties" | "maxProperties" => {
                 if let Value::Object(fields) = inst {
-                    let limit = int_limit(value);
+                    let limit = count_limit(value, if keyword == "minProperties" { 0 } else { i32::MAX });
                     let size = fields.len() as i64;
-                    if keyword == "minProperties" && size < limit {
-                        self.error(at, format!("must have at least {} properties", java_int(limit)));
-                    } else if keyword == "maxProperties" && size > limit {
-                        self.error(at, format!("must have at most {} properties", java_int(limit)));
+                    if keyword == "minProperties" && !limit.minimum_satisfied_by(size) {
+                        self.error(at, format!("must have at least {} properties", limit.argument));
+                    } else if keyword == "maxProperties" && !limit.maximum_satisfied_by(size) {
+                        self.error(at, format!("must have at most {} properties", limit.argument));
                     }
                 }
             }
@@ -955,7 +954,9 @@ fn contains_keyword<'a>(run: &mut Run<'a, '_>, sch: &Sch<'a>, obj: &'a Map<Strin
     if !(value.is_object() || value.is_boolean()) {
         return Ok(());
     }
-    let bound = |k: &str| obj.get(k).and_then(Value::as_number).map(num).filter(Num::exact_integral).map(|n| n.as_long() as i32);
+    // `ContainsValidator`: `minContains` and `maxContains` count only in a dialect that has them (2019-09 on).
+    let v2019 = sch.spec >= Spec::Draft201909;
+    let bound = |k: &str| v2019.then(|| obj.get(k).and_then(Value::as_number).map(num).filter(Num::exact_integral).map(|n| n.as_long() as i32)).flatten();
     let (min, max) = (bound("minContains"), bound("maxContains"));
     let Value::Array(items) = inst else {
         return Ok(());
@@ -968,7 +969,6 @@ fn contains_keyword<'a>(run: &mut Run<'a, '_>, sch: &Sch<'a>, obj: &'a Map<Strin
         }
     }
     let actual = indexes.len() as i64;
-    let v2019 = sch.spec >= Spec::Draft201909;
     let schema_text = node_text(value);
     let m = min.unwrap_or(1) as i64;
     if actual < m {
@@ -1151,44 +1151,23 @@ pub fn type_name(v: &Value) -> &'static str {
     }
 }
 
-/// `EnumValidator`: numbers (and numbers directly inside an array) compared by value, everything else as Jackson's
-/// `equals` (an integer never equals a double inside an object).
+/// `EnumValidator`: `JsonNodeValue` equality, numbers compared by decimal value at every depth.
 fn enum_keyword(run: &mut Run<'_, '_>, value: &Value, inst: &Value, at: &str) {
     let Some(options) = value.as_array() else {
         run.error(at, "does not have a value in the enumeration [none]".into());
         return;
     };
-    let normalized = |v: &Value| -> Value {
-        match v {
-            Value::Array(items) => Value::Array(items.iter().map(normalize_number).collect()),
-            other => normalize_number(other),
-        }
-    };
-    let target = normalized(inst);
-    if !options.iter().any(|o| node_equals(&normalized(o), &target)) {
+    let target = comparison_key(inst);
+    if !options.iter().any(|o| comparison_key(o) == target) {
         let listed: Vec<String> = options.iter().map(enum_text).collect();
         run.error(at, format!("does not have a value in the enumeration [{}]", listed.join(", ")));
     }
 }
 
-/// `processNumberNode`: a finite number becomes its stripped decimal (kept here as a canonical double-free text).
-fn normalize_number(v: &Value) -> Value {
-    match v {
-        Value::Number(n) => {
-            let n = num(n);
-            match n.decimal() {
-                Some(d) => Value::String(format!("\u{0}num:{}", d.strip_trailing_zeros().to_java_string())),
-                None => Value::String(format!("\u{0}nonfinite:{}", n.text())),
-            }
-        }
-        other => other.clone(),
-    }
-}
-
-/// `EnumValidator.asString`: containers and strings as JSON, scalars as `asString()` (null is empty).
+/// `EnumValidator.asString`: containers, strings and null as JSON, other scalars as `asString()`.
 fn enum_text(v: &Value) -> String {
     match v {
-        Value::String(_) | Value::Array(_) | Value::Object(_) => node_text(v),
+        Value::String(_) | Value::Array(_) | Value::Object(_) | Value::Null => node_text(v),
         other => as_string(other),
     }
 }
@@ -1200,19 +1179,13 @@ fn const_keyword(run: &mut Run<'_, '_>, value: &Value, inst: &Value, at: &str) {
         Value::Null => "null".to_string(),
         other => as_string(other),
     };
-    let equal = match (value, inst) {
-        (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (num(a), num(b));
-            if a.non_finite() || b.non_finite() { a.non_finite() == b.non_finite() && a.as_f64() == b.as_f64() } else { same_value(&a, &b) }
-        }
-        _ => node_equals(value, inst),
-    };
-    if !equal {
+    if comparison_key(value) != comparison_key(inst) {
         run.error(at, format!("must be the constant value '{}'", text(value)));
     }
 }
 
-/// `UniqueItemsValidator.comparisonKey`: numbers by stripped decimal value, recursively.
+/// `JsonNodeValue` equality as a key: numbers by stripped decimal value at every depth, an object's members in
+/// name order, strings, booleans and null as themselves.
 fn comparison_key(v: &Value) -> String {
     match v {
         Value::Number(n) => {
@@ -1224,7 +1197,9 @@ fn comparison_key(v: &Value) -> String {
         }
         Value::Array(items) => format!("[{}]", items.iter().map(comparison_key).collect::<Vec<_>>().join(",")),
         Value::Object(fields) => {
-            format!("{{{}}}", fields.iter().map(|(k, v)| format!("{}:{}", Value::String(k.clone()), comparison_key(v))).collect::<Vec<_>>().join(","))
+            let mut members: Vec<(&String, &Value)> = fields.iter().collect();
+            members.sort_by(|a, b| a.0.cmp(b.0));
+            format!("{{{}}}", members.iter().map(|(k, v)| format!("{}:{}", Value::String((*k).clone()), comparison_key(v))).collect::<Vec<_>>().join(","))
         }
         other => format!("v:{other}"),
     }
@@ -1298,11 +1273,61 @@ fn threshold_crossed(obj: &Map<String, Value>, limit: &Num, n: &Num, minimum: bo
     (crosses, threshold)
 }
 
-/// A non-negative `int` limit (`canConvertToExactIntegral` then `intValue()`), `Integer.MAX_VALUE` otherwise.
-fn int_limit(v: &Value) -> i64 {
-    match v.as_number().map(num) {
-        Some(n) if n.exact_integral() => n.as_long() as i32 as i64,
-        _ => i32::MAX as i64,
+/// `MultipleOfValidator.formatDivisorMessage`: plain notation when it fits 32 characters or is no longer than
+/// `toString()`, else `toString()`.
+fn divisor_message(value: &jackson::bigdecimal::BigDecimal) -> String {
+    let precision = value.precision() as i64;
+    let scale = i64::from(value.scale);
+    let mut length = if scale <= 0 { precision - scale } else { (precision + 1).max(scale + 2) };
+    if value.signum() < 0 {
+        length += 1;
+    }
+    if length <= 32 {
+        return value.to_plain_string();
+    }
+    let text = value.to_java_string();
+    if length > text.len() as i64 || !text.contains('E') { text } else { value.to_plain_string() }
+}
+
+/// `CountLimit`: a count bound as an `int` that saturates, with the text its message prints (no digit grouping).
+struct CountLimit {
+    /// -1 or 1 when the bound is outside the `int` range (below or above), else 0.
+    outside: i8,
+    value: i64,
+    argument: String,
+}
+
+impl CountLimit {
+    fn minimum_satisfied_by(&self, actual: i64) -> bool {
+        self.outside < 0 || (self.outside == 0 && actual >= self.value)
+    }
+
+    fn maximum_satisfied_by(&self, actual: i64) -> bool {
+        self.outside > 0 || (self.outside == 0 && actual <= self.value)
+    }
+}
+
+/// `CountLimit.of(node, fallback)`: an integral number, else the fallback.
+fn count_limit(v: &Value, fallback: i32) -> CountLimit {
+    let plain = |value: i32| CountLimit { outside: 0, value: i64::from(value), argument: value.to_string() };
+    let Some(n) = v.as_number().map(num) else { return plain(fallback) };
+    if let Num::Double(d) = n
+        && d.is_infinite()
+    {
+        let up = d > 0.0;
+        return CountLimit { outside: if up { 1 } else { -1 }, value: if up { i64::from(i32::MAX) } else { i64::from(i32::MIN) }, argument: if up { "Infinity" } else { "-Infinity" }.into() };
+    }
+    if !n.exact_integral() {
+        return plain(fallback);
+    }
+    let Some(decimal) = n.decimal() else { return plain(fallback) };
+    let stripped = decimal.strip_trailing_zeros();
+    match decimal.to_i64_exact() {
+        Some(x) if (i64::from(i32::MIN)..=i64::from(i32::MAX)).contains(&x) => CountLimit { outside: 0, value: x, argument: x.to_string() },
+        _ => {
+            let up = decimal.signum() > 0;
+            CountLimit { outside: if up { 1 } else { -1 }, value: if up { i64::from(i32::MAX) } else { i64::from(i32::MIN) }, argument: stripped.to_plain_string() }
+        }
     }
 }
 
@@ -1453,7 +1478,7 @@ mod tests {
         errors.sort();
         assert_eq!(
             errors,
-            vec!["$.a: must be multiple of 1E+1", "$.b: must have a maximum value of 100.0", "$.c: does not have a value in the enumeration [1.5, ]"]
+            vec!["$.a: must be multiple of 10", "$.b: must have a maximum value of 100.0", "$.c: does not have a value in the enumeration [1.5, null]"]
         );
     }
 }

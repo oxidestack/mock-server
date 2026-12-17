@@ -73,28 +73,6 @@ impl Num {
     }
 }
 
-/// Numeric equality (`compareTo == 0`).
-pub fn same_value(a: &Num, b: &Num) -> bool {
-    match (a.decimal(), b.decimal()) {
-        (Some(x), Some(y)) => x.compare_to(&y) == std::cmp::Ordering::Equal,
-        _ => a.as_f64() == b.as_f64(),
-    }
-}
-
-/// `JsonNode.equals`: number nodes are equal only within the same kind (an `IntNode` never equals a `DoubleNode`).
-pub fn node_equals(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => match (num(x), num(y)) {
-            (Num::Int(p), Num::Int(q)) => p == q,
-            (Num::Double(p), Num::Double(q)) => p == q || (p.is_nan() && q.is_nan()),
-            _ => false,
-        },
-        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| node_equals(p, q)),
-        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| node_equals(v, w))),
-        _ => a == b,
-    }
-}
-
 /// `node.toString()`: compact JSON with Jackson's number text.
 pub fn node_text(v: &Value) -> String {
     let mut out = String::new();
