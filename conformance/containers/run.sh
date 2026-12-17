@@ -225,7 +225,7 @@ if [[ ",${WANTED_GROUPS}," == *",helm,"* ]]; then
       # upstream's own branch of run_all_tests: needs the admission-webhook image and records an honest skip without
       # it. On rs that is our k8s-webhook image under WEBHOOK_SUT (held above); upstream's webhook_image_ref would
       # take whichever mockserver/mockserver-webhook tag the daemon lists first. On oracle, upstream's own image
-      # (mockserver/mockserver-webhook:9.2.0, the tag of ORACLE_WEBHOOK_IMAGE, pulled beforehand) is found the upstream way.
+      # (mockserver/mockserver-webhook:9.3.0, the tag of ORACLE_WEBHOOK_IMAGE, pulled beforehand) is found the upstream way.
       webhook_ref=""
       if [[ "${TARGET}" == "rs" ]]; then
         if docker image inspect "${WEBHOOK_SUT}" >/dev/null 2>&1; then webhook_ref="${WEBHOOK_SUT}"; fi
@@ -241,7 +241,7 @@ if [[ ",${WANTED_GROUPS}," == *",helm,"* ]]; then
           logTestResult "1" "helm_sidecar_injection"
         fi
       else
-        logTestSkip "helm_sidecar_injection" "webhook handler image absent (rs: make webhook-image; oracle: docker pull mockserver/mockserver-webhook:9.2.0)"
+        logTestSkip "helm_sidecar_injection" "webhook handler image absent (rs: make webhook-image; oracle: docker pull mockserver/mockserver-webhook:9.3.0)"
       fi
     fi
     if [[ "${created_cluster}" == "true" && "${DELETE_CLUSTER:-true}" != "false" ]]; then
