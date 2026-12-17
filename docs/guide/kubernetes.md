@@ -105,13 +105,14 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | `imagePullSecrets` | `[]` | secrets to pull the image from a private registry |
 | `podLabels` | `{}` | more labels on the pods |
 | `replicaCount` | `1` | the number of pods |
-| `app.terminationGracePeriodSeconds` | `45` | seconds from the pod's deletion to `SIGKILL`: the pre-stop sleep, then `SIGTERM` |
+| `app.terminationGracePeriodSeconds` | `45` | seconds from the pod's deletion to `SIGKILL`: the pre-stop sleep, then `SIGTERM` and, with persistence on, the `stopDrainMillis` drain; keep it longer than their sum |
 | `app.preStopSleepSeconds` | `5` | the pod sleeps this long before `SIGTERM`, so endpoints and load balancers stop sending to it first; `0` for none |
 | `service.type`, `service.port` | `ClusterIP`, `1080` | the Service |
 
 The pre-stop sleep is the kubelet's own `sleep` action, since the image has no shell. The readiness probe asks
 `/mockserver/ready` every second from the pod's start (`failureThreshold: 20`); it answers `503` until the expectation
-initialisers have loaded. The server does not drain connections on `SIGTERM` ([Operations](operations.md#stopping)).
+initialisers have loaded. With persistence on, the server drains requests in progress on `SIGTERM` for up to `stopDrainMillis` and writes its files
+before it exits; otherwise it exits at once ([Operations](operations.md#stopping)).
 The chart's README, [`charts/mock-server/README.md`](../../charts/mock-server/README.md), lists every value.
 
 Some values have nothing to configure and are handled with a message: `app.jvmOptions` is accepted and ignored, as

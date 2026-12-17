@@ -216,3 +216,79 @@ fn stop_signal_ends_the_binary_after_the_queued_console_lines(signal: i32, code:
         assert!(rest.iter().any(|l| l.contains(&path)), "request {i} missing");
     }
 }
+
+/// 9.3.0: with `persistRecordedRequestsToDisk` and `persistRecordedExpectations` a stop signal stops the server as
+/// `PUT /mockserver/stop` does, and the exit status stays the JVM's: both files hold every proxied exchange.
+#[cfg(unix)]
+#[test]
+fn sigterm_with_persistence_leaves_every_exchange_in_both_files() {
+    persisted_files_are_complete_after_stop_signal(libc::SIGTERM, 143);
+}
+
+#[cfg(unix)]
+#[test]
+fn sigint_with_persistence_leaves_every_exchange_in_both_files() {
+    persisted_files_are_complete_after_stop_signal(libc::SIGINT, 130);
+}
+
+#[cfg(unix)]
+fn persisted_files_are_complete_after_stop_signal(signal: i32, code: i32) {
+    use std::io::BufRead;
+    let upstream = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_port = upstream.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in upstream.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut stream = stream;
+                let mut buffer = [0u8; 4096];
+                while let Ok(n) = stream.read(&mut buffer) {
+                    if n == 0 || stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("mock-server-stop-{}-{signal}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ndjson = dir.join("recorded.ndjson");
+    let expectations = dir.join("recorded.json");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_mock-server"))
+        .args(["-serverPort", "0", "-Dmockserver.proxySetupLogging=false", "-Dmockserver.persistRecordedRequestsToDisk=true", "-Dmockserver.persistRecordedExpectations=true"])
+        .arg(format!("-Dmockserver.persistedRecordedRequestsPath={}", ndjson.display()))
+        .arg(format!("-Dmockserver.persistedRecordedExpectationsPath={}", expectations.display()))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let port: u16 = loop {
+        let line = lines.next().expect("started on port").unwrap();
+        if let Some(at) = line.find("started on port: ") {
+            break line[at + "started on port: ".len()..].trim().parse().unwrap();
+        }
+    };
+    let exchange = |request: String| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(request.as_bytes()).unwrap();
+        let mut response = Vec::new();
+        s.read_to_end(&mut response).unwrap();
+        String::from_utf8_lossy(&response).into_owned()
+    };
+    let forward = format!(r#"{{"httpRequest":{{"path":"/p.*"}},"httpForward":{{"host":"127.0.0.1","port":{upstream_port}}}}}"#);
+    let put = format!("PUT /mockserver/expectation HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{forward}", forward.len());
+    assert!(exchange(put).starts_with("HTTP/1.1 201"));
+    for i in 0..20 {
+        let response = exchange(format!("GET /p{i} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"));
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    }
+    assert_eq!(unsafe { libc::kill(child.id() as i32, signal) }, 0);
+    let _ = lines.map(Result::unwrap).count();
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(code), "{status:?}");
+    let archived = std::fs::read_to_string(&ndjson).unwrap();
+    assert_eq!(archived.lines().count(), 20, "{archived}");
+    let recorded: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&expectations).unwrap()).unwrap();
+    assert_eq!(recorded.as_array().map(Vec::len), Some(20), "{recorded}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

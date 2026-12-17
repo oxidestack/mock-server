@@ -156,15 +156,27 @@ fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
         // As a process, 8.0.0 exits once a stop closes the listeners: the JVM's one non-daemon thread waits on the
         // server channel's `closeFuture`, so the drain (`stopDrainMillis`) runs on a daemon thread the exit cuts
         // short, and in-flight requests lose their connections. Only an in-process `Server` drains.
-        tokio::select! {
-            _ = server.closing() => ExitCode::SUCCESS,
+        let code = tokio::select! {
+            _ = server.closing() => return ExitCode::SUCCESS,
             code = stop_signals.recv() => code,
+        };
+        // 9.3.0: with anything persisted (or open streams recorded) the signal stops the server as `PUT /mockserver/stop`
+        // does, so requests in flight are answered (up to `stopDrainMillis`) and the files are complete before the exit.
+        // With none of them set the exit stays immediate.
+        if stops_cleanly(&logger_config) {
+            server.shutdown().await;
         }
+        code
     });
     // like the JVM's daemon threads, nothing still running (the drain, a delayed response, a blocking task) holds the exit
     runtime.shutdown_background();
     cli::flush_console();
     code
+}
+
+/// Whether a stop signal waits for the drain and the files: one of the properties that write anything on stop is set.
+fn stops_cleanly(config: &mock_server::Config) -> bool {
+    ["persistExpectations", "persistRecordedExpectations", "persistRecordedRequestsToDisk", "recordOpenStreamsOnStop"].iter().any(|name| config.bool_property(name, false))
 }
 
 /// `SIGTERM` (`docker stop`, `kill`) and `SIGINT` (Ctrl-C) end the process with the JVM's status for them,

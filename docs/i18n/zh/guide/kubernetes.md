@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · [Русский](../../ru/guide/kubernetes.md) · **中文** · [Español](../../es/guide/kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: 7f89835c6d75 -->
+<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
 
 Chart `charts/mock-server` 在 Kubernetes 集群中运行 mock-server，既可以作为团队所测试服务的模拟，也可以作为真实服务前面的代理。
 本页介绍如何安装、配置它，如何为它提供文件、存储和证书颁发机构，以及如何从集群内部和外部访问服务器。
@@ -99,12 +99,12 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | `imagePullSecrets` | `[]` | 从私有仓库拉取镜像所用的 Secret |
 | `podLabels` | `{}` | Pod 上的更多标签 |
 | `replicaCount` | `1` | Pod 数量 |
-| `app.terminationGracePeriodSeconds` | `45` | 从删除 Pod 到 `SIGKILL` 的秒数：先是停止前的休眠，然后是 `SIGTERM` |
+| `app.terminationGracePeriodSeconds` | `45` | 从删除 Pod 到 `SIGKILL` 的秒数：先是停止前的休眠，然后是 `SIGTERM`，启用持久化时还有 `stopDrainMillis` 的排空；应大于它们之和 |
 | `app.preStopSleepSeconds` | `5` | Pod 在 `SIGTERM` 之前休眠这么久，使 endpoints 和负载均衡器先停止向它发送流量；`0` 表示不休眠 |
 | `service.type`、`service.port` | `ClusterIP`、`1080` | Service |
 
 停止前的休眠是 kubelet 自带的 `sleep` 动作，因为镜像中没有 shell。就绪探针从 Pod 启动起每秒请求一次 `/mockserver/ready`
-（`failureThreshold: 20`）；在期望初始化器加载完成之前，它返回 `503`。服务器收到 `SIGTERM` 时不会排空连接（[运维](operations.md)）。
+（`failureThreshold: 20`）；在期望初始化器加载完成之前，它返回 `503`。启用持久化时，服务器收到 `SIGTERM` 会最多等待 `stopDrainMillis` 让处理中的请求完成并写出文件后再退出；否则立即退出（[运维](operations.md)）。
 Chart 的 README [`charts/mock-server/README.md`](../../../../charts/mock-server/README.md) 列出了每个值。
 
 有些值没有可配置的内容，chart 会以一条消息处理：`app.jvmOptions` 被接受但被忽略，因为没有 JVM，安装说明中也这样写；

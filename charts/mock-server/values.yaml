@@ -77,8 +77,10 @@ app:
   jvmOptions: ""
   # -- The pod's ServiceAccount. The server never calls the Kubernetes API, and no token is mounted.
   serviceAccountName: default
-  # -- Seconds from the pod's deletion to SIGKILL: the preStop sleep, then SIGTERM. The server does not drain on
-  # SIGTERM (docs/guide/operations.md, "Stopping").
+  # -- Seconds from the pod's deletion to SIGKILL: the preStop sleep, then SIGTERM. With persistExpectations,
+  # persistRecordedExpectations or persistRecordedRequestsToDisk set, SIGTERM drains requests in progress for up to
+  # stopDrainMillis (15 s by default) and writes the files: keep this longer than the sleep plus stopDrainMillis
+  # (docs/guide/operations.md, "Stopping"). Without them the server exits at once.
   terminationGracePeriodSeconds: 45
   # -- Before SIGTERM the pod sleeps this long, so endpoints and load balancers stop sending to it first: the image
   # has no shell, so this is the kubelet's own sleep action. 0: none.

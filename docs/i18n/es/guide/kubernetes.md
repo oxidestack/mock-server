@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · [Русский](../../ru/guide/kubernetes.md) · [中文](../../zh/guide/kubernetes.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: 7f89835c6d75 -->
+<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
 
 El chart `charts/mock-server` ejecuta mock-server en un clúster de Kubernetes, como simulación de los servicios contra los
 que prueba un equipo o como proxy delante de los reales. Esta página lo instala, lo configura, le da archivos,
@@ -106,14 +106,14 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | `imagePullSecrets` | `[]` | secretos para descargar la imagen de un registro privado |
 | `podLabels` | `{}` | más etiquetas en los pods |
 | `replicaCount` | `1` | el número de pods |
-| `app.terminationGracePeriodSeconds` | `45` | segundos desde la eliminación del pod hasta `SIGKILL`: la pausa previa a la parada y luego `SIGTERM` |
+| `app.terminationGracePeriodSeconds` | `45` | segundos desde la eliminación del pod hasta `SIGKILL`: la pausa previa a la parada, luego `SIGTERM` y, con persistencia, el drenaje de `stopDrainMillis`; manténgalo por encima de su suma |
 | `app.preStopSleepSeconds` | `5` | el pod duerme este tiempo antes de `SIGTERM`, para que los endpoints y los balanceadores dejen antes de enviarle tráfico; `0` para ninguna pausa |
 | `service.type`, `service.port` | `ClusterIP`, `1080` | el Service |
 
 La pausa previa a la parada es la acción `sleep` propia del kubelet, ya que la imagen no tiene shell. La sonda de
 disponibilidad consulta `/mockserver/ready` cada segundo desde el arranque del pod (`failureThreshold: 20`); responde
-`503` hasta que se han cargado los inicializadores de expectativas. El servidor no drena las conexiones con `SIGTERM`
-([Operación](operations.md)). El README del chart, [`charts/mock-server/README.md`](../../../../charts/mock-server/README.md),
+`503` hasta que se han cargado los inicializadores de expectativas. Con la persistencia activada, el servidor drena con `SIGTERM` las peticiones en curso hasta `stopDrainMillis` y escribe sus archivos
+antes de salir; si no, sale de inmediato ([Operación](operations.md)). El README del chart, [`charts/mock-server/README.md`](../../../../charts/mock-server/README.md),
 lista todos los valores.
 
 Algunos valores no tienen nada que configurar y se tratan con un mensaje: `app.jvmOptions` se acepta y se ignora, porque no

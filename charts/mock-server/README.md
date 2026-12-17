@@ -82,7 +82,7 @@ Kubernetes: `>=1.30.0-0`
 | app.runAsUser | int | `65532` | The container's user. The image's own is 65532, which owns /config. |
 | app.serverPort | string | `"1080"` | The port the server listens on (SERVER_PORT), for HTTP, HTTPS, HTTP/2 and the control plane alike. |
 | app.serviceAccountName | string | `"default"` | The pod's ServiceAccount. The server never calls the Kubernetes API, and no token is mounted. |
-| app.terminationGracePeriodSeconds | int | `45` | Seconds from the pod's deletion to SIGKILL: the preStop sleep, then SIGTERM. The server does not drain on SIGTERM (docs/guide/operations.md, "Stopping"). |
+| app.terminationGracePeriodSeconds | int | `45` | Seconds from the pod's deletion to SIGKILL: the preStop sleep, then SIGTERM. With persistExpectations, persistRecordedExpectations or persistRecordedRequestsToDisk set, SIGTERM drains requests in progress for up to stopDrainMillis (15 s by default) and writes the files: keep this longer than the sleep plus stopDrainMillis (docs/guide/operations.md, "Stopping"). Without them the server exits at once. |
 | app.tls.certificate | string | `""` | The server's certificate, PEM; empty: leaf certificates are minted from the CA. |
 | app.tls.certificateAuthorityCertificate | string | `""` | The CA certificate, PEM (`--set-file`). |
 | app.tls.certificateAuthorityPrivateKey | string | `""` | The CA private key, PEM, PKCS#8 or PKCS#1 (`--set-file`; never commit it). |

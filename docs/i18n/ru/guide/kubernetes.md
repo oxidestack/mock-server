@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · **Русский** · [中文](../../zh/guide/kubernetes.md) · [Español](../../es/guide/kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: 7f89835c6d75 -->
+<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
 
 Чарт `charts/mock-server` запускает mock-server в кластере Kubernetes: как заглушку для сервисов, против которых
 тестирует команда, или как прокси перед настоящими. Эта страница описывает установку чарта, его настройку, подключение
@@ -107,13 +107,13 @@ helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server -
 | `imagePullSecrets` | `[]` | секреты для загрузки образа из частного реестра |
 | `podLabels` | `{}` | дополнительные метки подов |
 | `replicaCount` | `1` | число подов |
-| `app.terminationGracePeriodSeconds` | `45` | секунды от удаления пода до `SIGKILL`: сон перед остановкой, затем `SIGTERM` |
+| `app.terminationGracePeriodSeconds` | `45` | секунды от удаления пода до `SIGKILL`: сон перед остановкой, затем `SIGTERM` и, при включённом сохранении, ожидание `stopDrainMillis`; держите больше их суммы |
 | `app.preStopSleepSeconds` | `5` | под спит столько секунд перед `SIGTERM`, чтобы endpoints и балансировщики сначала перестали слать ему трафик; `0` — без сна |
 | `service.type`, `service.port` | `ClusterIP`, `1080` | Service |
 
 Сон перед остановкой — это собственное действие `sleep` у kubelet, поскольку в образе нет оболочки. Проба готовности
 опрашивает `/mockserver/ready` каждую секунду с запуска пода (`failureThreshold: 20`); пока инициализаторы ожиданий не
-загружены, она отвечает `503`. Сервер не дожидается завершения соединений по `SIGTERM` ([Эксплуатация](operations.md)).
+загружены, она отвечает `503`. Если включено сохранение, по `SIGTERM` сервер до `stopDrainMillis` дожидается запросов в обработке и записывает файлы, прежде чем выйти; иначе выходит сразу ([Эксплуатация](operations.md)).
 Все значения перечислены в README чарта, [`charts/mock-server/README.md`](../../../../charts/mock-server/README.md).
 
 Для некоторых значений настраивать нечего, и на них чарт отвечает сообщением: `app.jvmOptions` принимается и

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · **Русский** · [中文](../../zh/guide/operations.md) · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: 23012a842ca4 -->
+<!-- translation of docs/guide/operations.md: 1135d30d62a8 -->
 
 Что нужно знать, когда сервер работает не на ноутбуке, а для команды или в конвейере: контейнер, его проверки,
 память, журналы, метрики, сертификаты, плагины, кластеры и остановка. Каждый раздел ссылается на настройки, которые
@@ -134,9 +134,18 @@ Class callback берутся из плагинов callback, перечисле
 
 `PUT /mockserver/stop` закрывает слушатели и даёт запросам в обработке завершиться в течение
 [`stopDrainMillis`](configuration.md) (по умолчанию 15 секунд). `SIGTERM`, который отправляет
-`docker stop`, и `SIGINT` завершают процесс сразу, после того как будут записаны уже стоящие в очереди строки консоли,
-с кодом выхода 143 или 130 — в том числе как PID 1 контейнера: он не дожидается завершения запросов. Чтобы дождаться,
-сначала отправьте `PUT /mockserver/stop`.
+`docker stop`, и `SIGINT` завершают процесс с кодом выхода 143 или 130 — в том числе как PID 1 контейнера. Если при
+запуске задано `persistExpectations`, `persistRecordedExpectations`, `persistRecordedRequestsToDisk` или
+`recordOpenStreamsOnStop`, сигнал останавливает сервер так же, как `PUT /mockserver/stop`: он ждёт до `stopDrainMillis`
+запросы в обработке, затем дописывает файлы и выходит. Если ничего из этого не задано, процесс завершается сразу, после
+того как будут записаны уже стоящие в очереди строки консоли, и не дожидается запросов; чтобы дождаться, сначала
+отправьте `PUT /mockserver/stop`.
+
+Ожидание требует периода остановки не короче `stopDrainMillis`, иначе среда убьёт процесс раньше, чем файлы будут
+записаны полностью. `docker stop` по умолчанию ждёт 10 секунд: увеличьте это время через `docker stop -t <секунды>`
+или `stop_grace_period` у сервиса Docker Compose. В Kubernetes задайте `terminationGracePeriodSeconds`
+([`app.terminationGracePeriodSeconds`](kubernetes.md) в Helm-чарте, по умолчанию 45 секунд — хватает на сон перед
+остановкой и 15 секунд ожидания по умолчанию) больше, чем сон перед остановкой плюс `stopDrainMillis`.
 
 ## Обновление
 

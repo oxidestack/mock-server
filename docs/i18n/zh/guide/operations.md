@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · **中文** · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: 23012a842ca4 -->
+<!-- translation of docs/guide/operations.md: 1135d30d62a8 -->
 
 当服务器不是跑在笔记本上，而是为团队或流水线运行时，需要了解这些：容器、探针、内存、日志、指标、证书、插件、
 集群和停止。每一节都链接到它在[配置](configuration.md)页上用到的设置。
@@ -114,8 +114,15 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 ## 停止
 
 `PUT /mockserver/stop` 关闭监听器，并让处理中的请求最多在 [`stopDrainMillis`](configuration.md)（默认 15 秒）内完成。
-`docker stop` 发送的 `SIGTERM` 以及 `SIGINT` 会在已排队的控制台行写完之后立即结束进程，退出状态为 143 或 130，
-作为容器的 PID 1 时也一样：它不会排空请求。若要排空，请先发送 `PUT /mockserver/stop`。
+`docker stop` 发送的 `SIGTERM` 以及 `SIGINT` 会结束进程，退出状态为 143 或 130，作为容器的 PID 1 时也一样。若启动时设置了
+`persistExpectations`、`persistRecordedExpectations`、`persistRecordedRequestsToDisk` 或 `recordOpenStreamsOnStop`，信号会像
+`PUT /mockserver/stop` 一样停止服务器：最多等待 `stopDrainMillis` 让处理中的请求完成，然后写完文件再退出。若都未设置，进程会在
+已排队的控制台行写完之后立即结束，不排空请求；此时若要排空，请先发送 `PUT /mockserver/stop`。
+
+等待需要不短于 `stopDrainMillis` 的宽限期，否则运行环境会在文件写完之前杀死进程。`docker stop` 默认等待 10 秒：可用
+`docker stop -t <秒数>` 或 Docker Compose 服务的 `stop_grace_period` 加长。在 Kubernetes 中，把 `terminationGracePeriodSeconds`
+（Helm chart 中的 [`app.terminationGracePeriodSeconds`](kubernetes.md)，默认 45 秒，足够停止前的休眠加上默认 15 秒的排空）
+设为大于停止前休眠加 `stopDrainMillis`。
 
 ## 升级
 

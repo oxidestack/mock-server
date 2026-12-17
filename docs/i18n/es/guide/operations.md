@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · [中文](../../zh/guide/operations.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: 23012a842ca4 -->
+<!-- translation of docs/guide/operations.md: 1135d30d62a8 -->
 
 Lo que conviene saber cuando el servidor funciona para un equipo o en un pipeline y no en un portátil: el contenedor,
 sus sondas, la memoria, los registros, las métricas, los certificados, los plugins, los clústeres y la parada. Cada
@@ -133,9 +133,18 @@ nombre de clúster replican sus expectativas mediante los protocolos de red de J
 
 `PUT /mockserver/stop` cierra los oyentes y deja que las peticiones en curso terminen durante un máximo de
 [`stopDrainMillis`](configuration.md) (15 segundos por defecto). `SIGTERM`, que envía
-`docker stop`, y `SIGINT` terminan el proceso de inmediato, una vez escritas las líneas de consola ya encoladas, con
-estado de salida 143 o 130, también como PID 1 de un contenedor: no drena. Para drenar, envíe primero
+`docker stop`, y `SIGINT` terminan el proceso con estado de salida 143 o 130, también como PID 1 de un contenedor. Si al
+arrancar se define `persistExpectations`, `persistRecordedExpectations`, `persistRecordedRequestsToDisk` o
+`recordOpenStreamsOnStop`, la señal detiene el servidor como `PUT /mockserver/stop`: espera hasta `stopDrainMillis` a las
+peticiones en curso, termina de escribir los archivos y sale. Si no se define ninguna, el proceso termina de inmediato,
+una vez escritas las líneas de consola ya encoladas, y no drena; para drenar entonces, envíe primero
 `PUT /mockserver/stop`.
+
+La espera necesita un periodo de gracia al menos igual a `stopDrainMillis`, o el entorno mata el proceso antes de que los
+archivos estén completos. `docker stop` espera 10 segundos por defecto: auméntelo con `docker stop -t <segundos>` o con
+`stop_grace_period` en un servicio de Docker Compose. En Kubernetes defina `terminationGracePeriodSeconds`
+([`app.terminationGracePeriodSeconds`](kubernetes.md) en el chart de Helm, 45 segundos por defecto, suficiente para la
+pausa previa a la parada y los 15 segundos de drenaje por defecto) por encima de la pausa previa más `stopDrainMillis`.
 
 ## Actualización
 

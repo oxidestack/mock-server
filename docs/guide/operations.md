@@ -131,8 +131,18 @@ Docker Compose and Helm cluster cases against the image.
 
 `PUT /mockserver/stop` closes the listeners and lets requests in progress finish for up to
 [`stopDrainMillis`](configuration.md#graceful-shutdown-connection-drain) (15 seconds by default). `SIGTERM`, which
-`docker stop` sends, and `SIGINT` end the process at once, after the console lines already queued are written, with
-exit status 143 or 130, as PID 1 of a container too: it does not drain. To drain, send `PUT /mockserver/stop` first.
+`docker stop` sends, and `SIGINT` end the process with exit status 143 or 130, as PID 1 of a container too. When
+`persistExpectations`, `persistRecordedExpectations`, `persistRecordedRequestsToDisk` or `recordOpenStreamsOnStop` is
+set at start, a signal stops the server the way `PUT /mockserver/stop` does: it waits up to `stopDrainMillis` for the
+requests in progress, then finishes writing the files, then exits. With none of them set the process ends at once,
+after the console lines already queued are written, and does not drain; to drain then, send `PUT /mockserver/stop`
+first.
+
+The wait needs a grace period at least as long as `stopDrainMillis`, or the runtime kills the process before the files
+are complete. `docker stop` waits 10 seconds by default: raise it with `docker stop -t <seconds>`, or with
+`stop_grace_period` on a Docker Compose service. In Kubernetes set `terminationGracePeriodSeconds`
+([`app.terminationGracePeriodSeconds`](kubernetes.md) in the Helm chart, 45 seconds by default, enough for the pre-stop
+sleep and the default 15 second drain) to more than the pre-stop sleep plus `stopDrainMillis`.
 
 ## Upgrading
 

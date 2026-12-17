@@ -516,10 +516,13 @@ impl State {
                 crate::log::warn_event(self, LogEntry::new(Kind::ServerConfiguration, text).level(Level::Warn));
             }
         }
-        self.callbacks.reset();
+        // a step that fails must not skip the ones after it: the event log's listeners (the persistence files) and the
+        // state backend are closed whatever happened before (7648ed70)
+        use futures_util::FutureExt;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.callbacks.reset()));
         // the persistence listeners are unregistered on stop, as upstream does
-        self.log.clear_hooks();
-        self.asyncapi.shutdown().await;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.log.clear_hooks()));
+        let _ = std::panic::AssertUnwindSafe(self.asyncapi.shutdown()).catch_unwind().await;
         // a clustered state backend leaves its cluster
         let backend = self.state_backend.clone();
         let _ = tokio::task::spawn_blocking(move || backend.close()).await;
