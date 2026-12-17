@@ -36,7 +36,7 @@ Todas las imágenes del servidor incluyen el panel. Inicia una y abre `http://lo
 navegador:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 El comando `ui` inicia el servidor y abre el panel en el navegador predeterminado del escritorio; también imprime la
@@ -85,7 +85,7 @@ Para el servidor compartido de un equipo en `mocks.corp.example`, añade el sufi
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_TRUSTED_HOST_SUFFIXES=corp.example \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Un sufijo público (`com`, `co.uk`) se rechaza con un aviso al arrancar: cualquiera puede registrar un nombre bajo él.
@@ -864,7 +864,7 @@ desactivarlo, para que nadie que pueda llegar al plano de control pueda desactiv
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_AUDIT_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 **Registrar también las lecturas** (`controlPlaneAuditReads`, modificable mientras el servidor se ejecuta) registra

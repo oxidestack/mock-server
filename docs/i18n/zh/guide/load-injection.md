@@ -27,7 +27,7 @@ mock-server 不仅能应对负载，也能发送负载。**负载场景**指明�
 `403 Forbidden`：
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.2.2
 ```
 
 给库存服务一个响应，让负载有目标可打：

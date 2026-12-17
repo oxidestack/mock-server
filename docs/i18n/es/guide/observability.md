@@ -25,7 +25,7 @@ Inicie el servidor con [`metricsEnabled`](configuration.md) y consulte `/mockser
 texto de Prometheus (y con `404` mientras las métricas están desactivadas):
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Tras una petición al artículo 42 del servicio de inventario, los contadores de peticiones lo reflejan:
@@ -233,7 +233,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OTEL_METRICS_ENABLED=true \
   -e MOCKSERVER_OTEL_TRACES_ENABLED=true \
   -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 - [`otelEndpoint`](configuration.md) es la URL base del collector; se añaden `/v1/metrics` y `/v1/traces`. Si no se

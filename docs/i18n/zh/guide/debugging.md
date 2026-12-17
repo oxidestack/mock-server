@@ -574,7 +574,7 @@ curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration \
 ```bash nocheck
 mock-server run -p 1080 -l DEBUG
 mock-server run -p 1080 -Dmockserver.logLevel=DEBUG
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.2
 ```
 
 `-logLevel DEBUG` 配合 `-serverPort 1080` 也可以。每条控制台日志行包含 UTC 时间戳、级别、目标和端口（[运维](operations.md)）。

@@ -36,7 +36,7 @@ sequenceDiagram
 браузере:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Команда `ui` запускает сервер и открывает дашборд в браузере рабочего стола по умолчанию; адрес она тоже печатает, для
@@ -85,7 +85,7 @@ flowchart TD
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_TRUSTED_HOST_SUFFIXES=corp.example \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Публичный суффикс (`com`, `co.uk`) отклоняется с предупреждением при запуске: под ним любой может зарегистрировать имя.
@@ -839,7 +839,7 @@ only**; **Drain, seconds** — сколько времени получают в
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_AUDIT_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 **Записывать и чтения** (`controlPlaneAuditReads`, меняется, пока сервер работает) записывает также чтения control plane;

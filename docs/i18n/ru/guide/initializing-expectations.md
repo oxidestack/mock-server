@@ -51,7 +51,7 @@ flowchart TD
 docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 С бинарным файлом передайте его как свойство:
@@ -144,7 +144,7 @@ docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH='/config/**/*.json' \
   -e MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 - Ожидание, всё ещё находящееся в файле, найденное по `id`, обновляется на месте.

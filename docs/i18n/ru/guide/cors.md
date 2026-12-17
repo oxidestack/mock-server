@@ -70,7 +70,7 @@ curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration -d '{
 бинарного файла:
 
 ```sh nocheck
-docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.2.2
 ```
 
 ```sh nocheck
@@ -247,7 +247,7 @@ Forbidden for control plane - this browser origin is not allowed (see controlPla
 ```sh nocheck
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_CORS_ALLOW_ORIGIN="https://admin.example.com, http://localhost:5173" \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Его можно задать только при запуске: `PUT /mockserver/configuration` его игнорирует и пишет предупреждение в журнал,

@@ -81,7 +81,7 @@ summary: 2 rewrite, 0 warn, 0 action, 0 blocker  (run with --write to apply the 
 # до
 docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
 # после
-docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 В Testcontainers передайте модулю этот образ и объявите его заменой через

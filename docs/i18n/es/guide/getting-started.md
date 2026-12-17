@@ -38,7 +38,7 @@ Ejecuta la imagen. El servidor escucha en el puerto `1080`, tanto para las petic
 controlan:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 ¿Sin Docker? Compila el binario a partir de este repositorio ([Instalación](installation.md)) y ejecútalo:

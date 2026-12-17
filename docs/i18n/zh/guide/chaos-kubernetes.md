@@ -52,7 +52,7 @@ spec:
     spec:
       containers:
         - name: mock-server
-          image: quay.io/oxidestack/mock-server:9.2.1
+          image: quay.io/oxidestack/mock-server:9.2.2
           ports:
             - containerPort: 1080
 ---
@@ -301,7 +301,7 @@ spec:
             - name: INVENTORY_SERVICE_URL
               value: "http://localhost:1080"
         - name: mock-server
-          image: quay.io/oxidestack/mock-server:9.2.1
+          image: quay.io/oxidestack/mock-server:9.2.2
           ports:
             - containerPort: 1080
           env:
@@ -385,7 +385,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 `app.config.properties` 以 `mockserver.properties` 文件文本的形式接受更多设置：
 
 ```sh
-helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.2.1 \
+helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
   --set app.proxyRemoteHost=inventory-service.production.svc.cluster.local \
   --set-string app.proxyRemotePort=8080 \
   --set service.type=ClusterIP

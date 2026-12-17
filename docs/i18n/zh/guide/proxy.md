@@ -30,7 +30,7 @@ sequenceDiagram
 按[快速入门](getting-started.md)的方式启动服务器：
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 一个端口 `1080` 承接一切：要模拟的请求、要代理的请求，以及 `/mockserver/` 下的控制面请求，HTTP、HTTPS、HTTP/2 和 SOCKS 皆然，
@@ -39,7 +39,7 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
 为了在没有真实库存服务的情况下跟随示例，请在 `8081` 端口启动第二个服务器来代替它，并给它商品 42：
 
 ```sh
-docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.2
 curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
   "httpRequest": { "method": "GET", "path": "/inventory/42" },
   "httpResponse": {

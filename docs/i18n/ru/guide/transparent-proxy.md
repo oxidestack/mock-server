@@ -86,7 +86,7 @@ spec:
     - name: checkout
       image: checkout:1.4.0
     - name: mock-server
-      image: quay.io/oxidestack/mock-server:9.2.1
+      image: quay.io/oxidestack/mock-server:9.2.2
       env:
         - name: MOCKSERVER_TRANSPARENT_PROXY_ENABLED
           value: "true"
@@ -138,7 +138,7 @@ spec:
 
 | Переменная | По умолчанию | Что задаёт |
 | --- | --- | --- |
-| `MOCKSERVER_IMAGE` | нет полезного значения: задавайте всегда | образ sidecar, `quay.io/oxidestack/mock-server:9.2.1` |
+| `MOCKSERVER_IMAGE` | нет полезного значения: задавайте всегда | образ sidecar, `quay.io/oxidestack/mock-server:9.2.2` |
 | `IPTABLES_IMAGE` | `alpine:3.19` | образ init-контейнера |
 | `MOCKSERVER_PORT` | `1080` | порт sidecar и цель перенаправления |
 | `REDIRECT_PORTS` | `80,443` | порты, перенаправляемые на sidecar |

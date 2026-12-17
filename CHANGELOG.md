@@ -12,6 +12,40 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
+## [9.2.2] - 2026-12-17
+
+A patch release: less memory and CPU for many and large expectations, binary messages split across reads answered whole,
+an image with a writable /tmp and a nonroot account as MockServer's, and an opt-in setting that lets a suite pinned to an
+older Java client use this image. The version stays 9.2: the Java client accepts only a server of its own major.minor.
+
+### Features
+
+- New opt-in setting reportedVersion (MOCKSERVER_REPORTED_VERSION) makes the server report another version to clients, so a suite pinned to an older Java client can swap the image without moving the client. The default is unchanged. (config, 79fcda0)
+
+### Bug fixes
+
+- A scripted WebSocket message that fails because the client sent a corrupt TLS record is now always logged after the SSL or decoder fault entries, as the oracle logs it, instead of sometimes between them. (dataplane, 68b12a3)
+- A server now answers its first request only after its startup log entries, including the proxy setup block, are in the event log. (dataplane, 06d3d5d)
+- A logLevel change through PUT /mockserver/configuration now takes effect at once: after WARN no INFO entries are recorded or printed, and after INFO they are recorded again, as in the Java server. (control, a95d300)
+- Generated and parsed RSA keys now use rsa 0.10, which fixes the Marvin timing side channel (RUSTSEC-2023-0071) of the 0.9 line. (deps, 2aab925)
+- An expected JSON body whose text would pass 4 GiB is refused instead of being read out of bounds. (matcher, 908e542)
+- The image has a writable /tmp and a nonroot account, as MockServer's image does: file tools that write under /tmp, a dynamic CA kept there, and the user.name and user.home a template reads now work as they do there. (image, efbbb2d)
+- A binary message that arrives in several reads, as through a proxy or on a slow link, is answered by the expectation that matches it whole instead of being refused as an unknown format. (dataplane, 7f47f6e)
+
+### Performance
+
+- A request with a large body is answered several times faster with INFO logging: a console line quotes the first 64 KiB of its body and 128 KiB of an expectation, with their full length. The event log still holds them whole. (dataplane, 8e2ebcd)
+- Creating tens of thousands of expectations in one call is faster: each one is no longer checked against a schema rebuilt for it. (control, b35ca62)
+- Resetting a server that holds tens of thousands of expectations or log entries answers sooner. (control, a312458)
+- A stored expectation takes about 30% less memory. (matcher, b24019d)
+- A stored expectation takes about a quarter less memory. (matcher, d0402a0)
+- A large request body with a Content-Length is received with fewer copies and less memory traffic, so a multi-megabyte request is served sooner. (http1, 279d776)
+- The request log frees one allocation fewer when it evicts a request. (dataplane, 7213f19)
+- An unmatched request among many expectations costs less CPU at INFO. (dataplane, 7166738)
+- A stored expectation with a JSON body matcher takes about 260 bytes less memory. (matcher, 4b7fcfb)
+
+[9.2.2]: https://github.com/oxidestack/mock-server/compare/v9.2.1...v9.2.2
+
 ## [9.2.1] - 2026-12-10
 
 A patch release for large inputs: big OpenAPI specs, long request logs, many expectations and multi-megabyte bodies no longer

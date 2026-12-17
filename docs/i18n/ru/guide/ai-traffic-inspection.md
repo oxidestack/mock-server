@@ -35,7 +35,7 @@ sequenceDiagram
 собственный CA для этой машины:
 
 ```sh
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2 --proxy-setup
 ```
 
 или с бинарным файлом, собранным из этого репозитория ([Установка](installation.md)):

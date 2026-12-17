@@ -22,7 +22,7 @@ flowchart LR
 启动服务器时开启 [`metricsEnabled`](configuration.md)，然后抓取 `/mockserver/metrics`，它以 Prometheus 文本格式响应（指标关闭时返回 `404`）：
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.2.2
 ```
 
 对库存服务的 42 号商品发出请求后，请求计数器会显示它：
@@ -195,7 +195,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OTEL_METRICS_ENABLED=true \
   -e MOCKSERVER_OTEL_TRACES_ENABLED=true \
   -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 - [`otelEndpoint`](configuration.md) 是 collector 的基础 URL，服务器会追加 `/v1/metrics` 和 `/v1/traces`。未设置时使用标准的 `OTEL_EXPORTER_OTLP_ENDPOINT`。

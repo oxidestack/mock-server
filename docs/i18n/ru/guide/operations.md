@@ -11,7 +11,7 @@
 
 ## Контейнер
 
-Образ `quay.io/oxidestack/mock-server:9.2.1` ([Установка](installation.md)) собран `FROM scratch`: один статический
+Образ `quay.io/oxidestack/mock-server:9.2.2` ([Установка](installation.md)) собран `FROM scratch`: один статический
 бинарный файл, без оболочки и без менеджера пакетов. `docker exec <name> sh` не работает, а
 `docker exec <name> /mock-server healthcheck` работает. Сервер запускается от пользователя `65532:65532`, слушает порт
 1080 (`SERVER_PORT=1080`) и читает `mockserver.properties` из `/config` — каталога, в который этот пользователь
@@ -23,7 +23,7 @@
 docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
   -v "$PWD/mocks:/mocks:ro" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 ## Работоспособность и готовность

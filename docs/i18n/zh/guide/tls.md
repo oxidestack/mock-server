@@ -189,7 +189,7 @@ docker run --rm -p 1080:1080 -v "$PWD:/certs:ro" \
   -e MOCKSERVER_TLS_MUTUAL_AUTHENTICATION_CERTIFICATE_CHAIN=/certs/ca.pem \
   -e MOCKSERVER_CERTIFICATE_AUTHORITY_X509_CERTIFICATE=/certs/ca.pem \
   -e MOCKSERVER_CERTIFICATE_AUTHORITY_PRIVATE_KEY=/certs/ca-key.pem \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 这里服务器也用你的 CA 签发它自己的证书，因此客户端对两个方向都只信任一个 CA。然后：

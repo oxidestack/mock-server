@@ -109,7 +109,7 @@ curl -i -X PUT http://localhost:1080/mockserver/grpc/descriptors --data-binary @
   docker run --rm -p 1080:1080 \
     -v "$(pwd)/descriptors:/descriptors" \
     -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
-    quay.io/oxidestack/mock-server:9.2.1
+    quay.io/oxidestack/mock-server:9.2.2
   ```
 
 - **启动时编译 proto 文件**：`grpcProtoDirectory` 指定一个存放 `.proto` 文件的目录，服务器启动时用 `protoc` 编译它们。`protoc` 必须在 `PATH`

@@ -45,7 +45,7 @@ docker run --rm -p 1080:1080 -v "$PWD/mocks:/mocks" \
   -e MOCKSERVER_PERSIST_EXPECTATIONS=true \
   -e MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/mocks/expectations.json \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/expectations.json \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Один `--persist` записывает файл, но не читает его обратно: без `--init` с тем же файлом следующий запуск будет пустым.

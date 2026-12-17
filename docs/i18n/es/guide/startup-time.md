@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Qué arranca
 
-La imagen `quay.io/oxidestack/mock-server:9.2.1` contiene un único binario enlazado estáticamente, `/mock-server`, sobre
+La imagen `quay.io/oxidestack/mock-server:9.2.2` contiene un único binario enlazado estáticamente, `/mock-server`, sobre
 una base vacía (`scratch`), para `linux/amd64` y `linux/arm64` bajo la misma etiqueta. El binario es el punto de entrada:
 no arranca antes ningún entorno de ejecución, al arrancar no se carga ni se compila nada, y hay una sola imagen, sin
 variante ajustada al tiempo de arranque. La comprobación de salud de la imagen ejecuta `mock-server healthcheck` cada
@@ -90,7 +90,7 @@ lo mide una vez (arranca Docker, así que la comprobación de ejemplos de la pá
 
 ```bash nocheck
 start=$(date +%s%N)
-docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1 > /dev/null
+docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2 > /dev/null
 until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.002; done
 echo "ready after $(( ($(date +%s%N) - start) / 1000000 )) ms"
 docker rm -f startup-probe > /dev/null

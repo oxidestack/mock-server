@@ -594,7 +594,7 @@ propiedades de `java.util.logging`) no se leen. `RUST_LOG` filtra la consola por
 ```bash nocheck
 mock-server run -p 1080 -l DEBUG
 mock-server run -p 1080 -Dmockserver.logLevel=DEBUG
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.2.2
 ```
 
 `-logLevel DEBUG` con `-serverPort 1080` también funciona. Cada línea de la consola lleva una marca de tiempo UTC, el

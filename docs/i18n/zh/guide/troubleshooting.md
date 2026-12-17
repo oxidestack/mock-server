@@ -219,7 +219,7 @@ MockServer did not forward this request because it has already forwarded it 10 t
 - **`UnsupportedOperationException: in-JVM: ...`** 该方法读取同一 JVM 中服务器的内部状态
   （`registerListener`、`setLogEventListener`、`getScheduler` 等），而进程没有这些。
 - **Testcontainers 拒绝该镜像。** 把它声明为替代品：
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1").asCompatibleSubstituteFor("mockserver/mockserver")`。
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2").asCompatibleSubstituteFor("mockserver/mockserver")`。
 
 ## 仍然没有解决
 

@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Запустите контейнер в тестах
 
-Передайте модулю этот образ, `quay.io/oxidestack/mock-server:9.2.1`. При значениях по умолчанию модули запускают другой
+Передайте модулю этот образ, `quay.io/oxidestack/mock-server:9.2.2`. При значениях по умолчанию модули запускают другой
 образ.
 
 <!-- tabs -->
@@ -52,7 +52,7 @@ class InventoryClientTest {
     @Test
     void readsTheStockLevel() {
         try (MockServerContainer mockServer = new MockServerContainer(
-                DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1")
+                DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
                     .asCompatibleSubstituteFor("mockserver/mockserver"))) {
             mockServer.start();
 
@@ -76,7 +76,7 @@ class InventoryClientTest {
 import { MockServerContainer } from '@mockserver/testcontainers';
 
 const container = await MockServerContainer.start({
-  image: 'quay.io/oxidestack/mock-server:9.2.1',
+  image: 'quay.io/oxidestack/mock-server:9.2.2',
 });
 
 const mockServer = container.getClient();
@@ -96,7 +96,7 @@ await container.stop();
 from mockserver import HttpRequest, HttpResponse
 from testcontainers_mockserver import MockServerContainer
 
-with MockServerContainer(image="quay.io/oxidestack/mock-server:9.2.1") as container:
+with MockServerContainer(image="quay.io/oxidestack/mock-server:9.2.2") as container:
     mock_server = container.get_client()
     mock_server.when(
         HttpRequest.request("/inventory/42")
@@ -114,7 +114,7 @@ with MockServerContainer(image="quay.io/oxidestack/mock-server:9.2.1") as contai
 ```ruby
 require 'testcontainers/mockserver'
 
-container = Testcontainers::MockServerContainer.new('quay.io/oxidestack/mock-server:9.2.1').start
+container = Testcontainers::MockServerContainer.new('quay.io/oxidestack/mock-server:9.2.2').start
 
 container.client
   .when(MockServer::HttpRequest.request(path: '/inventory/42'))
@@ -141,7 +141,7 @@ import (
 func TestReadsTheStockLevel(t *testing.T) {
     ctx := context.Background()
 
-    ctr, err := mockserver.Run(ctx, "quay.io/oxidestack/mock-server:9.2.1")
+    ctr, err := mockserver.Run(ctx, "quay.io/oxidestack/mock-server:9.2.2")
     if err != nil {
         t.Fatal(err)
     }
@@ -167,7 +167,7 @@ using MockServer.Client.Models;
 using Testcontainers.MockServer;
 
 await using var container = new MockServerBuilder()
-    .WithImage("quay.io/oxidestack/mock-server:9.2.1")
+    .WithImage("quay.io/oxidestack/mock-server:9.2.2")
     .Build();
 await container.StartAsync();
 
@@ -192,7 +192,7 @@ use testcontainers_mockserver::MockServer;
 fn reads_the_stock_level() {
     let container = MockServer::default()
         .with_name("quay.io/oxidestack/mock-server")
-        .with_tag("9.2.1")
+        .with_tag("9.2.2")
         .start()
         .unwrap();
 
@@ -216,7 +216,7 @@ use MockServer\HttpRequest;
 use MockServer\HttpResponse;
 use MockServer\Testcontainers\MockServerContainer;
 
-$container = (new MockServerContainer('quay.io/oxidestack/mock-server:9.2.1'))->start();
+$container = (new MockServerContainer('quay.io/oxidestack/mock-server:9.2.2'))->start();
 
 $container->getMockServerClient()
     ->when(HttpRequest::request()->path('/inventory/42'))
@@ -252,7 +252,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 Модуль со значениями по умолчанию выбирает тег по версии клиентской библиотеки, с которой он собран, чтобы сервер и
 клиент совпадали. С этим образом называйте тег сами:
 
-- `quay.io/oxidestack/mock-server:9.2.1` — релиз-кандидат, который описывают эти страницы;
+- `quay.io/oxidestack/mock-server:9.2.2` — релиз-кандидат, который описывают эти страницы;
 - `quay.io/oxidestack/mock-server:mockserver-<version>` для релиза: каждый релиз несёт также тег `mockserver-<version>`,
   который выводят модули, так что версия вашего клиента называет подходящий образ
   ([Установка](installation.md)).
@@ -274,7 +274,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status
 Сопоставляйте `started on port` без двоеточия, чтобы ожидание продолжало работать, когда добавится второй порт:
 
 ```java
-new GenericContainer<>("quay.io/oxidestack/mock-server:9.2.1")
+new GenericContainer<>("quay.io/oxidestack/mock-server:9.2.2")
     .withExposedPorts(1080)
     .waitingFor(Wait.forLogMessage(".*started on port.*", 1));
 ```
@@ -335,7 +335,7 @@ Java.
 
 ```java
 MockServerContainer container = new MockServerContainer(
-    DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.1")
+    DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
         .asCompatibleSubstituteFor("mockserver/mockserver"));
 container.start();
 MockServerClient client = new MockServerClient(container.getHost(), container.getServerPort());

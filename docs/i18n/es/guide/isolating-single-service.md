@@ -122,7 +122,7 @@ Las mismas rutas pueden fijarse al arrancar, sin expectativa, como [asignaciones
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_PASS='[{"pathPrefix": "/api/inventory/", "targetUri": "http://host.docker.internal:8080/api/inventory/"}, {"pathPrefix": "/", "targetUri": "https://shop-qa.example.com/"}]' \
-  quay.io/oxidestack/mock-server:9.2.1
+  quay.io/oxidestack/mock-server:9.2.2
 ```
 
 ## Simular algunas llamadas y dejar pasar el resto

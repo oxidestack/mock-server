@@ -26,7 +26,7 @@ flowchart LR
 
 两个扩展都可以替你启动服务器，但默认启动的并不是本服务器：它们的 Docker 命令运行另一个镜像，不使用 Docker 的命令则下载一个 Java 包。请改用以下两种方式之一：
 
-- **让扩展运行本镜像。** 把它的 **Docker image** 设置为 `quay.io/oxidestack/mock-server:9.2.1`，并使用它的 *Start (Docker)* 命令。必须已安装 Docker。
+- **让扩展运行本镜像。** 把它的 **Docker image** 设置为 `quay.io/oxidestack/mock-server:9.2.2`，并使用它的 *Start (Docker)* 命令。必须已安装 Docker。
 - **自己启动服务器**（[运行服务器](running.md)），用镜像或二进制文件均可，然后把扩展的 **Port** 设为它监听的端口，默认是 `1080`。扩展的其他命令随后就作用于它。
 
 两个扩展的 *Start (binary, no Docker)* 命令在这里没有用处：不存在供它下载的本服务器的包，它也无法启动你自己构建或下载的二进制文件。
@@ -113,7 +113,7 @@ code --install-extension mockserver.mockserver
 
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
-| `mockserver.dockerImage` | 空：扩展自带的默认镜像 | *Start (Docker)* 运行的镜像；设为 `quay.io/oxidestack/mock-server:9.2.1` |
+| `mockserver.dockerImage` | 空：扩展自带的默认镜像 | *Start (Docker)* 运行的镜像；设为 `quay.io/oxidestack/mock-server:9.2.2` |
 | `mockserver.containerName` | `mockserver-vscode` | 它启动的容器的名称 |
 | `mockserver.port` | `1080` | 服务器的主机端口：它启动的那个，或你自己启动的那个 |
 | `mockserver.traceUrlTemplate` | 空 | 带 `{traceId}` 的追踪后端 URL，例如 `http://localhost:16686/trace/{traceId}` |
@@ -131,4 +131,4 @@ code --install-extension mockserver.mockserver
 | WASM | *Upload WASM Module*、*List WASM Modules*、*Test WASM Rule* |
 | 高级 | *Run Contract Test*、*Chaos Experiment* |
 
-设置，位于 **Settings > Tools**：**Docker image**（设为 `quay.io/oxidestack/mock-server:9.2.1`）、**Container name**、**Port**（`1080`，也可在工具窗口中编辑）以及 Java 包的 **Binary bundle path**，本服务器不使用它。
+设置，位于 **Settings > Tools**：**Docker image**（设为 `quay.io/oxidestack/mock-server:9.2.2`）、**Container name**、**Port**（`1080`，也可在工具窗口中编辑）以及 Java 包的 **Binary bundle path**，本服务器不使用它。

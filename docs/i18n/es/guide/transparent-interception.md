@@ -154,7 +154,7 @@ regla de cortafuegos, así que esto funciona en cualquier CI:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.1
+    image: quay.io/oxidestack/mock-server:9.2.2
     ports:
       - 1080:1080
 
@@ -333,7 +333,7 @@ los demás contenedores salga a través de él:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.1
+    image: quay.io/oxidestack/mock-server:9.2.2
     environment:
       MOCKSERVER_TRANSPARENT_PROXY_ENABLED: "true"
     networks:

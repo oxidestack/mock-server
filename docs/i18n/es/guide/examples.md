@@ -179,7 +179,7 @@ una carpeta por cliente o interfaz, cada una con un `README.md` que dice qué mu
 Hablan con un servidor en `localhost:1080`: arranca este primero ahí.
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.1
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 ```
 
 Los scripts de `curl/`, `json/` y `chaos/` leen la dirección del servidor de `MOCKSERVER_URL`; establécela en
