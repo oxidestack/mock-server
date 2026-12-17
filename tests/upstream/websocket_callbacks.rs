@@ -163,3 +163,38 @@ async fn should_forward_large_number_of_modified_request_and_return_modified_res
         assert_eq!(r.text(), format!("modified body response {counter}"), "request {counter}");
     }
 }
+
+/// The Java client treats the `101` as its registration and creates the callback expectation at once: the client must
+/// already be in the registry then, so the call is never answered `404 client not found`.
+#[tokio::test(flavor = "multi_thread")]
+async fn should_never_answer_client_not_found_for_a_callback_made_right_after_the_upgrade() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+    let server = server().await;
+    for round in 0..300 {
+        let id = format!("stress-{round}");
+        let mut request = format!("ws://127.0.0.1:{}/_mockserver_callback_websocket", server.port).into_client_request().unwrap();
+        request.headers_mut().insert("X-CLIENT-REGISTRATION-ID", id.parse().unwrap());
+        let (ws, _) = tokio_tungstenite::connect_async(request).await.expect("callback websocket");
+        let (mut sink, mut source) = ws.split();
+        let answering = tokio::spawn(async move {
+            while let Some(Ok(Message::Text(text))) = source.next().await {
+                let envelope: Value = serde_json::from_str(&text).unwrap();
+                if envelope["type"].as_str() != Some(REQUEST) {
+                    continue;
+                }
+                let value: Value = serde_json::from_str(envelope["value"].as_str().unwrap()).unwrap();
+                let correlation = value["headers"].as_object().and_then(|h| h.iter().find(|(k, _)| k.eq_ignore_ascii_case("WebSocketCorrelationId"))).map(|(_, v)| v.clone()).unwrap_or_default();
+                let reply = json!({"body": "ok", "headers": {"WebSocketCorrelationId": correlation}});
+                if sink.send(Message::text(json!({"type": RESPONSE, "value": reply.to_string()}).to_string())).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let path = format!("/stress_{round}");
+        common::expect(server.port, &json!({"httpRequest": {"path": path}, "httpResponseObjectCallback": {"clientId": id}})).await;
+        let r = common::send(server.port, "GET", &path, "").await;
+        answering.abort();
+        assert_eq!((r.status, r.body.as_str()), (200, "ok"), "round {round}");
+    }
+}

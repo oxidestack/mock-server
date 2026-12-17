@@ -324,6 +324,42 @@ impl Registry {
         }
     }
 
+    /// The upgrade of `connection` failed after it registered `client_id`: the connection registered before it, when
+    /// still open, is back with its settings (the breakpoint-released flag included), otherwise the id is unregistered.
+    /// A connection that registered meanwhile is left alone.
+    fn upgrade_failed(&self, client_id: &str, connection: u64, previous: Option<Client>) {
+        let mut clients = self.clients.lock();
+        if clients.get(client_id).is_none_or(|c| c.connection != connection) {
+            return;
+        }
+        match previous.filter(|p| !p.tx.is_closed()) {
+            Some(previous) => {
+                clients.insert(client_id.to_string(), previous);
+            }
+            None => {
+                clients.remove(client_id);
+                self.order.lock().retain(|id| id != client_id);
+            }
+        }
+    }
+
+    /// The upgrade succeeded: the connection decided against closes, one replaced by the same caller stays open
+    /// but unregistered (`Detach`).
+    fn upgraded(&self, replaced: Option<Client>, previous: Option<Client>) {
+        match (replaced, previous) {
+            (Some(replaced), previous) => {
+                let _ = replaced.tx.send(Outgoing::Close);
+                if let Some(previous) = previous.filter(|p| p.connection != replaced.connection) {
+                    let _ = previous.tx.send(Outgoing::Detach);
+                }
+            }
+            (None, Some(previous)) => {
+                let _ = previous.tx.send(Outgoing::Detach);
+            }
+            (None, None) => {}
+        }
+    }
+
     /// `registeredChannel`: the open connection `client_id` is registered to.
     fn registered(&self, client_id: &str) -> Option<Client> {
         self.clients.lock().get(client_id).filter(|c| !c.tx.is_closed()).cloned()
@@ -557,29 +593,20 @@ impl Registry {
         let head = format!(
             "HTTP/1.1 101 Switching Protocols\r\n{REGISTRATION_HEADER}: {client_id}\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-accept: {accept}\r\n\r\n"
         );
-        if stream.write_all(head.as_bytes()).await.is_err() {
-            return None;
-        }
-        let ws = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
-        let (mut sink, mut source) = ws.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<Outgoing>();
         let pong = Arc::new(tokio::sync::Notify::new());
+        // registered before the `101` is written: the Java client takes the `101` for its registration and may create
+        // an expectation on its id at once (`WebSocketClientRegistry.registerClient` ahead of the handshake)
         let previous = self.add_client(&client_id, Client { tx, connection, identity, pong: pong.clone(), notices: accepts_released(request) });
-        drop(reservation);
-        // the connection decided against, closed once this one has the id; one replaced by the same caller stays open
-        match (replaced, previous) {
-            (Some(replaced), previous) => {
-                let _ = replaced.tx.send(Outgoing::Close);
-                if let Some(previous) = previous.filter(|p| p.connection != replaced.connection) {
-                    let _ = previous.tx.send(Outgoing::Detach);
-                }
-            }
-            (None, Some(previous)) => {
-                let _ = previous.tx.send(Outgoing::Detach);
-            }
-            (None, None) => {}
+        if stream.write_all(head.as_bytes()).await.is_err() {
+            self.upgrade_failed(&client_id, connection, previous);
+            return None;
         }
-        // the client has seen its id only once it is registered: a second claim made right after the frame must find it
+        drop(reservation);
+        self.upgraded(replaced, previous);
+        let ws = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
+        let (mut sink, mut source) = ws.split();
+        // the Node client takes the id frame for its registration
         if sink.send(Message::text(compact_envelope(CLIENT_ID, &json!({"clientId": client_id})))).await.is_err() {
             self.remove_client(&client_id, connection);
             return None;
@@ -668,3 +695,65 @@ pub fn strip_correlation(mut value: Value) -> Value {
     value
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn client(connection: u64, notices: bool) -> (Client, mpsc::UnboundedReceiver<Outgoing>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Client { tx, connection, identity: None, pong: Arc::new(tokio::sync::Notify::new()), notices }, rx)
+    }
+
+    #[test]
+    fn a_successful_upgrade_detaches_the_previous_connection_and_keeps_the_new_one() {
+        let registry = Registry::default();
+        let (old, mut old_rx) = client(1, true);
+        registry.add_client("id", old);
+        let (new, _new_rx) = client(2, false);
+        let previous = registry.add_client("id", new);
+        registry.upgraded(None, previous);
+        assert!(matches!(old_rx.try_recv(), Ok(Outgoing::Detach)));
+        assert_eq!(registry.registered("id").map(|c| c.connection), Some(2));
+    }
+
+    #[test]
+    fn a_failed_upgrade_restores_the_open_previous_connection_with_its_flag() {
+        let registry = Registry::default();
+        let (old, mut old_rx) = client(1, true);
+        registry.add_client("id", old);
+        let (new, _new_rx) = client(2, false);
+        let previous = registry.add_client("id", new);
+        registry.upgrade_failed("id", 2, previous);
+        let restored = registry.registered("id").expect("previous connection is back");
+        assert_eq!((restored.connection, restored.notices), (1, true));
+        assert!(old_rx.try_recv().is_err(), "the previous connection was not detached or closed");
+        assert_eq!(registry.order.lock().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_upgrade_without_a_previous_connection_leaves_nothing_registered() {
+        let registry = Registry::default();
+        let reservation = registry.reserve("id", 2).expect("reserved");
+        let (new, _new_rx) = client(2, false);
+        let previous = registry.add_client("id", new);
+        assert!(previous.is_none());
+        registry.upgrade_failed("id", 2, previous);
+        drop(reservation);
+        assert!(registry.registered("id").is_none());
+        assert!(registry.order.lock().is_empty());
+        assert!(registry.taking_over.lock().is_empty());
+    }
+
+    #[test]
+    fn a_failed_upgrade_with_a_closed_previous_connection_unregisters_the_id() {
+        let registry = Registry::default();
+        let (old, old_rx) = client(1, true);
+        registry.add_client("id", old);
+        drop(old_rx);
+        let (new, _new_rx) = client(2, false);
+        let previous = registry.add_client("id", new);
+        registry.upgrade_failed("id", 2, previous);
+        assert!(registry.registered("id").is_none());
+    }
+}
