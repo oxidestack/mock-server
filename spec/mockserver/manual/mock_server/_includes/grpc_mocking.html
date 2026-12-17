@@ -99,7 +99,7 @@ curl -v -X PUT "http://localhost:1080/mockserver/grpc/clear"</code></pre>
   -e MOCKSERVER_GRPC_PROTO_DIRECTORY=/protos \
   mockserver/mockserver:latest</code></pre>
 
-<p>Replace <span class="inline_code">latest</span> with a specific version tag (e.g. <span class="inline_code">mockserver/mockserver:9.1.0</span>) to pin a known working version.</p>
+<p>Replace <span class="inline_code">latest</span> with a specific version tag (e.g. <span class="inline_code">mockserver/mockserver:9.2.0</span>) to pin a known working version.</p>
 
 <a id="creating_grpc_expectations" class="anchor" href="#creating_grpc_expectations">&nbsp;</a>
 
@@ -1284,8 +1284,10 @@ curl -v -X PUT "http://localhost:1080/mockserver/expectation" -d @recorded-expec
 
 <ul>
     <li><strong>Unary and client-streaming</strong> requests, and <strong>unary and server-streaming</strong> responses, are forwarded and recorded.</li>
-    <li><strong>Decoding requires a proto descriptor on the proxy.</strong> Load one via <span class="inline_code">grpcDescriptorDirectory</span>, <span class="inline_code">grpcProtoDirectory</span>, or the <span class="inline_code">PUT /mockserver/grpc/descriptors</span> REST API before forwarding. Without a descriptor the gRPC bytes are still forwarded, but the recording is undecoded (binary body only).</li>
-    <li><strong>Fully bidirectional streaming</strong> forward is not yet supported.</li>
+    <li><strong>Decoding requires a proto descriptor on the proxy.</strong> Load one via <span class="inline_code">grpcDescriptorDirectory</span>, <span class="inline_code">grpcProtoDirectory</span>, or the <span class="inline_code">PUT /mockserver/grpc/descriptors</span> REST API before forwarding. Without a descriptor the gRPC bytes are still forwarded, over HTTP/2, but the recording is undecoded (binary body only).</li>
+    <li><strong>Status and metadata are kept where the upstream sent them.</strong> The upstream's response headers, trailing metadata (including <span class="inline_code">-bin</span> keys) and <span class="inline_code">grpc-status</span> reach your HTTP/2 or HTTP/3 client, and are replayed, as headers and trailers respectively.</li>
+    <li><strong>Deadlines do not affect matching.</strong> The <span class="inline_code">grpc-timeout</span> a client sends (the time left before its deadline) and the <span class="inline_code">grpc-previous-rpc-attempts</span> retry count differ on every call, so they are left out of recorded expectations.</li>
+    <li><strong>Fully bidirectional streaming</strong> forward is not yet supported: a bidi call is relayed only once the client has sent all its messages, and the responses arrive together at the end. Likewise a server stream is relayed when the upstream has finished it, not message by message.</li>
     <li><strong>Reach HTTPS/HTTP-2 gRPC servers over TLS.</strong> A plaintext (h2c) upstream may receive the forwarded call over HTTP/1.1; most real gRPC servers require HTTP/2 over TLS, which is reached via ALPN.</li>
 </ul>
 
@@ -1441,6 +1443,8 @@ grpcurl -plaintext localhost:1080 describe com.example.grpc.HelloRequest</code><
     <li>The response is re-framed as gRPC-Web: the message frame(s) are followed by a trailer frame (flag byte <span class="inline_code">0x80</span>) containing <span class="inline_code">grpc-status</span> and <span class="inline_code">grpc-message</span> as ASCII lines in the body, instead of HTTP/2 trailers</li>
     <li>For the <span class="inline_code">-text</span> variant, the entire response body is base64-encoded</li>
 </ol>
+
+<p>A server stream (a JSON array response body, or a <span class="inline_code">grpcStreamResponse</span>) is sent to a gRPC-Web client the same way: one message frame per message, then the trailer frame. A <span class="inline_code">grpcStreamResponse</span> sends each message as it is due; for the <span class="inline_code">-text</span> variant each frame is base64-encoded on its own, as the gRPC-Web protocol allows.</p>
 
 <p>gRPC-Web works over both HTTP/1.1 and HTTP/2, making it suitable for browser-based gRPC clients such as <a href="https://github.com/nicholasgasior/grpc-web">grpc-web</a> and <a href="https://github.com/nicholasgasior/grpc-web">Improbable grpc-web</a>.</p>
 

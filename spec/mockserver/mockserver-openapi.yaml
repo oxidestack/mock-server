@@ -4,7 +4,7 @@ servers:
   - url: 'https://localhost:1080/'
 info:
   title: MockServer API
-  version: 9.2.0
+  version: 9.3.0
   description: >-
     MockServer enables easy mocking of any system you integrate with via HTTP or HTTPS with clients written in Java, JavaScript and Ruby and a simple REST API (as shown below).
 
@@ -7978,10 +7978,18 @@ components:
                 type: string
               retry:
                 type: integer
+              comment:
+                type: string
+                description: "A comment sent before the other fields, each line after a colon exactly as written, so a leading space is kept. An event with only a comment sends a heartbeat that dispatches no event."
               delay:
                 $ref: '#/components/schemas/Delay'
         closeConnection:
           type: boolean
+        closeDelay:
+          $ref: '#/components/schemas/Delay'
+        keepStreamOpen:
+          type: boolean
+          description: "When true the stream does not end after its last event; it stays open until the client leaves or MockServer stops, and closeDelay is ignored."
     HttpWebSocketResponse:
       description: WebSocket response to return
       type: object

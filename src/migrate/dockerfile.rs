@@ -214,7 +214,7 @@ mod tests {
         let edits: Vec<_> = found.into_iter().flat_map(|f| f.edits).collect();
         assert_eq!(
             super::super::apply_edits(text, &edits).unwrap(),
-            "FROM quay.io/oxidestack/mock-server:9.2.0\nENV JAVA_TOOL_OPTIONS=\"-Xmx128m\" OTHER=1\nENV MOCKSERVER_MAX_EXPECTATIONS=50\nENV MOCKSERVER_LOG_LEVEL DEBUG\nCOPY target/callbacks.jar /libs/\nENV MOCKSERVER_BLOB_STORE_MODULES=s3,gcs\nCMD [\"-serverPort\", \"1080\", \"-Dmockserver.useNativeTransport=false\"]\n"
+            "FROM quay.io/oxidestack/mock-server:9.3.0\nENV JAVA_TOOL_OPTIONS=\"-Xmx128m\" OTHER=1\nENV MOCKSERVER_MAX_EXPECTATIONS=50\nENV MOCKSERVER_LOG_LEVEL DEBUG\nCOPY target/callbacks.jar /libs/\nENV MOCKSERVER_BLOB_STORE_MODULES=s3,gcs\nCMD [\"-serverPort\", \"1080\", \"-Dmockserver.useNativeTransport=false\"]\n"
         );
     }
 

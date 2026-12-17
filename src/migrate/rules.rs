@@ -646,17 +646,17 @@ mod tests {
         assert_eq!(mockserver_image_tag("localhost:5000/mockserver/mockserver"), None);
         let found = image_reference("mockserver/mockserver:graaljs-8.0.0", 1, "image", None);
         assert_eq!(summary(&found).iter().map(|(r, s, _)| (*r, *s)).collect::<Vec<_>>(), [(IMAGE_REFERENCE, Severity::Rewrite), (IMAGE_REFERENCE, Severity::Warn)]);
-        assert_eq!(found[0].replacement.as_deref(), Some("quay.io/oxidestack/mock-server:9.2.0"));
+        assert_eq!(found[0].replacement.as_deref(), Some("quay.io/oxidestack/mock-server:9.3.0"));
         assert!(!found[0].mechanical, "without the reference's place in the file the rewrite is not mechanical");
         assert!(image_reference("mockserver/mockserver:graaljs-8.0.0", 1, "image", Some((0, 1)))[0].mechanical);
-        let other = |reference: &str| image_reference(reference, 1, "image", None).iter().any(|f| f.severity == Severity::Warn && f.verdict.contains("behaves as MockServer 9.2.0, not"));
+        let other = |reference: &str| image_reference(reference, 1, "image", None).iter().any(|f| f.severity == Severity::Warn && f.verdict.contains("behaves as MockServer 9.3.0, not"));
         assert!(other("mockserver/mockserver:5.15.0"));
         assert!(other("mockserver/mockserver:mockserver-8.0.0"));
-        assert!(!other("mockserver/mockserver:mockserver-9.2.0"));
-        assert!(!other("mockserver/mockserver:9.2.0"));
+        assert!(!other("mockserver/mockserver:mockserver-9.3.0"));
+        assert!(!other("mockserver/mockserver:9.3.0"));
         assert_eq!(image_replacement(""), "quay.io/oxidestack/mock-server");
         assert_eq!(image_replacement("latest"), "quay.io/oxidestack/mock-server:latest");
-        assert_eq!(image_replacement("mockserver-5.15.0"), "quay.io/oxidestack/mock-server:9.2.0");
+        assert_eq!(image_replacement("mockserver-5.15.0"), "quay.io/oxidestack/mock-server:9.3.0");
     }
 
     #[test]

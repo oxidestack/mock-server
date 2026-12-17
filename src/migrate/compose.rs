@@ -134,20 +134,20 @@ mod tests {
         ]);
         let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
         let rewritten = super::super::apply_edits(text, &edits).unwrap();
-        assert!(rewritten.contains("    image: quay.io/oxidestack/mock-server:9.2.0 # pinned\n    environment:\n      JAVA_TOOL_OPTIONS: \"-Xmx256m\"\n      MOCKSERVER_MAX_EXPECTATIONS: 10\n      MOCKSERVER_LOG_LEVEL: INFO\n    ports:"), "{rewritten}");
+        assert!(rewritten.contains("    image: quay.io/oxidestack/mock-server:9.3.0 # pinned\n    environment:\n      JAVA_TOOL_OPTIONS: \"-Xmx256m\"\n      MOCKSERVER_MAX_EXPECTATIONS: 10\n      MOCKSERVER_LOG_LEVEL: INFO\n    ports:"), "{rewritten}");
         assert!(rewritten.ends_with("      JAVA_TOOL_OPTIONS: -Xmx1g\n"));
     }
 
     #[test]
     fn the_image_reference_is_rewritten_to_the_published_image() {
-        let text = "services:\n  a:\n    image: mockserver/mockserver:9.2.0\n  b:\n    image: \"mockserver/mockserver:mockserver-5.15.0@sha256:abc\"\n  c:\n    image: mockserver/mockserver\n";
+        let text = "services:\n  a:\n    image: mockserver/mockserver:9.3.0\n  b:\n    image: \"mockserver/mockserver:mockserver-5.15.0@sha256:abc\"\n  c:\n    image: mockserver/mockserver\n";
         let found = scan(text, &Context::default());
         let edits: Vec<_> = found.iter().flat_map(|f| f.edits.clone()).collect();
         assert_eq!(
             super::super::apply_edits(text, &edits).unwrap(),
-            "services:\n  a:\n    image: quay.io/oxidestack/mock-server:9.2.0\n  b:\n    image: \"quay.io/oxidestack/mock-server:9.2.0\"\n  c:\n    image: quay.io/oxidestack/mock-server\n"
+            "services:\n  a:\n    image: quay.io/oxidestack/mock-server:9.3.0\n  b:\n    image: \"quay.io/oxidestack/mock-server:9.3.0\"\n  c:\n    image: quay.io/oxidestack/mock-server\n"
         );
-        assert!(found.iter().any(|f| f.rule == rules::IMAGE_REFERENCE && f.severity == Severity::Warn && f.line == 5 && f.verdict.contains("behaves as MockServer 9.2.0, not 5.15.0")));
+        assert!(found.iter().any(|f| f.rule == rules::IMAGE_REFERENCE && f.severity == Severity::Warn && f.line == 5 && f.verdict.contains("behaves as MockServer 9.3.0, not 5.15.0")));
     }
 
     #[test]

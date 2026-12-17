@@ -15,8 +15,8 @@ use crate::{canonical, codegen, json, schema};
 
 /// The MockServer version the oracle reports (`oracle.env` `ORACLE_VERSION`), and the upstream commit its
 /// `mock_server_build_info{git_hash}` names (`ORACLE_REVISION`'s first eight characters).
-pub const VERSION: &str = "9.2.0";
-pub const UPSTREAM_GIT_HASH: &str = "789142c1";
+pub const VERSION: &str = "9.3.0";
+pub const UPSTREAM_GIT_HASH: &str = "98be534e";
 
 /// Every operation path the control plane answers ([`route`], with `contractTest`, `replay` and `mcp`).
 const OPERATIONS: &[&str] = &[
