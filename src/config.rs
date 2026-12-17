@@ -1785,6 +1785,22 @@ impl Config {
             || not_blank(self.env.get(&env_name(name))).is_some()
     }
 
+    /// The start-up warning for `transparentProxyEnabled` together with proxy credentials: connections it handles
+    /// as transparent proxying are never asked for them. Its last clause says whether `proxyProtocolTrustedSources`
+    /// narrows who may name a destination in a PROXY protocol header.
+    pub fn transparent_proxy_credentials_warning(&self) -> Option<String> {
+        let set = |name: &str| self.property(name).is_some_and(|v| !v.trim().is_empty());
+        if !self.bool_property("transparentProxyEnabled", false) || !(set("proxyAuthenticationUsername") && set("proxyAuthenticationPassword")) {
+            return None;
+        }
+        let tail = if set("proxyProtocolTrustedSources") {
+            "proxyProtocolTrustedSources accepts PROXY protocol headers only from the sources it lists, but the Host header fallback is open to any client"
+        } else {
+            "set proxyProtocolTrustedSources to accept PROXY protocol headers only from your load balancer"
+        };
+        Some(format!("transparentProxyEnabled is true and proxy authentication credentials are configured: connections handled as transparent proxying, including those whose destination comes from the Host header fallback or a PROXY protocol header, are not challenged for proxy credentials, so any client that can reach the port can use it as an unauthenticated proxy; {tail}"))
+    }
+
     /// `UpcomingDefaultChanges.warnings`: the start-up warnings for the defaults a future major release changes to
     /// secure values, each given only while its property is left at the default (setting it to any value removes it).
     pub fn upcoming_default_change_warnings(&self) -> Vec<String> {
@@ -3240,6 +3256,18 @@ mod tests {
         let running = super::Config::default();
         running.set_runtime("reportedVersion", "5.15.0".into());
         assert_eq!(running.reported_version(), crate::MOCKSERVER_VERSION);
+    }
+
+    #[test]
+    fn transparent_proxy_with_credentials_warns_and_says_whether_pp_sources_are_trusted() {
+        let transparent = super::Config::default().with_property("transparentProxyEnabled", "true");
+        assert_eq!(transparent.transparent_proxy_credentials_warning(), None);
+        let with_credentials = transparent.with_property("proxyAuthenticationUsername", "u").with_property("proxyAuthenticationPassword", "p");
+        assert!(with_credentials.clone().transparent_proxy_credentials_warning().unwrap().ends_with("set proxyProtocolTrustedSources to accept PROXY protocol headers only from your load balancer"));
+        let trusted = with_credentials.with_property("proxyProtocolTrustedSources", "10.0.0.0/8");
+        assert!(trusted.transparent_proxy_credentials_warning().unwrap().ends_with("but the Host header fallback is open to any client"));
+        let credentials_only = super::Config::default().with_property("proxyAuthenticationUsername", "u").with_property("proxyAuthenticationPassword", "p");
+        assert_eq!(credentials_only.transparent_proxy_credentials_warning(), None);
     }
 
     #[test]

@@ -1306,10 +1306,15 @@ fn scopes(value: Option<&Value>) -> Vec<String> {
 /// `ProxyAuthenticationValidator`: with `proxyAuthenticationUsername` and `proxyAuthenticationPassword` set, a proxy
 /// request needs `Proxy-Authorization: Basic base64(username:password)`; otherwise the `407` to answer.
 pub fn proxy_rejection(config: &Config, request: &HttpRequest) -> Option<crate::reply::Reply> {
+    let supplied = request.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("proxy-authorization")).flat_map(|(_, v)| v.iter());
+    proxy_rejection_for(config, supplied)
+}
+
+/// [`proxy_rejection`] for the `Proxy-Authorization` values a request supplied.
+pub fn proxy_rejection_for<'a>(config: &Config, supplied: impl Iterator<Item = &'a str>) -> Option<crate::reply::Reply> {
     let non_blank = |name: &str| config.property(name).filter(|v| !v.trim().is_empty());
     let (username, password) = (non_blank("proxyAuthenticationUsername")?, non_blank("proxyAuthenticationPassword")?);
     let expected = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}")));
-    let supplied = request.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("proxy-authorization")).flat_map(|(_, v)| v.iter());
     if supplied.fold(false, |ok, v| ok | constant_time_eq(v.as_bytes(), expected.as_bytes())) {
         return None;
     }

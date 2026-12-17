@@ -1,0 +1,55 @@
+{
+ "quic": true,
+ "properties": {
+  "http3Port": "19494",
+  "http3ConnectUdpEnabled": "true",
+  "forwardProxyBlockPrivateNetworks": "true",
+  "proxyAuthenticationUsername": "testuser",
+  "proxyAuthenticationPassword": "testpass"
+ },
+ "steps": [
+  {
+   "h3": true,
+   "method": "CONNECT",
+   "path": "/",
+   "authority": ":53",
+   "headers": {
+    ":protocol": "connect-udp"
+   },
+   "note": "no Proxy-Authorization: 407"
+  },
+  {
+   "h3": true,
+   "method": "CONNECT",
+   "path": "/",
+   "authority": ":53",
+   "headers": {
+    ":protocol": "connect-udp",
+    "proxy-authorization": "Basic dGVzdHVzZXI6d3Jvbmc="
+   },
+   "note": "a wrong password: 407"
+  },
+  {
+   "h3": true,
+   "method": "CONNECT",
+   "path": "/",
+   "authority": ":53",
+   "headers": {
+    ":protocol": "connect-udp",
+    "proxy-authorization": "Bearer dGVzdHVzZXI6dGVzdHBhc3M="
+   },
+   "note": "a wrong scheme: 407"
+  },
+  {
+   "h3": true,
+   "method": "CONNECT",
+   "path": "/",
+   "authority": ":53",
+   "headers": {
+    ":protocol": "connect-udp",
+    "proxy-authorization": "Basic dGVzdHVzZXI6dGVzdHBhc3M="
+   },
+   "note": "the right credentials: past authentication, the loopback target is refused by forwardProxyBlockPrivateNetworks"
+  }
+ ]
+}

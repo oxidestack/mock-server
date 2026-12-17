@@ -745,6 +745,17 @@ async fn send_with_trailers(stream: &mut Stream, status: u32, fields: &[(String,
 /// datagram back as one DATA frame (no HTTP Datagrams or capsules).
 /// `raw_authority`: the `:authority` as sent, when `raw_headers` had to hide it from h3.
 async fn connect_udp(state: Arc<State>, quic: quinn::Connection, head: http::Request<()>, mut stream: Stream, raw_authority: Option<String>) {
+    // `proxyAuthenticationUsername` and `proxyAuthenticationPassword`: no way into the proxy skips the credentials
+    let supplied: Vec<String> = head.headers().get_all("proxy-authorization").iter().map(|v| request::header_text(v.as_bytes())).collect();
+    if let Some(reply) = crate::auth::proxy_rejection_for(&state.config, supplied.iter().map(String::as_str)) {
+        crate::log::warn(&state, "CONNECT-UDP error: 407 -- proxy authentication required");
+        let body = "{\"error\":\"proxy authentication required\"}";
+        let mut headers = vec![("content-type".to_string(), "application/json; charset=utf-8".to_string()), ("content-length".into(), body.len().to_string())];
+        headers.extend(reply.headers);
+        headers.push(("server".into(), "mockserver-http3-masque".into()));
+        let _ = send(&mut stream, 407, &headers, Some(Bytes::from(body))).await;
+        return;
+    }
     let authority = raw_authority.unwrap_or_else(|| head.uri().authority().map(|a| a.as_str().to_string()).unwrap_or_default());
     if authority.is_empty() {
         crate::log::warn(&state, "CONNECT-UDP error: 400 -- Missing :authority for CONNECT-UDP");

@@ -91,6 +91,10 @@ impl Server {
         // What upstream logs before `startedServer` stamps the port: persistence and the initialisation files
         // (`HttpState`), then the server's and the forwarding client's `NettySslContextFactory`.
         crate::recorded::portless(async {
+            // a transparent proxy takes no credentials: logged first, before anything of `HttpState`
+            if let Some(warning) = state.config.transparent_proxy_credentials_warning() {
+                crate::log::warn_event(&state, LogEntry::new(Kind::ServerConfiguration, warning));
+            }
             // `RequestMatchers`' constructor (`HttpState`), before the persistence.
             if state.log_level() == "TRACE" {
                 let size = state.config.int_property("maxExpectations", crate::config::default_max_expectations(&state.config));
@@ -1677,18 +1681,6 @@ async fn read_until_decided<S: tokio::io::AsyncRead + Unpin>(stream: &mut S, buf
         }
     }
     Some(false)
-}
-
-/// `PortUnificationHandler` again, on a stream whose first bytes are still to be classified: inside TLS, or after a
-/// SOCKS5 greeting whose methods were all refused (`Socks5ProxyHandler` answers `UNACCEPTED` and leaves the connection
-/// to the `PortUnificationHandler` still behind it). A SOCKS handshake, binary, else HTTP/1.1.
-pub(crate) fn serve_unified<S: Io + 'static>(
-    state: Arc<State>,
-    conn: Connection,
-    stream: S,
-    secure: bool,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
-    Box::pin(serve_unified_inner(state, conn, stream, secure, None, None))
 }
 
 /// `in_tls`: the pass on the bytes a TLS connection decrypted, whose stage is logged (`log_stage_in_tls`, given whether

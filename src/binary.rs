@@ -150,7 +150,7 @@ fn inet_socket_address_forms(host: &str, port: u16) -> (String, String) {
 }
 
 /// The client's `channel.remoteAddress()` as an argument.
-fn client_address(remote: std::net::SocketAddr) -> crate::recorded::Arg {
+pub(crate) fn client_address(remote: std::net::SocketAddr) -> crate::recorded::Arg {
     let json = crate::server::java_socket_address(remote);
     with_object(json.clone(), format!("/{json}"))
 }

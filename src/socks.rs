@@ -103,11 +103,36 @@ async fn fill(io: &mut Box<dyn Io>, buf: &mut BytesMut, n: usize) -> bool {
     true
 }
 
-/// A SOCKS4(a) CONNECT (BIND is refused), then the tunnel.
+/// `proxyAuthenticationUsername` and `proxyAuthenticationPassword`, when both are set.
+fn credentials(state: &State) -> Option<(String, String)> {
+    let non_blank = |name: &str| state.config.property(name).filter(|v| !v.trim().is_empty());
+    non_blank("proxyAuthenticationUsername").zip(non_blank("proxyAuthenticationPassword"))
+}
+
+/// Logs an authentication refusal with the client's address. Upstream's entry carries the port only when the event
+/// loop thread that logged it had the server's channel context set, which no client can tell: it is left out.
+fn log_refusal(state: &State, conn: &Connection, level: crate::recorded::Level, message: &'static str) {
+    let entry = crate::recorded::LogEntry::at(level, message).kind(crate::recorded::Kind::AuthenticationFailed).args([crate::binary::client_address(conn.remote)]).without_port();
+    if level == crate::recorded::Level::Warn {
+        crate::log::warn_event(state, entry);
+    } else {
+        crate::log::info_event(state, entry);
+    }
+}
+
+/// A SOCKS4(a) CONNECT (BIND is refused), then the tunnel. With proxy credentials configured SOCKS4 is refused: it
+/// cannot carry a password.
 pub async fn serve4(state: Arc<State>, conn: Connection, mut io: Box<dyn Io>, mut buf: BytesMut, secure: bool) {
     conn.idle.socks_handshake();
     let Some(Ok(len)) = socks4_request(&buf) else { return };
     let request = buf.split_to(len);
+    if credentials(&state).is_some() {
+        // the refusal discards what the client sent after the request and closes the connection
+        log_refusal(&state, &conn, crate::recorded::Level::Warn, "SOCKS4 request from:{}refused because proxy authentication is configured and SOCKS4 cannot carry a password; use SOCKS5 with username/password authentication, or an HTTP CONNECT with a Proxy-Authorization header");
+        let _ = io.write_all(&[0x00, 0x5b, 0, 0, 0, 0, 0, 0]).await;
+        let _ = io.shutdown().await;
+        return;
+    }
     let ip = [request[4], request[5], request[6], request[7]];
     let socks4a = ip[0] == 0 && ip[1] == 0 && ip[2] == 0 && ip[3] != 0;
     let host = if socks4a {
@@ -164,23 +189,20 @@ pub async fn serve5(state: Arc<State>, conn: Connection, mut io: Box<dyn Io>, mu
         offered.push(SOCKS5_NO_AUTH);
     }
     buf.advance(2 + n);
-    let non_blank = |name: &str| state.config.property(name).filter(|v| !v.trim().is_empty());
-    let credentials = non_blank("proxyAuthenticationUsername").zip(non_blank("proxyAuthenticationPassword"));
-    // `handleInitialRequest`: NO_AUTH when offered, PASSWORD when only that is offered and credentials are set.
-    let required = if !offered.contains(&SOCKS5_NO_AUTH) && offered.contains(&SOCKS5_PASSWORD) && credentials.is_some() {
-        SOCKS5_PASSWORD
-    } else {
-        SOCKS5_NO_AUTH
-    };
+    let credentials = credentials(&state);
+    // With credentials only username/password is acceptable, without them only NO_AUTH.
+    let required = if credentials.is_some() { SOCKS5_PASSWORD } else { SOCKS5_NO_AUTH };
     let chosen = if offered.contains(&required) { required } else { SOCKS5_UNACCEPTED };
     if io.write_all(&[5, chosen]).await.is_err() {
         return;
     }
     if chosen == SOCKS5_UNACCEPTED {
-        // No decoder follows the refusal: the `PortUnificationHandler` behind the SOCKS handlers classifies the next
-        // bytes afresh (another greeting, HTTP, ...).
-        conn.idle.socks_done();
-        return crate::server::serve_unified(state, conn, Rewind { prefix: buf, inner: io }, secure).await;
+        // the refusal discards what follows and closes the connection, with or without credentials
+        if credentials.is_some() {
+            log_refusal(&state, &conn, crate::recorded::Level::Info, "proxy authentication is required but SOCKS5 client from:{}did not offer username/password authentication so returning NO ACCEPTABLE METHODS response");
+        }
+        let _ = io.shutdown().await;
+        return;
     }
     if chosen == SOCKS5_PASSWORD {
         // RFC 1929: VER ULEN UNAME PLEN PASSWD.
@@ -207,11 +229,8 @@ pub async fn serve5(state: Arc<State>, conn: Connection, mut io: Box<dyn Io>, mu
             }
         } else {
             let _ = io.write_all(&[1, 0xff]).await;
-            if state.info_enabled() {
-                let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning SOCKS FAILURE response");
-                // Upstream's SOCKS handler logs it without a port.
-                state.log.message(entry.without_port());
-            }
+            let _ = io.shutdown().await;
+            log_refusal(&state, &conn, crate::recorded::Level::Info, "proxy authentication failed for SOCKS5 client from:{}so returning SOCKS FAILURE response");
             return;
         }
     }
