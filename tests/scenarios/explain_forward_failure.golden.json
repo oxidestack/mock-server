@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:016f7d16bc88d2e1aa52d5a177f1aafee758cf70bea5e0624b0ab2c32f394df1",
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "<masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "[ {\n  \"httpForward\" : {\n    \"host\" : \"localhost\",\n    \"port\" : <deadport>,\n    \"scheme\" : \"HTTP\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/ff\"\n  },\n  \"id\" : \"ff-forward\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "a forward to a port nothing listens on"
@@ -58,7 +58,7 @@
         "connection: keep-alive",
         "<masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "{\n  \"correlationId\" : \"<uuid>\",\n  \"timestamp\" : \"<masked>\",\n  \"unmatchedRequestCount\" : 1,\n  \"truncated\" : false,\n  \"unmatchedRequests\" : [ {\n    \"timestamp\" : \"<timestamp>\",\n    \"method\" : \"GET\",\n    \"path\" : \"/ff-miss\",\n    \"closestExpectations\" : [ {\n      \"expectationId\" : \"ff-forward\",\n      \"expectationPath\" : \"/ff\",\n      \"expectationMethod\" : \"\",\n      \"matches\" : false,\n      \"matchedFieldCount\" : 18,\n      \"totalFieldCount\" : 19,\n      \"differingFieldCount\" : 1,\n      \"differences\" : {\n        \"path\" : [ \"  string or regex match failed expected:\\n\\n    /ff\\n\\n   found:\\n\\n    /ff-miss\\n\" ]\n      },\n      \"remediation\" : {\n        \"path\" : \"check the request path\"\n      }\n    } ],\n    \"totalExpectationsEvaluated\" : 1\n  } ]\n}",
       "note": "failed forwards are kept out: only the genuine miss"
@@ -91,7 +91,7 @@
         "connection: keep-alive",
         "<masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "{\n  \"correlationId\" : \"<uuid>\",\n  \"timestamp\" : \"<masked>\",\n  \"recomputed\" : true,\n  \"note\" : \"recomputed now against the current expectations, scenario states and remaining Times, so it can differ from what happened when the request arrived\",\n  \"request\" : {\n    \"timestamp\" : \"<timestamp>\",\n    \"method\" : \"GET\",\n    \"path\" : \"/ff\"\n  },\n  \"atArrival\" : {\n    \"outcome\" : \"MATCHED\",\n    \"expectationId\" : \"ff-forward\",\n    \"expectationStillStored\" : true,\n    \"forwardFailure\" : {\n      \"statusCode\" : 502,\n      \"forwardLoopSuspected\" : false,\n      \"reason\" : \"upstream refused the connection: check the upstream is running and listening on the port forwarded to\",\n      \"causeNamed\" : true\n    }\n  },\n  \"expectationsChangedSince\" : false,\n  \"expectationsLastChanged\" : \"<masked>\",\n  \"sameOutcomeAsAtArrival\" : true,\n  \"matchedExpectation\" : {\n    \"expectationId\" : \"ff-forward\",\n    \"expectationPath\" : \"/ff\",\n    \"expectationMethod\" : \"\",\n    \"matches\" : true,\n    \"matchedFieldCount\" : 19,\n    \"totalFieldCount\" : 19,\n    \"differingFieldCount\" : 0,\n    \"position\" : 1,\n    \"priority\" : 0\n  },\n  \"skippedExpectations\" : [ ],\n  \"shadowedExpectations\" : [ ],\n  \"totalExpectations\" : 1,\n  \"evaluatedExpectations\" : 1,\n  \"truncated\" : false\n}",
       "note": "MATCHED by the forward expectation, with its forward failure"
@@ -124,7 +124,7 @@
         "connection: keep-alive",
         "<masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "{\n  \"correlationId\" : \"<uuid>\",\n  \"timestamp\" : \"<masked>\",\n  \"recomputed\" : true,\n  \"note\" : \"recomputed now against the current expectations, scenario states and remaining Times, so it can differ from what happened when the request arrived\",\n  \"request\" : {\n    \"timestamp\" : \"<timestamp>\",\n    \"method\" : \"GET\",\n    \"path\" : \"/ff-miss\"\n  },\n  \"atArrival\" : {\n    \"outcome\" : \"NO_MATCH\"\n  },\n  \"expectationsChangedSince\" : false,\n  \"expectationsLastChanged\" : \"<masked>\",\n  \"sameOutcomeAsAtArrival\" : true,\n  \"closestExpectationId\" : \"ff-forward\",\n  \"skippedExpectations\" : [ {\n    \"expectationId\" : \"ff-forward\",\n    \"expectationPath\" : \"/ff\",\n    \"expectationMethod\" : \"\",\n    \"matches\" : false,\n    \"matchedFieldCount\" : 18,\n    \"totalFieldCount\" : 19,\n    \"differingFieldCount\" : 1,\n    \"differences\" : {\n      \"path\" : [ \"  string or regex match failed expected:\\n\\n    /ff\\n\\n   found:\\n\\n    /ff-miss\\n\" ]\n    },\n    \"remediation\" : {\n      \"path\" : \"check the request path\"\n    },\n    \"position\" : 1,\n    \"priority\" : 0,\n    \"reason\" : \"FIELDS_DIFFER\",\n    \"explanation\" : \"the request differs on: path\"\n  } ],\n  \"shadowedExpectations\" : [ ],\n  \"totalExpectations\" : 1,\n  \"evaluatedExpectations\" : 1,\n  \"truncated\" : false\n}",
       "note": "NO_MATCH, no forward failure"
@@ -157,7 +157,7 @@
         "connection: keep-alive",
         "<masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "{\n  \"correlationId\" : \"<uuid>\",\n  \"timestamp\" : \"<masked>\",\n  \"recomputed\" : true,\n  \"note\" : \"recomputed now against the current expectations, scenario states and remaining Times, so it can differ from what happened when the request arrived\",\n  \"request\" : {\n    \"timestamp\" : \"<timestamp>\",\n    \"method\" : \"GET\",\n    \"path\" : \"/ff-proxy\"\n  },\n  \"atArrival\" : {\n    \"outcome\" : \"FORWARDED_WITHOUT_EXPECTATION\",\n    \"forwardFailure\" : {\n      \"statusCode\" : 502,\n      \"forwardLoopSuspected\" : false,\n      \"reason\" : \"upstream refused the connection: check the upstream is running and listening on the port forwarded to\",\n      \"causeNamed\" : true\n    }\n  },\n  \"expectationsChangedSince\" : false,\n  \"expectationsLastChanged\" : \"<masked>\",\n  \"sameOutcomeAsAtArrival\" : true,\n  \"closestExpectationId\" : \"ff-forward\",\n  \"skippedExpectations\" : [ {\n    \"expectationId\" : \"ff-forward\",\n    \"expectationPath\" : \"/ff\",\n    \"expectationMethod\" : \"\",\n    \"matches\" : false,\n    \"matchedFieldCount\" : 18,\n    \"totalFieldCount\" : 19,\n    \"differingFieldCount\" : 1,\n    \"differences\" : {\n      \"path\" : [ \"  string or regex match failed expected:\\n\\n    /ff\\n\\n   found:\\n\\n    /ff-proxy\\n\" ]\n    },\n    \"remediation\" : {\n      \"path\" : \"check the request path\"\n    },\n    \"position\" : 1,\n    \"priority\" : 0,\n    \"reason\" : \"FIELDS_DIFFER\",\n    \"explanation\" : \"the request differs on: path\"\n  } ],\n  \"shadowedExpectations\" : [ ],\n  \"totalExpectations\" : 1,\n  \"evaluatedExpectations\" : 1,\n  \"truncated\" : false\n}",
       "note": "FORWARDED_WITHOUT_EXPECTATION, with its forward failure"

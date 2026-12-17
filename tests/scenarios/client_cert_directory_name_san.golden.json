@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:016f7d16bc88d2e1aa52d5a177f1aafee758cf70bea5e0624b0ab2c32f394df1",
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/t-nomatch\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \"no such name\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"unexpected\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpForward\" : {\n    \"host\" : \"localhost\",\n    \"port\" : <port>,\n    \"scheme\" : \"HTTPS\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/t.*\",\n    \"secure\" : false\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/t-dns\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \"dns.example\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"dns name\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/t-regex\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \".*second dir.*\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"regex over a directory name\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/t-first\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \"1.2.840.113549.1.9.1=#160f646972406578616d706c652e636f6d,CN=Dir\\\\=Name\\\\;x,OU=Unit\\\\+Plus,O=Acme\\\\, Inc,ST=England,C=GB\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"first directory name, RFC 2253 with an e-mail attribute as hex\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/t-second\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \"CN=second dir,1.2.3.4=#0c06637573746f6d,L=Leeds,STREET=1 Main St,2.5.4.5=#13053132333435,UID=user1,DC=com,DC=example\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"second directory name\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/t-not\",\n    \"secure\" : true,\n    \"clientCertificate\" : {\n      \"subject\" : \"!dns.example\"\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"unexpected: a negation must hold for every candidate\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "secure requests to /t... answer from the expectations below; plain ones are forwarded over TLS to this server, presenting a leaf whose subject alternative names are a DNS name and two directory names"
@@ -86,7 +86,7 @@
         "connection: keep-alive",
         "content-length: 619",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "Request not found at least 2 times, expected:<{\n  \"path\" : \"/t-nomatch\",\n  \"secure\" : true\n}> but was found 0 times among 12 total requests\n\nclosest match diff:\n  clientCertificate:\n      client certificate match failed - request presented no client certificate chain but expectation requires one\n\n\nverification summary:\n  expected at least 2 times but matched 0 times among 12 recorded requests\n  closest non-matching requests (fewest differing fields first):\n    1. GET /t-nomatch differs in: clientCertificate\n    2. GET /t-nomatch differs in: clientCertificate\n    3. GET /t-not differs in: path, clientCertificate\n",
       "note": "verification failure: the closest recorded request is the first, plain, one"

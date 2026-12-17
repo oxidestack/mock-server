@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:016f7d16bc88d2e1aa52d5a177f1aafee758cf70bea5e0624b0ab2c32f394df1",
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
   "unstable": [],
   "results": [
     {
@@ -14,7 +14,7 @@
         "connection: keep-alive",
         "content-length: 1221",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/internal-ref\",\n    \"body\" : {\n      \"type\" : \"JSON_SCHEMA\",\n      \"jsonSchema\" : {\n        \"type\" : \"object\",\n        \"definitions\" : {\n          \"positiveInt\" : {\n            \"type\" : \"integer\",\n            \"minimum\" : 1\n          }\n        },\n        \"properties\" : {\n          \"count\" : {\n            \"$ref\" : \"#/definitions/positiveInt\"\n          }\n        },\n        \"required\" : [ \"count\" ]\n      }\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"internal ref matched\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/remote-ref\",\n    \"body\" : {\n      \"type\" : \"JSON_SCHEMA\",\n      \"jsonSchema\" : {\n        \"type\" : \"object\",\n        \"properties\" : {\n          \"value\" : {\n            \"$ref\" : \"http://192.0.2.1/external-schema.json\"\n          }\n        },\n        \"required\" : [ \"value\" ]\n      }\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"remote ref matched\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "register: an internal-$ref schema (unaffected by the SSRF gate) and a remote-$ref schema (RFC 5737 TEST-NET-1, guaranteed non-routable — the point is that it is never actually contacted)"

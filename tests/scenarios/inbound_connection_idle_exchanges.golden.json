@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:016f7d16bc88d2e1aa52d5a177f1aafee758cf70bea5e0624b0ab2c32f394df1",
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 1677",
         "content-type: application/json; charset=utf-8",
-        "version: 9.2.0"
+        "version: 9.3.0"
       ],
       "body": "[ {\n  \"httpError\" : { },\n  \"httpRequest\" : {\n    \"path\" : \"/held\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/slow\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"slow but sure\",\n    \"delay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 900\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/upgrade\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 101,\n    \"headers\" : {\n      \"Upgrade\" : [ \"custom\" ],\n      \"Connection\" : [ \"Upgrade\" ]\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/upgrade-with-body\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 101,\n    \"headers\" : {\n      \"Upgrade\" : [ \"custom\" ]\n    },\n    \"body\" : \"after the head\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/upgrade-websocket-version\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 101,\n    \"headers\" : {\n      \"Upgrade\" : [ \"custom\" ],\n      \"Sec-WebSocket-Version\" : [ \"13\" ]\n    },\n    \"body\" : \"never written\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -48,8 +48,8 @@
       "note": "a 101 without Sec-WebSocket-Version keeps its content-length and body (HttpResponseEncoder.isContentAlwaysEmpty)"
     },
     {
-      "tcpText": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: custom\r\nSec-WebSocket-Version: 13\r\nconnection: keep-alive\r\n\r\n",
-      "closed": false,
+      "tcpText": "",
+      "closed": true,
       "note": "one with it has neither"
     }
   ]
