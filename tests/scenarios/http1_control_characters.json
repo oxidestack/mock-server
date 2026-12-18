@@ -1,0 +1,225 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset",
+   "note": "Netty 4.2.20's HTTP/1.1 codec refuses a control character (NUL, CR, LF, VT, FF, DEL) in the method, request target, header name or header value with 400 and closes the connection"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\u0000T /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "NUL in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\u0000y HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "NUL in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\u0000B: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "NUL in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\u0000w\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "NUL in the header value"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\rT /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "CR in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\ry HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "CR in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\rB: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "CR in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\rw\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "CR in the header value"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\nT /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "LF in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\ny HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "LF in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\nB: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "LF in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\nw\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "LF in the header value"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\u000bT /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "VT in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\u000by HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "VT in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\u000bB: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "VT in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\u000bw\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "VT in the header value"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\fT /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "FF in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\fy HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "FF in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\fB: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "FF in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\fw\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "FF in the header value"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GE\u007fT /x HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "DEL in the method"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x\u007fy HTTP/1.1\r\nHost: {{host}}\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "DEL in the target"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A\u007fB: v\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "DEL in the header name"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: {{host}}\r\nX-A: v\u007fw\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "DEL in the header value"
+  }
+ ]
+}

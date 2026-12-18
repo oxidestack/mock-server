@@ -1151,6 +1151,11 @@ fn parse_head(buf: &[u8]) -> Result<Option<(Head, usize)>, ()> {
         let mut req = httparse::Request::new(&mut []);
         match req.parse_with_uninit_headers(buf, headers) {
             Ok(httparse::Status::Complete(len)) => {
+                // Netty 4.2.20 refuses NUL and DEL in the request target (`httparse` accepts them): read the head as
+                // Netty does, which fails the decoder.
+                if req.path.is_some_and(|target| target.bytes().any(|b| b == 0 || b == 0x7f)) {
+                    return Err(());
+                }
                 // with room for the `content-length` the aggregator adds
                 // sized for the head as read (a non-ASCII byte may take two), and for the `content-length` the
                 // aggregator adds
@@ -1230,13 +1235,14 @@ fn netty_lines(raw: &[u8]) -> Head {
     if !version.rsplit_once('/').is_some_and(|(name, digits)| !name.is_empty() && !name.contains(char::is_whitespace) && numbers(digits)) {
         return invalid(format!("invalid version format: {version}"));
     }
+    let target_fault = target.bytes().any(|b| b < 0x20 || b == 0x7f).then(|| "Invalid character in the request target".to_string());
     let mut head = Head {
         method: method.into(),
         target,
         http10: version == "HTTP/1.0",
         http11: version == "HTTP/1.1",
         headers: Headers::new(),
-        decode_error: None,
+        decode_error: target_fault,
     };
     let mut last: Option<String> = None;
     for line in lines {
