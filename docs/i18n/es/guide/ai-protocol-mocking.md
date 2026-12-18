@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-protocol-mocking.md) · [Русский](../../ru/guide/ai-protocol-mocking.md) · [中文](../../zh/guide/ai-protocol-mocking.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-protocol-mocking.md: c9cf48061852 -->
+<!-- translation of docs/guide/ai-protocol-mocking.md: a42a0a2beda5 -->
 
 Una aplicación de IA rara vez habla solo con un modelo. Llama a herramientas de servidores MCP, delega trabajo en otros
 agentes mediante A2A y lee respuestas transmitidas como server-sent events o enviadas por un WebSocket. Para probarla,
@@ -670,6 +670,8 @@ respuesta.
 antes de terminar, como un objeto `delay` como `{ "timeUnit": "SECONDS", "value": 10 }`. Sin él, el flujo termina justo
 tras su último evento, lo que hace que la mayoría de los clientes SSE se reconecten de inmediato. `record_llm_fixtures`
 lo fija en un flujo grabado completo, de modo que la reproducción termina cuando terminó la grabación.
+
+`keepStreamOpen: true` mantiene el flujo abierto de forma indefinida: tras el último evento (o la cabecera) no se escribe nada más y `closeDelay` se ignora. El flujo termina cuando el cliente se va o cuando el servidor se detiene, como lo haría un backend que mantiene un flujo abierto sin fin, y un flujo de array JSON nunca recibe su corchete de cierre. Cuando el servidor se detiene como proceso, el flujo se corta junto con el resto de las conexiones.
 
 Un `comment` se escribe antes de los demás campos del evento: dos puntos y luego cada línea del comentario tal como
 está escrita, de modo que `"keep-alive"` envía `:keep-alive` y `" keep-alive"` envía `: keep-alive`. Un salto de línea

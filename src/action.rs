@@ -592,6 +592,8 @@ pub struct Sse {
     pub close_connection: Option<bool>,
     /// `closeDelay`: how long the stream stays open after its last event (after the head with no events).
     pub close_delay: Option<Box<Delay>>,
+    /// `keepStreamOpen`: the stream never ends after its last event; the client leaving or a stop closes it.
+    pub keep_stream_open: bool,
     /// How each event is framed (`StreamingFormat`): SSE, or for an LLM stream NDJSON or the AWS event stream.
     pub format: crate::llm::codec::Format,
 }
@@ -630,6 +632,7 @@ impl Sse {
             template: v.get("templateType").and_then(Value::as_str).map(|t| crate::templates::Engine::parse(Some(t))),
             close_connection: v.get("closeConnection").and_then(Value::as_bool),
             close_delay: v.get("closeDelay").and_then(delay),
+            keep_stream_open: v.get("keepStreamOpen").and_then(Value::as_bool).unwrap_or(false),
             format: crate::llm::codec::Format::Sse,
         }
     }

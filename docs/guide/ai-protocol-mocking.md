@@ -662,6 +662,11 @@ before it ends, as a `delay` object such as `{ "timeUnit": "SECONDS", "value": 1
 right after its last event, which makes most SSE clients reconnect at once. `record_llm_fixtures` sets it on a complete
 recorded stream, so the replay ends when the recording did.
 
+`keepStreamOpen: true` keeps the stream open for good: nothing more is written after the last event (or the head), and
+`closeDelay` is ignored. The stream ends when the client leaves or when the server stops, as a backend that holds a
+stream open indefinitely would, and a JSON array stream never gets its closing bracket. When the server
+stops as a process, the stream is cut with the rest of the connections.
+
 A `comment` is written before the event's other fields: a colon, then each line of the comment exactly as written, so
 `"keep-alive"` sends `:keep-alive` and `" keep-alive"` sends `: keep-alive`. A line break inside a comment only starts
 another comment line. Clients ignore comments, so an event with nothing but a comment is a heartbeat that keeps the

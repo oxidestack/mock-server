@@ -78,6 +78,9 @@ pub struct Reply {
     pub framing: Option<Box<Framing>>,
     /// Set by [`Reply::finalize`]: close the connection after writing.
     pub close: bool,
+    /// A streamed answer that may wait on its producer indefinitely (`keepStreamOpen`): the connection is watched for
+    /// the client leaving while it waits, so the producer is dropped then rather than at the next write.
+    pub open_ended: bool,
     /// The body's content type, written after `connection` unless a `Content-Type` header is set
     /// (`MockServerHttpResponseToFullHttpResponse.setHeaders`).
     pub default_content_type: Option<String>,

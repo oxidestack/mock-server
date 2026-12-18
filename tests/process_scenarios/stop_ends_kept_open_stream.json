@@ -1,0 +1,57 @@
+{
+  "note": "an SSE stream kept open (keepStreamOpen) is cut by a stop, whatever stopDrainMillis says: the exit follows the stop, and the client has the events it got and then a closed connection",
+  "target": "both",
+  "args": [
+    "-serverPort",
+    "{{serverPort}}"
+  ],
+  "env": {
+    "MOCKSERVER_STOP_DRAIN_MILLIS": "10000"
+  },
+  "readiness": {
+    "logContains": "started on port"
+  },
+  "timeoutSecs": 30,
+  "afterReady": [
+    {
+      "http": {
+        "method": "PUT",
+        "path": "/mockserver/expectation",
+        "ownHost": true,
+        "body": "{\"httpRequest\": {\"path\": \"/stream\"}, \"httpSseResponse\": {\"events\": [{\"data\": \"one\"}], \"keepStreamOpen\": true}}",
+        "expectStatus": 201
+      }
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/stream",
+        "ownHost": true,
+        "background": "stream"
+      }
+    },
+    {
+      "sleepMillis": 500
+    },
+    {
+      "http": {
+        "method": "PUT",
+        "path": "/mockserver/stop",
+        "ownHost": true,
+        "expectStatus": 200
+      }
+    },
+    {
+      "exitWithinMillis": 3000
+    }
+  ],
+  "expect": {
+    "running": false,
+    "exitCode": 0,
+    "background": {
+      "stream": {
+        "answered": true
+      }
+    }
+  }
+}

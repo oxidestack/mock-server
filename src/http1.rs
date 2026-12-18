@@ -56,6 +56,9 @@ struct Limits {
     headers: usize,
 }
 
+/// How much a client may send while a kept-open stream waits before it is no longer read (and so no longer watched).
+const MAX_WATCHED_INPUT: usize = 64 * 1024;
+
 pub async fn serve<S>(state: Arc<State>, mut conn: Connection, stream: S, buf: BytesMut, secure: bool)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -749,7 +752,25 @@ where
                 if stream.write_all(&head.encode_http1(true)).await.is_err() || stream.flush().await.is_err() {
                     return;
                 }
-                while let Some(chunk) = chunks.recv().await {
+                let open_ended = head.open_ended;
+                loop {
+                    let chunk = if open_ended {
+                        // `keepStreamOpen`: nothing is written while the stream waits, so a client that leaves is seen
+                        // by reading; what it sends instead (a pipelined request) stays in `buf` for the next one.
+                        tokio::select! {
+                            chunk = chunks.recv() => chunk,
+                            read = stream.read_buf(&mut buf), if buf.len() < MAX_WATCHED_INPUT => match read {
+                                Ok(n) if n > 0 => continue,
+                                _ => {
+                                    let _ = stream.shutdown().await;
+                                    return;
+                                }
+                            },
+                        }
+                    } else {
+                        chunks.recv().await
+                    };
+                    let Some(chunk) = chunk else { break };
                     if chunk.is_empty() {
                         continue;
                     }

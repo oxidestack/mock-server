@@ -1,0 +1,18 @@
+{"steps": [
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "ko1", "httpRequest": {"path": "/keep-open"}, "httpSseResponse": {"events": [
+    {"event": "first", "data": "one"},
+    {"data": "two", "delay": {"timeUnit": "MILLISECONDS", "value": 100}}
+  ], "keepStreamOpen": true}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "ko2", "httpRequest": {"path": "/keep-open-empty"}, "httpSseResponse": {"keepStreamOpen": true}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "ko3", "httpRequest": {"path": "/keep-open-close-delay"}, "httpSseResponse": {"events": [{"data": "x"}], "closeDelay": {"timeUnit": "MILLISECONDS", "value": 300}, "keepStreamOpen": true}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "ko4", "httpRequest": {"path": "/keep-open-false"}, "httpSseResponse": {"events": [{"data": "y"}], "closeDelay": {"timeUnit": "MILLISECONDS", "value": 300}, "keepStreamOpen": false}}},
+  {"note": "the stream is still open after the last event", "method": "GET", "path": "/keep-open", "maxMillis": 1500},
+  {"note": "no events: the stream stays open after the head", "method": "GET", "path": "/keep-open-empty", "maxMillis": 1000},
+  {"note": "closeDelay is ignored with keepStreamOpen", "method": "GET", "path": "/keep-open-close-delay", "maxMillis": 1500},
+  {"note": "false ends after the closeDelay", "method": "GET", "path": "/keep-open-false", "minMillis": 300},
+  {"note": "the server still answers", "method": "GET", "path": "/mockserver/status"},
+  {"note": "active expectations echo keepStreamOpen", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"},
+  {"note": "as Java", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS&format=JAVA"},
+  {"note": "not a boolean", "method": "PUT", "path": "/mockserver/expectation", "body": {"httpRequest": {"path": "/bad"}, "httpSseResponse": {"keepStreamOpen": "yes"}}},
+  {"note": "exchanges", "method": "PUT", "path": "/mockserver/retrieve?type=REQUEST_RESPONSES"}
+]}
