@@ -389,7 +389,12 @@
    "method": "PUT",
    "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
    "mask": [
-    "\"(x-mockserver-response-time-ms)\" : \\[ \"\\d+\" \\]"
+    "\"(x-mockserver-response-time-ms)\" : \\[ \"\\d+\" \\]",
+    {
+     "regex": ",\\n\\s*\"delay\" : \\{[^}]*\\}",
+     "replace": "",
+     "reason": "an event's delay is the measured gap between chunks of the recorded stream, 0 to a few ms for a local upstream"
+    }
    ]
   },
   {
