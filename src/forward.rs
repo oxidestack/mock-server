@@ -2192,7 +2192,7 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
     }
     for (k, vs) in &trailers {
         for v in vs {
-            reply.trailers.push((k.clone(), v.clone()));
+            reply.trailers_mut().push((k.clone(), v.clone()));
         }
     }
     reply.body = body.clone();

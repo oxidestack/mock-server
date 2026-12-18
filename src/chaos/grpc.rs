@@ -335,12 +335,12 @@ pub struct Fault {
 impl Fault {
     /// The response's trailers: `grpc-status`, `grpc-message` and the custom ones, as written.
     pub fn trailers(&self) -> &[(String, String)] {
-        &self.reply.trailers
+        self.reply.trailers()
     }
 
     /// A trailer's value.
     pub fn trailer(&self, name: &str) -> Option<&str> {
-        self.reply.trailers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+        self.reply.trailers().iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 }
 
@@ -413,11 +413,11 @@ fn fault_with(registry: &Registry, quotas: &Quotas, service: &str, messages: imp
         } else {
             STATUS_CODES.iter().position(|c| *c == code).unwrap_or(0).to_string()
         };
-        reply.trailers.push(("grpc-status".into(), status));
-        reply.trailers.push(("grpc-message".into(), crate::grpc_plane::percent_encode(&message)));
+        reply.trailers_mut().push(("grpc-status".into(), status));
+        reply.trailers_mut().push(("grpc-message".into(), crate::grpc_plane::percent_encode(&message)));
     }
     // A null value is announced in the `Trailer` header but not written (`setTrailers` skips it).
-    let mut announced: Vec<String> = reply.trailers.iter().map(|(n, _)| n.clone()).collect();
+    let mut announced: Vec<String> = reply.trailers().iter().map(|(n, _)| n.clone()).collect();
     let mut null_valued = false;
     for (key, value) in profile.custom_trailers.iter().flatten() {
         if key.is_empty() || key.contains(['\r', '\n']) || value.as_deref().is_some_and(|v| v.contains(['\r', '\n'])) {
@@ -425,11 +425,11 @@ fn fault_with(registry: &Registry, quotas: &Quotas, service: &str, messages: imp
         }
         announced.push(key.clone());
         match value {
-            Some(v) => reply.trailers.push((key.clone(), v.clone())),
+            Some(v) => reply.trailers_mut().push((key.clone(), v.clone())),
             None => null_valued = true,
         }
     }
-    let announced = if null_valued && !reply.trailers.is_empty() { Some(announced.join(", ")) } else { None };
+    let announced = if null_valued && !reply.trailers().is_empty() { Some(announced.join(", ")) } else { None };
     Some(Fault { reply, latency_ms: profile.latency_ms.filter(|l| *l > 0).unwrap_or(0) as u64, announced })
 }
 

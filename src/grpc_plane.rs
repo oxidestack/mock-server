@@ -292,9 +292,9 @@ fn status_reply(request: &HttpRequest, state: &State, code: Code, message: Optio
     if request.protocol != "HTTP_3" {
         reply.headers.push(("grpc-accept-encoding".into(), ACCEPT_ENCODING.into()));
     }
-    reply.trailers.push(("grpc-status".into(), (code as i32).to_string()));
+    reply.trailers_mut().push(("grpc-status".into(), (code as i32).to_string()));
     if let Some(m) = message.filter(|m| !m.is_empty()) {
-        reply.trailers.push(("grpc-message".into(), percent_encode(m)));
+        reply.trailers_mut().push(("grpc-message".into(), percent_encode(m)));
     }
     direct(trailers_only(reply, request.protocol)).finalize(request, &state.config)
 }
@@ -315,9 +315,9 @@ fn unauthenticated_reply(state: &State, request: &HttpRequest, challenge: Option
         reply.headers.push(("www-authenticate".into(), challenge));
     }
     reply.headers.push(("grpc-accept-encoding".into(), ACCEPT_ENCODING.into()));
-    reply.trailers.push(("grpc-status".into(), (code as i32).to_string()));
+    reply.trailers_mut().push(("grpc-status".into(), (code as i32).to_string()));
     if let Some(m) = message.filter(|m| !m.is_empty()) {
-        reply.trailers.push(("grpc-message".into(), percent_encode(&m)));
+        reply.trailers_mut().push(("grpc-message".into(), percent_encode(&m)));
     }
     direct(trailers_only(reply, request.protocol)).finalize(request, &state.config)
 }
@@ -337,14 +337,14 @@ fn http3_decode_error(state: &State, request: &HttpRequest, code: Code, message:
 /// the headers; HTTP/3 sends a body-less response as one HEADERS frame with every trailer (`buildTrailersOnlyFrame`);
 /// HTTP/1.1 keeps its trailers.
 fn trailers_only(mut reply: Reply, protocol: &str) -> Reply {
-    let only_status = reply.trailers.iter().all(|(n, _)| n.eq_ignore_ascii_case("grpc-status") || n.eq_ignore_ascii_case("grpc-message"));
+    let only_status = reply.trailers().iter().all(|(n, _)| n.eq_ignore_ascii_case("grpc-status") || n.eq_ignore_ascii_case("grpc-message"));
     let applies = match protocol {
         "HTTP_2" => only_status,
         "HTTP_3" => true,
         _ => false,
     };
-    if reply.body.is_empty() && applies && reply.trailers.iter().any(|(n, _)| n.eq_ignore_ascii_case("grpc-status")) {
-        let trailers = std::mem::take(&mut reply.trailers);
+    if reply.body.is_empty() && applies && reply.trailers().iter().any(|(n, _)| n.eq_ignore_ascii_case("grpc-status")) {
+        let trailers = reply.take_trailers();
         for (name, value) in trailers {
             if name.eq_ignore_ascii_case("grpc-message") && value.is_empty() {
                 continue;
@@ -471,12 +471,12 @@ fn web_content_type(web: &str) -> &'static str {
 /// (flag `0x80`), base64 for the text variant; no HTTP trailers.
 fn grpc_web_response(state: &State, request: &HttpRequest, mut reply: Reply, web: &str) -> Reply {
     let find = |reply: &Reply, name: &str| {
-        reply.trailers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()).or_else(|| reply.header(name).map(str::to_string))
+        reply.trailers().iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()).or_else(|| reply.header(name).map(str::to_string))
     };
     let status = find(&reply, "grpc-status").filter(|s| !s.is_empty());
     let message = find(&reply, "grpc-message").map(|m| percent_decode(&m));
     let mut body = reply.body.to_vec();
-    body.extend_from_slice(&trailer_frame(status.as_deref().unwrap_or("0"), message.as_deref(), &reply.trailers));
+    body.extend_from_slice(&trailer_frame(status.as_deref().unwrap_or("0"), message.as_deref(), reply.trailers()));
     let text = web.starts_with("application/grpc-web-text");
     if text {
         body = base64::engine::general_purpose::STANDARD.encode(&body).into_bytes();
@@ -485,7 +485,7 @@ fn grpc_web_response(state: &State, request: &HttpRequest, mut reply: Reply, web
     const REMOVED: &[&str] = &["content-type", "grpc-status", "grpc-message", "x-grpc-web-content-type", "trailer", "transfer-encoding", "content-length", "connection"];
     reply.headers.retain(|(n, _)| !REMOVED.iter().any(|r| n.eq_ignore_ascii_case(r)));
     reply.headers.push(("content-type".into(), content_type.into())); // `replaceHeader` appends
-    reply.trailers.clear();
+    reply.trailers_mut().clear();
     reply.chunked_for_trailers = false;
     reply.body = Bytes::from(body);
     reply.finalize(request, &state.config)
@@ -513,7 +513,7 @@ async fn dispatch_grpc(state: &Arc<State>, request: HttpRequest, channel: &Trace
         reply.headers.push(("content-type".into(), CONTENT_TYPE.into()));
         reply.headers.push(("grpc-accept-encoding".into(), ACCEPT_ENCODING.into()));
         reply.body = Bytes::from(encode_frame(&reflect(state, &request.body)));
-        reply.trailers.push(("grpc-status".into(), "0".into()));
+        reply.trailers_mut().push(("grpc-status".into(), "0".into()));
         return Ok(Outcome::respond(direct(reply).finalize(&request, &state.config)));
     }
     let (service, method_name) = parse_path(&request.path);
@@ -681,7 +681,7 @@ fn convert_request(state: &State, request: &HttpRequest, pool: &crate::protobuf:
 
 /// `GrpcResponseStatusResolver.resolve`: the status the response asks for, or the one a non-2xx HTTP status maps to.
 fn resolve_status(reply: &Reply) -> (Code, i64, Option<String>, bool) {
-    let header_or_trailer = |name: &str| reply.header(name).filter(|v| !v.is_empty()).map(str::to_string).or_else(|| reply.trailers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()));
+    let header_or_trailer = |name: &str| reply.header(name).filter(|v| !v.is_empty()).map(str::to_string).or_else(|| reply.trailers().iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone()));
     let message = header_or_trailer("grpc-message");
     if let Some(name) = reply.header("grpc-status-name").filter(|n| !n.is_empty()) {
         let code = code_from_name(name);
@@ -737,10 +737,10 @@ fn strip_metadata(reply: &mut Reply, protocol: &str) {
 }
 
 fn set_status_trailers(reply: &mut Reply, status: i64, message: Option<&str>) {
-    reply.trailers.retain(|(n, _)| !n.eq_ignore_ascii_case("grpc-status") && !n.eq_ignore_ascii_case("grpc-message"));
-    reply.trailers.push(("grpc-status".into(), status.to_string()));
+    reply.trailers_mut().retain(|(n, _)| !n.eq_ignore_ascii_case("grpc-status") && !n.eq_ignore_ascii_case("grpc-message"));
+    reply.trailers_mut().push(("grpc-status".into(), status.to_string()));
     if let Some(m) = message.filter(|m| !m.is_empty()) {
-        reply.trailers.push(("grpc-message".into(), percent_encode(m)));
+        reply.trailers_mut().push(("grpc-message".into(), percent_encode(m)));
     }
 }
 
@@ -1176,7 +1176,7 @@ fn health_check(state: &State, request: &HttpRequest) -> Reply {
     reply.headers.push(("grpc-accept-encoding".into(), ACCEPT_ENCODING.into()));
     let proto: Vec<u8> = if status == 0 { Vec::new() } else { vec![0x08, status as u8] };
     reply.body = Bytes::from(encode_frame(&proto));
-    reply.trailers.push(("grpc-status".into(), "0".into()));
+    reply.trailers_mut().push(("grpc-status".into(), "0".into()));
     direct(reply).finalize(request, &state.config)
 }
 

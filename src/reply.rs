@@ -41,6 +41,13 @@ pub struct Framing {
     /// How long to wait before closing, when the connection is closed after this response
     /// (`connectionOptions.closeSocketDelay`, else a TCP chaos `slowCloseDelay`).
     pub close_delay: Option<std::time::Duration>,
+    /// `set-cookie` values written last (`setCookies`).
+    pub set_cookies: Vec<String>,
+    /// Response `trailers`: on HTTP/1.1 they force chunked framing and follow the terminating chunk.
+    pub trailers: Vec<(String, String)>,
+    /// The `defaultResponseHeaders` read when the request arrived, for an answer whose handling changes them
+    /// (`PUT /mockserver/configuration`); `None` reads the configuration in force when the reply is finalised.
+    pub default_response_headers: Option<String>,
 }
 
 /// A response before connection-level decoration.
@@ -74,18 +81,15 @@ pub struct Reply {
     /// The body's content type, written after `connection` unless a `Content-Type` header is set
     /// (`MockServerHttpResponseToFullHttpResponse.setHeaders`).
     pub default_content_type: Option<String>,
-    /// `set-cookie` values written last (`setCookies`).
-    pub set_cookies: Vec<String>,
     /// TCP chaos `resetMidResponse`: once written, the connection is reset (RST), on HTTP/2 the whole connection.
     pub reset_connection: bool,
-    /// Response `trailers`: on HTTP/1.1 they force chunked framing and follow the terminating chunk.
-    pub trailers: Vec<(String, String)>,
     /// Set by [`Reply::finalize`]: the body goes out as one chunk, then the terminating chunk (and the trailers):
     /// for `trailers`, or for headers that say chunked without a `chunk_size`.
     pub chunked_for_trailers: bool,
     /// Where the model's own headers end and the encoder's (content type from the body, framing, `set-cookie`)
     /// begin, set by `finalize`: `AltSvcHeaderHandler` appends to the model, so `alt-svc` goes here.
-    pub model_headers_end: Option<usize>,
+    /// One more than that count, `0` before it is set.
+    pub model_headers_end: u32,
     /// Set by [`Reply::finalize`] on HTTP/1.1 for a status Netty's encoder treats as always empty (1xx, 204, 205,
     /// 304): nothing after the head is written, not even chunk framing.
     pub omit_body: bool,
@@ -93,9 +97,6 @@ pub struct Reply {
     /// which on HTTP/3 `Http3HttpObjectEncoder` turns into frames: the head and events whatever the method, then the
     /// last content as an empty DATA frame and the end of the stream (`src/http3.rs`).
     pub written_as_http1_objects: bool,
-    /// The `defaultResponseHeaders` read when the request arrived, for an answer whose handling changes them
-    /// (`PUT /mockserver/configuration`); `None` reads the configuration in force when the reply is finalised.
-    pub default_response_headers: Option<String>,
     /// The `content-type` header was the body's media type (`withBody(json(…))`, `withBody(…, MediaType)`), which
     /// the HTTP/1.1 and HTTP/2 encoders write and `Http3ResponseWriter` does not.
     pub content_type_from_body: bool,
@@ -123,6 +124,31 @@ impl Reply {
     /// `connectionOptions.closeSocketDelay`, else a TCP chaos `slowCloseDelay`.
     pub fn close_delay(&self) -> Option<std::time::Duration> {
         self.framing.as_ref()?.close_delay
+    }
+
+    /// Response `trailers`.
+    pub fn trailers(&self) -> &[(String, String)] {
+        self.framing.as_ref().map_or(&[], |f| &f.trailers)
+    }
+
+    /// The trailers, to add to or change (the [`Framing`] box is made first when it was not).
+    pub fn trailers_mut(&mut self) -> &mut Vec<(String, String)> {
+        &mut self.framing_mut().trailers
+    }
+
+    /// The trailers, leaving none.
+    pub fn take_trailers(&mut self) -> Vec<(String, String)> {
+        self.framing.as_mut().map(|f| std::mem::take(&mut f.trailers)).unwrap_or_default()
+    }
+
+    /// `set-cookie` values written last (`setCookies`).
+    pub fn set_cookies_mut(&mut self) -> &mut Vec<String> {
+        &mut self.framing_mut().set_cookies
+    }
+
+    /// Where the model's own headers end ([`Reply::finalize`] sets it), when it has set it.
+    pub fn model_headers_end(&self) -> Option<usize> {
+        (self.model_headers_end != 0).then(|| self.model_headers_end as usize - 1)
     }
 
     /// The [`Framing`] options, made empty first when it had none.
@@ -277,7 +303,7 @@ impl Reply {
         }
         // `DefaultResponseHeaders.addDefaultResponseHeaders`: the configured `defaultResponseHeaders`, each only when
         // absent, on mocked, proxied and control-plane responses alike.
-        let configured = self.default_response_headers.clone().or_else(|| config.read_hot(crate::config::Hot::DefaultResponseHeaders, |v| v.map(str::to_string)));
+        let configured = self.framing.as_ref().and_then(|f| f.default_response_headers.clone()).or_else(|| config.read_hot(crate::config::Hot::DefaultResponseHeaders, |v| v.map(str::to_string)));
         for (name, value) in default_response_headers(configured.as_deref()) {
             self.set_if_absent(name, value.to_string());
         }
@@ -311,7 +337,7 @@ impl Reply {
         if transport == Protocol::Http3 && self.content_type_from_body {
             self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-type"));
         }
-        self.model_headers_end = Some(self.headers.len());
+        self.model_headers_end = u32::try_from(self.headers.len() + 1).unwrap_or(u32::MAX);
         if transport == Protocol::Http3 {
             // `Http3RequestBridge.toHttp3HeadersFrame`: the model's headers only (no content type from the body, no
             // framing headers); the body is written whatever the status (`toHttp3DataFrame`), the trailers as a
@@ -321,7 +347,9 @@ impl Reply {
             // expectation's `cookies` become `set-cookie` in the HTTP/1.1 and HTTP/2 encoders alone
             // (`MockServerHttpResponseToFullHttpResponse`), so over HTTP/3 they are not sent.
             self.unchunked();
-            self.set_cookies.clear();
+            if let Some(framing) = self.framing.as_mut() {
+                framing.set_cookies.clear();
+            }
             return self;
         }
         if let Some(ct) = self.default_content_type.take() && self.header("content-type").is_none() {
@@ -364,15 +392,15 @@ impl Reply {
         }
         // `mapResponseWithTrailers`: trailers need chunked framing, except on a status that never has a body.
         let body_less = (100..200).contains(&self.status) || matches!(self.status, 204 | 205 | 304);
-        if !self.trailers.is_empty() && chunked.is_none() && !body_less {
+        if !self.trailers().is_empty() && chunked.is_none() && !body_less {
             self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("transfer-encoding"));
             self.headers.push(("transfer-encoding".into(), "chunked".into()));
             self.chunked_for_trailers = true;
         }
         // `addTrailerHeader`: announces the trailer names unless a `Trailer` header is already set.
-        if !self.trailers.is_empty() && (chunked.is_some() || self.chunked_for_trailers) && self.header("trailer").is_none() {
+        if !self.trailers().is_empty() && (chunked.is_some() || self.chunked_for_trailers) && self.header("trailer").is_none() {
             let mut names: Vec<&str> = Vec::new();
-            for (name, _) in &self.trailers {
+            for (name, _) in self.trailers() {
                 if !names.contains(&name.as_str()) {
                     names.push(name);
                 }
@@ -380,7 +408,7 @@ impl Reply {
             let names = names.join(", ");
             self.headers.push(("trailer".into(), names));
         }
-        for cookie in std::mem::take(&mut self.set_cookies) {
+        for cookie in self.framing.as_mut().map(|f| std::mem::take(&mut f.set_cookies)).unwrap_or_default() {
             self.headers.push(("set-cookie".into(), cookie));
         }
         // `HttpResponseEncoder.isContentAlwaysEmpty`: a 101 counts as always empty only with a `Sec-WebSocket-Version`
@@ -419,7 +447,7 @@ impl Reply {
     /// The terminating chunk and the trailer block.
     fn last_chunk(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(b"0\r\n");
-        for (name, value) in &self.trailers {
+        for (name, value) in self.trailers() {
             crate::request::push_header_bytes(out, name);
             out.extend_from_slice(b": ");
             crate::request::push_header_bytes(out, value);

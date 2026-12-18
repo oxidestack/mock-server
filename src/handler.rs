@@ -570,7 +570,7 @@ fn alt_svc(state: &State, reply: &mut Reply) {
     if port > 0 && state.config.bool_property("http3AdvertiseAltSvc", true) && reply.header("alt-svc").is_none() {
         let max_age = state.config.int_property("http3AltSvcMaxAge", 86400);
         // After `connection`, before what the encoder adds (`content-length`, `set-cookie`), as on the oracle.
-        let at = reply.model_headers_end.map_or(reply.headers.len(), |end| end.min(reply.headers.len()));
+        let at = reply.model_headers_end().map_or(reply.headers.len(), |end| end.min(reply.headers.len()));
         reply.headers.insert(at, ("alt-svc".into(), format!("h3=\":{port}\"; ma={max_age}")));
     }
 }

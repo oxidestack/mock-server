@@ -729,7 +729,7 @@ pub fn respond(v: &Value) -> Respond {
         for (name, values) in crate::model::multi_values(trailers) {
             let Some(name) = name.value else { continue };
             for value in values.into_iter().flatten().filter_map(|v| v.value) {
-                reply.trailers.push((name.clone(), value));
+                reply.trailers_mut().push((name.clone(), value));
             }
         }
     }
@@ -744,7 +744,7 @@ pub fn respond(v: &Value) -> Respond {
                     })
             });
             if !already_set {
-                reply.set_cookies.push(format!("{name}={value}"));
+                reply.set_cookies_mut().push(format!("{name}={value}"));
             }
         }
     }
@@ -782,14 +782,17 @@ pub fn respond(v: &Value) -> Respond {
         reply.suppress_connection_header = flag("suppressConnectionHeader") == Some(true);
         reply.keep_alive_override = flag("keepAliveOverride");
         reply.close_socket = flag("closeSocket");
-        let framing = crate::reply::Framing {
-            content_length_override: options.get("contentLengthHeaderOverride").and_then(Value::as_u64),
-            close_delay: options.get("closeSocketDelay").and_then(delay).map(|d| d.fixed),
-            chunk_delay: options.get("chunkDelay").and_then(delay),
-            chunk_size: options.get("chunkSize").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| n as usize),
-        };
-        let given = framing.content_length_override.is_some() || framing.close_delay.is_some() || framing.chunk_delay.is_some() || framing.chunk_size.is_some();
-        reply.framing = given.then(|| Box::new(framing));
+        let content_length_override = options.get("contentLengthHeaderOverride").and_then(Value::as_u64);
+        let close_delay = options.get("closeSocketDelay").and_then(delay).map(|d| d.fixed);
+        let chunk_delay = options.get("chunkDelay").and_then(delay);
+        let chunk_size = options.get("chunkSize").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| n as usize);
+        if content_length_override.is_some() || close_delay.is_some() || chunk_delay.is_some() || chunk_size.is_some() {
+            let framing = reply.framing_mut();
+            framing.content_length_override = content_length_override;
+            framing.close_delay = close_delay;
+            framing.chunk_delay = chunk_delay;
+            framing.chunk_size = chunk_size;
+        }
     }
     let file = o
         .get("body")

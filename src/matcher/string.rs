@@ -245,7 +245,7 @@ enum Op {
 
 #[derive(Debug)]
 pub struct StringMatcher {
-    pub value: String,
+    pub value: Box<str>,
     pub not: bool,
     pub optional: bool,
     kind: Kind,
@@ -269,7 +269,7 @@ impl StringMatcher {
                 Err(_) => (String::new(), None),
             };
             let written = crate::model::NString::from_json(v).map_or_else(|| v.clone(), |n| n.to_json());
-            return StringMatcher { value, not, optional: false, kind: Kind::DateTime(comparison, Box::new(written)), reverse: false };
+            return StringMatcher { value: value.into(), not, optional: false, kind: Kind::DateTime(comparison, Box::new(written)), reverse: false };
         }
         match v {
             Value::Object(o) if o.contains_key("schema") => {
@@ -283,13 +283,13 @@ impl StringMatcher {
                     nullable: schema.get("nullable").is_some_and(|n| n == true || n == "true"),
                     printed: crate::json::pretty(schema),
                 }));
-                StringMatcher { value: String::new(), not, optional, kind, reverse: false }
+                StringMatcher { value: Box::from(""), not, optional, kind, reverse: false }
             }
             // The object form takes its value verbatim (a value that itself starts with `!` or `?`).
             Value::Object(o) => {
                 let value = o.get("value").and_then(Value::as_str).unwrap_or_default();
                 let flag = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
-                StringMatcher { value: value.to_string(), not: flag("not"), optional: flag("optional"), kind: Self::kind_of(value), reverse: false }
+                StringMatcher { value: Box::from(value), not: flag("not"), optional: flag("optional"), kind: Self::kind_of(value), reverse: false }
             }
             Value::String(s) => StringMatcher::from_text(s),
             Value::Null => StringMatcher::from_text(""),
@@ -318,7 +318,7 @@ impl StringMatcher {
                 break;
             }
         }
-        StringMatcher { value: rest.to_string(), not, optional, kind: Self::kind_of(rest), reverse: false }
+        StringMatcher { value: Box::from(rest), not, optional, kind: Self::kind_of(rest), reverse: false }
     }
 
     /// `BinaryHeaderValueNormalizer.normalize`: the matcher for the value without its base64 padding, when the value
@@ -328,7 +328,7 @@ impl StringMatcher {
             return None;
         }
         let stripped = strip_base64_padding(&self.value)?;
-        Some(StringMatcher { value: stripped.to_string(), not: self.not, optional: self.optional, kind: Self::kind_of(stripped), reverse: self.reverse })
+        Some(StringMatcher { value: Box::from(stripped), not: self.not, optional: self.optional, kind: Self::kind_of(stripped), reverse: self.reverse })
     }
 
     /// This matcher as a control-plane `RegexStringMatcher` matches on the data plane: the reversed regex step
@@ -340,7 +340,7 @@ impl StringMatcher {
 
     /// A value that is never treated as `!`/`?`-prefixed (bodies).
     pub fn literal_or_regex(s: &str) -> StringMatcher {
-        StringMatcher { value: s.to_string(), not: false, optional: false, kind: Self::kind_of(s), reverse: false }
+        StringMatcher { value: Box::from(s), not: false, optional: false, kind: Self::kind_of(s), reverse: false }
     }
 
     /// A `RegexStringMatcher` built with its matcher (`numericComparison` false: a REGEX body, a JsonUnit regex
@@ -350,7 +350,7 @@ impl StringMatcher {
             Kind::Numeric { .. } | Kind::Accept(_) => Self::kind_of_pattern(s),
             kind => kind,
         };
-        StringMatcher { value: s.to_string(), not: false, optional: false, kind, reverse: false }
+        StringMatcher { value: Box::from(s), not: false, optional: false, kind, reverse: false }
     }
 
     fn kind_of(s: &str) -> Kind {
@@ -416,12 +416,12 @@ impl StringMatcher {
             },
             Kind::Accept(desired) => desired.as_ref().is_some_and(|d| acceptable(d, actual)),
             Kind::Literal => {
-                actual == self.value
+                actual == &*self.value
                     || (case_insensitive && actual.eq_ignore_ascii_case(&self.value))
                     || ((self.reverse || CONTROL_PLANE.with(Cell::get)) && reversed_matches(&self.value, actual, !case_insensitive))
             }
             Kind::Regex { sensitive, insensitive, java } => {
-                if actual == self.value || (case_insensitive && actual.eq_ignore_ascii_case(&self.value)) {
+                if actual == &*self.value || (case_insensitive && actual.eq_ignore_ascii_case(&self.value)) {
                     return true;
                 }
                 let regex = if case_insensitive { insensitive } else { sensitive };
@@ -501,7 +501,7 @@ impl StringMatcher {
 
     /// The value `NottableString.getValue()` holds: a schema's JSON text for a schema.
     pub(crate) fn raw_value(&self) -> &str {
-        self.schema().map_or(self.value.as_str(), |s| s.printed.as_str())
+        self.schema().map_or(&*self.value, |s| s.printed.as_str())
     }
 
     /// `RegexStringMatcher.matchesByStrings`: blank, numeric, `accept:`, equality, the matcher as a regex over the
@@ -1170,7 +1170,7 @@ mod tests {
         assert!(StringMatcher::from_text("!bad").matches("good", true));
         assert!(!StringMatcher::from_text("!bad").matches("bad", true));
         let opt = StringMatcher::from_text("?X-Opt");
-        assert!(opt.optional && opt.value == "X-Opt");
+        assert!(opt.optional && &*opt.value == "X-Opt");
         assert!(StringMatcher::from_text(">=10").matches("12", true));
         assert!(!StringMatcher::from_text(">=10").matches("3", true));
         assert!(!StringMatcher::from_text(">=10").matches("x", true));

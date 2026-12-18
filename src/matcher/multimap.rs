@@ -91,7 +91,7 @@ impl MultiMapMatcher {
 
     /// The values given for `name` (case-insensitively), as written.
     pub fn values_of(&self, name: &str) -> Vec<String> {
-        self.entries.iter().filter(|e| e.name.value.eq_ignore_ascii_case(name)).flat_map(|e| e.values.iter().map(|v| v.value.clone())).collect()
+        self.entries.iter().filter(|e| e.name.value.eq_ignore_ascii_case(name)).flat_map(|e| e.values.iter().map(|v| v.value.to_string())).collect()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -406,7 +406,7 @@ impl MultiMapMatcher {
             let Some(delimiter) = style_delimiter(style, name) else { continue };
             let full_name = fancy_regex::Regex::new(&format!("^(?:{name})$")).ok();
             for (key, values) in out.iter_mut() {
-                if key != name && !full_name.as_ref().is_some_and(|r| r.is_match(key).unwrap_or(false)) {
+                if key.as_str() != &**name && !full_name.as_ref().is_some_and(|r| r.is_match(key).unwrap_or(false)) {
                     continue;
                 }
                 let split = split_on_delimiter(&delimiter, values);

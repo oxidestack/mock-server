@@ -274,8 +274,8 @@ fn form_encoded(parameters: Option<&Value>) -> String {
     for (name, values) in o.iter().filter(|(k, _)| k.as_str() != "keyMatchStyle") {
         let name = name.trim_start_matches(['!', '?']);
         let values: Vec<String> = match values {
-            Value::Array(items) => items.iter().map(|v| StringMatcher::compile(v).value).collect(),
-            other => vec![StringMatcher::compile(other).value],
+            Value::Array(items) => items.iter().map(|v| StringMatcher::compile(v).value.into_string()).collect(),
+            other => vec![StringMatcher::compile(other).value.into_string()],
         };
         if values.is_empty() {
             pairs.push(format!("{name}="));

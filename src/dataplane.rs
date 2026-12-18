@@ -2105,7 +2105,7 @@ fn dribbled(mut reply: Reply) -> Outcome {
     }
     let chunk_count = pieces.len();
     let (trailers_tx, trailers) = tokio::sync::oneshot::channel();
-    let _ = trailers_tx.send(std::mem::take(&mut reply.trailers));
+    let _ = trailers_tx.send(reply.take_trailers());
     let (tx, chunks) = tokio::sync::mpsc::channel(4);
     tokio::spawn(async move {
         for piece in pieces {

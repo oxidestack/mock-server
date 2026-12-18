@@ -164,8 +164,6 @@ pub struct RequestMatcher {
     /// parses it, which only control-plane comparisons need. Shared with the store's copy of the definition, which
     /// is most often the same text.
     definition: Arc<str>,
-    /// The definition's body as a string, lower-cased, worked out when a control-plane match first needs it.
-    body_text: std::sync::OnceLock<Option<Box<str>>>,
     /// A matcher kind this server does not evaluate here (binary, DNS): never matches.
     unsupported: bool,
     /// `matchExactCase` (see [`with_exact_case`]): the data plane matches the method case-sensitively.
@@ -500,7 +498,6 @@ impl RequestMatcher {
             rare: (!rare.is_empty()).then(|| Box::new(rare)),
             unsupported,
             definition: Arc::from(serde_json::to_string(&v).unwrap_or_default()),
-            body_text: std::sync::OnceLock::new(),
             exact_case: exact_case(),
         }
     }
@@ -520,9 +517,10 @@ impl RequestMatcher {
         serde_json::from_str(&self.definition).unwrap_or_default()
     }
 
-    /// The definition's body as a string, lower-cased (`None`: it has no body).
-    fn body_text(&self) -> Option<&str> {
-        self.body_text.get_or_init(|| self.definition().get("body").map(|b| definition::body_to_string(b).to_lowercase().into_boxed_str())).as_deref()
+    /// The definition's body as a string, lower-cased (`None`: it has no body). Worked out for each control-plane
+    /// comparison that needs it, not kept: a stored matcher does not carry room for it.
+    fn body_text(&self) -> Option<String> {
+        self.definition().get("body").map(|b| definition::body_to_string(b).to_lowercase())
     }
 
     /// The conditional (`if`/`then`/`else`), when this is a conditional request definition.
@@ -794,7 +792,7 @@ impl RequestMatcher {
             out.parameters = self.rare().path_parameters.split_values(&parameters);
         }
         let pattern = match &self.path {
-            Some(p) if p.template.is_none() && p.matcher.value.contains('(') => &p.matcher.value,
+            Some(p) if p.template.is_none() && p.matcher.value.contains('(') => &*p.matcher.value,
             _ => return out,
         };
         // `PathGroupExtractor`: `DOTALL` only under `matchExactCase`.
@@ -905,7 +903,7 @@ impl RequestMatcher {
             // A schema-valued method records its schema report (`NottableSchemaString`).
             match m.schema() {
                 Some(schema) => multimap::schema_difference(schema, &schema.instance_text(&request.method), &schema.errors(&request.method)),
-                None => Difference::String { expected: m.value.clone(), found: request.method.to_string() },
+                None => Difference::String { expected: m.value.to_string(), found: request.method.to_string() },
             }
         })));
         stop!();
@@ -1861,7 +1859,7 @@ impl PathMatcher {
 
     /// The path as the expectation gives it (`MatchFailureHints` looks at this, not the regex).
     fn original(&self) -> &str {
-        self.template.as_ref().map(|t| t.value.as_str()).unwrap_or(&self.matcher.value)
+        self.template.as_ref().map(|t| t.value.as_str()).unwrap_or(&*self.matcher.value)
     }
 
     fn compile(v: &Value, has_parameters: bool) -> PathMatcher {
@@ -1871,7 +1869,7 @@ impl PathMatcher {
         }
         // `NottableString.getValue()`: the normalised path keeps no `!`, even for a template-free path the
         // matcher is rebuilt from (upstream reuses the path itself there, so the negation stays).
-        let value = plain.value.clone();
+        let value = plain.value.to_string();
         let matcher = if value.contains('{') { StringMatcher::from_text(&normalise_path_template(&value)) } else { plain };
         let template = PathTemplate { parts: template_parts(&value).map(|part| path_variable_name(part).map(str::to_string)).collect(), value };
         PathMatcher { matcher, template: Some(Box::new(template)), exact_case: exact_case() }

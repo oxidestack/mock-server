@@ -395,7 +395,7 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         }
         Outcome::Respond(reply) => {
             let body = (!head_only && !reply.body.is_empty()).then(|| reply.body.clone());
-            let trailers: &[(String, String)] = if head_only { &[] } else { &reply.trailers };
+            let trailers: &[(String, String)] = if head_only { &[] } else { reply.trailers() };
             let _ = send_with_trailers(&mut stream, reply.status, &fields(&reply, false), body, trailers).await;
         }
         // HTTP/1.1 objects written straight to the stream's channel (a mocked SSE or streamed LLM response), turned into

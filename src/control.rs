@@ -585,7 +585,7 @@ fn route_unscoped(state: &Arc<State>, request: &HttpRequest) -> Option<Reply> {
             // CORS headers are read when written)..
             let in_force = state.config.property("defaultResponseHeaders").unwrap_or_default();
             let mut reply = configuration(state, request);
-            reply.default_response_headers = Some(in_force);
+            reply.framing_mut().default_response_headers = Some(in_force);
             reply
         }
         ("GET", "/config") => {

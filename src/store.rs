@@ -25,9 +25,9 @@ pub struct Expectation {
     /// canonical form the control plane echoes ([`Expectation::canonical`]) and the form with default values written
     /// out, which the other code formats embed ([`Expectation::current_default_values`]).
     input: Box<str>,
-    /// Both forms parsed, kept once a request served by a rarely used feature needs them ([`Expectation::hot`]):
-    /// a store of plain expectations keeps its JSON as text, a few times smaller than a tree of it.
-    hot: std::sync::OnceLock<Box<Trees>>,
+    /// What is derived from it when first asked for ([`Lazy`]), behind one pointer: an expectation nobody asked
+    /// anything of carries eight bytes for all of it.
+    lazy: std::sync::OnceLock<Box<Lazy>>,
     /// The canonical form as built, kept only until the store holds the expectation ([`Expectation::into_stored`]):
     /// creating it echoes, logs and indexes that form, which is then not derived again.
     fresh: Option<Box<Value>>,
@@ -51,13 +51,6 @@ pub struct Expectation {
     weight: u64,
     /// `httpRequest.respondBeforeBody` is `true`: read from `input` once, when the expectation is built.
     early: bool,
-    /// [`crate::canonical::empty_response_body`] of the `httpResponse` as given, worked out when first served.
-    empty_response_body: std::sync::OnceLock<Option<Box<Value>>>,
-    /// The canonical `httpResponse`, shared with the log entries of the requests it serves; made when first served.
-    served_response: std::sync::OnceLock<Option<Arc<Value>>>,
-    /// [`crate::recorded::served_line_response`] of it: how a `returning response` entry quotes it, when its JSON
-    /// body reads otherwise there; made when first served.
-    served_line: std::sync::OnceLock<Option<crate::log_entry::Json>>,
     /// Which of the rarely given fields ([`Rare`]) it has, worked out when it is built.
     rare: u16,
     /// The first of [`crate::metrics::ACTIONS`] it has, which the metrics count it under.
@@ -65,6 +58,21 @@ pub struct Expectation {
     /// [`crate::canonical::unwritable_json_body`] of the JSON as given, worked out when it is built: a listing asks
     /// it of every expectation, which would otherwise parse each one's text for it.
     unwritable: bool,
+}
+
+/// What an [`Expectation`] derives from itself when first asked, kept beside it.
+#[derive(Default)]
+struct Lazy {
+    /// Both forms parsed, kept once a request served by a rarely used feature needs them ([`Expectation::hot`]):
+    /// a store of plain expectations keeps its JSON as text, a few times smaller than a tree of it.
+    hot: std::sync::OnceLock<Box<Trees>>,
+    /// [`crate::canonical::empty_response_body`] of the `httpResponse` as given, worked out when first served.
+    empty_response_body: std::sync::OnceLock<Option<Box<Value>>>,
+    /// The canonical `httpResponse`, shared with the log entries of the requests it serves; made when first served.
+    served_response: std::sync::OnceLock<Option<Arc<Value>>>,
+    /// [`crate::recorded::served_line_response`] of it: how a `returning response` entry quotes it, when its JSON
+    /// body reads otherwise there; made when first served.
+    served_line: std::sync::OnceLock<Option<crate::log_entry::Json>>,
     /// Its entry in a JSON listing of expectations ([`Expectation::write_listed`]), written when first listed and kept:
     /// a listing of tens of thousands copies these rather than parsing, canonicalising and writing each one again.
     listed: std::sync::OnceLock<Listed>,
@@ -275,7 +283,7 @@ impl Expectation {
             priority,
             created: 0,
             input: json_text(&input),
-            hot: std::sync::OnceLock::new(),
+            lazy: std::sync::OnceLock::new(),
             fresh: Some(Box::new(canonical)),
             matcher,
             action,
@@ -284,14 +292,20 @@ impl Expectation {
             first_match: AtomicI64::new(0),
             rotation: Default::default(),
             in_progress: Default::default(),
-            empty_response_body: Default::default(),
-            served_response: Default::default(),
-            served_line: Default::default(),
             rare,
             metrics_action,
             unwritable,
-            listed: std::sync::OnceLock::new(),
         }
+    }
+
+    /// What it derives from itself, made empty on first use.
+    fn lazy(&self) -> &Lazy {
+        self.lazy.get_or_init(Default::default)
+    }
+
+    /// The parsed forms, when [`Expectation::hot`] has kept them.
+    fn kept_hot(&self) -> Option<&Trees> {
+        self.lazy.get()?.hot.get().map(|t| &**t)
     }
 
     /// The length of its entry in a JSON listing (its kept text, made now if it was not; without the remaining count).
@@ -301,7 +315,7 @@ impl Expectation {
 
     /// Whether its entry in a JSON listing is made and kept.
     pub fn is_listed(&self) -> bool {
-        self.listed.get().is_some()
+        self.lazy.get().is_some_and(|l| l.listed.get().is_some())
     }
 
     /// Makes its entry in a JSON listing now, if it was not, to be kept for [`Expectation::write_listed`].
@@ -331,7 +345,7 @@ impl Expectation {
 
     /// Its kept [`Listed`] text, made when first asked for.
     fn listed(&self) -> &Listed {
-        self.listed.get_or_init(|| {
+        self.lazy().listed.get_or_init(|| {
             let mut form = self.marked_canonical().into_owned();
             if self.remaining_now() < 0 {
                 return Listed { text: crate::json::pretty_expectations_owned(form).into_boxed_str(), count_at: Listed::UNLIMITED };
@@ -360,7 +374,7 @@ impl Expectation {
     /// The JSON as given, in its own key order: borrowed when [`Expectation::hot`] keeps it, else parsed from its
     /// text for this read (a control-plane read keeps nothing).
     pub fn input(&self) -> std::borrow::Cow<'_, Value> {
-        match self.hot.get() {
+        match self.kept_hot() {
             Some(trees) => std::borrow::Cow::Borrowed(&trees.input),
             None => std::borrow::Cow::Owned(self.spliced_input()),
         }
@@ -368,7 +382,7 @@ impl Expectation {
 
     /// [`Expectation::input`] with [`crate::shared_spec::MARKER`] where it names its [`Expectation::shared_spec`].
     pub fn marked_input(&self) -> std::borrow::Cow<'_, Value> {
-        match (self.hot.get(), self.spec()) {
+        match (self.kept_hot(), self.spec()) {
             (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.input),
             _ => std::borrow::Cow::Owned(parse_text(&self.input)),
         }
@@ -386,7 +400,7 @@ impl Expectation {
     /// The canonical form (as built, before the current remaining count: see [`Expectation::current`]): borrowed
     /// when [`Expectation::hot`] keeps it, else derived from the JSON as given for this read.
     pub fn canonical(&self) -> std::borrow::Cow<'_, Value> {
-        if let Some(trees) = self.hot.get() {
+        if let Some(trees) = self.kept_hot() {
             return std::borrow::Cow::Borrowed(&trees.canonical);
         }
         match self.spec() {
@@ -405,7 +419,7 @@ impl Expectation {
         if let Some(canonical) = &self.fresh {
             return std::borrow::Cow::Borrowed(canonical);
         }
-        match (self.hot.get(), self.spec()) {
+        match (self.kept_hot(), self.spec()) {
             (Some(trees), None) => std::borrow::Cow::Borrowed(&trees.canonical),
             _ => std::borrow::Cow::Owned(canonical_of(&parse_text(&self.input), &self.id)),
         }
@@ -425,7 +439,7 @@ impl Expectation {
     /// Both forms parsed and kept from now on: for what a served request reads, so that a rarely used feature
     /// (scenarios, side actions, forwards, templates, …) parses its expectation once rather than per request.
     pub fn hot(&self) -> &Trees {
-        self.hot.get_or_init(|| {
+        self.lazy().hot.get_or_init(|| {
             let input = self.spliced_input();
             let canonical = canonical_of(&input, &self.id);
             Box::new(Trees { input, canonical })
@@ -496,7 +510,8 @@ impl Expectation {
 
     /// The canonical `httpResponse` as the entries of the requests it serves hold it: one copy for all of them.
     pub fn served_response(&self) -> Option<&Arc<Value>> {
-        self.served_response
+        self.lazy()
+            .served_response
             .get_or_init(|| match self.marked_canonical() {
                 std::borrow::Cow::Borrowed(c) => c.get("httpResponse").map(|r| Arc::new(r.clone())),
                 std::borrow::Cow::Owned(mut c) => c.as_object_mut().and_then(|o| o.swap_remove("httpResponse")).map(Arc::new),
@@ -507,7 +522,8 @@ impl Expectation {
     /// [`Self::served_response`] as a `returning response` entry quotes it (as the response and as the action), when
     /// its JSON body reads otherwise there ([`crate::recorded::served_line_response`]); `None` for any other.
     pub fn served_line(&self) -> Option<&crate::log_entry::Json> {
-        self.served_line
+        self.lazy()
+            .served_line
             .get_or_init(|| {
                 let input = self.marked_input();
                 let given = input.get("httpResponse")?.get("body")?;
@@ -519,7 +535,7 @@ impl Expectation {
     /// The body a `returning response` entry prints for its `httpResponse` (as given) whose echo leaves an empty body
     /// out ([`crate::canonical::empty_response_body`]); it depends on the expectation alone, so it is worked out once.
     pub fn empty_response_body(&self) -> Option<&Value> {
-        self.empty_response_body.get_or_init(|| self.marked_input().get("httpResponse").and_then(crate::canonical::empty_response_body).map(Box::new)).as_deref()
+        self.lazy().empty_response_body.get_or_init(|| self.marked_input().get("httpResponse").and_then(crate::canonical::empty_response_body).map(Box::new)).as_deref()
     }
 
     /// `matchesByPercentage`: `percentage` of matches are served (all when absent or 100, none at 0).
@@ -2669,10 +2685,12 @@ mod tests {
             size_of::<crate::action::Respond>(),
             size_of::<crate::reply::Reply>(),
         );
-        assert!(expectation <= 640, "Expectation is {expectation} bytes");
-        assert!(matcher <= 384, "RequestMatcher is {matcher} bytes");
+        assert!(expectation <= 528, "Expectation is {expectation} bytes");
+        assert!(matcher <= 352, "RequestMatcher is {matcher} bytes");
         assert!(action <= 40, "Action is {action} bytes");
-        assert!(respond <= 256, "Respond is {respond} bytes");
-        assert!(reply <= 240, "Reply is {reply} bytes");
+        assert!(respond <= 176, "Respond is {respond} bytes");
+        assert!(reply <= 160, "Reply is {reply} bytes");
+        assert!(size_of::<crate::matcher::StringMatcher>() <= 56, "StringMatcher is {} bytes", size_of::<crate::matcher::StringMatcher>());
+        assert!(size_of::<super::Listed>() <= 24, "Listed is {} bytes", size_of::<super::Listed>());
     }
 }

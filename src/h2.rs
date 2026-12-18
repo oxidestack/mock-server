@@ -1063,7 +1063,10 @@ async fn loopback_aggregated(
         }
     }
     if let Some(trailers) = trailers {
-        head.trailers = trailers.await.unwrap_or_default();
+        let trailers = trailers.await.unwrap_or_default();
+        if !trailers.is_empty() {
+            *head.trailers_mut() = trailers;
+        }
     }
     crate::client::decoding::Decoder::finish_headers(&mut headers, body.len());
     head.headers = headers;
@@ -1110,7 +1113,7 @@ async fn write_outcome(tx: mpsc::UnboundedSender<Out>, backlog: &Backlog, stream
             let trailers: Vec<(Vec<u8>, Vec<u8>)> = if head_only {
                 Vec::new()
             } else {
-                reply.trailers.iter().map(|(n, v)| (n.to_ascii_lowercase().into_bytes(), request::header_bytes(v))).collect()
+                reply.trailers().iter().map(|(n, v)| (n.to_ascii_lowercase().into_bytes(), request::header_bytes(v))).collect()
             };
             let _ = tx.send(Out::Headers { stream, fields: response_fields(&reply), end: empty && trailers.is_empty() });
             if !empty {
