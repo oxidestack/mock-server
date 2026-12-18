@@ -1,0 +1,50 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/who",
+     "clientIp": "0.0.0.0/0"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "{\"statusCode\": 200, \"body\": \"#if($request.remoteAddress.indexOf(':') > 0)peer-is-ip-port#{else}peer-is-other#end\"}"
+    }
+   },
+   "note": "A request through a tunnel carries the client's address, rendered as a request records it (no leading slash), as request.remoteAddress and matches clientIp with it (upstream 969151d5, 9.3.0). The address itself differs between the oracle's container and the host, so the template answers with its shape."
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT mocked.example.test:80 HTTP/1.1\r\nHost: mocked.example.test:80\r\n\r\n"
+    },
+    {
+     "text": "GET /who HTTP/1.1\r\nHost: mocked.example.test:80\r\nX-Forwarded-For: 203.0.113.9\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "chunkMillis": 1000,
+   "text": true,
+   "note": "through a CONNECT tunnel"
+  },
+  {
+   "method": "GET",
+   "path": "/who",
+   "note": "the same request without a tunnel"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/who"
+    },
+    "times": {
+     "atLeast": 2,
+     "atMost": 2
+    }
+   }
+  }
+ ]
+}
