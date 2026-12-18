@@ -319,3 +319,196 @@ async fn the_reported_version_follows_the_setting_and_defaults_to_the_image() {
     assert!(!written.contains(crate::MOCKSERVER_VERSION), "{written}");
     set.shutdown().await;
 }
+
+/// The closest-match hint cache (`HintCache`): a hint kept for one request is served again only for the same request
+/// against the same expectations and configuration.
+mod hint_cache {
+    use serde_json::json;
+    use std::sync::Arc;
+
+    const HINT: &str = "x-mockserver-closest-match-hint";
+
+    fn state() -> Arc<crate::state::State> {
+        crate::state::State::new(crate::Config::for_tests(), Vec::new())
+    }
+
+    fn put(state: &crate::state::State, definition: serde_json::Value) {
+        state.store.upsert(vec![crate::control::compile_expectation(state, definition.as_object().unwrap())]);
+    }
+
+    fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Arc<crate::request::HttpRequest> {
+        let mut request = crate::request::HttpRequest { method: method.into(), path: path.into(), body: bytes::Bytes::from(body.to_string()), ..Default::default() };
+        for (name, value) in headers {
+            request.headers.push((name.to_string(), vec![value.to_string()]));
+        }
+        Arc::new(request)
+    }
+
+    /// The hint the 404 for `request` carries.
+    async fn hint(state: &Arc<crate::state::State>, request: &Arc<crate::request::HttpRequest>) -> Option<String> {
+        match super::super::handle(state, request.clone()).await {
+            crate::handler::Outcome::Respond(reply) => {
+                assert_eq!(reply.status, 404);
+                reply.headers.iter().find(|(name, _)| name == HINT).map(|(_, value)| value.clone())
+            }
+            _ => panic!("a response"),
+        }
+    }
+
+    fn cached() -> bool {
+        super::super::HINT_CACHE.with(|cache| cache.borrow().is_some())
+    }
+
+    fn forget() {
+        super::super::HINT_CACHE.with(|cache| *cache.borrow_mut() = None);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_same_request_gets_the_same_hint_and_is_kept() {
+        forget();
+        let state = state();
+        put(&state, json!({"id": "a", "httpRequest": {"method": "POST", "path": "/a"}, "httpResponse": {}}));
+        let request = request("GET", "/a", &[], "");
+        let first = hint(&state, &request).await.expect("a hint");
+        assert!(first.starts_with("expectation a: method did not match"), "{first}");
+        assert!(cached());
+        for _ in 0..3 {
+            assert_eq!(hint(&state, &request).await.as_deref(), Some(first.as_str()));
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn adding_removing_or_updating_an_expectation_changes_the_hint() {
+        forget();
+        let state = state();
+        let request = request("GET", "/x", &[], "");
+        // nothing configured: no hint
+        assert_eq!(hint(&state, &request).await, None);
+        put(&state, json!({"id": "a", "httpRequest": {"method": "POST", "path": "/x"}, "httpResponse": {}}));
+        let with_a = hint(&state, &request).await.expect("a hint");
+        assert!(with_a.starts_with("expectation a:"), "{with_a}");
+        assert_eq!(hint(&state, &request).await.as_deref(), Some(with_a.as_str()));
+        // one that comes first in match order, as close
+        put(&state, json!({"id": "b", "priority": 10, "httpRequest": {"method": "POST", "path": "/x"}, "httpResponse": {}}));
+        let with_b = hint(&state, &request).await.expect("a hint");
+        assert!(with_b.starts_with("expectation b: method did not match"), "{with_b}");
+        assert_eq!(hint(&state, &request).await.as_deref(), Some(with_b.as_str()));
+        // the same id updated: it asks for another method
+        put(&state, json!({"id": "b", "priority": 10, "httpRequest": {"method": "PUT", "path": "/x"}, "httpResponse": {}}));
+        let updated = hint(&state, &request).await.expect("a hint");
+        assert!(updated.starts_with("expectation b: method did not match") && updated != with_b && updated.contains("PUT"), "{updated}");
+        assert_eq!(hint(&state, &request).await.as_deref(), Some(updated.as_str()));
+        // removed: back to a
+        state.store.remove_where(|e| e.id == "b");
+        let removed = hint(&state, &request).await.expect("a hint");
+        assert!(removed.starts_with("expectation a:"), "{removed}");
+        state.store.clear();
+        assert_eq!(hint(&state, &request).await, None);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_request_that_differs_in_a_header_a_body_or_a_path_has_its_own_hint() {
+        forget();
+        let state = state();
+        put(&state, json!({"id": "e", "httpRequest": {"path": "/e", "headers": {"x": ["1"]}}, "httpResponse": {}}));
+        let requests = [
+            request("GET", "/e", &[("x", "2")], ""),
+            request("GET", "/e", &[("x", "3")], ""),
+            request("GET", "/f", &[("x", "1")], ""),
+            request("GET", "/g", &[("x", "1")], ""),
+        ];
+        let mut hints = Vec::new();
+        for r in &requests {
+            hints.push(hint(&state, r).await.expect("a hint"));
+        }
+        // each kept hint is served again only to its own request
+        for _ in 0..2 {
+            for (r, expected) in requests.iter().zip(&hints) {
+                assert_eq!(hint(&state, r).await.as_deref(), Some(expected.as_str()));
+            }
+        }
+        for i in 0..hints.len() {
+            for j in i + 1..hints.len() {
+                assert_ne!(hints[i], hints[j], "{i} and {j}: {}", hints[i]);
+            }
+        }
+        // a body
+        state.store.clear();
+        put(&state, json!({"id": "b", "httpRequest": {"path": "/b", "body": "abc"}, "httpResponse": {}}));
+        let bodies = [request("POST", "/b", &[], "q1"), request("POST", "/b", &[], "q2")];
+        let first = [hint(&state, &bodies[0]).await.unwrap(), hint(&state, &bodies[1]).await.unwrap()];
+        assert_ne!(first[0], first[1]);
+        assert_eq!(hint(&state, &bodies[0]).await.as_deref(), Some(first[0].as_str()));
+        assert_eq!(hint(&state, &bodies[1]).await.as_deref(), Some(first[1].as_str()));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_configuration_change_is_never_answered_from_the_cache() {
+        forget();
+        let state = state();
+        put(&state, json!({"id": "a", "httpRequest": {"method": "POST", "path": "/a"}, "httpResponse": {}}));
+        let request = request("GET", "/a", &[], "");
+        let first = hint(&state, &request).await.expect("a hint");
+        // what the cache holds is keyed by the runtime generation and `detailedMatchFailures`
+        let generation = state.config.runtime_generation();
+        let active = state.store.active_candidates();
+        assert!(super::super::HintCache::hit(&active, generation, true, &request).is_some());
+        assert!(super::super::HintCache::hit(&active, generation + 1, true, &request).is_none());
+        assert!(super::super::HintCache::hit(&active, generation, false, &request).is_none());
+        // the hint disabled over the API leaves none, enabled again it is worked out afresh
+        state.config.set_runtime("closestMatchHintEnabled", "false".to_string());
+        assert_eq!(hint(&state, &request).await, None);
+        state.config.set_runtime("closestMatchHintEnabled", "true".to_string());
+        assert_eq!(hint(&state, &request).await.as_deref(), Some(first.as_str()));
+        // toggled `detailedMatchFailures`: a new generation, so a new scan whose answer is held for it
+        state.config.set_runtime("detailedMatchFailures", "false".to_string());
+        assert!(super::super::HintCache::hit(&state.store.active_candidates(), state.config.runtime_generation(), false, &request).is_none());
+        assert_eq!(hint(&state, &request).await.as_deref(), Some(first.as_str()));
+        assert!(super::super::HintCache::hit(&state.store.active_candidates(), state.config.runtime_generation(), false, &request).is_some());
+        assert!(super::super::HintCache::hit(&state.store.active_candidates(), state.config.runtime_generation(), true, &request).is_none());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wasm_matcher_a_large_body_or_a_log_level_that_diagnoses_bypass_the_cache() {
+        // a WASM body matcher: its module can change while the expectation stays
+        forget();
+        let state = state();
+        put(&state, json!({"id": "w", "httpRequest": {"path": "/w", "body": {"type": "WASM", "moduleName": "nope"}}, "httpResponse": {}}));
+        let r = request("POST", "/w", &[], "x");
+        let _ = hint(&state, &r).await;
+        assert!(!cached(), "a WASM matcher is never kept");
+        // a body over 4 KiB
+        forget();
+        let state = self::state();
+        put(&state, json!({"id": "a", "httpRequest": {"method": "POST", "path": "/a"}, "httpResponse": {}}));
+        let big = "x".repeat(super::super::HINT_CACHE_MAX_BODY + 1);
+        let _ = hint(&state, &request("GET", "/a", &[], &big)).await;
+        assert!(!cached(), "a large body is never kept");
+        let _ = hint(&state, &request("GET", "/a", &[], "small")).await;
+        assert!(cached());
+        // the DEBUG diff reads more than the hint: nothing is kept
+        forget();
+        state.config.set_runtime("logLevel", "DEBUG".to_string());
+        state.refresh_log_level();
+        let _ = hint(&state, &request("GET", "/a", &[], "")).await;
+        assert!(!cached(), "a scan that logs is never kept");
+    }
+
+    /// A scan that met a regex timeout logs it each time, so it is run again each time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_scan_that_met_a_regex_timeout_is_not_kept() {
+        forget();
+        let config = crate::Config::for_tests().with_property("regexMatchingTimeoutMillis", "100");
+        let state = crate::state::State::new(config, Vec::new());
+        put(&state, json!({"id": "c", "httpRequest": {"headers": {"x-catastrophic": ["(.*a){10}$"]}}, "httpResponse": {}}));
+        let r = request("GET", "/c", &[("x-catastrophic", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")], "");
+        let timeouts = |state: &crate::state::State| state.log.messages(|_| true, |_| true).into_iter().filter(|(_, line)| line.contains("regex evaluation timed out")).count();
+        let _ = hint(&state, &r).await;
+        let first = timeouts(&state);
+        assert!(first > 0, "the pattern times out");
+        assert!(!cached(), "a timed-out scan is never kept");
+        let _ = hint(&state, &r).await;
+        assert!(timeouts(&state) > first, "met and logged again");
+        assert!(!cached());
+    }
+}
