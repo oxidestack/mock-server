@@ -1130,7 +1130,7 @@ async fn binary_proxy_names_the_jdk_handshake_exception_of_a_refused_upstream_ce
     let _ = send_raw(server.port, "\u{0}\u{1}\u{2}\u{3}binary339".to_string(), true).await;
     let jdk = "(certificate_expired) PKIX path validation failed: java.security.cert.CertPathValidatorException: validity check failed";
     let logs = common::logs(server.port).await;
-    assert!(logs.contains("unable to start TLS with upstream:\n\n  localhost/127.0.0.1:"), "{logs}");
+    assert!(logs.contains("unable to start TLS with upstream:\n\n  localhost/<unresolved>:"), "{logs}");
     assert!(logs.contains(&format!(" closing both:\n\n  {jdk}\n")), "{logs}");
     server.server.shutdown().await;
 }

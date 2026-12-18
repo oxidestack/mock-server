@@ -983,6 +983,9 @@ async fn send_to_inline(state: &State, action: &str, target: &Target, received: 
         }
     };
     let sent = sent_as(request, address, port);
+    if let Some(reason) = malformed_destination(state, Some(address), request) {
+        return ssrf_blocked(state, action, &reason, request, target);
+    }
     if let Some(reason) = crate::ws_relay::blocked(state, address).await {
         return ssrf_blocked(state, action, &reason, request, target);
     }
@@ -993,7 +996,7 @@ async fn send_to_inline(state: &State, action: &str, target: &Target, received: 
 }
 
 fn ssrf_blocked(state: &State, action: &str, reason: &str, request: &HttpRequest, target: &Target) -> Sent {
-    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{action} action blocked by SSRF policy:{{}}")).args([reason]);
+    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{action} action {}:{{}}", crate::proxy_target::refusal_wording(reason))).args([reason]);
     log_about(state, LogLevel::Warn, entry, request);
     let remote = target.host.as_deref().map(|h| format!("{h}:{}", target.port));
     Sent::Blocked((crate::recorded::logged(request), crate::curl::to_curl(request, remote.as_deref())))
@@ -1629,6 +1632,9 @@ pub async fn send_json_checked(state: &State, request: &Value) -> Result<client:
     if socket_host.is_none() && !target.first_header("host").is_some_and(|h| !h.trim().is_empty()) {
         return Err(SendFailure::NoDestination);
     }
+    if let Some(reason) = malformed_destination(state, socket_host, &target) {
+        return Err(SendFailure::Blocked(reason));
+    }
     if crate::ws_relay::checks_active(state)
         && let Some(host) = socket_host.map(str::to_string).or_else(|| host_header_host(&target))
         && let Some(reason) = crate::ws_relay::blocked(state, &host).await
@@ -1641,6 +1647,19 @@ pub async fn send_json_checked(state: &State, request: &Value) -> Result<client:
     }
     let out = outbound(&target);
     send_via(state, &host, port, secure, &out, secure.then(|| state.forward_identity(&host)).flatten(), client::connect_timeout(&state.config)).await.map_err(SendFailure::Failed)
+}
+
+/// `HttpProxyRequestTarget.destinationHost` with a forward-target check active (`validateForwardTarget(configuration,
+/// request, remoteAddress, throughHttpProxy)`): why the destination the request names (`socket_host`, else its `Host`
+/// header) is refused for not being exactly one host. Nothing is refused while no check is configured.
+fn malformed_destination(state: &State, socket_host: Option<&str>, request: &HttpRequest) -> Option<String> {
+    if !crate::ws_relay::checks_active(state) {
+        return None;
+    }
+    match socket_host {
+        Some(host) => crate::proxy_target::require_host(host, "socket address").err(),
+        None => crate::proxy_target::host_header_destination(request.first_header("host")).err(),
+    }
 }
 
 /// The socket address's host a request in input JSON form names.
@@ -1658,8 +1677,14 @@ fn host_header_host(request: &HttpRequest) -> Option<String> {
 /// sent to. The second check of `InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress,
 /// throughHttpProxy)`, after the destination's own.
 async fn blocked_through_http_proxy(state: &State, destination: Option<&str>, secure: bool, request: &HttpRequest) -> Option<String> {
-    let host = client::host_sent_to_http_proxy(&state.config, destination, secure, request.first_header("host"))?;
-    crate::ws_relay::blocked(state, &host).await
+    client::host_sent_to_http_proxy(&state.config, destination, secure, request.first_header("host"))?;
+    // `HttpProxyRequestTarget.of`: refused when malformed even with no check configured, else its host is checked
+    let hosts: Vec<&str> = request.headers.get("host").map(|v| v.into_iter().collect()).unwrap_or_default();
+    let authority = match crate::proxy_target::of(&hosts, None) {
+        Ok(authority) => authority?,
+        Err(refused) => return Some(refused),
+    };
+    crate::ws_relay::blocked(state, authority.host).await
 }
 
 /// `HttpForwardAction.sendRequest`'s `validateForwardTarget` for a forward sent with no remote address (the callback
@@ -1676,7 +1701,7 @@ async fn refused_forward(state: &State, label: &str, received: &HttpRequest, tar
         Some(reason) => reason,
         None => blocked_through_http_proxy(state, destination.as_deref(), secure, target).await?,
     };
-    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} blocked by SSRF policy:{{}}")).args([reason]);
+    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} {}:{{}}", crate::proxy_target::refusal_wording(&reason))).args([reason]);
     log_about(state, LogLevel::Warn, entry, target);
     Some(bad_gateway_answer(received.clone(), (crate::recorded::logged(target), crate::curl::to_curl(target, None))))
 }
@@ -1688,11 +1713,15 @@ async fn refused_forward(state: &State, label: &str, received: &HttpRequest, tar
 pub async fn refused_webhook(state: &State, webhook: &Value, trigger: &HttpRequest, label: &str) -> Option<String> {
     let target = request_from_json(webhook);
     let host = socket_host_of(webhook).map(str::to_string).or_else(|| host_header_host(&target))?;
-    let reason = match crate::ws_relay::blocked(state, &host).await {
+    let malformed = malformed_destination(state, socket_host_of(webhook), &target);
+    let reason = match malformed {
         Some(reason) => reason,
-        None => blocked_through_http_proxy(state, Some(&host), destination(&target, Some(webhook)).2, &target).await?,
+        None => match crate::ws_relay::blocked(state, &host).await {
+            Some(reason) => reason,
+            None => blocked_through_http_proxy(state, Some(&host), destination(&target, Some(webhook)).2, &target).await?,
+        },
     };
-    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} webhook blocked by SSRF policy:{{}}")).args([reason.clone()]);
+    let entry = recorded::LogEntry::new(recorded::Kind::Warn, format!("{label} webhook {}:{{}}", crate::proxy_target::refusal_wording(&reason))).args([reason.clone()]);
     log_about(state, LogLevel::Warn, entry, trigger);
     Some(reason)
 }

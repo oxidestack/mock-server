@@ -126,7 +126,7 @@ fn with_object(json: String, text: String) -> crate::recorded::Arg {
     argument
 }
 
-/// `new InetSocketAddress(host, port)` as an argument: its `toString` is `host/ip:port` (no host for a literal
+/// `new InetSocketAddress(host, port)` as an argument: its `toString` is `host/<unresolved>:port` (no host for a literal
 /// address), its Jackson form, which the dashboard shows, `host:port` (the address alone for a literal one).
 fn inet_socket_address(host: &str, port: u16) -> crate::recorded::Arg {
     let (json, text) = inet_socket_address_forms(host, port);
@@ -140,12 +140,9 @@ fn inet_socket_address_forms(host: &str, port: u16) -> (String, String) {
             let json = crate::server::java_socket_address(std::net::SocketAddr::new(ip, port));
             (json.clone(), format!("/{json}"))
         }
-        Err(_) => {
-            // Java resolves to an IPv4 address first (`java.net.preferIPv6Addresses` is false).
-            let resolved = crate::inet_address::lookup_blocking(host, port).ok().and_then(|a| a.into_iter().min_by_key(std::net::SocketAddr::is_ipv6));
-            let text = resolved.map_or_else(|| format!("{host}/<unresolved>:{port}"), |a| format!("{host}/{}:{port}", crate::server::java_host_address(a.ip())));
-            (format!("{host}:{port}"), text)
-        }
+        // 9.3.0: a relay's target is the unresolved address its destination was read as (`lookUpBinaryRelayTarget`
+        // resolves a copy to connect to), so it prints `host/<unresolved>:port`.
+        Err(_) => (format!("{host}:{port}"), format!("{host}/<unresolved>:{port}")),
     }
 }
 
@@ -390,7 +387,11 @@ async fn open_upstream(state: &Arc<State>, conn: &Connection, target: &RelayTarg
     use crate::recorded::{Arg, Level, LogEntry};
     let (host, port) = (target.host.as_str(), target.port);
     // `InetAddressValidator.validateForwardTarget` in `connectBinaryRelay`: refused before any connection is made (`refuse`)
-    if let Some(reason) = crate::ws_relay::blocked(state, host).await {
+    let refusal = match crate::client::binary_relay_tunnel_refusal(&state.config, host, tls) {
+        Some(reason) => Some(reason),
+        None => crate::ws_relay::blocked(state, host).await,
+    };
+    if let Some(reason) = refusal {
         let entry = LogEntry::at(Level::Warn, "closing binary connection from:{}which cannot be forwarded to:{}because:{}")
             .correlation(cid)
             .args([client_address(conn.remote), target.arg(), Arg::from(serde_json::Value::String(reason))]);

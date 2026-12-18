@@ -117,6 +117,7 @@ mod schema_files;
 pub mod headers;
 pub mod request;
 mod proxy_resolvers;
+mod proxy_target;
 mod inbound;
 mod server;
 mod side_actions;

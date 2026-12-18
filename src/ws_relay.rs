@@ -37,6 +37,9 @@ pub fn is_upgrade(request: &HttpRequest) -> bool {
 /// and `forwardProxyDeniedHosts` ([`crate::forward_target_policy`]) and then `forwardProxyBlockPrivateNetworks`.
 pub async fn blocked(state: &State, host: &str) -> Option<String> {
     let (name, block, policy) = gated(state, host)?;
+    if let Some(refused) = crate::proxy_target::ambiguous_ipv4_refusal(host) {
+        return Some(refused);
+    }
     let address = match java_literal(name) {
         _ if !block && !policy.as_ref().is_some_and(|p| p.matches_addresses()) => return policy?.check(host, None),
         Literal::Address(address) => Some(address),
@@ -62,6 +65,9 @@ pub fn blocked_blocking(state: &State, host: &str) -> Option<String> {
 pub fn blocked_by(block: bool, policy: Option<std::sync::Arc<crate::forward_target_policy::Policy>>, host: &str) -> Option<String> {
     if (!block && policy.is_none()) || host.trim().is_empty() {
         return None;
+    }
+    if let Some(refused) = crate::proxy_target::ambiguous_ipv4_refusal(host) {
+        return Some(refused);
     }
     let name = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
     let address = match java_literal(name) {
@@ -179,12 +185,27 @@ pub fn java_host_address(address: std::net::IpAddr) -> String {
 /// `address` (named `host` in the reason), without the `forwardProxyBlockPrivateNetworks` gate. An IPv4-mapped IPv6
 /// address is checked as its IPv4 address, which is what Java resolves it to.
 pub fn blocked_address(address: std::net::IpAddr, host: &str) -> Option<String> {
-    let suffix = " (set mockserver.forwardProxyBlockPrivateNetworks=false to allow)";
     let address = address.to_canonical();
     // Compared as `getHostAddress` prints it, so the compressed `fd00:ec2::254` never matches upstream's constant:
     // that address is reported as unique-local.
     let ip = java_host_address(address);
-    let kind = if ip == "169.254.169.254" || ip.eq_ignore_ascii_case("fd00:ec2::254") {
+    let octets = match address {
+        std::net::IpAddr::V6(v6) => Some(v6.octets()),
+        std::net::IpAddr::V4(_) => None,
+    };
+    // `rejectIfBlocked`: the IPv4 address an IPv6 one carries (IPv4-compatible, -translated, NAT64), then each IPv4
+    // address it may lead to (local-use NAT64, 6to4)
+    let embedded = octets.and_then(|o| crate::forward_target_policy::embedded_ipv4(&o, true)).map_or(address, |v4| std::net::IpAddr::V4(v4.into()));
+    blocked_kind(&ip, embedded, host).or_else(|| {
+        let octets = octets?;
+        crate::forward_target_policy::possible_ipv4(&octets).into_iter().find_map(|v4| blocked_kind(&ip, std::net::IpAddr::V4(v4.into()), host))
+    })
+}
+
+/// `rejectIfBlocked(requestedHost, ip, address)`: `ip` is the address as requested, `address` the one checked.
+fn blocked_kind(ip: &str, address: std::net::IpAddr, host: &str) -> Option<String> {
+    let suffix = " (set mockserver.forwardProxyBlockPrivateNetworks=false to allow)";
+    let kind = if java_host_address(address) == "169.254.169.254" || ip.eq_ignore_ascii_case("fd00:ec2::254") {
         "cloud metadata endpoint"
     } else if address.is_loopback() {
         "loopback address"
@@ -202,7 +223,8 @@ pub fn blocked_address(address: std::net::IpAddr, host: &str) -> Option<String> 
     } else if matches!(address, std::net::IpAddr::V4(v4) if v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64) {
         // `isCarrierGradeNat`: RFC 6598 shared address space 100.64.0.0/10 (an IPv4-mapped one is canonical here).
         "carrier-grade NAT address"
-    } else if address.is_unspecified() {
+    } else if address.is_unspecified() || matches!(address, std::net::IpAddr::V4(v4) if v4.octets()[0] == 0) {
+        // `isAnyLocalAddress`, or `isThisNetwork`: RFC 1122 0.0.0.0/8, which some stacks connect to as this host
         "wildcard address"
     } else {
         return None;
@@ -929,5 +951,61 @@ mod tests {
         let mut off = Transcript::new(0);
         off.record(Direction::ClientToUpstream, &Frame { opcode: 1, raw: vec![], payload: vec![] });
         assert!(!off.truncated && off.recorded == 0);
+    }
+
+    fn blocked_text(host: &str) -> Option<String> {
+        blocked_by(true, None, host)
+    }
+
+    #[test]
+    fn a_private_ipv4_address_carried_in_an_ipv4_compatible_or_nat64_address_is_blocked() {
+        for host in ["::127.0.0.1", "[::a9fe:a9fe]", "::10.0.0.1", "64:ff9b::7f00:1", "[64:ff9b::a9fe:a9fe]", "64:ff9b::192.168.1.1", "64:ff9b::100.64.0.1"] {
+            assert!(blocked_text(host).is_some(), "{host}");
+        }
+        assert!(blocked_text("64:ff9b::a9fe:a9fe").unwrap().contains("cloud metadata"));
+        assert!(blocked_text("::").unwrap().contains("wildcard"));
+        assert!(blocked_text("::1").unwrap().contains("loopback"));
+        for host in ["64:ff9b::808:808", "::8.8.8.8", "2001:4860:4860::8888"] {
+            assert!(blocked_text(host).is_none(), "{host}");
+        }
+    }
+
+    #[test]
+    fn a_private_ipv4_address_carried_in_a_local_use_nat64_or_translated_address_is_blocked() {
+        for metadata in ["64:ff9b:1::a9fe:a9fe", "[64:ff9b:1::169.254.169.254]", "64:ff9b:1:a9fe:a9:fe00::", "64:ff9b:1:1::a9fe:a9fe", "64:ff9b:1:abcd::a9fe:a9fe", "::ffff:0:a9fe:a9fe", "[::ffff:0:169.254.169.254]"] {
+            assert!(blocked_text(metadata).unwrap().contains("cloud metadata"), "{metadata}");
+        }
+        for host in ["64:ff9b:1::7f00:1", "64:ff9b:1:a00:0:100::", "64:ff9b:1:c0a8:1:100::", "64:ff9b:1:120a:0:1::", "64:ff9b:1:abcd:7f:0:100:0", "::ffff:0:7f00:1", "::ffff:0:10.0.0.1"] {
+            assert!(blocked_text(host).is_some(), "{host}");
+        }
+        for public in ["64:ff9b:1::808:808", "64:ff9b:1:808:8:800::", "64:ff9b:1:abcd::808:808", "::ffff:0:808:808", "64:ff9b:2::a9fe:a9fe"] {
+            assert!(blocked_text(public).is_none(), "{public}");
+        }
+    }
+
+    #[test]
+    fn a_6to4_address_carrying_a_private_ipv4_address_is_blocked() {
+        assert!(blocked_text("2002:a9fe:a9fe::1").unwrap().contains("cloud metadata"));
+        for host in ["2002:7f00:1::1", "[2002:a00:1::]", "2002:c0a8:101::1", "2002:6440:1::1"] {
+            assert!(blocked_text(host).is_some(), "{host}");
+        }
+        assert!(blocked_text("2002:808:808::1").is_none());
+    }
+
+    #[test]
+    fn the_this_network_range_is_blocked() {
+        for host in ["0.1.2.3", "0.255.255.255", "::0.0.0.2", "[::0.0.0.2]", "::ffff:0.1.2.3"] {
+            assert!(blocked_text(host).unwrap().contains("wildcard"), "{host}");
+        }
+        assert!(blocked_by(false, None, "0.1.2.3").is_none());
+    }
+
+    #[test]
+    fn a_numeric_ipv4_host_that_is_not_four_decimal_octets_is_refused_while_a_check_is_configured() {
+        for host in ["0177.0.0.1", "012.0.0.1", "127.000.000.001", "2130706433", "0x7f000001", "0x7f.1", "127.1", "169.254.43518", "1.2.3.4.", "256.1.1.1", "service.123"] {
+            assert!(blocked_text(host).unwrap().contains("four decimal octets"), "{host}");
+        }
+        assert!(blocked_text("8.8.8.8").is_none());
+        assert!(blocked_by(false, None, "0177.0.0.1").is_none());
     }
 }

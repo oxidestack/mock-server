@@ -255,6 +255,9 @@ pub enum Error {
     /// `NettyHttpClient.tunnelRefused` (9.1.0): the binary relay's `CONNECT` was answered with another status than
     /// 200; the `ConnectException`'s message, which names the proxy, its property and the status.
     TunnelRefused(String),
+    /// `MalformedForwardTargetException`: the destination is not exactly one host (`HttpProxyRequestTarget`), so it is
+    /// not sent through an upstream proxy: the exception's message.
+    Malformed(String),
     /// Netty's direct-memory limit (`io.netty.maxDirectMemory`) refused the buffer that would have held
     /// more of the response: `OutOfDirectMemoryError`. `channel` is the upstream connection's `Channel.toString`.
     DirectMemory { channel: String, used: u64, max: u64 },
@@ -374,7 +377,7 @@ impl Error {
     pub fn exception_message(&self) -> Option<String> {
         Some(match self.underlying() {
             Error::Connect | Error::ConnectStatus(_) => "failed to connect to remote socket while forwarding request".into(),
-            Error::TunnelRefused(message) => message.clone(),
+            Error::TunnelRefused(message) | Error::Malformed(message) => message.clone(),
             Error::Refused(address) => format!("{CONNECT_REFUSED}: {address}"),
             Error::Resolve { host, reason, .. } if reason.is_empty() => host.clone(),
             Error::Resolve { host, reason, .. } => format!("{host}: {reason}"),
@@ -441,6 +444,7 @@ impl Error {
         match self.underlying() {
             Error::Connect | Error::ConnectStatus(_) | Error::Protocol => "org.mockserver.httpclient.SocketConnectionException",
             Error::TunnelRefused(_) => "java.net.ConnectException",
+            Error::Malformed(_) => "org.mockserver.proxyconfiguration.MalformedForwardTargetException",
             Error::Refused(_) => "shaded_package.io.netty.channel.AbstractChannel$AnnotatedConnectException",
             Error::Resolve { .. } => "java.net.UnknownHostException",
             Error::UnresolvedAddress => "java.nio.channels.UnresolvedAddressException",
@@ -509,7 +513,7 @@ impl Error {
             Error::Tls => "javax.net.ssl.SSLHandshakeException".into(),
             Error::Jdk(message) => message.clone(),
             Error::Connect | Error::ConnectStatus(_) => "connection timed out".into(),
-            Error::TunnelRefused(message) => message.clone(),
+            Error::TunnelRefused(message) | Error::Malformed(message) => message.clone(),
             Error::Protocol => "Connection closed".into(),
             Error::FutureTimeout => "java.util.concurrent.TimeoutException".into(),
             Error::HeaderLimit(reason, _) => reason.clone(),
@@ -645,13 +649,11 @@ pub async fn send(
         let stream = connect_proxy(config, proxy, false, connect_timeout).await?;
         let channel = channel_description(&stream, &proxy.host);
         let mut request = request.clone();
-        let authority = request
-            .headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("host"))
-            .map(|(_, v)| v.clone())
-            .unwrap_or_else(|| format!("{host}:{port}"));
-        request.target = format!("http://{authority}{}", request.target);
+        // `HttpProxyRequestTarget.of`: exactly one Host header that is one host or host:port, else the client address
+        let hosts: Vec<&str> = request.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("host")).map(|(_, v)| v.as_str()).collect();
+        let address = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+        let authority = crate::proxy_target::of(&hosts, Some(&address)).map_err(Error::Malformed)?.map(|a| a.authority.to_string()).unwrap_or(address);
+        request.target = crate::proxy_target::absolute_target(&authority, &request.method, &request.target);
         // `ProxyConfiguration.addProxyAuthenticationHeader` appends it to the request's own headers, which
         // `MockServerHttpRequestToFullHttpRequest` writes before `host`, `accept-encoding`, `content-length` and the
         // rest it sets (each of the first two only when there is one).
@@ -665,6 +667,10 @@ pub async fn send(
     // Through an HTTPS or SOCKS proxy the destination's name is left to the proxy (`resolveAtTunnelProxy`: a no-op
     // resolver; `unresolvedUnlessIpLiteral`): sent by name in the `CONNECT` or SOCKS5 request, an IP literal as an
     // address.
+    if (proxies.https.is_some() && secure) || proxies.socks.is_some() {
+        // the proxy is sent this host to open the tunnel to, so it must be one it reads as MockServer does
+        crate::proxy_target::require_host(host, "remote address").map_err(Error::Malformed)?;
+    }
     let (stream, channel) = match (&proxies.https, &proxies.socks) {
         (Some(proxy), _) if secure => {
             let mut stream = connect_proxy(config, proxy, true, connect_timeout).await?;
@@ -1713,14 +1719,11 @@ async fn connect_proxy(config: &Config, proxy: &Proxy, tunnel: bool, timeout: Du
 /// status than 200 is `tunnelRefused` ([`Error::TunnelRefused`]).
 pub(crate) async fn connect_binary_relay(config: &Config, host: &str, port: u16, secure: bool, timeout: Duration) -> Result<TcpStream, Error> {
     let proxies = UpstreamProxies::for_destination(config, host);
-    let tunnel = match (&proxies.https, &proxies.socks) {
-        (Some(https), _) if secure => Some(https),
-        (_, Some(socks)) => Some(socks),
-        (https, None) => https.as_ref().or(proxies.http.as_ref()),
-    };
-    let Some(proxy) = tunnel else {
+    let Some(proxy) = binary_tunnel(&proxies, secure) else {
         return connect_forward(config, host, port, timeout).await;
     };
+    // `requireTunnelDestination`: the proxy is sent this host to open the tunnel to
+    crate::proxy_target::require_tunnel_destination(host).map_err(Error::Malformed)?;
     if proxy.property == "forwardSocksProxy" {
         return connect_through_tunnel(config, proxy, host, port, timeout).await;
     }
@@ -1740,6 +1743,23 @@ pub(crate) async fn connect_binary_relay(config: &Config, host: &str, port: u16,
         Err(e) => Err(e),
         Ok(()) => Ok(stream),
     }
+}
+
+/// `NettyHttpClient.binaryRelayTunnel`: the upstream proxy a binary relay to the destination goes through, if any.
+fn binary_tunnel(proxies: &UpstreamProxies, secure: bool) -> Option<&Proxy> {
+    match (&proxies.https, &proxies.socks) {
+        (Some(https), _) if secure => Some(https),
+        (_, Some(socks)) => Some(socks),
+        (https, None) => https.as_ref().or(proxies.http.as_ref()),
+    }
+}
+
+/// `NettyHttpClient.lookUpBinaryRelayTarget`'s tunnel check: why a binary relay to `host` is refused, because it is
+/// tunnelled through an upstream proxy and `host` is not exactly one host.
+pub(crate) fn binary_relay_tunnel_refusal(config: &Config, host: &str, secure: bool) -> Option<String> {
+    let proxies = UpstreamProxies::for_destination(config, host);
+    binary_tunnel(&proxies, secure)?;
+    crate::proxy_target::require_tunnel_destination(host).err()
 }
 
 /// A tunnel to `host` through `proxy`: `CONNECT` for `forwardHttpsProxy`, SOCKS5 for `forwardSocksProxy`.

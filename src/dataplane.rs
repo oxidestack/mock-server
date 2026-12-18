@@ -1511,7 +1511,7 @@ fn proxy_pass(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'
 }
 
 /// `refusedByPrivateNetworkBlock`: a request no expectation matched, refused by `InetAddressValidator` for its
-/// destination `host`, is logged (WARN `proxied request blocked by SSRF policy:…`) and answered 502 by
+/// destination `host`, is logged (WARN `proxied request blocked by SSRF policy:…`, or `refused` for a malformed one) and answered 502 by
 /// `returnBadGateway` with the refusal as the error. Through `forwardHttpProxy` the `Host` it is sent with (`sent_host`)
 /// is checked too ([`crate::client::host_sent_to_http_proxy`]).
 async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure: bool, sent_host: Option<&str>) -> Option<Reply> {
@@ -1524,7 +1524,7 @@ async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure:
         }
     };
     if !matches!(state.log_level(), "OFF" | "ERROR") {
-        let entry = LogEntry::new(Kind::Warn, "proxied request blocked by SSRF policy:{}").level(Level::Warn).request(request).args([reason.clone()]);
+        let entry = LogEntry::new(Kind::Warn, format!("proxied request {}:{{}}", crate::proxy_target::refusal_wording(&reason))).level(Level::Warn).request(request).args([reason.clone()]);
         crate::log::entry_as(state, Level::Warn, &entry);
         state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(request.clone())));
     }
