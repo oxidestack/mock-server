@@ -276,9 +276,7 @@ async fn send_udp(t: &Target, step: &Value) -> Value {
         }
         Udp::Container { id, port } => {
             let image = std::env::var("MOCK_SERVER_UDP_IMAGE").unwrap_or_else(|_| "python:3-alpine".into());
-            let out = std::process::Command::new("docker")
-                .args(["run", "--rm", "--name", &container_name("udp"), "--network", &format!("container:{id}"), &image, "python", "-c", UDP_SCRIPT, "127.0.0.1", &port.to_string(), datagram])
-                .output()
+            let out = docker_output(std::process::Command::new("docker").args(["run", "--rm", "--name", &container_name("udp"), "--network", &format!("container:{id}"), &image, "python", "-c", UDP_SCRIPT, "127.0.0.1", &port.to_string(), datagram]))
                 .expect("docker run (udp sidecar)");
             assert!(out.status.success(), "udp sidecar: {}", String::from_utf8_lossy(&out.stderr));
             let answer = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -2571,8 +2569,23 @@ fn normalise(s: &str, t: &Target) -> String {
 /// With the regexes compiled once ([`REGEXES`]), running `normalise`'s and the masks' regexes over such bodies in an
 /// unoptimised build was the largest share of busy worker time left in `sample`s taken while the timers lagged.
 fn off_worker_when_large<R>(len: usize, f: impl FnOnce() -> R) -> R {
+    if len >= 16 * 1024 { off_worker(f) } else { f() }
+}
+
+/// `f` with the replay runtime's worker handed to another thread (`block_in_place`) when it runs on one, else inline.
+fn off_worker<R>(f: impl FnOnce() -> R) -> R {
     let multi_thread = tokio::runtime::Handle::try_current().is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
-    if len >= 16 * 1024 && multi_thread { tokio::task::block_in_place(f) } else { f() }
+    if multi_thread { tokio::task::block_in_place(f) } else { f() }
+}
+
+/// A `docker` command run to its end off the replay runtime's workers ([`off_worker`]). The CLI blocks its thread for
+/// as long as the daemon takes: a `docker run` or `docker rm -f` takes seconds on a loaded runner, and an image replay
+/// starts and removes a container for most scenarios, eight at once on four workers. Run on a worker, those calls
+/// held every worker at once often enough that no other scenario's connection was read for a second or more: a
+/// 40 MB answer its client must keep reading was cut by the server's own `responseWriteStallTimeoutMillis`
+/// (`response_write_stall_other`), and an answer that came at once was read after the step's 10 s timeout.
+fn docker_output(command: &mut std::process::Command) -> std::io::Result<std::process::Output> {
+    off_worker(|| command.output())
 }
 
 /// [`normalise`] on the calling thread.
@@ -3323,7 +3336,8 @@ impl ConfiguredOracle {
             Some((id, _)) => vec!["--network".into(), format!("container:{id}")],
             None => std::iter::once(1080).chain(startup.publish.iter().copied()).flat_map(|p| ["-p".to_string(), format!("127.0.0.1::{p}")]).collect(),
         };
-        let out = std::process::Command::new("docker")
+        let mut run = std::process::Command::new("docker");
+        run
             // `--no-healthcheck`: the image's HEALTHCHECK (a `PUT /mockserver/status` every 10 s) is a request like any
             // other to `mock_server_request_duration_seconds`, so a recording that spans a tick counts one more.
             .args(["run", "-d", "--rm", "--no-healthcheck", "--name", &container_name("cfg")])
@@ -3338,9 +3352,8 @@ impl ConfiguredOracle {
             .arg("-e")
             .arg(format!("JDK_JAVA_OPTIONS={}", options.join(" ")))
             .arg(image)
-            .args(&arguments)
-            .output()
-            .expect("docker run");
+            .args(&arguments);
+        let out = docker_output(&mut run).expect("docker run");
         assert!(out.status.success(), "docker run: {}", String::from_utf8_lossy(&out.stderr));
         let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let addr = match &startup.network {
@@ -3379,7 +3392,7 @@ impl ConfiguredOracle {
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let banner = proxy_setup_logged(properties, startup);
         loop {
-            let out = std::process::Command::new("docker").args(["logs", &self.id]).output().expect("docker logs");
+            let out = docker_output(std::process::Command::new("docker").args(["logs", &self.id])).expect("docker logs");
             let console = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
             if console.contains("started on port") && (!banner || console.contains("MockServer proxy setup")) {
                 break;
@@ -3442,17 +3455,14 @@ fn proxy_setup_logged(properties: &[(String, String)], startup: &Startup) -> boo
 impl ConfiguredOracle {
     /// The container's address on the Docker bridge, where another container (the scenario's first node) reaches it.
     fn bridge_url(&self) -> String {
-        let out = std::process::Command::new("docker")
-            .args(["inspect", "-f", "{{.NetworkSettings.IPAddress}}", &self.id])
-            .output()
-            .expect("docker inspect");
+        let out = docker_output(std::process::Command::new("docker").args(["inspect", "-f", "{{.NetworkSettings.IPAddress}}", &self.id])).expect("docker inspect");
         format!("http://{}:1080", String::from_utf8_lossy(&out.stdout).trim())
     }
 }
 
 /// The host address at which container `id` publishes its port `port`.
 fn published(id: &str, port: u16) -> String {
-    let out = std::process::Command::new("docker").args(["port", id, &port.to_string()]).output().expect("docker port");
+    let out = docker_output(std::process::Command::new("docker").args(["port", id, &port.to_string()])).expect("docker port");
     String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().trim().to_string()
 }
 
@@ -3469,7 +3479,7 @@ const SHARED_PEER_PORT: u16 = 1081;
 
 impl Drop for ConfiguredOracle {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("docker").args(["rm", "-f", &self.id]).output();
+        let _ = docker_output(std::process::Command::new("docker").args(["rm", "-f", &self.id]));
     }
 }
 
