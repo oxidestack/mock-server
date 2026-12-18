@@ -502,9 +502,11 @@ pub fn dispatch_early<'a>(state: &'a Arc<State>, request: Arc<HttpRequest>, chan
     Box::pin(crate::dataplane::with_early_match(found, dispatch(state, request, channel)))
 }
 
-async fn dispatch_scoped(state: &Arc<State>, request: Arc<HttpRequest>, channel: &TraceChannel) -> Outcome {
+async fn dispatch_scoped(state: &Arc<State>, mut request: Arc<HttpRequest>, channel: &TraceChannel) -> Outcome {
+    // a proxy client's request to another host, or one a MockServer forwarded, is never the control plane's
+    crate::proxied::classify_shared(state, &mut request);
     // `McpStreamableHttpHandler` sits before `HttpRequestHandler`: not counted, not logged, not decorated.
-    if crate::mcp::serves(state, &request.path) {
+    if !request.another_host && crate::mcp::serves(state, &request.path) {
         return mcp(state, request).await;
     }
     // `GrpcToHttpRequestHandler` / `GrpcToHttpResponseHandler` wrap the HTTP handling of a gRPC request, on a
@@ -638,6 +640,9 @@ async fn serve_inline(state: &Arc<State>, mut request: Arc<HttpRequest>, metrics
         };
         // `HttpState.handle`: a request the control plane serves with a browser `Origin` it does not allow is refused
         // before any handler or expectation runs (9.1.0, upstream #220).
+        if request.another_host {
+            return dataplane::handle(state, request).await;
+        }
         if crate::cors_origin::is_refused(&request, &state.config) {
             return control(crate::cors_origin::refusal(state, &request));
         }

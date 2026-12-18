@@ -143,7 +143,7 @@ impl Preemption {
     /// `HttpRequestHandler`'s cordon check for a data-plane request (control-plane paths are exempt); `None` when
     /// no simulation is active or `connectionLifecycleChaosEnabled` is off.
     pub fn decide(&self, state: &State, request: &HttpRequest) -> Option<CordonDecision> {
-        if request.path.starts_with("/mockserver") || !super::tcp::lifecycle_chaos_enabled(state) {
+        if (request.path.starts_with("/mockserver") && !request.another_host) || !super::tcp::lifecycle_chaos_enabled(state) {
             return None;
         }
         let cordon = self.active()?;

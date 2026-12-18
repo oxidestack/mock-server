@@ -73,6 +73,21 @@ command bypasses mock-server; add `-x http://localhost:1080` to send it through 
 The [API reference](api.md) lists every `type` and `format`, and the server serves the OpenAPI document of its API at
 `GET /mockserver/openapi.yaml`.
 
+## Calls that look like the server's own API
+
+A request a client sends through the proxy to another host is traffic, whatever its path. `PUT http://upstream/mockserver/clear`
+sent through the proxy, or `PUT /clear` inside a `CONNECT` or SOCKS tunnel to another host, is matched against your
+expectations and, when none matches, forwarded to that host; it never clears or reconfigures the proxy. Requests
+addressed to the server itself are served as before: a request to the server's own address, to a port the server
+listens on, to a port added with `/bind`, or to loopback at any port. The server tells another host from itself only
+on positive evidence: a port none of its listeners is bound to, or an IP address that is none of its own at a listening
+port. A name at a listening port is taken to be the server.
+
+A proxied request that the control plane would serve also carries `x-forwarded-by: MockServer_proxied` when it is
+forwarded, and no server serves a request that another server forwarded as a proxy (its `x-forwarded-by` starts with
+`MockServer_`): such a request to a control-plane path is answered `404`, including the MCP endpoint and the WebSocket
+upgrades. `x-forwarded-by` is dropped from recorded expectations, as the other headers that describe the connection are.
+
 ## Questions the traffic answers
 
 | Question | Where to look |

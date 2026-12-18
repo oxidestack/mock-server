@@ -190,6 +190,9 @@ pub fn is_control_plane_path_candidate(path: &str) -> bool {
 /// `HttpState.isControlPlaneRequest(request)`: the control plane serves it (or, for a preflight, the request it
 /// precedes), or it is the configured liveness `GET`.
 pub fn is_control_plane_request(request: &crate::request::HttpRequest, config: &crate::Config) -> bool {
+    if request.another_host {
+        return false;
+    }
     let method = if is_cors_preflight(request) { request.first_header("access-control-request-method") } else { Some(request.method.as_str()) };
     is_control_plane_method_path(method, &request.path, config)
 }
@@ -206,7 +209,7 @@ pub fn is_control_plane_method_path(method: Option<&str>, path: &str, config: &c
 /// policy does not allow; a preflight is never refused (it is answered without allow headers).
 pub fn is_refused(request: &crate::request::HttpRequest, config: &crate::Config) -> bool {
     let Some(origin) = request.first_header("origin").filter(|o| !o.is_empty()) else { return false };
-    if is_cors_preflight(request) || !is_control_plane_method_path(Some(request.method.as_str()), &request.path, config) {
+    if request.another_host || is_cors_preflight(request) || !is_control_plane_method_path(Some(request.method.as_str()), &request.path, config) {
         return false;
     }
     !allowed_by_config(config, Some(origin), request_host(request).as_deref())

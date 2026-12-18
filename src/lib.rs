@@ -118,6 +118,7 @@ mod scim;
 mod schema_files;
 pub mod headers;
 pub mod request;
+mod proxied;
 mod proxy_resolvers;
 mod proxy_target;
 mod tunnel_first_bytes;

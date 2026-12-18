@@ -636,7 +636,7 @@ impl State {
     pub fn is_listening_on(&self, address: std::net::IpAddr, port: u16) -> bool {
         let address = address.to_canonical();
         let listening = self.listening.read().unwrap();
-        let wildcard = |bound: Option<std::net::IpAddr>| bound.is_none_or(|bound| bound.is_unspecified()) && is_address_of_this_host(address);
+        let wildcard = |bound: Option<std::net::IpAddr>| bound.is_none_or(|bound| bound.is_unspecified()) && crate::proxied::is_address_of_this_host(address);
         let mut recorded = false;
         for bound in listening.iter().filter(|bound| bound.port() == port) {
             recorded = true;
@@ -676,12 +676,6 @@ fn add_local_hosts(local_hosts: &mut HashSet<String>, names: &[String], ports: &
             }
         }
     }
-}
-
-/// `OwnListener.isAddressOfThisHost`: a loopback or unspecified address, or one of an interface's (an address the
-/// host can bind a socket to is one of its own).
-fn is_address_of_this_host(address: std::net::IpAddr) -> bool {
-    address.is_unspecified() || address.is_loopback() || std::net::UdpSocket::bind((address, 0)).is_ok()
 }
 
 fn system_hostname() -> Option<String> {

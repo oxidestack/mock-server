@@ -355,7 +355,8 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         return;
     }
     // `handleMcpOverHttp3`: MCP is answered before the pipeline, with its own framing.
-    if crate::mcp::is_mcp_path(&request.path) {
+    crate::proxied::classify(&state, &mut request);
+    if !request.another_host && crate::mcp::is_mcp_path(&request.path) {
         let mut observed = handler::observe(&state, &request);
         let result = crate::mcp::result(&state, &request).await;
         if let Some(observed) = observed.as_mut() {

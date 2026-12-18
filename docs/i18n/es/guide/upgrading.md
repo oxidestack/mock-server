@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · [中文](../../zh/guide/upgrading.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: e400895a3837 -->
+<!-- translation of docs/guide/upgrading.md: 53af99e011b7 -->
 
 Esta página lleva un despliegue de mock-server de la versión que ejecuta a una más reciente. Tiene una sección por
 versión, la más nueva primero, que dice qué le pide esa versión; los pasos que son iguales en toda actualización van
@@ -60,6 +60,28 @@ archivos inicializadores se leen como los lee 9.2.0.
    recoge, las métricas en `/mockserver/metrics`. Para revertir, repita el paso 2 con la versión anterior.
 
 Ejecute su conjunto de pruebas contra la nueva versión antes de que atienda a nadie más.
+
+## Actualizar a 9.3.0
+
+### Action required
+
+- **Peticiones con proxy que parecen llamadas a la API.** Una petición que un cliente del proxy envía a través del
+  servidor a otro host, en forma absoluta (`PUT http://upstream/mockserver/clear`) o dentro de un túnel `CONNECT` o SOCKS
+  (`PUT /clear`), se compara con las expectativas y se reenvía, aunque su ruta sea una de las de la propia API del
+  servidor; antes la atendía el plano de control. Un cliente que gestionaba el servidor a través del proxy con el
+  nombre de otro host debe dirigirse al propio servidor: a su dirección, a un puerto en el que escucha o a loopback. Una
+  petición que otro servidor reenvió como proxy (`x-forwarded-by: MockServer_…`) ya no la atiende ningún plano de
+  control: recibe `404` en una ruta del plano de control. La cabecera `x-forwarded-by` ya no aparece en las
+  expectativas grabadas
+  ([Depurar el tráfico con proxy](debugging-proxied-traffic.md#llamadas-que-parecen-la-api-del-propio-servidor)).
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
 
 ## Actualizar a 9.2.0
 

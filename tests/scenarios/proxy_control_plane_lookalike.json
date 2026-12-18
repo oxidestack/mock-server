@@ -1,0 +1,177 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset",
+   "note": "a proxy client's request whose path is a control-plane route is matched and forwarded when it is addressed to another host (upstream a85dc48d)"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/keep"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "kept"
+    }
+   },
+   "note": "an expectation a proxied clear must not remove"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PUT http://other.invalid/mockserver/clear HTTP/1.1\r\nHost: other.invalid\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "absolute-form PUT of a control-plane route to another host, nothing matches it: forwarded, which fails (502), not served (200)"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "note": "the expectation is still there"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "method": "PUT",
+     "path": "/mockserver/clear"
+    },
+    "httpResponse": {
+     "statusCode": 202,
+     "body": "matched lookalike"
+    }
+   },
+   "note": "an expectation for the lookalike path"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PUT http://other.invalid/mockserver/clear HTTP/1.1\r\nHost: other.invalid\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "absolute-form request for another host: matched by the expectation"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PUT http://other.invalid/clear HTTP/1.1\r\nHost: other.invalid\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a bare alias, absolute-form, another host: matched or forwarded the same way (502)"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "method": "PUT",
+     "path": "/clear"
+    },
+    "httpResponse": {
+     "statusCode": 203,
+     "body": "matched alias inside a tunnel"
+    }
+   }
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT other.invalid HTTP/1.1\r\nHost: other.invalid\r\n\r\n"
+    },
+    {
+     "text": "PUT /clear HTTP/1.1\r\nHost: other.invalid\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a CONNECT tunnel to another host: PUT /clear inside it is matched, not served",
+   "chunkMillis": 1000
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET http://{{host}}/mockserver/ready HTTP/1.1\r\nHost: {{host}}\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "the same call addressed to the server, absolute-form: served"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET http://127.0.0.1:{{deadport}}/mockserver/ready HTTP/1.1\r\nHost: 127.0.0.1:{{deadport}}\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "absolute-form to loopback at a port nothing is bound to: served (a port-forward or ssh relay leads there)"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /mockserver/ready HTTP/1.1\r\nHost: other.invalid\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "origin-form to any Host: addressed to the server, served"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /mockserver/ready HTTP/1.1\r\nHost: {{host}}\r\nx-forwarded-by: MockServer_abc\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a request a MockServer forwarded as a proxy is not served by a control plane: 404",
+   "mask": [
+    {
+     "regex": "expectation [0-9a-f-]{36}:",
+     "replace": "expectation <id>:",
+     "reason": "the closest-match hint names the random id of the expectation"
+    }
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "POST /mockserver/mcp HTTP/1.1\r\nHost: {{host}}\r\nx-forwarded-by: MockServer_abc\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+    }
+   ],
+   "text": true,
+   "note": "MCP too",
+   "mask": [
+    {
+     "regex": "expectation [0-9a-f-]{36}:",
+     "replace": "expectation <id>:",
+     "reason": "the closest-match hint names the random id of the expectation"
+    }
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /_mockserver_callback_websocket HTTP/1.1\r\nHost: {{host}}\r\nx-forwarded-by: MockServer_abc\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "and a WebSocket upgrade",
+   "mask": [
+    {
+     "regex": "expectation [0-9a-f-]{36}:",
+     "replace": "expectation <id>:",
+     "reason": "the closest-match hint names the random id of the expectation"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "note": "nothing was cleared"
+  }
+ ]
+}

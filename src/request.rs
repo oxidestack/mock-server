@@ -186,6 +186,9 @@ pub struct HttpRequest {
     pub secure: bool,
     /// The request-target was not origin-form (`isAbsoluteFormRequestTarget`): a client sends such a target to a proxy.
     pub absolute_form: bool,
+    /// A proxy client sent this request to another host, or a MockServer forwarded it as a proxy: it is matched and
+    /// forwarded, never served by the control plane, whatever its path ([`crate::proxied`]).
+    pub another_host: bool,
     /// `HTTP_1_1` or `HTTP_2`.
     pub protocol: &'static str,
     /// Shared by the connection's requests.

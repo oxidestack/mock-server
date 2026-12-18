@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · **中文** · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: e400895a3837 -->
+<!-- translation of docs/guide/upgrading.md: 53af99e011b7 -->
 
 本页带你把 mock-server 的部署从当前运行的版本升级到更新的版本。每个版本一节，最新的在前，说明该版本对你有什么要求；
 对每次升级都相同的步骤放在最前面。把项目从 Java 服务器切换到本服务器见[从 MockServer 迁移](migrating.md)。
@@ -50,6 +50,25 @@ flowchart TD
 3. 观察最初几分钟：健康检查、最初几个请求的状态码，以及（如果你在抓取）`/mockserver/metrics` 上的指标。要回滚，用之前的版本重复第 2 步。
 
 在新版本为其他人提供服务之前，先用它运行你的测试套件。
+
+## 升级到 9.3.0
+
+### Action required
+
+- **看起来像 API 调用的被代理请求。** 代理客户端经服务器发往其他主机的请求，无论是绝对形式（`PUT http://upstream/mockserver/clear`）
+  还是在 `CONNECT` 或 SOCKS 隧道内（`PUT /clear`），都会与期望匹配并被转发，即使其路径是服务器自身 API 的路由；以前这类请求
+  由控制平面处理。原来以其他主机名经代理管理服务器的客户端，现在必须直接访问服务器：用它自己的地址、它监听的端口或回环地址。
+  另一台服务器作为代理转发的请求（`x-forwarded-by: MockServer_…`）不再被任何控制平面处理：发往控制平面路径时得到 `404`。
+  `x-forwarded-by` 头不再出现在已记录的期望中
+  （[调试被代理的流量](debugging-proxied-traffic.md#看起来像服务器自身-api-的调用)）。
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
 
 ## 升级到 9.2.0
 

@@ -11,7 +11,8 @@ use serde_json::Value;
 use crate::recorded::Exchange;
 
 /// The hop-by-hop headers of RFC 9110 section 7.6.1, `content-length`, the forward loop guard's
-/// `x-mockserver-forwarded-by` (whose values identify one run of a server) and gRPC's per-call `grpc-timeout` and
+/// `x-mockserver-forwarded-by` (whose values identify one run of a server), `x-forwarded-by` (the proxies a request
+/// passed through: a MockServer adds it to a proxied request whose path a control plane serves) and gRPC's per-call `grpc-timeout` and
 /// `grpc-previous-rpc-attempts` (a deadline and a retry count, never part of what a call is), besides every
 /// `proxy-*` header.
 const TRANSPORT_HEADERS: &[&str] = &[
@@ -25,6 +26,7 @@ const TRANSPORT_HEADERS: &[&str] = &[
     "grpc-timeout",
     "grpc-previous-rpc-attempts",
     crate::forward_loop::HEADER,
+    "x-forwarded-by",
 ];
 
 /// `isTransportHeader`: judged by the name alone, in any case.
@@ -121,5 +123,15 @@ mod tests {
         let mut request = serde_json::json!({"path": "/p", "headers": {"grpc-timeout": ["5S"], "grpc-previous-rpc-attempts": ["1"], "x-keep": ["a"]}});
         assert!(strip_request(&mut request, false));
         assert_eq!(request["headers"], serde_json::json!({"x-keep": ["a"]}));
+    }
+
+    #[test]
+    fn forwarded_by_is_a_transport_header() {
+        assert!(is_transport_header("x-forwarded-by"));
+        assert!(is_transport_header("X-Forwarded-By"));
+        assert!(!is_transport_header("x-forwarded-for"));
+        let mut request = serde_json::json!({"path": "/p", "headers": {"x-forwarded-by": ["MockServer_proxied"], "accept": ["*/*"]}});
+        assert!(strip_request(&mut request, false));
+        assert_eq!(request, serde_json::json!({"path": "/p", "headers": {"accept": ["*/*"]}}));
     }
 }

@@ -60,6 +60,27 @@ start-up, from an initializer file or from your tests, are gone after the restar
 
 Run your test suite against the new release before it serves anyone else's.
 
+## Upgrading to 9.3.0
+
+### Action required
+
+- **Proxied requests that look like API calls.** A request a proxy client sends through the server to another host,
+  in absolute form (`PUT http://upstream/mockserver/clear`) or inside a `CONNECT` or SOCKS tunnel (`PUT /clear`), is
+  matched against expectations and forwarded, even when its path is one of the server's own API routes; before, the
+  control plane served it. A client that managed the server through the proxy under another host's name must address
+  the server itself instead: its own address, a port it listens on, or loopback. A request that another server
+  forwarded as a proxy (`x-forwarded-by: MockServer_…`) is no longer served by any control plane: it is answered `404`
+  on a control-plane path. The `x-forwarded-by` header no longer appears in recorded expectations
+  ([Debugging proxied traffic](debugging-proxied-traffic.md#calls-that-look-like-the-servers-own-api)).
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## Upgrading to 9.2.0
 
 The first release of mock-server. It serves the REST API, the data plane and the configuration of the 9.2.0 release

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/debugging-proxied-traffic.md) · [Русский](../../ru/guide/debugging-proxied-traffic.md) · [中文](../../zh/guide/debugging-proxied-traffic.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/debugging-proxied-traffic.md: 6caaf5baadfd -->
+<!-- translation of docs/guide/debugging-proxied-traffic.md: 1a1bc6e8feb7 -->
 
 Un proxy que lo registra todo es la forma más rápida de ver qué hace de verdad un sistema en la red: qué llamadas
 hace tu código, en qué orden, con qué cabeceras y cuerpos, y qué responden los servicios. Esta página muestra cómo
@@ -73,6 +73,23 @@ así que el comando esquiva mock-server; añade `-x http://localhost:1080` para 
 
 La [referencia de la API](api.md) enumera todos los `type` y `format`, y el servidor sirve el documento OpenAPI de su
 API en `GET /mockserver/openapi.yaml`.
+
+## Llamadas que parecen la API del propio servidor
+
+Una petición que un cliente envía a través del proxy a otro host es tráfico, sea cual sea su ruta. Un
+`PUT http://upstream/mockserver/clear` enviado a través del proxy, o un `PUT /clear` dentro de un túnel `CONNECT` o SOCKS
+hacia otro host, se compara con sus expectativas y, si ninguna coincide, se reenvía a ese host; nunca borra ni
+reconfigura el proxy. Las peticiones dirigidas al propio servidor se atienden como antes: una petición a la dirección
+del propio servidor, a un puerto en el que el servidor escucha, a un puerto añadido con `/bind` o a loopback en
+cualquier puerto. El servidor distingue otro host de sí mismo solo con pruebas positivas: un puerto al que no está
+vinculado ninguno de sus oyentes, o una dirección IP que no es suya en un puerto de escucha. Un nombre en un puerto de
+escucha se toma por el propio servidor.
+
+Una petición con proxy que el plano de control atendería lleva además `x-forwarded-by: MockServer_proxied` al
+reenviarse, y ningún servidor atiende una petición que otro servidor reenvió como proxy (su `x-forwarded-by` empieza
+por `MockServer_`): una petición así a una ruta del plano de control recibe `404`, incluidos el endpoint MCP y las
+actualizaciones a WebSocket. `x-forwarded-by` no aparece en las expectativas grabadas, como las demás cabeceras que
+describen la conexión.
 
 ## Preguntas que el tráfico responde
 

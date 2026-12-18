@@ -296,6 +296,7 @@ where
                 // The proxy credential is checked and removed first, as on the standard path; a proxy request for another
                 // host without it falls through to the 407.
                 let proxy_ok = crate::auth::proxy_rejection_removing(&state.config, &mut early).is_none();
+                crate::proxied::classify(&state, &mut early);
                 let (found, evaluated) = if crate::cors_origin::is_control_plane_request(&early, &state.config)
                     || !crate::auth::has_data_plane_credentials_if_required(&state.config, &early)
                     || (!proxy_ok && crate::dataplane::proxy_credentials_required(&state, &early))
@@ -462,6 +463,7 @@ where
                 keep_alive_null: false,
                 secure,
                 absolute_form,
+                another_host: false,
                 protocol: "HTTP_1_1",
                 local_address: local_address.clone(),
                 remote_address: remote_address.clone(),
@@ -552,14 +554,16 @@ where
                 drop(loopback_leg);
                 return;
             }
-            if crate::dashboard::is_channel(&http_request) {
+            // a proxy client's request to another host, or one a MockServer forwarded, is never the control plane's: an
+            // upgrade is classified here, as it never reaches `dispatch`
+            if crate::dashboard::is_channel(&http_request) && !proxied_elsewhere(&state, &mut http_request) {
                 let io = crate::rewind::Rewind { prefix: std::mem::take(&mut buf), inner: stream };
                 conn.write_stall.set(crate::write_stall::Protocol::WebSocket);
                 conn.idle.long_lived();
                 crate::dashboard::serve(state.clone(), &http_request, io).await;
                 return;
             }
-            if crate::callback::is_upgrade(&http_request) {
+            if crate::callback::is_upgrade(&http_request) && !proxied_elsewhere(&state, &mut http_request) {
                 let mut io = crate::rewind::Rewind { prefix: std::mem::take(&mut buf), inner: stream };
                 // `ControlPlaneWebSocketUpgradeGate.admitUpgrade(…, "callback")`: the origin first
                 if !crate::cors_origin::upgrade_origin_allowed(&state, &http_request, "callback", &mut io).await {
@@ -1554,6 +1558,13 @@ async fn read_chunked<S: AsyncRead + Unpin>(stream: &mut S, buf: &mut BytesMut, 
         body.extend_from_slice(&chunk);
         read_exact(stream, buf, 2).await?;
     }
+}
+
+/// [`crate::proxied::classify`]: whether the request is one the control plane must not serve.
+#[cold]
+fn proxied_elsewhere(state: &State, request: &mut HttpRequest) -> bool {
+    crate::proxied::classify(state, request);
+    request.another_host
 }
 
 #[cfg(test)]

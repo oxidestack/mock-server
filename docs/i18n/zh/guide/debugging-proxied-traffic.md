@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/debugging-proxied-traffic.md) · [Русский](../../ru/guide/debugging-proxied-traffic.md) · **中文** · [Español](../../es/guide/debugging-proxied-traffic.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/debugging-proxied-traffic.md: 6caaf5baadfd -->
+<!-- translation of docs/guide/debugging-proxied-traffic.md: 1a1bc6e8feb7 -->
 
 记录一切的代理是了解系统在网络上究竟做了什么的最快办法：你的代码发出了哪些调用、顺序如何、带着哪些请求头和请求体，
 以及各个服务如何应答。本页说明如何读取这些流量（在仪表盘中实时查看，或通过 API 导出），以及如何用它回答常见的问题。
@@ -66,6 +66,18 @@ curl -v 'http://localhost:8081/inventory/42' -H 'Host: localhost:8081' -H 'User-
 加上 `-x http://localhost:1080` 即可再次经由代理发送。
 
 [API 参考](api.md)列出了所有的 `type` 和 `format`，服务器在 `GET /mockserver/openapi.yaml` 提供其 API 的 OpenAPI 文档。
+
+## 看起来像服务器自身 API 的调用
+
+客户端经代理发往其他主机的请求就是流量，无论其路径如何。经代理发送的 `PUT http://upstream/mockserver/clear`，或发往其他主机的
+`CONNECT` 或 SOCKS 隧道内的 `PUT /clear`，会先与您的期望匹配，没有匹配时转发到该主机；它绝不会清除或重新配置代理。
+发给服务器自身的请求照常处理：发往服务器自己的地址、服务器监听的端口、用 `/bind` 添加的端口，或任意端口的回环地址。
+服务器只依据肯定的证据判断是另一台主机：没有任何监听器绑定的端口，或在监听端口上不属于自己的 IP 地址。监听端口上的名称
+视为服务器本身。
+
+控制平面本会处理的被代理请求，在转发时还会带上 `x-forwarded-by: MockServer_proxied`；另一台服务器作为代理转发的请求
+（其 `x-forwarded-by` 以 `MockServer_` 开头）不会被任何服务器处理：发往控制平面路径的这类请求得到 `404`，包括 MCP 端点和
+WebSocket 升级。`x-forwarded-by` 与其他描述连接的头一样，不会出现在已记录的期望中。
 
 ## 流量能回答的问题
 
