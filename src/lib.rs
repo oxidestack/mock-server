@@ -119,6 +119,7 @@ pub mod headers;
 pub mod request;
 mod proxy_resolvers;
 mod proxy_target;
+mod tunnel_first_bytes;
 mod inbound;
 mod server;
 mod side_actions;

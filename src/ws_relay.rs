@@ -109,6 +109,21 @@ fn prefer_ipv4(found: impl Iterator<Item = std::net::IpAddr>) -> Option<std::net
     addresses.iter().find(|a| a.is_ipv4()).or(addresses.first()).copied()
 }
 
+/// `host` as an address when it is a literal (`InetAddress.getByName` without a lookup).
+pub(crate) fn literal_address(host: &str) -> Option<std::net::IpAddr> {
+    let name = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    match java_literal(name) {
+        Literal::Address(address) => Some(address),
+        Literal::Unresolvable | Literal::Name => None,
+    }
+}
+
+/// The address a name resolves to, IPv4 first (`java.net.preferIPv6Addresses` is false); `None` when it does not.
+pub(crate) async fn first_address(host: &str) -> Option<std::net::IpAddr> {
+    let name = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    crate::inet_address::lookup(name, 0).await.ok().and_then(|found| prefer_ipv4(found.into_iter().map(|a| a.ip())))
+}
+
 enum Literal {
     Address(std::net::IpAddr),
     Unresolvable,

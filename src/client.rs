@@ -1762,6 +1762,11 @@ pub(crate) fn binary_relay_tunnel_refusal(config: &Config, host: &str, secure: b
     crate::proxy_target::require_tunnel_destination(host).err()
 }
 
+/// Whether a binary relay to `host` goes through an upstream proxy (`NettyHttpClient.binaryRelayTunnel` is not null).
+pub(crate) fn binary_relay_tunnelled(config: &Config, host: &str, secure: bool) -> bool {
+    binary_tunnel(&UpstreamProxies::for_destination(config, host), secure).is_some()
+}
+
 /// A tunnel to `host` through `proxy`: `CONNECT` for `forwardHttpsProxy`, SOCKS5 for `forwardSocksProxy`.
 async fn connect_through_tunnel(config: &Config, proxy: &Proxy, host: &str, port: u16, timeout: Duration) -> Result<TcpStream, Error> {
     let host = host.trim_start_matches('[').trim_end_matches(']');

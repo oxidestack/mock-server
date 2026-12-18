@@ -37,6 +37,7 @@ mod asyncapi_validation;
 mod asyncapi_verify;
 mod binary_proxy;
 mod binary_relay;
+mod binary_through_tunnel;
 mod blob_azure;
 mod blob_gcs;
 mod blob_s3;

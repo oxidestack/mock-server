@@ -16,6 +16,7 @@ use crate::recorded::{Kind, Level, LogEntry};
 use crate::state::State;
 use crate::rewind::Rewind;
 use crate::socks::Sniff;
+use crate::tunnel_first_bytes::Tunnelled;
 use crate::{Config, http1};
 
 const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
@@ -65,9 +66,11 @@ impl Server {
             listeners.push((TcpListener::from_std(bound.listener)?, bound.accepted));
         }
         let ports: Vec<u16> = listeners.iter().map(|(l, _)| l.local_addr().map(|a| a.port())).collect::<Result<_, _>>()?;
+        let addresses: Vec<SocketAddr> = listeners.iter().map(|(l, _)| l.local_addr()).collect::<Result<_, _>>()?;
         // A dynamic CA is generated in memory by building the TLS context and written on its first use
         // (`crate::tls::write_dynamic_authority`): a TLS context's, or `proxySetupLogging`'s block below.
         let state = State::new_with_backend(config, ports.clone(), state_backend);
+        state.set_listening(&addresses);
         // `proactivelyInitialiseTLS` builds the server's context, so the CA, at startup; its first TLS use logs it.
         if state.config.bool_property("proactivelyInitialiseTLS", false) && let (Some((key, certificate)), Some(tls)) = (crate::tls::materialize_dynamic_authority(&state.config), state.tls.as_ref()) {
             tls.created_dynamic_authority(key, certificate);
@@ -484,7 +487,9 @@ pub fn bind(state: &Arc<State>, requested: &[u16]) -> Result<Vec<u16>, String> {
                 Some(bind) => format!("Exception while binding MockServer to port {port} port already in use: {bind}"),
                 None => format!("Exception while binding MockServer to port {port}"),
             })?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let address = listener.local_addr().map_err(|e| e.to_string())?;
+        let port = address.port();
+        state.set_listening(&[address]);
         state.add_ports(&[port]);
         tokio::spawn(accept_loop(state.clone(), listener, accepted));
         bound.push(port);
@@ -1873,7 +1878,7 @@ pub fn serve_tunnel(
 
 async fn tunnel(state: Arc<State>, mut conn: Connection, mut io: Box<dyn Io>, secure: bool) {
     let mut buf = BytesMut::new();
-    match classify_tunnel(&state, &mut io, &mut buf).await {
+    match classify_tunnel(&state, &conn, &mut io, &mut buf).await {
         None => return,
         Some(Tunnelled::H2c) => {
             let io = ChaosIo::loopback(&state, conn.socket, Rewind { prefix: buf, inner: io });
@@ -1883,6 +1888,12 @@ async fn tunnel(state: Arc<State>, mut conn: Connection, mut io: Box<dyn Io>, se
             // the bytes read to classify the tunnel are read again through the chaos wrapper, as the loopback leg reads them
             let io = ChaosIo::loopback(&state, conn.socket, Rewind { prefix: buf, inner: io });
             return http1::serve(state, conn, io, BytesMut::new(), secure).await;
+        }
+        Some(Tunnelled::Binary) => {
+            // the tunnel's destination is the connection's forward target (`conn.proxy_target`); what the client sends
+            // is in the clear whatever carries it to the proxy, and a TLS handshake that begins in it is the protocol's
+            // own upgrade (PostgreSQL's SSLRequest)
+            return crate::binary::serve(state, conn, io, buf, false).await;
         }
         Some(Tunnelled::Tls) => {}
     }
@@ -2039,36 +2050,40 @@ fn relay_tls_fault(state: &State, conn: &Connection, error: &std::io::Error) {
     crate::log::warn_event(state, LogEntry::at(Level::Warn, message));
 }
 
-/// What a tunnel's client speaks, by its first bytes.
-#[derive(Debug, PartialEq)]
-pub(crate) enum Tunnelled {
-    Tls,
-    /// The cleartext HTTP/2 prior-knowledge preface.
-    H2c,
-    Http1,
-}
-
 /// `RelayTlsDetectionHandler.decode`, for CONNECT and SOCKS tunnels alike (the client sends nothing before the
-/// tunnel's success reply, so its first bytes are the tunnelled protocol's): at least a TLS record header's five bytes
-/// are read into `buf`, and while HTTP/2 is enabled (as `PortUnificationHandler` gates it) a prefix of the h2c preface
-/// waits for the whole preface. `None` when the client goes away first.
-pub(crate) async fn classify_tunnel(state: &State, io: &mut Box<dyn Io>, buf: &mut BytesMut) -> Option<Tunnelled> {
+/// tunnel's success reply, so its first bytes are the tunnelled protocol's): the first bytes are read into `buf` until
+/// [`crate::tunnel_first_bytes::classify`] can tell what they are. Bytes that are only the start of one protocol are
+/// held until the client has been silent for [`UNDECIDED_PROTOCOL_WAIT`], as on the server's own port; a client that
+/// sends nothing for `forwardBinaryServerFirstWaitMillis` is taken as binary, for a server that speaks first. `None`
+/// when the client goes away first with nothing sent.
+pub(crate) async fn classify_tunnel(state: &State, conn: &Connection, io: &mut Box<dyn Io>, buf: &mut BytesMut) -> Option<Tunnelled> {
     let http2 = state.config.bool_property("http2Enabled", true);
-    while buf.len() < 5 || (http2 && buf.len() < H2_PREFACE.len() && H2_PREFACE.starts_with(buf)) {
+    let assume_all_http = state.config.bool_property("assumeAllRequestsAreHttp", false);
+    let max_line = usize::try_from(crate::config::max_initial_line_length(&state.config)).unwrap_or(usize::MAX);
+    let server_first_wait = crate::binary::server_first_wait(state, conn);
+    loop {
+        if let Some(found) = crate::tunnel_first_bytes::classify(buf, http2, assume_all_http, max_line, false) {
+            return Some(found);
+        }
         buf.reserve(4096);
-        match io.read_buf(buf).await {
-            Ok(0) | Err(_) => return None,
-            Ok(_) => {}
+        // nothing received yet waits for a server that speaks first, if told to; some bytes, for the rest of them
+        let wait = if buf.is_empty() { server_first_wait } else { Some(UNDECIDED_PROTOCOL_WAIT) };
+        let read = match wait {
+            Some(wait) => tokio::time::timeout(wait, io.read_buf(buf)).await,
+            None => Ok(io.read_buf(buf).await),
+        };
+        match read {
+            Ok(Ok(n)) if n > 0 => {}
+            Ok(Ok(_) | Err(_)) if buf.is_empty() => return None,
+            // the client went away or fell silent: what is held is judged as it is
+            Ok(_) => return crate::tunnel_first_bytes::classify(buf, http2, assume_all_http, max_line, true),
+            Err(_) if buf.is_empty() => {
+                crate::binary::server_speaks_first_in_tunnel(state, conn, wait.unwrap_or_default());
+                return Some(Tunnelled::Binary);
+            }
+            Err(_) => return crate::tunnel_first_bytes::classify(buf, http2, assume_all_http, max_line, true),
         }
     }
-    // `SslHandler.isEncrypted`: a TLS record header (content type 20..=23, major version 3).
-    Some(if (20..=23).contains(&buf[0]) && buf[1] == 3 {
-        Tunnelled::Tls
-    } else if http2 && buf.starts_with(H2_PREFACE) {
-        Tunnelled::H2c
-    } else {
-        Tunnelled::Http1
-    })
 }
 
 /// First byte of a TLS record carrying a handshake (the ClientHello).

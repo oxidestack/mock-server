@@ -3,6 +3,7 @@
 pub mod cluster;
 
 use std::collections::HashSet;
+use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 
 use tokio::sync::watch;
@@ -13,6 +14,8 @@ pub struct State {
     pub config: Config,
     /// Every bound port, in binding order: the configured ones, then those added by `PUT /mockserver/bind`.
     ports: RwLock<Vec<u16>>,
+    /// The addresses the listeners are bound to; a port in `ports` with none here is taken as a wildcard bind.
+    listening: RwLock<Vec<SocketAddr>>,
     /// The first of `ports` (0 while there is none), which every console line carries: read without the lock.
     first_port: std::sync::atomic::AtomicU16,
     /// Value of the `x-forwarded-by` loop marker this instance adds to requests it proxies (§3.8).
@@ -260,6 +263,7 @@ impl State {
             config,
             first_port: std::sync::atomic::AtomicU16::new(ports.first().copied().unwrap_or_default()),
             ports: RwLock::new(ports),
+            listening: Default::default(),
             forwarded_by: format!("MockServer_{}", uuid::Uuid::new_v4()),
             forward_loop_id: crate::forward_loop::new_instance_id(),
             local_hosts: RwLock::new(local_hosts),
@@ -612,6 +616,33 @@ impl State {
         add_local_hosts(&mut self.local_hosts.write().unwrap(), &self.local_names, &[port]);
     }
 
+    /// The addresses the listeners are bound to.
+    pub fn set_listening(&self, addresses: &[SocketAddr]) {
+        self.listening.write().unwrap().extend_from_slice(addresses);
+    }
+
+    /// Whether one of the server's listeners is bound to `port`, on whatever address.
+    pub fn listens_on_port(&self, port: u16) -> bool {
+        self.ports.read().unwrap().contains(&port)
+    }
+
+    /// `LifeCycle.isListeningOn`: whether a connection to `address:port` would reach one of the server's own
+    /// listeners, bound to exactly that address, or to a wildcard when it is one of this host's addresses
+    /// (`OwnListener.accepts`).
+    pub fn is_listening_on(&self, address: std::net::IpAddr, port: u16) -> bool {
+        let address = address.to_canonical();
+        let listening = self.listening.read().unwrap();
+        let wildcard = |bound: Option<std::net::IpAddr>| bound.is_none_or(|bound| bound.is_unspecified()) && is_address_of_this_host(address);
+        let mut recorded = false;
+        for bound in listening.iter().filter(|bound| bound.port() == port) {
+            recorded = true;
+            if bound.ip().to_canonical() == address || wildcard(Some(bound.ip())) {
+                return true;
+            }
+        }
+        !recorded && self.ports.read().unwrap().contains(&port) && wildcard(None)
+    }
+
     /// Records ports bound after startup; requests addressed to them count as local too.
     pub fn add_ports(&self, ports: &[u16]) {
         let mut bound = self.ports.write().unwrap();
@@ -641,6 +672,12 @@ fn add_local_hosts(local_hosts: &mut HashSet<String>, names: &[String], ports: &
             }
         }
     }
+}
+
+/// `OwnListener.isAddressOfThisHost`: a loopback or unspecified address, or one of an interface's (an address the
+/// host can bind a socket to is one of its own).
+fn is_address_of_this_host(address: std::net::IpAddr) -> bool {
+    address.is_unspecified() || address.is_loopback() || std::net::UdpSocket::bind((address, 0)).is_ok()
 }
 
 fn system_hostname() -> Option<String> {

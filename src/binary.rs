@@ -391,6 +391,11 @@ async fn open_upstream(state: &Arc<State>, conn: &Connection, target: &RelayTarg
         Some(reason) => Some(reason),
         None => crate::ws_relay::blocked(state, host).await,
     };
+    // `BinaryRelay.connectTo`: a destination that is one of the server's own listeners would nest a tunnel inside this one
+    let refusal = match refusal {
+        None if is_own_listener(state, host, port, tls).await => Some("it is one of MockServer's own listeners, which a binary connection is never relayed back into".to_string()),
+        refusal => refusal,
+    };
     if let Some(reason) = refusal {
         let entry = LogEntry::at(Level::Warn, "closing binary connection from:{}which cannot be forwarded to:{}because:{}")
             .correlation(cid)
@@ -436,6 +441,21 @@ async fn open_upstream(state: &Arc<State>, conn: &Connection, target: &RelayTarg
             None
         }
     }
+}
+
+/// `OwnListener.isOwnListener`: whether a connection to `host:port` would reach one of the server's own listening
+/// ports. A destination given by name is looked up as the relay looks it up, unless it is reached through an upstream
+/// proxy, which resolves it (then it is not resolved here, and no listener is its address).
+async fn is_own_listener(state: &State, host: &str, port: u16, tls: bool) -> bool {
+    if !state.listens_on_port(port) {
+        return false;
+    }
+    let address = match crate::ws_relay::literal_address(host) {
+        Some(address) => Some(address),
+        None if crate::client::binary_relay_tunnelled(&state.config, host, tls) => None,
+        None => crate::ws_relay::first_address(host).await,
+    };
+    address.is_some_and(|address| state.is_listening_on(address, port))
 }
 
 /// `ForwardHeaderLimit.refuse`: the WARN about an upstream proxy's CONNECT answer over `maxHeaderSize`, naming the
@@ -1253,6 +1273,19 @@ pub(crate) async fn serve_server_first<S: Io + 'static>(state: Arc<State>, conn:
         state.log.message(entry);
     }
     serve(state, conn, stream, BytesMut::new(), false).await
+}
+
+/// `RelayTlsDetectionHandler.serverSpeaksFirst`: the client of a CONNECT or SOCKS tunnel sent nothing within
+/// `forwardBinaryServerFirstWaitMillis`, so the tunnel is relayed as binary and its upstream connection opened now.
+pub(crate) fn server_speaks_first_in_tunnel(state: &State, conn: &Connection, waited: std::time::Duration) {
+    if !crate::log::debug_enabled(state) {
+        return;
+    }
+    let Some((host, port)) = conn.proxy_target.as_ref() else { return };
+    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Debug, "client of tunnel from:{}to:{}sent nothing for:{}ms (forwardBinaryServerFirstWaitMillis), relaying it as binary for a server that speaks first")
+        .args([client_address(conn.remote), crate::recorded::Arg::from(serde_json::Value::String(format!("{host}:{port}"))), crate::recorded::Arg::from(serde_json::Value::from(waited.as_millis() as u64))]);
+    crate::log::entry(state, &entry);
+    state.log.message(entry);
 }
 
 async fn serve_on_event_loop<S: Io + 'static>(state: Arc<State>, conn: Connection, stream: S, buf: BytesMut, secure: bool) {
