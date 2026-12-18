@@ -592,6 +592,12 @@ impl RequestMatcher {
         self.rare().openapi.is_some()
     }
 
+    /// Whether what this matcher says of a request can change while the expectation stays the same: a `WASM` body
+    /// (the module is replaceable), here or in an OpenAPI operation's matcher.
+    pub fn reads_server_state(&self) -> bool {
+        self.body.as_ref().is_some_and(BodyMatcher::reads_module) || self.alternatives().is_some_and(|a| a.iter().any(RequestMatcher::reads_server_state))
+    }
+
     pub(crate) fn alternatives(&self) -> Option<&[RequestMatcher]> {
         match self.rare().openapi.as_ref() {
             Some(Ok(a)) => Some(a),

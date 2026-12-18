@@ -654,6 +654,16 @@ impl BodyMatcher {
         matches!(self.kind, Kind::JsonSchemaUnbuilt(_))
     }
 
+    /// Whether a module the server holds decides (`WASM`, at any depth): a verdict that can change without the
+    /// expectation changing.
+    pub fn reads_module(&self) -> bool {
+        match &self.kind {
+            Kind::Wasm(_) => true,
+            Kind::AllOf(parts) => parts.iter().any(BodyMatcher::reads_module),
+            _ => false,
+        }
+    }
+
     /// An `IllegalArgumentException` of the body matcher's constructor, answered as a plain 400 (`JSON_SCHEMA` with a
     /// `jsonSchema` string that is neither a JSON document nor a `*.json` path).
     pub fn argument_error(&self) -> Option<&'static str> {

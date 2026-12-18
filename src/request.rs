@@ -205,6 +205,36 @@ pub struct HttpRequest {
     pub trusted: bool,
 }
 
+impl HttpRequest {
+    /// Whether `other` is the same request for any matcher: every field a matcher can read is equal. Only the
+    /// correlation id, which no matcher reads, may differ. Used to trust an answer worked out for `other`.
+    pub fn same_for_matching(&self, other: &HttpRequest) -> bool {
+        use std::sync::Arc;
+        self.method == other.method
+            && self.path == other.path
+            && self.body_kind == other.body_kind
+            && self.keep_alive == other.keep_alive
+            && self.keep_alive_null == other.keep_alive_null
+            && self.secure == other.secure
+            && self.absolute_form == other.absolute_form
+            && self.empty_body_given == other.empty_body_given
+            && self.trusted == other.trusted
+            && self.protocol == other.protocol
+            && self.headers == other.headers
+            && self.query == other.query
+            && self.path_parameters == other.path_parameters
+            && self.cookies == other.cookies
+            && self.raw_query == other.raw_query
+            && self.body == other.body
+            && self.original_body == other.original_body
+            && self.remote_target == other.remote_target
+            && self.socket_address == other.socket_address
+            && (Arc::ptr_eq(&self.local_address, &other.local_address) || self.local_address == other.local_address)
+            && (Arc::ptr_eq(&self.remote_address, &other.remote_address) || self.remote_address == other.remote_address)
+            && (Arc::ptr_eq(&self.client_certificates, &other.client_certificates) || (self.client_certificates.is_empty() && other.client_certificates.is_empty()))
+    }
+}
+
 /// The transport a request arrived on, for decisions that differ by protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Protocol {

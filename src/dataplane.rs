@@ -3204,7 +3204,7 @@ pub(crate) fn difference_entry(message: String, request: &HttpRequest) -> crate:
 /// `regexMatchingTimeoutMillis` as the server started (8.0.0's matchers read `ConfigurationProperties`, so a value
 /// set over `PUT /mockserver/configuration` changes nothing).
 fn regex_timeout_millis(state: &State) -> i64 {
-    state.config.int_startup_property("regexMatchingTimeoutMillis", 5000)
+    state.config.regex_matching_timeout_millis()
 }
 
 /// `RegexStringMatcher.runRegexWithTimeout`'s WARN for each regex evaluation that outlived its budget; a
@@ -4035,9 +4035,20 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
         // the scan and the differences below evaluate the same large body against the same schemas
         let _memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
         // `findClosestMatchHint` checks at most the first `CLOSEST_MATCH_MAX_EVALUATIONS` expectations.
-        let (candidates, truncated) = state.store.active_candidates().first(CLOSEST_MATCH_MAX_EVALUATIONS);
-        let truncated_at = truncated.then_some(CLOSEST_MATCH_MAX_EVALUATIONS);
+        let active = state.store.active_candidates();
         let debug = crate::log::debug_enabled(state);
+        // Only the hint is wanted (no DEBUG diff, diagnostic or notes): the same request against the same
+        // expectations and configuration gives the same hint, so the last one worked out is kept ([`HintCache`]).
+        let hint_only = hint_enabled && !debug && !debug_diff && !diagnostic;
+        let generation = state.config.runtime_generation();
+        if hint_only && let Some(hint) = HintCache::hit(&active, generation, detailed_match_failures, request) {
+            if let Some(hint) = hint {
+                reply.headers.push(("x-mockserver-closest-match-hint".into(), hint));
+            }
+            return (reply, after);
+        }
+        let (candidates, truncated) = active.first(CLOSEST_MATCH_MAX_EVALUATIONS);
+        let truncated_at = truncated.then_some(CLOSEST_MATCH_MAX_EVALUATIONS);
         // Without `debug` this scan is `closest_match` alone, records in every context when `detailedMatchFailures`.
         let reused = scan.filter(|_| !debug && detailed_match_failures).and_then(|scan| scan.reused_for(&candidates));
         let ((closest, notes), timeouts) = match reused {
@@ -4046,6 +4057,7 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
                 closest_match_traced(&candidates, request, debug, trace_enabled(state), detailed_match_failures)
             }),
         };
+        let timed_out = !timeouts.is_empty();
         if !matches!(state.log_level(), "OFF" | "ERROR") {
             after.extend(timeouts.into_iter().map(regex_timeout_entry));
         }
@@ -4077,11 +4089,55 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
         if diagnostic {
             attach_mismatch_diagnostic(&mut reply, &differences, truncated_at);
         }
-        if hint_enabled && let Some(hint) = closest.and_then(|(closest, differences)| closest_match_hint(&closest.id, &differences, truncated_at)) {
+        let hint = if hint_enabled { closest.and_then(|(closest, differences)| closest_match_hint(&closest.id, &differences, truncated_at)) } else { None };
+        // a timeout is logged each time it is met, so a scan that met one is run again
+        if hint_only && !timed_out {
+            HintCache::keep(active, generation, detailed_match_failures, request, hint.clone());
+        }
+        if let Some(hint) = hint {
             reply.headers.push(("x-mockserver-closest-match-hint".into(), hint));
         }
     }
     (reply, after)
+}
+
+/// The last closest-match hint a thread worked out, and what it depends on: the expectations scanned (the same
+/// snapshot, so any change to them, their liveness included, is a miss), the configuration's runtime generation
+/// (any `PUT /mockserver/configuration` is a miss), `detailedMatchFailures` and the request, field for field
+/// ([`HttpRequest::same_for_matching`]). Held per thread, so a hit writes nothing another core reads. Never kept for a
+/// scan that includes a matcher the server's own state decides (a `WASM` module), for a large request, or for one
+/// that met a regex timeout.
+struct HintCache {
+    candidates: crate::store::Candidates,
+    generation: u64,
+    detailed: bool,
+    request: HttpRequest,
+    hint: Option<String>,
+}
+
+/// Bodies above this are not kept: the cache holds one request per thread.
+const HINT_CACHE_MAX_BODY: usize = 4096;
+
+thread_local! {
+    static HINT_CACHE: std::cell::RefCell<Option<Box<HintCache>>> = const { std::cell::RefCell::new(None) };
+}
+
+impl HintCache {
+    /// The hint kept for exactly this evaluation (`Some(None)`: it found no closest expectation), if any.
+    fn hit(active: &crate::store::Candidates, generation: u64, detailed: bool, request: &HttpRequest) -> Option<Option<String>> {
+        HINT_CACHE.with(|cache| {
+            let cache = cache.borrow();
+            let kept = cache.as_deref()?;
+            (kept.generation == generation && kept.detailed == detailed && kept.candidates.same(active) && kept.request.same_for_matching(request)).then(|| kept.hint.clone())
+        })
+    }
+
+    fn keep(active: crate::store::Candidates, generation: u64, detailed: bool, request: &HttpRequest, hint: Option<String>) {
+        let keepable = request.body.len() <= HINT_CACHE_MAX_BODY && request.original_body.as_ref().is_none_or(|b| b.len() <= HINT_CACHE_MAX_BODY) && !active.iter().any(|e| e.matcher.reads_server_state());
+        let entry = keepable.then(|| Box::new(HintCache { candidates: active, generation, detailed, request: request.clone(), hint }));
+        // the previous entry is dropped by this thread, which made it
+        HINT_CACHE.with(|cache| *cache.borrow_mut() = entry);
+    }
 }
 
 /// `MatchDifferenceFormatter.formatDifferences`: the fields in `MatchDifference.Field` order, each difference on

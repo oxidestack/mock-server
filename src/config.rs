@@ -285,6 +285,7 @@ impl Config {
                 outside_file: names.map(|name| (name, self.resolve_startup_property_outside_file(name))).collect(),
                 others: Default::default(),
                 hot: std::array::from_fn(|_| std::sync::atomic::AtomicU64::new(HOT_UNKNOWN)),
+                regex_timeout_millis: std::sync::OnceLock::new(),
             })
         })
     }
@@ -443,6 +444,11 @@ impl Config {
         self.read_startup_property(name, |v| v.and_then(|v| v.trim().parse().ok()).unwrap_or(default))
     }
 
+    /// `regexMatchingTimeoutMillis` as the server started with it ([`Config::int_startup_property`]), parsed once.
+    pub fn regex_matching_timeout_millis(&self) -> i64 {
+        *self.startup_cache().regex_timeout_millis.get_or_init(|| self.int_startup_property("regexMatchingTimeoutMillis", 5000))
+    }
+
     /// Whether [`Config::property`] gives `name` a value that is not blank; nothing is copied.
     pub fn has_property(&self, name: &str) -> bool {
         self.read_property(name, |v| v.is_some_and(|v| !v.trim().is_empty()))
@@ -466,8 +472,8 @@ impl Config {
     /// remote; the 8.0.0 oracle honours it (scenario `proxy_remote_host_runtime`). A startup port forward
     /// ([`Config::port_forward`], upstream's `REMOTE_SOCKET` channel attribute) comes first.
     pub fn proxy_remote(&self) -> Option<(String, u16)> {
-        // asked of every unmatched request: nothing is copied while no host is set
-        if !self.has_property("proxyRemoteHost") {
+        // asked of every unmatched request: nothing is read or copied while no host is set
+        if self.hot_state(Hot::ProxyRemoteHost) == HOT_ABSENT || !self.has_property("proxyRemoteHost") {
             return None;
         }
         let host = self.property("proxyRemoteHost").filter(|h| !h.trim().is_empty())?;
@@ -840,6 +846,8 @@ struct StartupCache {
     /// Each [`Hot`] property's state (`HOT_…`, the low two bits) and the runtime generation it was read at (the bits
     /// above).
     hot: [std::sync::atomic::AtomicU64; Hot::COUNT],
+    /// `regexMatchingTimeoutMillis` as the server started, read by every unmatched request: parsed on first use.
+    regex_timeout_millis: std::sync::OnceLock<i64>,
 }
 
 /// The properties every request reads, each kept in [`StartupCache::hot`] at its index.
@@ -868,6 +876,7 @@ pub enum Hot {
     ProxyAuthenticationUsername,
     ProxyPass,
     ProxyPassMappings,
+    ProxyRemoteHost,
     TlsMutualAuthenticationRequired,
     TransparentProxyEnabled,
 }
@@ -901,6 +910,7 @@ impl Hot {
             Hot::ProxyAuthenticationUsername => "proxyAuthenticationUsername",
             Hot::ProxyPass => "proxyPass",
             Hot::ProxyPassMappings => "proxyPassMappings",
+            Hot::ProxyRemoteHost => "proxyRemoteHost",
             Hot::TlsMutualAuthenticationRequired => "tlsMutualAuthenticationRequired",
             Hot::TransparentProxyEnabled => "transparentProxyEnabled",
         }

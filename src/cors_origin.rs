@@ -162,8 +162,25 @@ pub fn is_control_plane_route(method: Option<&str>, path: &str) -> bool {
 
 /// The methods [`BARE_ROUTE_METHODS`] lists for `path`, found by binary search (the list is sorted by path).
 fn bare_route_methods(path: &str) -> Option<&'static [&'static str]> {
+    // asked of every request: a path whose length no bare route has is answered without a search
+    if path.len() >= 128 || BARE_ROUTE_LENGTHS >> path.len() & 1 == 0 {
+        return None;
+    }
     BARE_ROUTE_METHODS.binary_search_by(|(p, _)| (*p).cmp(path)).ok().map(|i| BARE_ROUTE_METHODS[i].1)
 }
+
+/// Bit `n` is set when some path of [`BARE_ROUTE_METHODS`] is `n` bytes long.
+const BARE_ROUTE_LENGTHS: u128 = {
+    let mut mask = 0u128;
+    let mut i = 0;
+    while i < BARE_ROUTE_METHODS.len() {
+        let len = BARE_ROUTE_METHODS[i].0.len();
+        assert!(len < 128);
+        mask |= 1 << len;
+        i += 1;
+    }
+    mask
+};
 
 /// `HttpState.isControlPlanePathCandidate`: under `/mockserver/`, a bare alias, or a bare `{name}`-route prefix.
 pub fn is_control_plane_path_candidate(path: &str) -> bool {
