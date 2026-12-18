@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · **Русский** · [中文](../../zh/guide/client-compatibility.md) · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 09541595f116 -->
+<!-- translation of docs/guide/client-compatibility.md: f6607d494a5d -->
 
 mock-server отвечает на REST API, на котором говорят клиентские библиотеки MockServer, поэтому набор тестов
 сохраняет своего клиента при переходе. Эта страница говорит, с какими клиентами и версиями CI этого проекта
@@ -30,38 +30,40 @@ MockServer 9.3.0, закреплённом по дайджесту, и срав�
 Второй набор запусков прогоняет каждую клиентскую библиотеку и каждый модуль Testcontainers, в нескольких версиях,
 через один небольшой сценарий: сбросить сервер, создать ожидание, отправить подходящий запрос собственным
 HTTP-клиентом языка, проверить его, очистить ожидание, снова сбросить. Сценарий выполняется на образе этого проекта и,
-как контрольный, на образе MockServer 9.2.0, каждый раз в свежем контейнере, на amd64-раннере GitHub
+как контрольный, на образе MockServer 9.3.0, каждый раз в свежем контейнере, на amd64-раннере GitHub
 ([`tools/clients/`](../../../../tools/clients/README.md); workflow `.github/workflows/clients.yml` запускается вручную
 и раз в неделю). Каждая ячейка читается как `этот образ / образ MockServer`: `pass` значит, что сценарий выполнен,
 `fail` — что нет, прочерк — что у клиента нет релиза этой линии.
 
-| Клиент | 5.x | 9.1.0 | 9.2.0 | 9.4.1 |
-| --- | --- | --- | --- | --- |
-| Java-клиент, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | pass / pass | fail / fail |
-| `mockserver-testcontainers` | — | fail / fail | pass / pass | fail / fail |
-| Модуль Testcontainers 1.x, `org.testcontainers:mockserver` 1.21.4 | — | — | pass / pass | — |
-| Модуль Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | pass / pass | — |
-| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Go | — | pass / pass | pass / pass | pass / pass |
-| .NET | — | pass / pass | pass / pass | pass / pass |
-| PHP | — | pass / pass | pass / pass | pass / pass |
-| Rust | — | pass / pass | pass / pass | pass / pass |
+| Клиент | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.1 |
+| --- | --- | --- | --- | --- | --- |
+| Java-клиент, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | pass / pass | fail / fail |
+| Java-клиент с [`reportedVersion`](configuration.md#сообщаемая-версия), `MOCKSERVER_REPORTED_VERSION` равна версии клиента | 5.15.0: pass / fail | pass / fail | — | — | pass / fail |
+| `mockserver-testcontainers` | — | fail / fail | fail / fail | pass / pass | fail / fail |
+| Модуль Testcontainers 1.x, `org.testcontainers:mockserver` 1.21.4 | — | — | — | pass / pass | — |
+| Модуль Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | pass / pass | — |
+| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass |
 
-Два модуля Testcontainers самого Testcontainers запускают контейнер, а управляет ими здесь Java-клиент 9.2.0. Измерено
-10 и 11 декабря 2026 года запусками workflow `Clients`: 48647189623 для каждой ячейки, затем, после исправления
-собственных ошибок сценариев, 48695533906 (Ruby 5.3.0), 48695912641 (модули Testcontainers 1.x и 2.x) и 48703850227
-(`mockserver-testcontainers` 9.2.0).
+Два модуля Testcontainers самого Testcontainers запускают контейнер, а управляет ими здесь Java-клиент 9.3.0. Измерено
+18 декабря 2026 года одним запуском workflow `Clients`, 50232397290, для каждой ячейки.
+
+Строка с `reportedVersion` запускает те же Java-клиенты на этом образе с настройкой, равной версии самого клиента: каждый
+проходит (`pass`), тогда как образ MockServer, у которого такой настройки нет, их отвергает (`fail`).
 
 Везде, где образ MockServer проходит, проходит и этот образ. Каждый `fail` — это `fail` и у контроля, поэтому ни один
 из них не является различием между двумя серверами:
 
-- **Java-клиент проверяет версию сервера.** Клиент 5.15.0, 9.1.0 и 9.4.1, а также модуль `mockserver-testcontainers`
+- **Java-клиент проверяет версию сервера.** Клиент 5.15.0, 9.1.0, 9.2.0 и 9.4.1, а также модуль `mockserver-testcontainers`
   тех же версий отказываются работать с сервером другой мажорной и минорной версии, отвечая
-  `Client version "…" major and minor versions do not match server version "9.2.0"`. Образ MockServer 9.2.0 отвечает
-  так же, и этот тоже: он сообщает 9.2.0, как и образ, который он заменяет. Набору тестов, закрепившему другую версию
-  клиента, например 5.15.0, нужен соответствующий клиент 9.2.0 или
+  `Client version "…" major and minor versions do not match server version "9.3.0"`. Образ MockServer 9.3.0 отвечает
+  так же, и этот тоже: он сообщает 9.3.0, как и образ, который он заменяет. Набору тестов, закрепившему другую версию
+  клиента, например 5.15.0, нужен соответствующий клиент 9.3.0 или
   [`reportedVersion`](configuration.md#сообщаемая-версия) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) на этом образе, чего
   образ MockServer не умеет ([Переход с MockServer](migrating.md#замените-образ)).
 

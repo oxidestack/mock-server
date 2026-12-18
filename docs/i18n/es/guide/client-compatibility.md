@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · [中文](../../zh/guide/client-compatibility.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 09541595f116 -->
+<!-- translation of docs/guide/client-compatibility.md: f6607d494a5d -->
 
 mock-server responde a la API REST que hablan las bibliotecas cliente de MockServer, así que un conjunto de pruebas
 conserva su cliente al migrar. Esta página dice contra qué clientes y versiones ejecuta el CI de este proyecto este
@@ -30,39 +30,41 @@ cliente de cualquier lenguaje que envíe esas peticiones recibe esas respuestas.
 Un segundo conjunto de ejecuciones lleva cada biblioteca cliente y cada módulo de Testcontainers, en varias versiones,
 por un escenario pequeño: reiniciar el servidor, crear una expectativa, enviar una petición que coincida con el cliente
 HTTP propio del lenguaje, verificarla, borrar la expectativa y reiniciar de nuevo. El escenario se ejecuta contra la
-imagen de este proyecto y, como control, contra la imagen de MockServer 9.2.0, cada una en un contenedor nuevo, en un
+imagen de este proyecto y, como control, contra la imagen de MockServer 9.3.0, cada una en un contenedor nuevo, en un
 runner amd64 alojado por GitHub
 ([`tools/clients/`](../../../../tools/clients/README.md); el workflow es `.github/workflows/clients.yml`, que se lanza a
 mano y cada semana). Cada celda se lee `esta imagen / imagen de MockServer`: `pass` significa que el escenario se
 completó, `fail` que no, y un guion que el cliente no tiene versión de esa línea.
 
-| Cliente | 5.x | 9.1.0 | 9.2.0 | 9.4.1 |
-| --- | --- | --- | --- | --- |
-| Cliente Java, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | pass / pass | fail / fail |
-| `mockserver-testcontainers` | — | fail / fail | pass / pass | fail / fail |
-| Módulo de Testcontainers 1.x, `org.testcontainers:mockserver` 1.21.4 | — | — | pass / pass | — |
-| Módulo de Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | pass / pass | — |
-| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Go | — | pass / pass | pass / pass | pass / pass |
-| .NET | — | pass / pass | pass / pass | pass / pass |
-| PHP | — | pass / pass | pass / pass | pass / pass |
-| Rust | — | pass / pass | pass / pass | pass / pass |
+| Cliente | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.1 |
+| --- | --- | --- | --- | --- | --- |
+| Cliente Java, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | pass / pass | fail / fail |
+| Cliente Java con [`reportedVersion`](configuration.md#versión-informada), `MOCKSERVER_REPORTED_VERSION` igual a la versión del cliente | 5.15.0: pass / fail | pass / fail | — | — | pass / fail |
+| `mockserver-testcontainers` | — | fail / fail | fail / fail | pass / pass | fail / fail |
+| Módulo de Testcontainers 1.x, `org.testcontainers:mockserver` 1.21.4 | — | — | — | pass / pass | — |
+| Módulo de Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | pass / pass | — |
+| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass |
 
 Los dos módulos de Testcontainers del propio Testcontainers arrancan el contenedor y aquí los maneja el cliente Java
-9.2.0. Medido el 10 y el 11 de diciembre de 2026 con ejecuciones del workflow `Clients`: 48647189623 para todas las
-celdas y, tras corregir los fallos de los propios escenarios, 48695533906 (Ruby 5.3.0), 48695912641 (los módulos de
-Testcontainers 1.x y 2.x) y 48703850227 (`mockserver-testcontainers` 9.2.0).
+9.3.0. Medido el 18 de diciembre de 2026 con una ejecución del workflow `Clients`, 50232397290, para todas las celdas.
+
+La fila con `reportedVersion` ejecuta los mismos clientes Java contra esta imagen con el ajuste igual a la versión del propio
+cliente: cada uno pasa (`pass`), mientras que la imagen de MockServer, que no tiene ese ajuste, los rechaza (`fail`).
 
 En cada celda en la que la imagen de MockServer pasa, esta imagen pasa. Cada `fail` lo es también del control, así que
 ninguno es una diferencia entre los dos servidores:
 
-- **El cliente Java comprueba la versión del servidor.** El cliente 5.15.0, 9.1.0 y 9.4.1, y el módulo
+- **El cliente Java comprueba la versión del servidor.** El cliente 5.15.0, 9.1.0, 9.2.0 y 9.4.1, y el módulo
   `mockserver-testcontainers` de las mismas versiones, rechazan un servidor de otra versión mayor y menor con
-  `Client version "…" major and minor versions do not match server version "9.2.0"`. La propia imagen de MockServer 9.2.0
-  responde lo mismo, y esta también: informa 9.2.0, como la imagen a la que sustituye. Un conjunto de pruebas que fije
-  otra versión del cliente, como 5.15.0, necesita el cliente 9.2.0 correspondiente o fijar
+  `Client version "…" major and minor versions do not match server version "9.3.0"`. La propia imagen de MockServer 9.3.0
+  responde lo mismo, y esta también: informa 9.3.0, como la imagen a la que sustituye. Un conjunto de pruebas que fije
+  otra versión del cliente, como 5.15.0, necesita el cliente 9.3.0 correspondiente o fijar
   [`reportedVersion`](configuration.md#versión-informada) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) en esta imagen, algo que
   la imagen de MockServer no puede hacer ([Migrar desde MockServer](migrating.md#cambiar-la-imagen)).
 

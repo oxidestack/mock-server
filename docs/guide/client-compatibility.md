@@ -29,38 +29,40 @@ any language that sends those requests gets those answers.
 A second set of runs takes each client library and each Testcontainers module, at several versions, through one
 small scenario: reset the server, create an expectation, send a matching request with the language's own HTTP
 client, verify it, clear it, reset. The scenario runs against this project's image and, as a control, against
-MockServer 9.2.0's image, each on a fresh container, on a GitHub-hosted amd64 runner
+MockServer 9.3.0's image, each on a fresh container, on a GitHub-hosted amd64 runner
 ([`tools/clients/`](../../tools/clients/README.md); the workflow is `.github/workflows/clients.yml`, started by hand
 and weekly). Each cell reads `this image / MockServer's image`; `pass` means the scenario completed, `fail` that it
 did not, and a dash that the client has no release of that line.
 
-| Client | 5.x | 9.1.0 | 9.2.0 | 9.4.1 |
-| --- | --- | --- | --- | --- |
-| Java client, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | pass / pass | fail / fail |
-| `mockserver-testcontainers` | — | fail / fail | pass / pass | fail / fail |
-| Testcontainers 1.x module, `org.testcontainers:mockserver` 1.21.4 | — | — | pass / pass | — |
-| Testcontainers 2.x module, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | pass / pass | — |
-| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass |
-| Go | — | pass / pass | pass / pass | pass / pass |
-| .NET | — | pass / pass | pass / pass | pass / pass |
-| PHP | — | pass / pass | pass / pass | pass / pass |
-| Rust | — | pass / pass | pass / pass | pass / pass |
+| Client | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.1 |
+| --- | --- | --- | --- | --- | --- |
+| Java client, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | pass / pass | fail / fail |
+| Java client with [`reportedVersion`](configuration.md#reported-version) set, `MOCKSERVER_REPORTED_VERSION` = the client's version | 5.15.0: pass / fail | pass / fail | — | — | pass / fail |
+| `mockserver-testcontainers` | — | fail / fail | fail / fail | pass / pass | fail / fail |
+| Testcontainers 1.x module, `org.testcontainers:mockserver` 1.21.4 | — | — | — | pass / pass | — |
+| Testcontainers 2.x module, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | pass / pass | — |
+| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass |
 
-The two Testcontainers modules of Testcontainers itself start the container and are driven here by the 9.2.0 Java
-client. Measured on 2026-12-10 and 2026-12-11 by runs of the `Clients` workflow: 48647189623 for every cell, then,
-after the scenarios' own faults were fixed, 48695533906 (Ruby 5.3.0), 48695912641 (the Testcontainers 1.x and 2.x
-modules) and 48703850227 (`mockserver-testcontainers` 9.2.0).
+The two Testcontainers modules of Testcontainers itself start the container and are driven here by the 9.3.0 Java
+client. Measured on 2026-12-18 by one run of the `Clients` workflow, 50232397290, for every cell.
+
+The row with `reportedVersion` runs the same Java clients against this image with the setting equal to the client's own
+version: each passes (`pass`), where MockServer's image, which has no such setting, refuses them (`fail`).
 
 Every cell where MockServer's image passes, this image passes. Every `fail` is a `fail` of the control too, so none
 is a difference between the two servers:
 
-- **The Java client checks the server's version.** Client 5.15.0, 9.1.0 and 9.4.1, and the
+- **The Java client checks the server's version.** Client 5.15.0, 9.1.0, 9.2.0 and 9.4.1, and the
   `mockserver-testcontainers` module of the same versions, refuse a server of another major and minor version with
-  `Client version "…" major and minor versions do not match server version "9.2.0"`. MockServer 9.2.0's own image
-  answers the same, and so does this one: it reports 9.2.0, as the image it replaces does. A suite that pins another
-  client version, such as 5.15.0, needs the matching 9.2.0 client, or sets
+  `Client version "…" major and minor versions do not match server version "9.3.0"`. MockServer 9.3.0's own image
+  answers the same, and so does this one: it reports 9.3.0, as the image it replaces does. A suite that pins another
+  client version, such as 5.15.0, needs the matching 9.3.0 client, or sets
   [`reportedVersion`](configuration.md#reported-version) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) on this image, which
   MockServer's image cannot do ([Moving from MockServer](migrating.md#swap-the-image)).
 
