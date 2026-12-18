@@ -1498,6 +1498,9 @@ pub fn open_bidi(state: &Arc<State>, head: &HttpRequest, body: BidiBody, transpo
     let (service, method_name) = parse_path(&head.path);
     let mut request = head.clone();
     request.method = "POST".into();
+    // Matched and logged without `processAction`, so the proxy hop's credential is removed here (the verdict is not
+    // acted on: the stream is served either way).
+    let _ = crate::auth::proxy_rejection_removing(&state.config, &mut request);
     let derived = [SERVICE, METHOD, ORIGINAL_CONTENT_TYPE, CLIENT_STREAMING];
     request.headers.retain(|(n, _)| !derived.iter().any(|d| n.eq_ignore_ascii_case(d)));
     if request.first_header("content-type").is_none() {
