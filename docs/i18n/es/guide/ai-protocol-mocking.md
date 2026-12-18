@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-protocol-mocking.md) · [Русский](../../ru/guide/ai-protocol-mocking.md) · [中文](../../zh/guide/ai-protocol-mocking.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-protocol-mocking.md: 16b45598661c -->
+<!-- translation of docs/guide/ai-protocol-mocking.md: c9cf48061852 -->
 
 Una aplicación de IA rara vez habla solo con un modelo. Llama a herramientas de servidores MCP, delega trabajo en otros
 agentes mediante A2A y lee respuestas transmitidas como server-sent events o enviadas por un WebSocket. Para probarla,
@@ -665,6 +665,11 @@ data: line 2
 Los datos que ocupan varias líneas salen como varias líneas `data:`, como exige SSE. `closeConnection` termina el flujo
 tras el último evento; sin ella, la conexión permanece abierta. `delay` en el propio `httpSseResponse` retrasa toda la
 respuesta.
+
+`closeDelay` es cuánto tiempo permanece abierto el flujo tras su último evento (o tras la cabecera, si no hay eventos)
+antes de terminar, como un objeto `delay` como `{ "timeUnit": "SECONDS", "value": 10 }`. Sin él, el flujo termina justo
+tras su último evento, lo que hace que la mayoría de los clientes SSE se reconecten de inmediato. `record_llm_fixtures`
+lo fija en un flujo grabado completo, de modo que la reproducción termina cuando terminó la grabación.
 
 Un `comment` se escribe antes de los demás campos del evento: dos puntos y luego cada línea del comentario tal como
 está escrita, de modo que `"keep-alive"` envía `:keep-alive` y `" keep-alive"` envía `: keep-alive`. Un salto de línea

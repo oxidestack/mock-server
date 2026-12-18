@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-protocol-mocking.md) · [Русский](../../ru/guide/ai-protocol-mocking.md) · **中文** · [Español](../../es/guide/ai-protocol-mocking.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-protocol-mocking.md: 16b45598661c -->
+<!-- translation of docs/guide/ai-protocol-mocking.md: c9cf48061852 -->
 
 AI 应用很少只与模型对话。它会调用 MCP 服务器上的工具，通过 A2A 把工作委托给其他智能体，还会读取以服务器发送事件（server-sent events）流式返回或通过 WebSocket 推送的响应。为了测试它，服务器扮演这些协议中的另一端：一个带有你编排的工具的 MCP 服务器，一个带有你所选技能和响应的 A2A 智能体，一个按你设定的节奏发出的事件流。本页讲的是模拟*你的*应用所连接的服务器；服务器自身的 MCP 端点（让助手来操作它）见 [MCP 设置](mcp-setup.md)，而模拟模型提供商本身见 [LLM 响应模拟](llm-response-mocking.md)。
 
@@ -623,6 +623,8 @@ data: line 2
 ```
 
 跨多行的数据会按 SSE 的要求作为多个 `data:` 行发出。`closeConnection` 在最后一个事件之后结束流；不设置它，连接会保持打开。`httpSseResponse` 自身的 `delay` 会推迟整个响应。
+
+`closeDelay` 指流在最后一个事件之后（没有事件时为响应头之后）保持打开多久再结束，取值为 `delay` 对象，例如 `{ "timeUnit": "SECONDS", "value": 10 }`。不设置时，流在最后一个事件之后立即结束，这会让大多数 SSE 客户端立刻重新连接。`record_llm_fixtures` 会为完整录制的流设置它，使回放与录制同时结束。
 
 `comment` 写在事件其他字段之前：一个冒号，后接注释的每一行（原样照写），因此 `"keep-alive"` 发送 `:keep-alive`，`" keep-alive"` 发送 `: keep-alive`。注释内的换行只会开始新的一行注释。客户端会忽略注释，所以只有注释的事件是一次心跳：它保持连接活跃，不派发任何事件，并保留自己的 `delay`。设置了 `templateType` 时，注释与 `data` 一样被渲染。
 

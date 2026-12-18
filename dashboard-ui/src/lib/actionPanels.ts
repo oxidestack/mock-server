@@ -184,6 +184,7 @@ export const ACTION_FIELDS: Readonly<Record<string, readonly FieldDef[]>> = {
     },
     ENGINE,
     CLOSE,
+    { key: 'closeDelay', kind: 'delay' },
     DELAY,
   ],
   binaryResponse: [

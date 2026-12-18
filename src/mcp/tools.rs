@@ -1352,14 +1352,28 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
     {
         *slot = first;
     }
+    let timed = delays.is_some() && first_chunk.is_some();
     let events = parse_sse(&body, delays.as_deref(), keep_comments);
     if events.is_empty() {
         return without_recording_headers(e);
     }
+    // `recordedCloseDelay`: the recorded response time less the delays the events replay with, for a stream the
+    // upstream ended (not one the client or MockServer's stop closed), so the replay ends when the recording did.
+    let flag = |name: &str| header(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    let close_delay = if timed && !flag("x-mockserver-stream-closed-by-client") && !flag("x-mockserver-stream-closed-by-mockserver-stop") {
+        let total = header("x-mockserver-response-time-ms").and_then(|v| v.trim().parse::<i64>().ok());
+        let replayed: i64 = events.iter().filter_map(|ev| ev.get("delay")?.get("value")?.as_i64()).sum();
+        total.map(|t| t.saturating_sub(replayed).min(MAX_REPLAYED_DELAY_MS)).filter(|d| *d > 0)
+    } else {
+        None
+    };
     let mut sse = Map::new();
     sse.insert("statusCode".into(), resp.get("statusCode").cloned().unwrap_or(json!(200)));
     sse.insert("events".into(), Value::Array(events));
     sse.insert("closeConnection".into(), json!(true));
+    if let Some(ms) = close_delay {
+        sse.insert("closeDelay".into(), json!({"timeUnit": "MILLISECONDS", "value": ms}));
+    }
     if let Some(Value::Object(h)) = resp.get("headers") {
         let kept: Map<String, Value> = h
             .iter()
@@ -1739,6 +1753,42 @@ mod tests {
         assert_eq!(out["httpSseResponse"]["headers"], json!({"x-keep": ["1"]}));
         let plain = json!({"httpRequest": {}, "httpResponse": {"body": "x", "headers": {"X-MockServer-Response-Time-Ms": ["1"], "x-a": ["b"]}}});
         assert_eq!(sse_aware(&plain, false)["httpResponse"]["headers"], json!({"x-a": ["b"]}));
+    }
+
+    fn recording(extra: &[(&str, &str)], without: &[&str]) -> Value {
+        let mut h = json!({"content-type": ["text/event-stream"], "x-mockserver-streamed": ["true"], "x-mockserver-chunk-delays-ms": ["0,3000,3001"],
+            "x-mockserver-first-chunk-delay-ms": ["2000"], "x-mockserver-response-time-ms": ["15003"]});
+        for (k, v) in extra {
+            h[*k] = json!([v]);
+        }
+        for k in without {
+            h.as_object_mut().unwrap().remove(*k);
+        }
+        json!({"httpRequest": {"path": "/x"}, "httpResponse": {"statusCode": 200, "body": "event: a\ndata: 1\n\nevent: b\ndata: 2\n\n:hb\n\n", "headers": h}})
+    }
+
+    #[test]
+    fn sse_complete_recording_gets_the_close_delay() {
+        // a at 2000, b at 5000, the heartbeat at 8001: dropped, its wait goes to the end (15003 - 5000)
+        assert_eq!(sse_aware(&recording(&[], &[]), false)["httpSseResponse"]["closeDelay"], delay(10003));
+        assert_eq!(sse_aware(&recording(&[], &[]), true)["httpSseResponse"]["closeDelay"], delay(7002));
+        let ended = recording(&[("x-mockserver-response-time-ms", "8001")], &[]);
+        assert!(sse_aware(&ended, true)["httpSseResponse"].get("closeDelay").is_none());
+    }
+
+    #[test]
+    fn sse_recording_without_a_timed_end_gets_no_close_delay() {
+        for case in [
+            recording(&[("x-mockserver-stream-closed-by-client", "true")], &[]),
+            recording(&[("x-mockserver-stream-closed-by-mockserver-stop", "true")], &[]),
+            recording(&[], &["x-mockserver-first-chunk-delay-ms"]),
+            recording(&[], &["x-mockserver-chunk-delays-ms"]),
+            recording(&[], &["x-mockserver-response-time-ms"]),
+            recording(&[("x-mockserver-stream-truncated", "true")], &[]),
+        ] {
+            let out = sse_aware(&case, true);
+            assert!(out.get("httpSseResponse").is_none_or(|s| s.get("closeDelay").is_none()), "{out}");
+        }
     }
 
     #[test]

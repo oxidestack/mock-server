@@ -483,7 +483,7 @@ fn sse_response(v: &Value) -> Value {
                 Some(h) => h,
                 None => continue,
             },
-            "delay" => delay(value),
+            "delay" | "closeDelay" => delay(value),
             "events" => Value::Array(
                 value
                     .as_array()

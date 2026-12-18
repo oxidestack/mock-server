@@ -1294,6 +1294,8 @@ fn sse_response(n: usize, v: &Value) -> Result<String> {
         .with_headers("headers")?
         .with_each_non_empty("withEvents", "events", sse_event)?
         .with("withCloseConnection", "closeConnection", Lit::Bool)
+        .with_delay("withCloseDelay", "closeDelay")?
+        .with("withKeepStreamOpen", "keepStreamOpen", Lit::Bool)
         .with("withTemplateType", "templateType", Lit::Enum("org.mockserver.model.HttpTemplate.TemplateType"))
         .with_delay("withDelay", "delay")?
         .build())

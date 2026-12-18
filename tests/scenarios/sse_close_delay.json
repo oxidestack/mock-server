@@ -1,0 +1,17 @@
+{"steps": [
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "cd1", "httpRequest": {"path": "/close-delay"}, "httpSseResponse": {"events": [
+    {"event": "first", "data": "one"},
+    {"data": "two", "delay": {"timeUnit": "MILLISECONDS", "value": 100}}
+  ], "closeDelay": {"timeUnit": "MILLISECONDS", "value": 1500}}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "cd2", "httpRequest": {"path": "/close-delay-empty"}, "httpSseResponse": {"closeDelay": {"timeUnit": "MILLISECONDS", "value": 700}}}},
+  {"method": "PUT", "path": "/mockserver/expectation", "body": {"id": "cd3", "httpRequest": {"path": "/close-delay-seconds"}, "httpSseResponse": {"events": [{"data": "x"}], "closeDelay": {"timeUnit": "SECONDS", "value": 1}, "closeConnection": true}}},
+  {"note": "the stream stays open 1.5 s after the last event", "method": "GET", "path": "/close-delay", "minMillis": 1500},
+  {"note": "no events: the wait starts after the head", "method": "GET", "path": "/close-delay-empty", "minMillis": 700},
+  {"note": "seconds", "method": "GET", "path": "/close-delay-seconds", "minMillis": 1000},
+  {"note": "active expectations echo closeDelay", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS"},
+  {"note": "as Java", "method": "PUT", "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS&format=JAVA"},
+  {"note": "negative value", "method": "PUT", "path": "/mockserver/expectation", "body": {"httpRequest": {"path": "/bad"}, "httpSseResponse": {"closeDelay": {"timeUnit": "SECONDS", "value": -1}}}},
+  {"note": "not a delay", "method": "PUT", "path": "/mockserver/expectation", "body": {"httpRequest": {"path": "/bad"}, "httpSseResponse": {"closeDelay": "soon"}}},
+  {"note": "value not a number", "method": "PUT", "path": "/mockserver/expectation", "body": {"httpRequest": {"path": "/bad"}, "httpSseResponse": {"closeDelay": {"timeUnit": "SECONDS", "value": "x"}}}},
+  {"note": "exchanges", "method": "PUT", "path": "/mockserver/retrieve?type=REQUEST_RESPONSES"}
+]}

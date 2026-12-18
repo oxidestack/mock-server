@@ -657,6 +657,11 @@ Data spanning several lines goes out as several `data:` lines, as SSE requires. 
 the last event; without it, the connection stays open. `delay` on the `httpSseResponse` itself holds back the whole
 response.
 
+`closeDelay` is how long the stream stays open after its last event (or after the head, when there are no events)
+before it ends, as a `delay` object such as `{ "timeUnit": "SECONDS", "value": 10 }`. Without it the stream ends
+right after its last event, which makes most SSE clients reconnect at once. `record_llm_fixtures` sets it on a complete
+recorded stream, so the replay ends when the recording did.
+
 A `comment` is written before the event's other fields: a colon, then each line of the comment exactly as written, so
 `"keep-alive"` sends `:keep-alive` and `" keep-alive"` sends `: keep-alive`. A line break inside a comment only starts
 another comment line. Clients ignore comments, so an event with nothing but a comment is a heartbeat that keeps the

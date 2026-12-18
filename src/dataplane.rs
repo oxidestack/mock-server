@@ -1346,7 +1346,7 @@ fn llm_action<'a>(m: &'a Matched<'_>, configured: &'a crate::llm::Llm, log: &'a 
                 }
                 if let Some((events, format)) = streamed_block {
                     let headers = vec![("content-type".into(), format.content_type().into()), ("cache-control".into(), "no-cache".into())];
-                    let sse = action::Sse { status: 200, headers, events, delay: None, template: None, close_connection: None, format };
+                    let sse = action::Sse { status: 200, headers, events, delay: None, template: None, close_connection: None, close_delay: None, format };
                     return Arm::Done(sse_stream(state, &sse, request).await);
                 }
                 log.served_action = Some(Arc::new(action));
@@ -1385,6 +1385,7 @@ fn llm_action<'a>(m: &'a Matched<'_>, configured: &'a crate::llm::Llm, log: &'a 
                             delay: None,
                             template: None,
                             close_connection: None,
+                            close_delay: None,
                             format,
                         };
                         return Arm::Done(sse_stream(state, &sse, request).await);
@@ -3503,6 +3504,7 @@ async fn sse_stream(state: &Arc<State>, sse: &action::Sse, request: &HttpRequest
     let (tx, rx) = tokio::sync::mpsc::channel(16);
     let format = sse.format;
     let events = sse.events.clone();
+    let close_delay = sse.close_delay.clone();
     let template = sse.template;
     // `streamBreakpoint`: a RESPONSE_STREAM breakpoint holds each event before it is written.
     let id = format!("{}-stream", crate::breakpoint::correlation(request));
@@ -3552,6 +3554,17 @@ async fn sse_stream(state: &Arc<State>, sse: &action::Sse, request: &HttpRequest
                 if tx.send(bytes::Bytes::from(framed)).await.is_err() {
                     return;
                 }
+            }
+        }
+        // `closeDelay`: the stream stays open after its last event; a client that leaves meanwhile ends it silently.
+        if let Some(close_delay) = close_delay {
+            let wait = close_delay.resolve(&state, &request);
+            if let Some(held) = held.as_ref().filter(|_| !wait.is_zero()) {
+                held.open_gate();
+            }
+            sse_event_delay(&state, wait).await;
+            if tx.is_closed() {
+                return;
             }
         }
         if json_array {
