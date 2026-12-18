@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · **中文** · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
+<!-- translation of docs/guide/client-compatibility.md: 09541595f116 -->
 
 mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移时测试套件可以保留原有的客户端。本页说明本项目的 CI
 用哪些客户端和版本对这台服务器运行测试，API 本身如何与 MockServer 对齐，以及如何把客户端接入各语言的测试框架，使每个
@@ -15,12 +15,12 @@ mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移�
 
 | 客户端 | 版本 | 运行内容 | 针对 |
 | --- | --- | --- | --- |
-| MockServer 的 Java 客户端，`org.mock-server:mockserver-client-java` | 9.2.0 | 本项目的 Java 一致性测试套件（期望、匹配、动作、验证、清除、初始化），每条断言也在 MockServer 9.2.0 的镜像上执行，通过 Testcontainers 模块 `org.testcontainers:testcontainers-mockserver` 2.0.5 | 镜像，在 amd64 和 arm64 上 |
-| MockServer 的 Testcontainers 模块，`org.mock-server:mockserver-testcontainers` | 9.2.0 | 该模块自带的集成测试，不作修改，用本镜像代替 MockServer 的镜像 | 镜像，在 amd64 和 arm64 上 |
-| MockServer 的 Java 客户端，通过 MockServer 自带的测试套件 | 9.2.0 | MockServer 9.2.0 的黑盒集成测试，不作修改 | 二进制文件 |
-| MockServer 的 JUnit 4 规则、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.2.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](running.md#java-启动器)代替 `mockserver-netty` | 二进制文件 |
+| MockServer 的 Java 客户端，`org.mock-server:mockserver-client-java` | 9.3.0 | 本项目的 Java 一致性测试套件（期望、匹配、动作、验证、清除、初始化），每条断言也在 MockServer 9.3.0 的镜像上执行，通过 Testcontainers 模块 `org.testcontainers:testcontainers-mockserver` 2.0.5 | 镜像，在 amd64 和 arm64 上 |
+| MockServer 的 Testcontainers 模块，`org.mock-server:mockserver-testcontainers` | 9.3.0 | 该模块自带的集成测试，不作修改，用本镜像代替 MockServer 的镜像 | 镜像，在 amd64 和 arm64 上 |
+| MockServer 的 Java 客户端，通过 MockServer 自带的测试套件 | 9.3.0 | MockServer 9.3.0 的黑盒集成测试，不作修改 | 二进制文件 |
+| MockServer 的 JUnit 4 规则、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.3.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](running.md#java-启动器)代替 `mockserver-netty` | 二进制文件 |
 
-客户端之下的 API 直接与 MockServer 对齐：每次构建都会重放在 MockServer 9.2.0 镜像（按摘要固定）上录制的场景，并把本服务器的
+客户端之下的 API 直接与 MockServer 对齐：每次构建都会重放在 MockServer 9.3.0 镜像（按摘要固定）上录制的场景，并把本服务器的
 响应与录制的响应比较。任何语言的客户端发出这些请求，都会得到这些响应。
 
 ### 客户端版本
@@ -65,18 +65,18 @@ Testcontainers 自身的两个 Testcontainers 模块负责启动容器，在这�
 ```mermaid
 flowchart TD
     accTitle: CI 的各项检查分别针对 mock-server 的什么运行
-    J[Java 客户端 9.2.0] --> C[一致性测试套件]
-    T[mockserver-testcontainers 9.2.0] --> I[其自带的集成测试]
+    J[Java 客户端 9.3.0] --> C[一致性测试套件]
+    T[mockserver-testcontainers 9.3.0] --> I[其自带的集成测试]
     C --> IMG[镜像，amd64 和 arm64]
     I --> IMG
-    U[MockServer 9.2.0 集成测试] --> BIN[二进制文件]
-    L[Java 启动器上的 JUnit 和 Spring 模块 9.2.0] --> BIN
-    S[来自 MockServer 9.2.0 镜像的录制场景] --> BIN
+    U[MockServer 9.3.0 集成测试] --> BIN[二进制文件]
+    L[Java 启动器上的 JUnit 和 Spring 模块 9.3.0] --> BIN
+    S[来自 MockServer 9.3.0 镜像的录制场景] --> BIN
 ```
 
 ## 版本
 
-9.2.0 版本的客户端与服务器匹配：这就是本服务器版本号所指的发行版。Java 客户端拒绝任何其他主版本号和次版本号
+9.3.0 版本的客户端与服务器匹配：这就是本服务器版本号所指的发行版。Java 客户端拒绝任何其他主版本号和次版本号
 （[客户端版本](#客户端版本)）；其他客户端不检查。Java 测试集成需要 Java 17 和 `jakarta` 命名空间，也就是 Spring Boot 3
 或更高版本（[Spring Boot 版本](running.md#spring-boot-版本)）。各客户端从哪里获取，见[客户端](clients.md)。
 

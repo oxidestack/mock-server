@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · [中文](../../zh/guide/client-compatibility.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
+<!-- translation of docs/guide/client-compatibility.md: 09541595f116 -->
 
 mock-server responde a la API REST que hablan las bibliotecas cliente de MockServer, así que un conjunto de pruebas
 conserva su cliente al migrar. Esta página dice contra qué clientes y versiones ejecuta el CI de este proyecto este
@@ -16,13 +16,13 @@ Estas pruebas se ejecutan con cada cambio de este repositorio, contra el servido
 
 | Cliente | Versión | Qué se ejecuta | Contra |
 | --- | --- | --- | --- |
-| Cliente Java de MockServer, `org.mock-server:mockserver-client-java` | 9.2.0 | el conjunto de conformidad Java de este proyecto (expectativas, coincidencia, acciones, verificación, borrado, inicialización), cada aserción hecha también contra la imagen de MockServer 9.2.0, mediante el módulo de Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | la imagen, en amd64 y en arm64 |
-| Módulo de Testcontainers de MockServer, `org.mock-server:mockserver-testcontainers` | 9.2.0 | las pruebas de integración del propio módulo, sin modificar, con esta imagen en lugar de la de MockServer | la imagen, en amd64 y en arm64 |
-| Cliente Java de MockServer, mediante los propios conjuntos de pruebas de MockServer | 9.2.0 | las pruebas de integración de caja negra de MockServer 9.2.0, sin modificar | el binario |
-| Regla de JUnit 4, extensión de JUnit 5, listener de pruebas de Spring y starter de Spring Boot de MockServer | 9.2.0 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](running.md#el-lanzador-java) en lugar de `mockserver-netty` | el binario |
+| Cliente Java de MockServer, `org.mock-server:mockserver-client-java` | 9.3.0 | el conjunto de conformidad Java de este proyecto (expectativas, coincidencia, acciones, verificación, borrado, inicialización), cada aserción hecha también contra la imagen de MockServer 9.3.0, mediante el módulo de Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | la imagen, en amd64 y en arm64 |
+| Módulo de Testcontainers de MockServer, `org.mock-server:mockserver-testcontainers` | 9.3.0 | las pruebas de integración del propio módulo, sin modificar, con esta imagen en lugar de la de MockServer | la imagen, en amd64 y en arm64 |
+| Cliente Java de MockServer, mediante los propios conjuntos de pruebas de MockServer | 9.3.0 | las pruebas de integración de caja negra de MockServer 9.3.0, sin modificar | el binario |
+| Regla de JUnit 4, extensión de JUnit 5, listener de pruebas de Spring y starter de Spring Boot de MockServer | 9.3.0 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](running.md#el-lanzador-java) en lugar de `mockserver-netty` | el binario |
 
 La API bajo los clientes se contrasta directamente con la de MockServer: cada compilación reproduce escenarios grabados
-contra la imagen de MockServer 9.2.0, fijada por digest, y compara las respuestas de este servidor con las grabadas. Un
+contra la imagen de MockServer 9.3.0, fijada por digest, y compara las respuestas de este servidor con las grabadas. Un
 cliente de cualquier lenguaje que envíe esas peticiones recibe esas respuestas.
 
 ### Las versiones de los clientes
@@ -75,18 +75,18 @@ amplitud.
 ```mermaid
 flowchart TD
     accTitle: Contra qué ejecuta el CI cada comprobación de mock-server
-    J[Cliente Java 9.2.0] --> C[Conjunto de conformidad]
-    T[mockserver-testcontainers 9.2.0] --> I[Sus propias pruebas de integración]
+    J[Cliente Java 9.3.0] --> C[Conjunto de conformidad]
+    T[mockserver-testcontainers 9.3.0] --> I[Sus propias pruebas de integración]
     C --> IMG[La imagen, amd64 y arm64]
     I --> IMG
-    U[Pruebas de integración de MockServer 9.2.0] --> BIN[El binario]
-    L[Módulos de JUnit y Spring 9.2.0 sobre el lanzador Java] --> BIN
-    S[Escenarios grabados de la imagen 9.2.0 de MockServer] --> BIN
+    U[Pruebas de integración de MockServer 9.3.0] --> BIN[El binario]
+    L[Módulos de JUnit y Spring 9.3.0 sobre el lanzador Java] --> BIN
+    S[Escenarios grabados de la imagen 9.3.0 de MockServer] --> BIN
 ```
 
 ## Versiones
 
-Un cliente de la versión 9.2.0 coincide con el servidor: la versión que nombra la de este servidor. El cliente Java
+Un cliente de la versión 9.3.0 coincide con el servidor: la versión que nombra la de este servidor. El cliente Java
 rechaza cualquier otra versión mayor y menor ([las versiones de los clientes](#las-versiones-de-los-clientes)); los
 demás clientes no lo comprueban. Las integraciones de pruebas de Java necesitan Java 17 y el espacio de nombres
 `jakarta`, es decir, Spring Boot 3 o posterior ([versiones de Spring Boot](running.md#versiones-de-spring-boot)). Dónde

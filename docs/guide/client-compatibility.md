@@ -15,13 +15,13 @@ These run on every change to this repository, against the server built from that
 
 | Client | Version | What runs | Against |
 | --- | --- | --- | --- |
-| MockServer's Java client, `org.mock-server:mockserver-client-java` | 9.2.0 | this project's Java conformance suite (expectations, matching, actions, verification, clearing, initialization), each assertion also made against MockServer 9.2.0's image, through Testcontainers' module `org.testcontainers:testcontainers-mockserver` 2.0.5 | the image, on amd64 and on arm64 |
-| MockServer's Testcontainers module, `org.mock-server:mockserver-testcontainers` | 9.2.0 | the module's own integration tests, unmodified, with this image in place of MockServer's | the image, on amd64 and on arm64 |
-| MockServer's Java client, through MockServer's own test suites | 9.2.0 | MockServer 9.2.0's black-box integration tests, unmodified | the binary |
-| MockServer's JUnit 4 rule, JUnit 5 extension, Spring test listener and Spring Boot starter | 9.2.0 | those modules' own tests, unmodified, with the [Java launcher](running.md#the-java-launcher) in place of `mockserver-netty` | the binary |
+| MockServer's Java client, `org.mock-server:mockserver-client-java` | 9.3.0 | this project's Java conformance suite (expectations, matching, actions, verification, clearing, initialization), each assertion also made against MockServer 9.3.0's image, through Testcontainers' module `org.testcontainers:testcontainers-mockserver` 2.0.5 | the image, on amd64 and on arm64 |
+| MockServer's Testcontainers module, `org.mock-server:mockserver-testcontainers` | 9.3.0 | the module's own integration tests, unmodified, with this image in place of MockServer's | the image, on amd64 and on arm64 |
+| MockServer's Java client, through MockServer's own test suites | 9.3.0 | MockServer 9.3.0's black-box integration tests, unmodified | the binary |
+| MockServer's JUnit 4 rule, JUnit 5 extension, Spring test listener and Spring Boot starter | 9.3.0 | those modules' own tests, unmodified, with the [Java launcher](running.md#the-java-launcher) in place of `mockserver-netty` | the binary |
 
 The API under the clients is held to MockServer's directly: every build replays scenarios recorded against
-MockServer's 9.2.0 image, pinned by digest, and compares this server's answers with the recorded ones. A client in
+MockServer's 9.3.0 image, pinned by digest, and compares this server's answers with the recorded ones. A client in
 any language that sends those requests gets those answers.
 
 ### The client versions
@@ -72,18 +72,18 @@ and the recorded scenarios cover the API wider.
 ```mermaid
 flowchart TD
     accTitle: What each check of CI runs against mock-server
-    J[Java client 9.2.0] --> C[Conformance suite]
-    T[mockserver-testcontainers 9.2.0] --> I[Its own integration tests]
+    J[Java client 9.3.0] --> C[Conformance suite]
+    T[mockserver-testcontainers 9.3.0] --> I[Its own integration tests]
     C --> IMG[The image, amd64 and arm64]
     I --> IMG
-    U[MockServer 9.2.0 integration tests] --> BIN[The binary]
-    L[JUnit and Spring modules 9.2.0 on the Java launcher] --> BIN
-    S[Recorded scenarios from MockServer's 9.2.0 image] --> BIN
+    U[MockServer 9.3.0 integration tests] --> BIN[The binary]
+    L[JUnit and Spring modules 9.3.0 on the Java launcher] --> BIN
+    S[Recorded scenarios from MockServer's 9.3.0 image] --> BIN
 ```
 
 ## Versions
 
-A client of version 9.2.0 matches the server: the release this server's version names. The Java client refuses any other
+A client of version 9.3.0 matches the server: the release this server's version names. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
 ([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · **Русский** · [中文](../../zh/guide/client-compatibility.md) · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: b8f312777f18 -->
+<!-- translation of docs/guide/client-compatibility.md: 09541595f116 -->
 
 mock-server отвечает на REST API, на котором говорят клиентские библиотеки MockServer, поэтому набор тестов
 сохраняет своего клиента при переходе. Эта страница говорит, с какими клиентами и версиями CI этого проекта
@@ -16,13 +16,13 @@ mock-server отвечает на REST API, на котором говорят �
 
 | Клиент | Версия | Что запускается | На чём |
 | --- | --- | --- | --- |
-| Java-клиент MockServer, `org.mock-server:mockserver-client-java` | 9.2.0 | Java-набор проверок соответствия этого проекта (ожидания, сопоставление, действия, верификация, очистка, инициализация); каждое утверждение проверяется и на образе MockServer 9.2.0, через модуль Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | образ, на amd64 и на arm64 |
-| Модуль Testcontainers MockServer, `org.mock-server:mockserver-testcontainers` | 9.2.0 | собственные интеграционные тесты модуля без изменений, с этим образом вместо образа MockServer | образ, на amd64 и на arm64 |
-| Java-клиент MockServer, через собственные тестовые наборы MockServer | 9.2.0 | интеграционные тесты «чёрного ящика» MockServer 9.2.0 без изменений | бинарный файл |
-| Правило JUnit 4, расширение JUnit 5, Spring test listener и стартер Spring Boot MockServer | 9.2.0 | собственные тесты этих модулей без изменений, с [Java-лаунчером](running.md#java-лаунчер) вместо `mockserver-netty` | бинарный файл |
+| Java-клиент MockServer, `org.mock-server:mockserver-client-java` | 9.3.0 | Java-набор проверок соответствия этого проекта (ожидания, сопоставление, действия, верификация, очистка, инициализация); каждое утверждение проверяется и на образе MockServer 9.3.0, через модуль Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | образ, на amd64 и на arm64 |
+| Модуль Testcontainers MockServer, `org.mock-server:mockserver-testcontainers` | 9.3.0 | собственные интеграционные тесты модуля без изменений, с этим образом вместо образа MockServer | образ, на amd64 и на arm64 |
+| Java-клиент MockServer, через собственные тестовые наборы MockServer | 9.3.0 | интеграционные тесты «чёрного ящика» MockServer 9.3.0 без изменений | бинарный файл |
+| Правило JUnit 4, расширение JUnit 5, Spring test listener и стартер Spring Boot MockServer | 9.3.0 | собственные тесты этих модулей без изменений, с [Java-лаунчером](running.md#java-лаунчер) вместо `mockserver-netty` | бинарный файл |
 
 API под клиентами сверяется с MockServer напрямую: каждая сборка воспроизводит сценарии, записанные на образе
-MockServer 9.2.0, закреплённом по дайджесту, и сравнивает ответы этого сервера с записанными. Клиент на любом языке,
+MockServer 9.3.0, закреплённом по дайджесту, и сравнивает ответы этого сервера с записанными. Клиент на любом языке,
 который шлёт эти запросы, получает эти ответы.
 
 ### Версии клиентов
@@ -73,18 +73,18 @@ HTTP-клиентом языка, проверить его, очистить о
 ```mermaid
 flowchart TD
     accTitle: Что именно CI проверяет на mock-server
-    J[Java-клиент 9.2.0] --> C[Набор проверок соответствия]
-    T[mockserver-testcontainers 9.2.0] --> I[Собственные интеграционные тесты]
+    J[Java-клиент 9.3.0] --> C[Набор проверок соответствия]
+    T[mockserver-testcontainers 9.3.0] --> I[Собственные интеграционные тесты]
     C --> IMG[Образ, amd64 и arm64]
     I --> IMG
-    U[Интеграционные тесты MockServer 9.2.0] --> BIN[Бинарный файл]
-    L[Модули JUnit и Spring 9.2.0 на Java-лаунчере] --> BIN
-    S[Записанные сценарии с образа MockServer 9.2.0] --> BIN
+    U[Интеграционные тесты MockServer 9.3.0] --> BIN[Бинарный файл]
+    L[Модули JUnit и Spring 9.3.0 на Java-лаунчере] --> BIN
+    S[Записанные сценарии с образа MockServer 9.3.0] --> BIN
 ```
 
 ## Версии
 
-Клиент версии 9.2.0 соответствует серверу: это релиз, который называет версия этого сервера. Java-клиент отказывается
+Клиент версии 9.3.0 соответствует серверу: это релиз, который называет версия этого сервера. Java-клиент отказывается
 работать с любой другой мажорной и минорной версией ([версии клиентов](#версии-клиентов)); остальные клиенты не
 проверяют. Java-интеграциям с тестами нужны Java 17 и пространство имён `jakarta`, то есть Spring Boot 3 или новее
 ([версии Spring Boot](running.md#версии-spring-boot)). Где взять каждый клиент, сказано на странице
