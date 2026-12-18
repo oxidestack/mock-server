@@ -647,6 +647,42 @@ fn a_quoted_request_block_is_the_block_of_its_text() {
     }
 }
 
+/// A request with names and values the printer writes as they are is written without it, byte for byte as it writes it;
+/// any other is left to it.
+#[test]
+fn a_plain_request_block_is_written_without_the_serialiser() {
+    let mut request = quoted_requests().remove(2);
+    request.body = bytes::Bytes::new();
+    request.headers = vec![
+        ("Host".to_string(), vec!["localhost:1080".to_string()]),
+        ("accept".to_string(), vec!["*/*".to_string(), "text/plain; q=0.5".to_string()]),
+        ("Zeta".to_string(), vec![String::new()]),
+        ("content-length".to_string(), vec!["0".to_string()]),
+    ]
+    .into();
+    request.query = vec![("b".into(), vec!["1".into()]), ("a".into(), vec!["x y".into(), "".into()])];
+    request.path = "/a/b%20c".into();
+    let mut fast = String::from("before:");
+    assert!(crate::recorded::plain_block_into(&mut fast, &request), "{request:?}");
+    let mut text = String::new();
+    crate::recorded::logged_text_into(&mut text, &request);
+    let mut expected = String::from("before:");
+    crate::matcher::argument_block_into(&mut expected, 0, &text);
+    assert_eq!(fast, expected);
+    for rewritten in [
+        vec![("x".to_string(), vec!["a\"b".to_string()])],
+        vec![("x".to_string(), vec![" ".to_string()])],
+        vec![("x".to_string(), vec!["!v".to_string()])],
+        vec![("\u{e9}".to_string(), vec!["v".to_string()])],
+        vec![("a".to_string(), vec!["1".to_string()]), ("a".to_string(), vec!["2".to_string()])],
+    ] {
+        request.headers = rewritten.into();
+        let mut left = String::from("before:");
+        assert!(!crate::recorded::plain_block_into(&mut left, &request), "{request:?}");
+        assert_eq!(left, "before:");
+    }
+}
+
 /// `MockServerEventLog.clear` with INFO enabled only marks the entries deleted: readers no longer see them, but they
 /// keep their place in the log until evicted, so a later entry evicts an older live one sooner than after a removal.
 #[test]

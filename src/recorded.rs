@@ -104,7 +104,7 @@ impl Exchange {
         Exchange {
             request,
             response: response.into(),
-            timestamp: Local::now(),
+            timestamp: local_now(),
             recorded: None,
             recorded_input: None,
             expectation_id,
@@ -240,6 +240,27 @@ pub fn portless_sync<R>(work: impl FnOnce() -> R) -> R {
 
 pub(crate) fn in_portless_scope() -> bool {
     PORTLESS.try_with(|p| *p).unwrap_or(false)
+}
+
+/// [`Local::now`] without its time-zone lookup on every call: a thread remembers the offset it found for the second it
+/// is in (a zone's offset changes only on a whole second), which was a fifth of a matched request's work at INFO.
+pub(crate) fn local_now() -> DateTime<Local> {
+    use chrono::{FixedOffset, TimeZone, Utc};
+    thread_local! {
+        static OFFSET: std::cell::Cell<(i64, FixedOffset)> = const { std::cell::Cell::new((i64::MIN, FixedOffset::east_opt(0).unwrap())) };
+    }
+    let now = Utc::now();
+    let (second, naive) = (now.timestamp(), now.naive_utc());
+    let offset = OFFSET.with(|cached| {
+        let (at, offset) = cached.get();
+        if at == second {
+            return offset;
+        }
+        let offset = Local.offset_from_utc_datetime(&naive);
+        cached.set((second, offset));
+        offset
+    });
+    DateTime::from_naive_utc_and_offset(naive, offset)
 }
 
 /// `MockServerEventLog.TRUNCATED_BODY_HEADER`: on a request or response whose body `maxLoggedBodyBytes` cut, the body's
@@ -599,7 +620,7 @@ pub fn message_weight(request: u64, expectation: u64, because: &str) -> u64 {
 #[cfg(debug_assertions)]
 fn deferred_parts_check(entry: &LogEntry, request: &Arc<HttpRequest>, weight: Option<u64>, text: Option<crate::log::Text>) {
     if let Some(weight) = weight {
-        let built = Entry::Message(Box::new(Message { timestamp: Local::now(), kind: entry.kind, entry: MessageEntry::Built(Box::new(entry.clone())), subject: Subject::Request(request.clone()) }));
+        let built = Entry::Message(Box::new(Message { timestamp: local_now(), kind: entry.kind, entry: MessageEntry::Built(Box::new(entry.clone())), subject: Subject::Request(request.clone()) }));
         assert_eq!(weight, built.weight(), "a deferred entry's weight");
     }
     if let Some(text) = text {
@@ -1460,9 +1481,9 @@ impl RequestLog {
                 let shown_logged = LoggedRequest::of(&shown_cut);
                 let text = Some(shown_logged.json.clone());
                 let shown = (shown_cut.headers != cut.headers).then(|| shown_logged.json.clone());
-                self.push(Entry::Received(Arc::new(cut), Local::now(), id, text, None, shown));
+                self.push(Entry::Received(Arc::new(cut), local_now(), id, text, None, shown));
             }
-            None => self.push(Entry::Received(request, Local::now(), id, text, None, shown)),
+            None => self.push(Entry::Received(request, local_now(), id, text, None, shown)),
         }
     }
 
@@ -1651,7 +1672,7 @@ impl RequestLog {
         self.console_entry(&entry);
         share_expectation(&mut entry);
         let kind = entry.kind;
-        self.push(Entry::Message(Box::new(Message { timestamp: Local::now(), kind, entry: MessageEntry::Built(Box::new(entry)), subject })));
+        self.push(Entry::Message(Box::new(Message { timestamp: local_now(), kind, entry: MessageEntry::Built(Box::new(entry)), subject })));
     }
 
     /// [`RequestLog::message_about`] `request` of the entry `make` builds, of type `kind` at `level`, with `request`
@@ -1703,7 +1724,7 @@ impl RequestLog {
             deferred_parts_check(&make(), &request, weight, text);
         }
         let entry = MessageEntry::Deferred { make: Box::new(make), built: Default::default(), weight };
-        self.push(Entry::Message(Box::new(Message { timestamp: Local::now(), kind, entry, subject: Subject::Request(request) })));
+        self.push(Entry::Message(Box::new(Message { timestamp: local_now(), kind, entry, subject: Subject::Request(request) })));
     }
 
     /// Completed exchanges, oldest first.
@@ -2814,6 +2835,9 @@ pub fn logged_text_into(out: &mut String, request: &HttpRequest) {
 /// deeper, which indents each of its lines as the block does, unless a string in it holds a line terminator the block
 /// indents after too (U+0085, U+2028, U+2029: their lead bytes are looked for), when it is written as the text first.
 pub fn logged_block_into(out: &mut String, request: &HttpRequest) {
+    if plain_block_into(out, request) {
+        return;
+    }
     let start = out.len();
     out.push_str("\n\n  ");
     let from = out.len();
@@ -2828,6 +2852,119 @@ pub fn logged_block_into(out: &mut String, request: &HttpRequest) {
         return crate::matcher::argument_block_into(out, 0, &text);
     }
     out.push('\n');
+}
+
+/// Whether `s` is written by the JSON printer as it is: printable ASCII with nothing to escape.
+fn escape_free(s: &str) -> bool {
+    s.bytes().all(|b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\')
+}
+
+/// Whether [`literal`] writes the name or value `s` as itself: nothing to escape, and neither blank nor started by a
+/// marker (`!`, `?`). A value may be empty, which it writes as `""` too.
+fn written_as_is(s: &str, may_be_empty: bool) -> bool {
+    match s.as_bytes().first() {
+        None => may_be_empty,
+        Some(&first) => first > b' ' && first != b'!' && first != b'?' && escape_free(s),
+    }
+}
+
+/// [`logged_block_into`] for the request nearly every line quotes: a head and headers, query parameters, with no body,
+/// cookies, path parameters, certificates or socket address, and names and values the printer writes as they are. It
+/// writes the block straight from the request, the bytes [`LoggedView`] gives the printer, without the serialiser's
+/// per-field and per-string work (a quarter of a matched request's INFO cost). `false`, and `out` as it was, for any
+/// other request.
+pub(crate) fn plain_block_into(out: &mut String, request: &HttpRequest) -> bool {
+    const MOST: usize = 32;
+    if !request.path_parameters.is_empty()
+        || !request.cookies.is_empty()
+        || !request.client_certificates.is_empty()
+        || request.socket_address.is_some()
+        || !request.body.is_empty()
+        || !escape_free(request.method.as_str())
+        || !escape_free(&request.path)
+        || !escape_free(request.protocol)
+        || !escape_free(&request.local_address)
+        || !escape_free(&request.remote_address)
+    {
+        return false;
+    }
+    // one multimap as the printer writes it: names in descending order, each a list of its values
+    // `opening` is the field up to its object's `{`
+    fn map_into(out: &mut String, opening: &str, map: &impl Entries) -> bool {
+        let mut items = [("", Values::Strings(&[])); MOST];
+        let mut count = 0;
+        for (name, values) in map.entries() {
+            if count == MOST || !written_as_is(name, false) || values.into_iter().any(|v| !written_as_is(v, true)) {
+                return false;
+            }
+            // a stable insertion sort, descending by name (UTF-16 order is byte order for ASCII)
+            let mut at = count;
+            while at > 0 && items[at - 1].0.as_bytes() < name.as_bytes() {
+                items[at] = items[at - 1];
+                at -= 1;
+            }
+            items[at] = (name, values);
+            count += 1;
+        }
+        if count == 0 {
+            return true;
+        }
+        let items = &items[..count];
+        // a repeated name is written once, with all its values: left to the printer
+        if items.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            return false;
+        }
+        out.push_str(opening);
+        for (n, (name, values)) in items.iter().enumerate() {
+            out.push_str(if n == 0 { "\n      \"" } else { ",\n      \"" });
+            out.push_str(name);
+            out.push_str("\" : [");
+            for (v, value) in values.into_iter().enumerate() {
+                out.push_str(if v == 0 { " \"" } else { ", \"" });
+                out.push_str(value);
+                out.push('"');
+            }
+            out.push_str(" ]");
+        }
+        out.push_str("\n    }");
+        true
+    }
+    // `opening` is the field up to the start of its text
+    fn text_field_into(out: &mut String, opening: &str, value: &str) {
+        out.push_str(opening);
+        out.push_str(value);
+        out.push('"');
+    }
+    let start = out.len();
+    // `method` is always the first field, so each other starts with the comma
+    out.push_str("\n\n  {\n    \"method\" : \"");
+    out.push_str(request.method.as_str());
+    out.push('"');
+    if !request.path.is_empty() {
+        text_field_into(out, ",\n    \"path\" : \"", &request.path);
+    }
+    if !map_into(out, ",\n    \"queryStringParameters\" : {", &request.query) || !map_into(out, ",\n    \"headers\" : {", &request.headers) {
+        out.truncate(start);
+        return false;
+    }
+    let untransported = request.protocol.is_empty();
+    if request.transport() != crate::request::Protocol::Http3 && !(untransported && !request.keep_alive) {
+        out.push_str(if request.keep_alive { ",\n    \"keepAlive\" : true" } else { ",\n    \"keepAlive\" : false" });
+    }
+    if !(untransported && !request.secure) {
+        out.push_str(if request.secure { ",\n    \"secure\" : true" } else { ",\n    \"secure\" : false" });
+    }
+    if !request.protocol.is_empty() {
+        text_field_into(out, ",\n    \"protocol\" : \"", request.protocol);
+    }
+    if !request.local_address.is_empty() {
+        text_field_into(out, ",\n    \"localAddress\" : \"", &request.local_address);
+    }
+    if !request.remote_address.is_empty() {
+        text_field_into(out, ",\n    \"remoteAddress\" : \"", &request.remote_address);
+    }
+    out.push_str("\n  }\n");
+    true
 }
 
 /// The most bytes of a request's body a console line quotes ([`console_block_into`]).

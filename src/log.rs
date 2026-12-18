@@ -1091,38 +1091,58 @@ fn push_number(out: &mut String, mut n: u32) {
             break;
         }
     }
-    out.push_str(std::str::from_utf8(&digits[at..]).expect("ASCII digits"));
+    // SAFETY: the bytes are ASCII digits
+    out.push_str(unsafe { std::str::from_utf8_unchecked(&digits[at..]) });
 }
 
 /// `now` as `tracing-subscriber`'s `SystemTime` timer writes it: UTC, `YYYY-MM-DDTHH:MM:SS.ffffffZ`.
 fn push_timestamp(out: &mut String, now: std::time::SystemTime) {
     let since = now.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let (seconds, micros) = (since.as_secs(), since.subsec_micros());
-    let (days, of_day) = (seconds / 86_400, seconds % 86_400);
-    // days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`)
-    let z = days + 719_468;
-    let (era, of_era) = (z / 146_097, z % 146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    let mut text = *b"0000-00-00T00:00:00.000000Z";
-    let mut put = |at: usize, width: usize, mut value: u64| {
-        for i in (at..at + width).rev() {
-            text[i] = b'0' + (value % 10) as u8;
-            value /= 10;
-        }
-    };
-    put(0, 4, year.min(9999));
-    put(5, 2, month);
-    put(8, 2, day);
-    put(11, 2, of_day / 3600);
-    put(14, 2, of_day / 60 % 60);
-    put(17, 2, of_day % 60);
-    put(20, 6, u64::from(micros));
-    out.push_str(std::str::from_utf8(&text).expect("ASCII timestamp"));
+    thread_local! {
+        /// The text of the last second a thread wrote, up to the fraction: most lines of a busy server share one.
+        static SECOND: std::cell::Cell<(u64, [u8; 19])> = const { std::cell::Cell::new((u64::MAX, [0; 19])) };
+    }
+    let (at, mut text) = SECOND.get();
+    let mut whole = [0u8; 27];
+    if at == seconds {
+        whole[..19].copy_from_slice(&text);
+    } else {
+        let (days, of_day) = (seconds / 86_400, seconds % 86_400);
+        // days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`)
+        let z = days + 719_468;
+        let (era, of_era) = (z / 146_097, z % 146_097);
+        let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+        let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        let mp = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = year_of_era + era * 400 + u64::from(month <= 2);
+        text = *b"0000-00-00T00:00:00";
+        let mut put = |at: usize, width: usize, mut value: u64| {
+            for i in (at..at + width).rev() {
+                text[i] = b'0' + (value % 10) as u8;
+                value /= 10;
+            }
+        };
+        put(0, 4, year.min(9999));
+        put(5, 2, month);
+        put(8, 2, day);
+        put(11, 2, of_day / 3600);
+        put(14, 2, of_day / 60 % 60);
+        put(17, 2, of_day % 60);
+        SECOND.set((seconds, text));
+        whole[..19].copy_from_slice(&text);
+    }
+    whole[19] = b'.';
+    let mut micros = micros;
+    for digit in whole[20..26].iter_mut().rev() {
+        *digit = b'0' + (micros % 10) as u8;
+        micros /= 10;
+    }
+    whole[26] = b'Z';
+    // SAFETY: every byte is an ASCII digit or punctuation set above
+    out.push_str(unsafe { std::str::from_utf8_unchecked(&whole) });
 }
 
 /// Whether `bytes` hold a byte [`escape_controls`] may rewrite. Compared 32 at a time with no early exit inside a
@@ -1136,14 +1156,23 @@ fn suspect(b: u8) -> bool {
     (b == 0x1b) | (b == 0x07) | (b == 0x08) | (b == 0x0c) | (b == 0x7f) | (b == 0xc2)
 }
 
-/// Where the first [`suspect`] byte at or after `from` is, `bytes.len()` when none is: blocks of 32 without one are
-/// passed over with vector compares (a line quoting a document in a language other than English holds a 0xC2 lead
-/// byte every few kilobytes, and was read byte by byte).
+/// A byte outside printable ASCII and the line feed: every [`suspect`] byte is one, and almost no byte of a console line
+/// is, which two compares tell for a whole block at once.
+fn unusual(b: u8) -> bool {
+    (b.wrapping_sub(0x20) >= 0x5f) & (b != b'\n')
+}
+
+/// Where the first [`suspect`] byte at or after `from` is, `bytes.len()` when none is: blocks of 32 without an unusual
+/// byte, or with no suspect one, are passed over with vector compares (a line quoting a document in a language other
+/// than English holds a 0xC2 lead byte every few kilobytes, and was read byte by byte).
 fn next_suspect(bytes: &[u8], from: usize) -> usize {
     let mut at = from;
-    while let Some(block) = bytes.get(at..at + 32) {
-        if block.iter().fold(0u8, |found, &b| found | u8::from(suspect(b))) != 0 {
-            break;
+    // blocks of a known size, which the compiler writes as vector compares: a slice of 32 it only knew was a slice was read
+    // byte by byte
+    while let Some(block) = bytes.get(at..).and_then(<[u8]>::first_chunk::<32>) {
+        // text with other characters than ASCII tells by the second test
+        if block.iter().fold(0u8, |found, &b| found | u8::from(unusual(b))) != 0 && block.iter().fold(0u8, |found, &b| found | u8::from(suspect(b))) != 0 {
+            return at + block.iter().position(|&b| suspect(b)).unwrap_or(0);
         }
         at += 32;
     }
