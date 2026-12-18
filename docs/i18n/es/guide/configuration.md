@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 1c43ef99d84d -->
+<!-- translation of docs/guide/configuration.md: 5cfeeed4e315 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -3756,6 +3756,24 @@ streams abiertos desde entonces, pero espera solo lo que queda, y un stream no g
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.recordOpenStreamsOnStop`
 - **Variable de entorno:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
 
+### Grabar el tiempo de los streams truncados
+
+Un reenvío en streaming grabado como truncado (el upstream lo cierra o lo reinicia sin terminarlo, queda inactivo más de
+[`streamIdleTimeoutSeconds`](#tiempo-límite-de-inactividad-de-una-respuesta-en-streaming), su llamada al upstream falla o supera
+[`maxStreamingCaptureBytes`](#captura-máxima-del-cuerpo-de-una-respuesta-en-streaming)) se graba sin el tiempo de los chunks. Con esto
+activado conserva `x-mockserver-chunk-delays-ms` para los chunks capturados antes del corte y sigue marcado con
+`x-mockserver-stream-truncated: true`; nada se cronometra después del corte, así que la memoria sigue acotada. Entonces `record_llm_fixtures`
+convierte una grabación `text/event-stream` truncada con ese tiempo en una respuesta SSE que reproduce los eventos capturados antes del corte
+con sus retrasos grabados, omite un evento que el corte dejó a medias, añade una cabecera `x-mockserver-fixture-warning` y termina el
+stream con normalidad. Una grabación truncada de cualquier otro tipo de contenido, y toda grabación con esto desactivado, sigue
+convirtiéndose en una sola respuesta estática. Un stream que cierra el cliente se trata en
+[Grabar como completos los streams que cierra el cliente](#grabar-como-completos-los-streams-que-cierra-el-cliente).
+`PUT /mockserver/configuration` lo cambia para los streams que empiecen después.
+
+- **Tipo** booleano, **valor por defecto** `false`
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.recordTruncatedStreamTiming`
+- **Variable de entorno:** `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING`
+
 ### Retraso global de respuesta
 
 Añade este número de milisegundos a cada respuesta que envía una expectativa, además del retraso propio de la
@@ -5308,6 +5326,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Máximo de cuotas con nombre de limitación de tasa](#máximo-de-cuotas-con-nombre-de-limitación-de-tasa) |
 | `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Grabar como completos los streams que cierra el cliente](#grabar-como-completos-los-streams-que-cierra-el-cliente) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Grabar los streams abiertos al parar](#grabar-los-streams-abiertos-al-parar) |
+| `mockserver.recordTruncatedStreamTiming` | `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING` | [Grabar el tiempo de los streams truncados](#grabar-el-tiempo-de-los-streams-truncados) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Directorio de archivos de cuerpos grabados](#directorio-de-archivos-de-cuerpos-grabados) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Censurar secretos en el registro de eventos y el panel](#censurar-secretos-en-el-registro-de-eventos-y-el-panel) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Censurar secretos en las expectativas grabadas](#censurar-secretos-en-las-expectativas-grabadas) |

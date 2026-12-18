@@ -1,0 +1,135 @@
+{
+  "properties": {
+    "recordTruncatedStreamTiming": "true",
+    "streamIdleTimeoutSeconds": "2",
+    "maxStreamingCaptureBytes": "20",
+    "maxSocketTimeoutInMillis": "1000"
+  },
+  "steps": [
+    {
+      "method": "PUT",
+      "path": "/mockserver/expectation",
+      "body": [
+        {
+          "httpRequest": {
+            "path": "/cut/up/reset"
+          },
+          "httpError": {
+            "dropConnection": true,
+            "responseBytes": "SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvZXZlbnQtc3RyZWFtDQpUcmFuc2Zlci1FbmNvZGluZzogY2h1bmtlZA0KDQo5DQpkYXRhOiAxCgoNCjkNCmRhdGE6IDIKCg0K"
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/cut/fwd/reset"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/cut/up/reset",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/cut/up/idle"
+          },
+          "httpError": {
+            "dropConnection": false,
+            "responseBytes": "SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvZXZlbnQtc3RyZWFtDQpUcmFuc2Zlci1FbmNvZGluZzogY2h1bmtlZA0KDQo5DQpkYXRhOiAxCgoNCg=="
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/cut/fwd/idle"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/cut/up/idle",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/cut/up/limit"
+          },
+          "httpError": {
+            "dropConnection": false,
+            "responseBytes": "SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvZXZlbnQtc3RyZWFtDQpUcmFuc2Zlci1FbmNvZGluZzogY2h1bmtlZA0KDQo5DQpkYXRhOiAxCgoNCjkNCmRhdGE6IDIKCg0KOQ0KZGF0YTogMwoKDQo5DQpkYXRhOiA0CgoNCjANCg0K"
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/cut/fwd/limit"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/cut/up/limit",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "upstream resets after two chunks, within the capture limit: truncated, timed up to the cut",
+      "method": "GET",
+      "path": "/cut/fwd/reset"
+    },
+    {
+      "note": "upstream idles after one chunk: cut by the idle timeout, timed up to the cut",
+      "method": "GET",
+      "path": "/cut/fwd/idle",
+      "minMillis": 1900
+    },
+    {
+      "note": "the capture limit falls in the third chunk: the fourth is not timed",
+      "method": "GET",
+      "path": "/cut/fwd/limit"
+    },
+    {
+      "note": "recordings",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=RECORDED_EXPECTATIONS",
+      "compare": "unordered",
+      "body": {
+        "path": "/cut/fwd/.*"
+      },
+      "mask": [
+        {
+          "regex": "(\\\"x-mockserver-chunk-delays-ms\\\" : \\[ \\\"0),\\d+,\\d+\\\"",
+          "replace": "${1},<ms>,<ms>\""
+        },
+        {
+          "regex": "(\\\"x-mockserver-chunk-delays-ms\\\" : \\[ \\\"0)(?:,\\d+)+\\\"",
+          "replace": "${1},<ms>\""
+        },
+        {
+          "regex": "\\s*\\\"x-mockserver-chunk-sizes-bytes\\\" : \\[ \\\"[0-9,]+\\\" \\],?",
+          "replace": ""
+        },
+        {
+          "regex": "\\s*\\\"x-mockserver-first-chunk-delay-ms\\\" : \\[ \\\"\\d+\\\" \\],?",
+          "replace": ""
+        },
+        {
+          "regex": "(\\\"x-mockserver-response-time-ms\\\" : \\[ \\\")\\d+",
+          "replace": "${1}<ms>"
+        }
+      ]
+    }
+  ]
+}

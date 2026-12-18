@@ -1332,24 +1332,33 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
         out.insert("priority".into(), e.get("priority").cloned().unwrap_or(json!(0)));
         Value::Object(out)
     };
-    if header("x-mockserver-stream-truncated").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
-        let mut fallback = resp.clone();
-        if let Some(Value::Object(h)) = fallback.get_mut("headers") {
-            h.retain(|k, _| !contains_ci(crate::forward::RECORDING_HEADERS, k));
-            h.insert(
-                "x-mockserver-fixture-warning".into(),
-                json!(["SSE stream was truncated during capture; replay may be incomplete. Increase maxStreamingCaptureBytes for full capture."]),
-            );
-        }
-        return rebuilt("httpResponse", Value::Object(fallback));
-    }
     // events cannot be read from bytes still in a content coding, so they replay as recorded
     let encoded = header("content-encoding").is_some_and(|v| v.split(',').any(|c| !c.trim().is_empty() && !c.trim().eq_ignore_ascii_case("identity")));
     if encoded {
         return without_recording_headers(e);
     }
-    let Some(body) = resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty()) else { return without_recording_headers(e) };
+    let truncated = header("x-mockserver-stream-truncated").is_some_and(|v| v.eq_ignore_ascii_case("true"));
     let mut delays: Option<Vec<i64>> = header("x-mockserver-chunk-delays-ms").and_then(|v| v.split(',').map(|p| p.trim().parse::<i64>().ok()).collect());
+    // a truncated `text/event-stream` capture that kept its chunk timing (`recordTruncatedStreamTiming`) replays the
+    // events that ended before the cut; the one the cut ended part way is dropped
+    let mut warning = None;
+    let mut cut_body = None;
+    if truncated {
+        let body = resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty());
+        let sse = header("content-type").is_some_and(|c| c.to_lowercase().contains("text/event-stream"));
+        if let (true, Some(body), Some(_)) = (sse, body.as_deref(), delays.as_ref()) {
+            let end = complete_events_end(body);
+            if !body[..end].trim_matches(|c: char| c <= ' ').is_empty() {
+                let partial = !body[end..].trim_matches(|c: char| c <= ' ').is_empty();
+                warning = Some(partial);
+                cut_body = Some(body[..end].to_string());
+            }
+        }
+        if cut_body.is_none() {
+            return truncated_fallback(resp, &rebuilt);
+        }
+    }
+    let Some(body) = cut_body.or_else(|| resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty())) else { return without_recording_headers(e) };
     // the first event also waits the recorded time from the start of the forward to the first chunk
     let first_chunk = header("x-mockserver-first-chunk-delay-ms").and_then(|v| v.trim().parse::<i64>().ok());
     if let (Some(d), Some(first)) = (delays.as_mut(), first_chunk)
@@ -1362,12 +1371,14 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
     let charset = header("content-type").map(|c| crate::media_type::MediaType::parse(Some(&c))).and_then(|m| m.charset_or_default().map(str::to_string)).unwrap_or_else(|| "utf-8".into());
     let events = parse_sse(&body, delays.as_deref(), chunk_sizes.as_deref().map(|s| (s, charset.as_str())), keep_comments);
     if events.is_empty() {
-        return without_recording_headers(e);
+        return if truncated { truncated_fallback(resp, &rebuilt) } else { without_recording_headers(e) };
     }
+    let count = events.len();
     // `recordedCloseDelay`: the recorded response time less the delays the events replay with, for a stream the
     // upstream ended (not one the client or MockServer's stop closed), so the replay ends when the recording did.
     let flag = |name: &str| header(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
-    let close_delay = if timed && !flag("x-mockserver-stream-closed-by-client") && !flag("x-mockserver-stream-closed-by-mockserver-stop") {
+    // the cut of a truncated stream is not its end, so there is no close delay to replay
+    let close_delay = if timed && !truncated && !flag("x-mockserver-stream-closed-by-client") && !flag("x-mockserver-stream-closed-by-mockserver-stop") {
         let total = header("x-mockserver-response-time-ms").and_then(|v| v.trim().parse::<i64>().ok());
         let replayed: i64 = events.iter().filter_map(|ev| ev.get("delay")?.get("value")?.as_i64()).sum();
         total.map(|t| t.saturating_sub(replayed).min(MAX_REPLAYED_DELAY_MS)).filter(|d| *d > 0)
@@ -1391,7 +1402,54 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
             sse.insert("headers".into(), Value::Object(kept));
         }
     }
+    if let Some(partial) = warning {
+        let text = format!(
+            "SSE stream was truncated during capture; replaying the {count} {} captured before it ended, with their recorded timing{}",
+            if count == 1 { "event" } else { "events" },
+            if partial { ", without the last event, which was cut off part way" } else { "" }
+        );
+        let headers = sse.entry("headers").or_insert_with(|| json!({}));
+        if let Value::Object(h) = headers {
+            h.insert("x-mockserver-fixture-warning".into(), json!([text]));
+        }
+    }
     rebuilt("httpSseResponse", Value::Object(sse))
+}
+
+/// A truncated recording that cannot replay as timed events: a static response, without its recording headers and with
+/// a warning.
+fn truncated_fallback(resp: &Map<String, Value>, rebuilt: &dyn Fn(&str, Value) -> Value) -> Value {
+    let mut fallback = resp.clone();
+    if let Some(Value::Object(h)) = fallback.get_mut("headers") {
+        h.retain(|k, _| !contains_ci(crate::forward::RECORDING_HEADERS, k));
+        h.insert(
+            "x-mockserver-fixture-warning".into(),
+            json!(["SSE stream was truncated during capture; replay may be incomplete. Increase maxStreamingCaptureBytes for full capture."]),
+        );
+    }
+    rebuilt("httpResponse", Value::Object(fallback))
+}
+
+/// The end of the last complete event of `text` (`SseBodyParser.BLOCK_BOUNDARY`'s last match): what follows is an
+/// event a cut ended part way, or nothing.
+fn complete_events_end(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let (mut end, mut i) = (0, 0);
+    while i < bytes.len() {
+        let first = line_end(&bytes[i..]);
+        if first == 0 {
+            i += 1;
+            continue;
+        }
+        let second = line_end(&bytes[i + first..]);
+        if second > 0 {
+            i += first + second;
+            end = i;
+        } else {
+            i += first;
+        }
+    }
+    end
 }
 
 /// `SseBodyParser.MAX_REPLAYED_DELAY_MS`: a bad recording cannot stall a stream longer.
@@ -1859,6 +1917,32 @@ mod tests {
         ] {
             let out = sse_aware(&case, true);
             assert!(out.get("httpSseResponse").is_none_or(|s| s.get("closeDelay").is_none()), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_truncated_sse_recording_with_timing_replays_its_complete_events() {
+        let recorded = |body: &str, ct: &str, delays: Option<&str>| {
+            let mut headers = json!({"content-type": [ct], "x-mockserver-streamed": ["true"], "x-mockserver-stream-truncated": ["true"], "x-keep": ["1"]});
+            if let Some(d) = delays {
+                headers["x-mockserver-chunk-delays-ms"] = json!([d]);
+            }
+            json!({"httpRequest": {"path": "/x"}, "httpResponse": {"statusCode": 200, "body": body, "headers": headers}})
+        };
+        let out = sse_aware(&recorded("data: a\n\ndata: b\n\ndata: c\n\ndata: d", "text/event-stream", Some("0,20,30,40")), false);
+        assert_eq!(out["httpSseResponse"]["events"], json!([{"data": "a"}, {"data": "b", "delay": delay(20)}, {"data": "c", "delay": delay(30)}]));
+        let warning = out["httpSseResponse"]["headers"]["x-mockserver-fixture-warning"][0].as_str().unwrap();
+        assert!(warning.contains("replaying the 3 events") && warning.contains("cut off part way"), "{warning}");
+        assert_eq!(out["httpSseResponse"]["headers"]["x-keep"], json!(["1"]));
+        // cut at an event boundary: nothing dropped, and no mention of it
+        let out = sse_aware(&recorded("data: a\n\n", "text/event-stream", Some("0")), false);
+        assert_eq!(out["httpSseResponse"]["headers"]["x-mockserver-fixture-warning"][0], json!("SSE stream was truncated during capture; replaying the 1 event captured before it ended, with their recorded timing"));
+        // no timing, no complete event, or another content type: the static fallback
+        for e in [recorded("data: a\n\n", "text/event-stream", None), recorded("data: a", "text/event-stream", Some("0")), recorded("data: a\n\n", "text/plain", Some("0"))] {
+            let out = sse_aware(&e, false);
+            assert!(out.get("httpSseResponse").is_none(), "{out}");
+            assert!(out["httpResponse"]["headers"]["x-mockserver-fixture-warning"][0].as_str().unwrap().contains("replay may be incomplete"));
+            assert!(out["httpResponse"]["headers"].get("x-mockserver-stream-truncated").is_none());
         }
     }
 
