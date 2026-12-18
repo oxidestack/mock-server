@@ -1480,6 +1480,17 @@ fn data_frames(step: &Value) -> Option<Vec<Vec<u8>>> {
     Some(out)
 }
 
+/// The h2 client of an `"h2": true` step. The h2 crate guards a client against a flood of small DATA frames: those it
+/// has received and the caller has not read yet draw on a budget (half the connection window, so about 130 frames
+/// under 256 bytes), and past it the connection ends in a GOAWAY ENHANCE_YOUR_CALM, `too_many_data_frames`. A gRPC
+/// stream answers each message in a DATA frame of its own, as Netty's `writeAndFlush` per message does, so 900
+/// replies of 12 bytes trip it whenever the runner's load holds the reading task back while the connection task
+/// decodes a burst. No gRPC client of MockServer (grpc-java, grpc-go) has such a guard, so neither does the harness:
+/// the step reads every answer whole anyway.
+async fn h2_handshake<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(io: T) -> Result<(h2::client::SendRequest<Bytes>, h2::client::Connection<T, Bytes>), h2::Error> {
+    h2::client::Builder::new().data_frame_budget(usize::MAX).handshake(io).await
+}
+
 /// An `"h2": true` step: one HTTP/2 prior-knowledge connection, one stream (see the module doc comment).
 async fn send_h2(t: &Target, step: &Value) -> Value {
     let max = step.get("maxMillis").and_then(Value::as_u64).map(Duration::from_millis).unwrap_or(Duration::from_secs(10));
@@ -1502,7 +1513,7 @@ async fn send_h2(t: &Target, step: &Value) -> Value {
     };
     let exchange = async {
         let stream = connect(&t.addr).await;
-        let (mut client, conn) = h2::client::handshake(stream).await.inspect_err(|e| failed("handshake", e)).ok()?;
+        let (mut client, conn) = h2_handshake(stream).await.inspect_err(|e| failed("handshake", e)).ok()?;
         tokio::spawn(conn);
         let (response, mut out) = client.send_request(req, body.is_empty() && frames.is_none()).inspect_err(|e| failed("send_request", e)).ok()?;
         if let Some(frames) = frames {
@@ -2635,6 +2646,42 @@ fn normalise_here(s: &str, t: &Target) -> String {
     // `{{bindport:N}}` back to the port `N` the upstream test declared.
     let bound = BIND_PORTS.lock().unwrap().clone();
     bound.iter().fold(s, |s, (declared, actual)| number(actual).replace_all(&s, regex::NoExpand(&declared.to_string())).into_owned())
+}
+
+/// A gRPC stream's 900 replies of 12 bytes, a DATA frame each (as the oracle and mock-server send them), all received
+/// before the step's reading task gets to run, as on a loaded runner: the step still reads them whole, where the h2
+/// crate's default client ended the connection with `too_many_data_frames`.
+#[tokio::test]
+async fn h2_step_reads_many_small_data_frames_buffered_before_it_reads() {
+    const MESSAGES: usize = 900;
+    const REPLY: &[u8] = b"\0\0\0\0\x07\x0a\x05Hello";
+    let (client_io, server_io) = tokio::io::duplex(1 << 20);
+    let server = tokio::spawn(async move {
+        let mut conn = h2::server::handshake(server_io).await.unwrap();
+        let (_request, mut respond) = conn.accept().await.unwrap().unwrap();
+        let mut out = respond.send_response(http::Response::new(()), false).unwrap();
+        for _ in 0..MESSAGES {
+            out.send_data(Bytes::from_static(REPLY), false).unwrap();
+        }
+        out.send_trailers(http::HeaderMap::new()).unwrap();
+        // Drive the connection until the client goes, so every frame is written.
+        while conn.accept().await.is_some() {}
+    });
+    let (mut client, conn) = h2_handshake(client_io).await.unwrap();
+    tokio::spawn(conn);
+    let (response, _) = client.send_request(http::Request::post("http://localhost/chat").body(()).unwrap(), true).unwrap();
+    let mut incoming = response.await.unwrap().into_body();
+    // Every frame arrives and is decoded before the first read.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut read = 0;
+    while let Some(chunk) = incoming.data().await {
+        let chunk = chunk.expect("the h2 client ended the connection over buffered small DATA frames");
+        let _ = incoming.flow_control().release_capacity(chunk.len());
+        read += chunk.len();
+    }
+    assert_eq!(read, MESSAGES * REPLY.len());
+    drop((incoming, client));
+    tokio::time::timeout(Duration::from_secs(10), server).await.expect("the stand-in server ends with the connection").unwrap();
 }
 
 /// `normalise` stays linear on a multi-megabyte body (a large LOG_ENTRIES answer), and still masks the
