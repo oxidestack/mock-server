@@ -912,7 +912,9 @@ of expectations reads, that replay it ([Inspecting agent traffic](ai-traffic-ins
 Streamed answers become streamed responses. Secret headers (`Authorization`, `x-api-key`, `api-key`, `Cookie`,
 `Set-Cookie`, `Proxy-Authorization`) are replaced with `***REDACTED***`; body fields are masked only when named, here
 or in [`fixtureBodyRedactFields`](configuration.md), so look at a fixture before you commit it if your application puts
-credentials in bodies.
+credentials in bodies. Named fields are masked in the data of each event of a streamed response too. Each event replays
+after its own recorded delay, the first after the time the upstream took to start answering, and the recording's
+internal `x-mockserver-*` headers (response time included) are left out of every fixture.
 
 | Parameter | Type | Required | Meaning |
 | --- | --- | --- | --- |
@@ -920,6 +922,7 @@ credentials in bodies.
 | `host` | string | | only traffic to this host |
 | `requestPath` | string | | only traffic to this path |
 | `redactBodyFields` | array | | JSON body fields to mask as well |
+| `keepSseComments` | boolean | | keep the comment lines of streamed responses (such as `:heartbeat`) as events with only a `comment`, each on its recorded delay; default `false`, when they are dropped |
 
 ```json
 { "path": "/tmp/fixtures/inventory-agent.json", "redactBodyFields": ["user"] }

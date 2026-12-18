@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · **Русский** · [中文](../../zh/guide/mcp-tools.md) · [Español](../../es/guide/mcp-tools.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: 0925d4b9e395 -->
+<!-- translation of docs/guide/mcp-tools.md: af11ff476c62 -->
 
 Конечная точка MCP сервера, `/mockserver/mcp` ([Настройка MCP](mcp-setup.md)), предлагает 46 инструментов, 5 промптов,
 5 ресурсов и один метод сэмплинга. Эта страница — их справочник: что делает каждый инструмент, его параметры и пример
@@ -918,7 +918,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 становятся потоковыми ответами. Секретные заголовки (`Authorization`, `x-api-key`, `api-key`, `Cookie`, `Set-Cookie`,
 `Proxy-Authorization`) заменяются на `***REDACTED***`; поля тела маскируются, только если названы здесь или в
 [`fixtureBodyRedactFields`](configuration.md), поэтому просмотрите фикстуру перед коммитом, если ваше приложение
-кладёт учётные данные в тела.
+кладёт учётные данные в тела. Именованные поля маскируются и в данных каждого события потокового ответа. Каждое событие воспроизводится после своей записанной задержки, первое — после времени, за которое сервер-источник начал отвечать, а служебные заголовки записи `x-mockserver-*` (включая время ответа) в файл не попадают.
 
 | Параметр | Тип | Обязательный | Значение |
 | --- | --- | --- | --- |
@@ -926,6 +926,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 | `host` | строка | | только трафик на этот хост |
 | `requestPath` | строка | | только трафик на этот путь |
 | `redactBodyFields` | массив | | поля тела JSON, которые тоже нужно замаскировать |
+| `keepSseComments` | логическое | | оставить строки-комментарии потоковых ответов (например, `:heartbeat`) как события только с `comment`, каждое со своей записанной задержкой; по умолчанию `false`, комментарии отбрасываются |
 
 ```json
 { "path": "/tmp/fixtures/inventory-agent.json", "redactBodyFields": ["user"] }

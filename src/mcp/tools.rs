@@ -1268,8 +1268,13 @@ impl Redactor {
                     }
                     self.body(&mut resp);
                 } else if let Some(Value::Array(events)) = resp.get_mut("events") {
-                    // a comment is free text, so one that names a sensitive field is replaced whole
                     for event in events.iter_mut().filter_map(Value::as_object_mut) {
+                        // the data is redacted as a `data:` line of a static SSE body is
+                        if !self.body_fields.is_empty() && let Some(Value::String(data)) = event.get("data") {
+                            let redacted = self.payload(data);
+                            event.insert("data".into(), json!(redacted));
+                        }
+                        // a comment is free text, so one that names a sensitive field is replaced whole
                         if event.get("comment").and_then(Value::as_str).is_some_and(|c| self.mentions(c)) {
                             event.insert("comment".into(), json!(UNPARSEABLE_BODY));
                         }
@@ -1288,9 +1293,25 @@ impl Redactor {
     }
 }
 
+/// `RecordingHeaders.strip`: a copy of the response without any recording header.
+fn without_recording_headers(e: &Value) -> Value {
+    let mut out = e.clone();
+    if let Some(resp) = out.get_mut("httpResponse").and_then(Value::as_object_mut)
+        && let Some(Value::Object(h)) = resp.get_mut("headers")
+        && h.keys().any(|k| contains_ci(crate::forward::RECORDING_HEADERS, k))
+    {
+        h.retain(|k, _| !contains_ci(crate::forward::RECORDING_HEADERS, k));
+        if h.is_empty() {
+            resp.remove("headers");
+        }
+    }
+    out
+}
+
 /// `SseAwareExpectationConverter`: a recorded streamed (or `text/event-stream`) response becomes an `httpSseResponse`
-/// with one event per block, 50 ms apart unless the recorded chunk delays say otherwise.
-fn sse_aware(e: &Value) -> Value {
+/// with one event per block, each on its own chunk's delay (50 ms apart without recorded ones); the recording headers
+/// go from every response, streamed or not.
+fn sse_aware(e: &Value, keep_comments: bool) -> Value {
     let Some(resp) = e.get("httpResponse").and_then(Value::as_object) else { return e.clone() };
     let header = |name: &str| -> Option<String> {
         let (_, v) = resp.get("headers")?.as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
@@ -1302,7 +1323,7 @@ fn sse_aware(e: &Value) -> Value {
     };
     let streamed = header("x-mockserver-streamed").is_some_and(|v| v.eq_ignore_ascii_case("true"));
     if !streamed && !header("content-type").is_some_and(|c| c.to_lowercase().contains("text/event-stream")) {
-        return e.clone();
+        return without_recording_headers(e);
     }
     let rebuilt = |response_key: &str, response: Value| {
         let mut out = Map::new();
@@ -1311,11 +1332,10 @@ fn sse_aware(e: &Value) -> Value {
         out.insert("priority".into(), e.get("priority").cloned().unwrap_or(json!(0)));
         Value::Object(out)
     };
-    const INTERNAL: &[&str] = &["x-mockserver-streamed", "x-mockserver-stream-truncated", "x-mockserver-chunk-delays-ms"];
     if header("x-mockserver-stream-truncated").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
         let mut fallback = resp.clone();
         if let Some(Value::Object(h)) = fallback.get_mut("headers") {
-            h.retain(|k, _| !contains_ci(INTERNAL, k));
+            h.retain(|k, _| !contains_ci(crate::forward::RECORDING_HEADERS, k));
             h.insert(
                 "x-mockserver-fixture-warning".into(),
                 json!(["SSE stream was truncated during capture; replay may be incomplete. Increase maxStreamingCaptureBytes for full capture."]),
@@ -1323,11 +1343,18 @@ fn sse_aware(e: &Value) -> Value {
         }
         return rebuilt("httpResponse", Value::Object(fallback));
     }
-    let Some(body) = resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty()) else { return e.clone() };
-    let delays: Option<Vec<i64>> = header("x-mockserver-chunk-delays-ms").and_then(|v| v.split(',').map(|p| p.trim().parse::<i64>().ok()).collect());
-    let events = parse_sse(&body, delays.as_deref());
+    let Some(body) = resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty()) else { return without_recording_headers(e) };
+    let mut delays: Option<Vec<i64>> = header("x-mockserver-chunk-delays-ms").and_then(|v| v.split(',').map(|p| p.trim().parse::<i64>().ok()).collect());
+    // the first event also waits the recorded time from the start of the forward to the first chunk
+    let first_chunk = header("x-mockserver-first-chunk-delay-ms").and_then(|v| v.trim().parse::<i64>().ok());
+    if let (Some(d), Some(first)) = (delays.as_mut(), first_chunk)
+        && let Some(slot) = d.first_mut()
+    {
+        *slot = first;
+    }
+    let events = parse_sse(&body, delays.as_deref(), keep_comments);
     if events.is_empty() {
-        return e.clone();
+        return without_recording_headers(e);
     }
     let mut sse = Map::new();
     sse.insert("statusCode".into(), resp.get("statusCode").cloned().unwrap_or(json!(200)));
@@ -1336,7 +1363,7 @@ fn sse_aware(e: &Value) -> Value {
     if let Some(Value::Object(h)) = resp.get("headers") {
         let kept: Map<String, Value> = h
             .iter()
-            .filter(|(k, _)| !contains_ci(INTERNAL, k) && !contains_ci(&["content-type", "transfer-encoding", "cache-control", "connection"], k))
+            .filter(|(k, _)| !contains_ci(crate::forward::RECORDING_HEADERS, k) && !contains_ci(&["content-type", "transfer-encoding", "cache-control", "connection"], k))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         if !kept.is_empty() {
@@ -1346,20 +1373,99 @@ fn sse_aware(e: &Value) -> Value {
     rebuilt("httpSseResponse", Value::Object(sse))
 }
 
-/// `SseBodyParser.parse`.
-fn parse_sse(text: &str, delays: Option<&[i64]>) -> Vec<Value> {
-    let blocks = regex::Regex::new(r"\r?\n\r?\n").expect("block separator");
-    let mut events = Vec::new();
-    for block in blocks.split(text) {
-        let block = block.trim();
-        if block.is_empty() {
+/// `SseBodyParser.MAX_REPLAYED_DELAY_MS`: a bad recording cannot stall a stream longer.
+const MAX_REPLAYED_DELAY_MS: i64 = 60 * 60 * 1000;
+
+/// The length of the line end at the start of `s`: CRLF, LF or a lone CR (one CRLF is never two line ends).
+fn line_end(s: &[u8]) -> usize {
+    match s {
+        [b'\r', b'\n', ..] => 2,
+        [b'\r' | b'\n', ..] => 1,
+        _ => 0,
+    }
+}
+
+/// `SseBodyParser.BLOCK_BOUNDARY`'s split: the blocks between two consecutive line ends, blank ones included (each is
+/// one recorded chunk).
+fn sse_blocks(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let (mut blocks, mut start, mut i) = (Vec::new(), 0, 0);
+    while i < bytes.len() {
+        let first = line_end(&bytes[i..]);
+        if first == 0 {
+            i += 1;
             continue;
         }
-        let (mut data, mut has_data, mut event, mut id, mut retry): (String, bool, Option<String>, Option<String>, Option<i64>) = (String::new(), false, None, None, None);
-        for line in block.split('\n').map(|l| l.trim_end_matches('\r')) {
-            if line.starts_with(':') {
-                continue;
+        let second = line_end(&bytes[i + first..]);
+        if second > 0 {
+            blocks.push(&text[start..i]);
+            i += first + second;
+            start = i;
+        } else {
+            i += first;
+        }
+    }
+    blocks.push(&text[start..]);
+    blocks
+}
+
+/// `SseBodyParser.parse`: block `i` takes chunk delay `i`, and the delay of a block that becomes no event is added to
+/// the next one, so later events keep their recorded timing. Only line breaks are cut from a block's edges.
+fn parse_sse(text: &str, delays: Option<&[i64]>, keep_comments: bool) -> Vec<Value> {
+    let clamp = |d: i64| d.clamp(0, MAX_REPLAYED_DELAY_MS);
+    let mut events: Vec<Value> = Vec::new();
+    let mut skipped = 0i64;
+    for (index, block) in sse_blocks(text).into_iter().enumerate() {
+        let event = if block.trim_matches(|c: char| c <= ' ').is_empty() { None } else { parse_sse_block(block.trim_matches(['\r', '\n']), keep_comments) };
+        let recorded = delays.and_then(|d| d.get(index).copied());
+        let mut block_delay = recorded.map_or(0, clamp);
+        let Some(mut e) = event else {
+            skipped = clamp(skipped + block_delay);
+            continue;
+        };
+        if recorded.is_none() && !events.is_empty() {
+            block_delay = 50;
+        }
+        let delay = clamp(skipped + block_delay);
+        if delay > 0 {
+            e.insert("delay".into(), json!({"timeUnit": "MILLISECONDS", "value": delay}));
+        }
+        events.push(Value::Object(e));
+        skipped = 0;
+    }
+    events
+}
+
+/// `SseBodyParser.parseBlock`: a line ends with CRLF, LF or a lone CR; a comment line is kept (after its `:`, exactly)
+/// only when `keep_comments`, and a block of only comments is then an event with only a comment.
+fn parse_sse_block(block: &str, keep_comments: bool) -> Option<Map<String, Value>> {
+    let (mut data, mut has_data, mut event, mut id, mut retry): (String, bool, Option<&str>, Option<&str>, Option<i32>) = (String::new(), false, None, None, None);
+    let mut comment: Option<String> = None;
+    let bytes = block.as_bytes();
+    let (mut start, mut i) = (0, 0);
+    loop {
+        let end = loop {
+            if i >= bytes.len() {
+                break bytes.len();
             }
+            let n = line_end(&bytes[i..]);
+            if n > 0 {
+                break i;
+            }
+            i += 1;
+        };
+        let line = &block[start..end];
+        if let Some(text) = line.strip_prefix(':') {
+            if keep_comments {
+                match comment.as_mut() {
+                    Some(c) => {
+                        c.push('\n');
+                        c.push_str(text);
+                    }
+                    None => comment = Some(text.to_string()),
+                }
+            }
+        } else {
             let (field, value) = match line.split_once(':') {
                 Some((f, v)) => (f, v.strip_prefix(' ').unwrap_or(v)),
                 None => (line, ""),
@@ -1372,38 +1478,38 @@ fn parse_sse(text: &str, delays: Option<&[i64]>) -> Vec<Value> {
                     data.push_str(value);
                     has_data = true;
                 }
-                "event" => event = Some(value.to_string()),
-                "id" => id = Some(value.to_string()),
+                "event" => event = Some(value),
+                "id" => id = Some(value),
                 "retry" => retry = value.trim().parse().ok().or(retry),
                 _ => {}
             }
         }
-        if !has_data && event.is_none() && id.is_none() && retry.is_none() {
-            continue;
+        if end >= bytes.len() {
+            break;
         }
-        let mut e = Map::new();
-        if has_data {
-            e.insert("data".into(), json!(data));
-        }
-        if let Some(v) = event {
-            e.insert("event".into(), json!(v));
-        }
-        if let Some(v) = id {
-            e.insert("id".into(), json!(v));
-        }
-        if let Some(v) = retry {
-            e.insert("retry".into(), json!(v));
-        }
-        if !events.is_empty() {
-            let index = events.len();
-            let delay = delays.and_then(|d| d.get(index).copied()).map_or(50, |d| d.max(0));
-            if delay > 0 {
-                e.insert("delay".into(), json!({"timeUnit": "MILLISECONDS", "value": delay}));
-            }
-        }
-        events.push(Value::Object(e));
+        i = end + line_end(&bytes[end..]);
+        start = i;
     }
-    events
+    if !has_data && event.is_none() && id.is_none() && retry.is_none() && comment.is_none() {
+        return None;
+    }
+    let mut e = Map::new();
+    if let Some(v) = comment {
+        e.insert("comment".into(), json!(v));
+    }
+    if has_data {
+        e.insert("data".into(), json!(data));
+    }
+    if let Some(v) = event {
+        e.insert("event".into(), json!(v));
+    }
+    if let Some(v) = id {
+        e.insert("id".into(), json!(v));
+    }
+    if let Some(v) = retry {
+        e.insert("retry".into(), json!(v));
+    }
+    Some(e)
 }
 
 /// `handleRecordLlmFixtures`.
@@ -1438,10 +1544,11 @@ async fn record_llm_fixtures(state: &Arc<State>, args: &Value) -> Value {
         body_fields.extend(fields.iter().filter_map(Value::as_str).filter(|f| !f.is_empty()).map(str::to_string));
     }
     let redactor = Redactor { body_fields };
+    let keep_comments = args.get("keepSseComments").and_then(Value::as_bool).unwrap_or(false);
     let written: Vec<Value> = recorded
         .iter()
         .map(|e| {
-            let mut out = redactor.expectation(&sse_aware(e));
+            let mut out = redactor.expectation(&sse_aware(e, keep_comments));
             if let Some(o) = out.as_object_mut() {
                 let id = uuid::Uuid::new_v4().to_string();
                 if let Value::Object(canonical) = crate::canonical::expectation(o, &id) {
@@ -1581,7 +1688,7 @@ mod tests {
 
     #[test]
     fn sse_blocks_become_events() {
-        let events = parse_sse("event: a\ndata: {\"x\":1}\n\ndata: two\n\n", None);
+        let events = parse_sse("event: a\ndata: {\"x\":1}\n\ndata: two\n\n", None, false);
         assert_eq!(events, vec![json!({"data": "{\"x\":1}", "event": "a"}), json!({"data": "two", "delay": {"timeUnit": "MILLISECONDS", "value": 50}})]);
     }
 
@@ -1591,5 +1698,55 @@ mod tests {
         let e = json!({"httpSseResponse": {"events": [{"comment": "the Password is x"}, {"comment": "hb", "data": "d"}]}});
         let out = redactor.expectation(&e);
         assert_eq!(out["httpSseResponse"]["events"], json!([{"comment": UNPARSEABLE_BODY}, {"comment": "hb", "data": "d"}]));
+    }
+
+    fn delay(ms: i64) -> Value {
+        json!({"timeUnit": "MILLISECONDS", "value": ms})
+    }
+
+    #[test]
+    fn sse_events_keep_their_own_chunk_delay_past_dropped_comments() {
+        let text = "data: a\n\n:heartbeat\n\ndata: b\n\n";
+        let events = parse_sse(text, Some(&[0, 100, 200]), false);
+        assert_eq!(events, vec![json!({"data": "a"}), json!({"data": "b", "delay": delay(300)})]);
+    }
+
+    #[test]
+    fn sse_comments_are_kept_exactly_when_asked() {
+        let text = "data: a\n\n: heartbeat \n\ndata: b\n\n";
+        let events = parse_sse(text, Some(&[7, 100, 200]), true);
+        assert_eq!(
+            events,
+            vec![json!({"data": "a", "delay": delay(7)}), json!({"comment": " heartbeat ", "delay": delay(100)}), json!({"data": "b", "delay": delay(200)})]
+        );
+    }
+
+    #[test]
+    fn sse_reads_cr_and_crlf_line_ends_and_caps_the_delay() {
+        let events = parse_sse("data: a\r\rdata: b\r\n\r\ndata: c\n\n", Some(&[0, 5_000_000, 1]), false);
+        assert_eq!(events, vec![json!({"data": "a"}), json!({"data": "b", "delay": delay(MAX_REPLAYED_DELAY_MS)}), json!({"data": "c", "delay": delay(1)})]);
+        // one CRLF is one line end, so a lone one does not end a block
+        assert_eq!(parse_sse("data: a\r\ndata: b\r\n\r\n", None, false), vec![json!({"data": "a\nb"})]);
+    }
+
+    #[test]
+    fn sse_first_event_waits_the_first_chunk_delay_and_headers_go() {
+        let e = json!({"httpRequest": {"path": "/x"}, "httpResponse": {"statusCode": 200, "body": "data: a\n\ndata: b\n\n", "headers": {
+            "content-type": ["text/event-stream"], "x-mockserver-streamed": ["true"], "x-mockserver-chunk-delays-ms": ["0,20"],
+            "x-mockserver-first-chunk-delay-ms": ["35"], "x-mockserver-response-time-ms": ["90"], "x-keep": ["1"]}}});
+        let out = sse_aware(&e, false);
+        assert_eq!(out["httpSseResponse"]["events"], json!([{"data": "a", "delay": delay(35)}, {"data": "b", "delay": delay(20)}]));
+        assert_eq!(out["httpSseResponse"]["headers"], json!({"x-keep": ["1"]}));
+        let plain = json!({"httpRequest": {}, "httpResponse": {"body": "x", "headers": {"X-MockServer-Response-Time-Ms": ["1"], "x-a": ["b"]}}});
+        assert_eq!(sse_aware(&plain, false)["httpResponse"]["headers"], json!({"x-a": ["b"]}));
+    }
+
+    #[test]
+    fn sse_event_data_is_redacted() {
+        let redactor = Redactor { body_fields: vec!["password".into()] };
+        let e = json!({"httpSseResponse": {"templateType": "VELOCITY", "events": [{"data": "{\"password\":\"x\",\"a\":1}", "event": "m"}, {"data": "[DONE]"}]}});
+        let out = redactor.expectation(&e);
+        assert_eq!(out["httpSseResponse"]["templateType"], json!("VELOCITY"));
+        assert_eq!(out["httpSseResponse"]["events"], json!([{"data": "{\"password\":\"***REDACTED***\",\"a\":1}", "event": "m"}, {"data": "[DONE]"}]));
     }
 }

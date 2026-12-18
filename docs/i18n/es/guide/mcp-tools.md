@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · [Русский](../../ru/guide/mcp-tools.md) · [中文](../../zh/guide/mcp-tools.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: 0925d4b9e395 -->
+<!-- translation of docs/guide/mcp-tools.md: af11ff476c62 -->
 
 El endpoint MCP del servidor, `/mockserver/mcp` ([Configuración de MCP](mcp-setup.md)), ofrece 46 herramientas, 5 prompts, 5 recursos y un método de muestreo. Esta página es su referencia: qué hace cada herramienta, sus parámetros y un ejemplo de llamada con el resultado que da el servidor. Su asistente lee las mismas descripciones de `tools/list` y elige las herramientas por sí mismo; usted necesita esta página para saber qué pedir, para comprobar lo que hizo un asistente o para llamar a una herramienta desde un script.
 
@@ -848,7 +848,7 @@ Convierte el tráfico registrado en expectativas tal como se registró: una por 
 
 ### record_llm_fixtures
 
-Escribe el tráfico de LLM y MCP reenviado a través del servidor en un archivo de fixtures: expectativas, en el formato que lee todo cargador de expectativas, que lo reproducen ([Inspección del tráfico de agentes](ai-traffic-inspection.md#registrar-una-vez-reproducir-en-las-pruebas)). Las respuestas en streaming se convierten en respuestas en streaming. Las cabeceras secretas (`Authorization`, `x-api-key`, `api-key`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`) se sustituyen por `***REDACTED***`; los campos del cuerpo se enmascaran solo cuando se nombran, aquí o en [`fixtureBodyRedactFields`](configuration.md), así que revise un fixture antes de confirmarlo si su aplicación pone credenciales en los cuerpos.
+Escribe el tráfico de LLM y MCP reenviado a través del servidor en un archivo de fixtures: expectativas, en el formato que lee todo cargador de expectativas, que lo reproducen ([Inspección del tráfico de agentes](ai-traffic-inspection.md#registrar-una-vez-reproducir-en-las-pruebas)). Las respuestas en streaming se convierten en respuestas en streaming. Las cabeceras secretas (`Authorization`, `x-api-key`, `api-key`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`) se sustituyen por `***REDACTED***`; los campos del cuerpo se enmascaran solo cuando se nombran, aquí o en [`fixtureBodyRedactFields`](configuration.md), así que revise un fixture antes de confirmarlo si su aplicación pone credenciales en los cuerpos. Los campos nombrados también se enmascaran en los datos de cada evento de una respuesta en streaming. Cada evento se reproduce tras su propio retardo grabado, el primero tras el tiempo que el upstream tardó en empezar a responder, y las cabeceras internas `x-mockserver-*` de la grabación (el tiempo de respuesta incluido) no aparecen en ningún fixture.
 
 | Parámetro | Tipo | Obligatorio | Significado |
 | --- | --- | --- | --- |
@@ -856,6 +856,7 @@ Escribe el tráfico de LLM y MCP reenviado a través del servidor en un archivo 
 | `host` | cadena | | solo el tráfico hacia este host |
 | `requestPath` | cadena | | solo el tráfico hacia esta ruta |
 | `redactBodyFields` | matriz | | campos del cuerpo JSON que enmascarar además |
+| `keepSseComments` | booleano | | conserva las líneas de comentario de las respuestas en streaming (como `:heartbeat`) como eventos con solo `comment`, cada uno con su retardo grabado; por defecto `false`, y se descartan |
 
 ```json
 { "path": "/tmp/fixtures/inventory-agent.json", "redactBodyFields": ["user"] }

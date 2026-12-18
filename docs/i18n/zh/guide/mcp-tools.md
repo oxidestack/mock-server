@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · [Русский](../../ru/guide/mcp-tools.md) · **中文** · [Español](../../es/guide/mcp-tools.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: 0925d4b9e395 -->
+<!-- translation of docs/guide/mcp-tools.md: af11ff476c62 -->
 
 服务器的 MCP 端点 `/mockserver/mcp`（[MCP 设置](mcp-setup.md)）提供 46 个工具、5 个提示词、5 个资源和一个采样方法。本页是它们的参考：每个工具做什么、它的参数，以及一个示例调用和服务器给出的结果。你的助手会从 `tools/list` 读取同样的描述并自行选择工具；你需要本页，是为了知道该请求什么、检查助手做了什么，或从脚本中调用某个工具。
 
@@ -848,7 +848,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 
 ### record_llm_fixtures
 
-把经服务器转发的 LLM 和 MCP 流量写入一个夹具文件：即用于回放它的期望，格式是所有期望加载器都能读取的（[检查智能体流量](ai-traffic-inspection.md#记录一次在测试中回放)）。流式回答会变成流式响应。机密请求头（`Authorization`、`x-api-key`、`api-key`、`Cookie`、`Set-Cookie`、`Proxy-Authorization`）会被替换为 `***REDACTED***`；请求体字段只有在此处或 [`fixtureBodyRedactFields`](configuration.md) 中点名时才会被掩码，所以如果你的应用把凭据放进请求体，提交夹具之前请先看一遍。
+把经服务器转发的 LLM 和 MCP 流量写入一个夹具文件：即用于回放它的期望，格式是所有期望加载器都能读取的（[检查智能体流量](ai-traffic-inspection.md#记录一次在测试中回放)）。流式回答会变成流式响应。机密请求头（`Authorization`、`x-api-key`、`api-key`、`Cookie`、`Set-Cookie`、`Proxy-Authorization`）会被替换为 `***REDACTED***`；请求体字段只有在此处或 [`fixtureBodyRedactFields`](configuration.md) 中点名时才会被掩码，所以如果你的应用把凭据放进请求体，提交夹具之前请先看一遍。指定的字段在流式响应每个事件的数据中同样会被掩码。每个事件在其自身记录的延迟后重放，第一个事件在上游开始响应所用的时间后重放，记录的内部 `x-mockserver-*` 请求头（包括响应时间）不会写入任何夹具。
 
 | 参数 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |
@@ -856,6 +856,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 | `host` | 字符串 | | 只要发往该主机的流量 |
 | `requestPath` | 字符串 | | 只要发往该路径的流量 |
 | `redactBodyFields` | 数组 | | 也要掩码的 JSON 请求体字段 |
+| `keepSseComments` | 布尔值 | | 将流式响应的注释行（如 `:heartbeat`）保留为只含 `comment` 的事件，各自使用其记录的延迟；默认 `false`，即丢弃注释 |
 
 ```json
 { "path": "/tmp/fixtures/inventory-agent.json", "redactBodyFields": ["user"] }

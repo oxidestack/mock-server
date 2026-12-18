@@ -120,6 +120,23 @@ pub struct Forwarded {
     pub loop_detected: bool,
 }
 
+/// `RecordingHeaders.ALL`: the log-only headers a recording carries, never a fixture.
+pub const RECORDING_HEADERS: &[&str] = &[
+    "x-mockserver-streamed",
+    "x-mockserver-stream-truncated",
+    "x-mockserver-stream-closed-by-client",
+    "x-mockserver-stream-closed-by-mockserver-stop",
+    "x-mockserver-chunk-delays-ms",
+    "x-mockserver-chunk-sizes-bytes",
+    "x-mockserver-first-chunk-delay-ms",
+    "x-mockserver-response-time-ms",
+];
+
+/// Whether `name` is one of the `RECORDING_HEADERS`.
+pub fn is_recording_header(name: &str) -> bool {
+    RECORDING_HEADERS.iter().any(|h| h.eq_ignore_ascii_case(name))
+}
+
 /// Sees each chunk of a streamed body as it is relayed.
 pub type ChunkObserver = Box<dyn FnMut(&[u8]) + Send>;
 
@@ -205,12 +222,14 @@ impl Streaming {
                 None => headers,
             };
             let head = Head { status, reason, headers, response_override, response_modifier, timing };
-            done(Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64));
+            // `firstChunkDelayMillis`: from the start of the forward, on the clock of the response time
+            let first_chunk = capture.arrivals.as_ref().and_then(|a| a.first()).map(|t| t.saturating_duration_since(started).as_millis() as i64);
+            done(Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64, first_chunk));
         });
         rx
     }
 
-    fn completed(head: Head, logged_request: HttpRequest, capture: Capture, response_time: i64) -> Forwarded {
+    fn completed(head: Head, logged_request: HttpRequest, capture: Capture, response_time: i64, first_chunk: Option<i64>) -> Forwarded {
         let Head { status, reason, headers, response_override, response_modifier, timing } = head;
         let content_type = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.clone()).filter(|v| !v.is_empty());
         // `attachStreamingHeaders`, appended to the head as the override function left it (the response time last,
@@ -221,6 +240,9 @@ impl Streaming {
         }
         if let Some(delays) = capture.delays().filter(|d| !d.is_empty()) {
             streamed_headers.push(("x-mockserver-chunk-delays-ms".into(), delays.iter().map(u64::to_string).collect::<Vec<_>>().join(",")));
+            if let Some(ms) = first_chunk {
+                streamed_headers.push(("x-mockserver-first-chunk-delay-ms".into(), ms.max(0).to_string()));
+            }
         }
         // `setCapturedStreamingBody`: a textual content type logs the bytes decoded in its charset as a plain string
         // body, any other one binary; with none, the bytes are sniffed.
@@ -2109,7 +2131,8 @@ fn finish_inline(state: Option<&State>, logged_request: HttpRequest, result: Res
         None => started.elapsed().as_millis() as i64,
     };
     let mut logged_headers = vec![("x-mockserver-response-time-ms".to_string(), vec![response_time.to_string()])];
-    logged_headers.extend(headers.iter().cloned());
+    // `RecordingHeaders.strip`: a copy the upstream itself sent is dropped before ours is written
+    logged_headers.extend(headers.iter().filter(|(k, _)| !is_recording_header(k)).cloned());
     for (k, v) in &upstream.streamed_headers {
         request::push(&mut logged_headers, k, v.clone());
     }
