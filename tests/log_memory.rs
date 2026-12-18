@@ -87,8 +87,9 @@ async fn info_event_log_retains_a_bounded_amount_per_matched_request() {
     .await
     .unwrap();
     // 27.2 KB when the request's logged JSON was held four times and the expectation's twice per request and
-    // again for every request, 11.1 KB after it is held once; the 8.0.0 oracle's heap holds ~7 KB per request for the same load
-    assert!(per_request < 14 * 1024, "{per_request} bytes retained per matched INFO request");
+    // again for every request, 11.1 KB after it is held once, 1.46 KB once the request is shared by the received entry
+    // and the exchange and the cold entry fields are boxed; the 8.0.0 oracle's heap holds ~7 KB per request for the same load
+    assert!(per_request < 1600, "{per_request} bytes retained per matched INFO request");
     server.shutdown().await;
 }
 
