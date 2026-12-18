@@ -1,0 +1,37 @@
+{
+ "properties": {
+  "transparentProxyEnabled": "true",
+  "proxyProtocolTrustedSources": " ",
+  "logLevel": "INFO"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset",
+   "note": "an empty proxyProtocolTrustedSources keeps accepting a header from any source"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/behind-proxy",
+     "clientIp": "192.168.1.1"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "from the header"
+    }
+   }
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP4 192.168.1.1 127.0.0.1 56324 {{deadport}}\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "applied"
+  }
+ ]
+}

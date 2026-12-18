@@ -133,6 +133,8 @@ pub struct State {
     /// `staticFilesDirectory`, opened once at startup (`HttpActionHandler.openStaticFileDirectory`): `None` when it
     /// is unset or not a readable directory.
     pub static_files: Option<crate::static_files::StaticFileDirectory>,
+    /// `proxyProtocolTrustedSources` as parsed when the server started, with its refusal WARN rate limit.
+    pub proxy_protocol_trust: crate::proxy_protocol_sources::Trust,
     /// `AuditStore` and `AuditFileSink` (`controlPlaneAuditEnabled`).
     pub audit: crate::audit::Audit,
     /// The namespaces `XML_SCHEMA` compiles have reported without a grammar (not cleared by `reset`).
@@ -255,6 +257,7 @@ impl State {
         let callback_plugins = crate::class_callback::Plugins::load(&config.property("callbackPlugins").unwrap_or_default(), |line| eprintln!("{line}"));
         let clock = Arc::new(crate::clock::Clock::default());
         let forward_connections = crate::client::ForwardConnections::for_config(&config);
+        let proxy_protocol_trust = crate::proxy_protocol_sources::Trust::from_config(&config);
         let static_files_directory = config.property("staticFilesDirectory").unwrap_or_default();
         let static_files = crate::static_files::StaticFileDirectory::open(&static_files_directory);
         let state = Arc::new(State {
@@ -324,6 +327,7 @@ impl State {
             mcp_config_defaults,
             init_only_in_force,
             static_files: static_files.as_ref().ok().cloned().flatten(),
+            proxy_protocol_trust,
         });
         crate::log::configure_java_logger(&state);
         crate::static_files::log_opened(&state, &static_files_directory, &static_files);

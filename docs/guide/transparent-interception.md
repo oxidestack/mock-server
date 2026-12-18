@@ -370,7 +370,11 @@ These send a whole subnet's traffic to mock-server, with nothing set up on the c
 
 Put mock-server, on an EC2 instance or an ECS task, in a target group with the attribute
 `proxy_protocol_v2.enabled=true`. The load balancer then prepends a PROXY protocol header to each connection, with the
-client's and the destination's addresses, and mock-server reads it with no further setting.
+client's and the destination's addresses, and mock-server reads it with no further setting. Set
+[`proxyProtocolTrustedSources`](configuration.md#proxy-protocol-trusted-sources) to the addresses the load balancer
+connects from, and no other source can send a header. With client IP preservation on, the target sees the client's
+address, not the balancer's, so the list cannot name the balancer: turn preservation off for the target group, or limit
+who can reach the port with a security group.
 
 AWS Gateway Load Balancer delivers traffic in GENEVE packets over UDP port 6081, not as TCP connections, and
 mock-server does not decapsulate GENEVE: use a Network Load Balancer or a route table.

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · [Русский](../../ru/guide/transparent-interception.md) · **中文** · [Español](../../es/guide/transparent-interception.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: e49e7ac2a5bb -->
+<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
 
 在不改动应用的前提下，把应用的出站流量送经 mock-server 的各种方式：代理设置、主机上的防火墙规则、Pod 中的 sidecar、云网络中的路由、DNS 应答。
 每个方案都说明 mock-server 需要如何设置，以及它随后如何找出每个连接原本要去的地方。它如何找出这一点，见[透明代理](transparent-proxy.md)。
@@ -341,7 +341,7 @@ networks:
 ### AWS Network Load Balancer
 
 把 EC2 实例或 ECS 任务上的 mock-server 放入属性为 `proxy_protocol_v2.enabled=true` 的目标组。这样负载均衡器会在每个连接前加上带有客户端和目标地址的 PROXY 协议头，
-mock-server 无需进一步设置即可读取它。
+mock-server 无需进一步设置即可读取它。把 [`proxyProtocolTrustedSources`](configuration.md#proxy-协议受信任来源) 设为负载均衡器发起连接所用的地址，其他来源就无法发送协议头。开启客户端 IP 保留后，目标看到的是客户端地址而不是负载均衡器地址，因此列表无法写出负载均衡器：请为目标组关闭保留，或用安全组限制谁能访问该端口。
 
 AWS Gateway Load Balancer 以 UDP 端口 6081 上的 GENEVE 数据包而不是 TCP 连接来投递流量，而 mock-server 不对 GENEVE 解封装：请使用 Network Load Balancer 或路由表。
 

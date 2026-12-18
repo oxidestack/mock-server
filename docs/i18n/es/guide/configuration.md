@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 896885723c00 -->
+<!-- translation of docs/guide/configuration.md: aa22e3e8487f -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -4287,6 +4287,36 @@ con una clave `u64` (la cookie de socket) y un valor de 6 bytes (dirección IPv4
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.transparentProxyEbpfMapPath`
 - **Variable de entorno:** `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH`
 
+### Orígenes de confianza del protocolo PROXY
+
+Los orígenes de conexión de los que se acepta una [cabecera del protocolo PROXY](transparent-proxy.md) cuando
+`transparentProxyEnabled` está activado: direcciones IPv4 e IPv6 y bloques CIDR, separados por comas (`10.0.1.17`,
+`10.0.1.0/24`, `fd00:1::/64`). Una conexión de cualquier otro origen que empiece con una cabecera del protocolo PROXY,
+versión 1 o 2, se cierra en cuanto se lee la firma; la cabecera ni se aplica ni se pasa. Una conexión que no envía
+cabecera no se ve afectada, ni tampoco el tramo de loopback de un túnel. Indica el balanceador de carga que añade la
+cabecera, nunca un rango desde el que se conectan los clientes.
+
+El origen es el par TCP de la conexión, que tras un balanceador que conserva las direcciones de los clientes es el
+cliente, no el balanceador. Un par IPv6 mapeado desde IPv4 se compara como la dirección IPv4 que contiene. Una entrada
+se rechaza, y con ella el arranque, antes de enlazar ningún puerto, cuando es un nombre de host, está negada, tiene bits
+activados después de su prefijo (`10.1.2.3/8`), es `/0`, cubre todas las direcciones IPv4 (un bloque IPv6 que contiene
+`::ffff:0:0/96`), tiene un ID de zona, tiene una parte IPv4 con un cero a la izquierda, se escribe `::a.b.c.d`, o
+cuando el valor no está en blanco y no contiene ninguna entrada. La comprobación se hace aunque `transparentProxyEnabled`
+esté desactivado, porque una actualización de la configuración puede activarlo. Las entradas en vigor se registran al
+arrancar.
+
+Un rechazo se registra como advertencia como máximo una vez por minuto, con el número de rechazos desde la última
+advertencia, y en el nivel `DEBUG` entre una y otra, de modo que un cliente que siga enviando cabeceras no pueda llenar
+el registro de eventos.
+
+Se fija al arrancar: una actualización de la configuración que aporte otro valor se ignora y se registra una
+advertencia.
+
+- **Tipo** cadena (direcciones IP y bloques CIDR separados por comas), **valor por defecto** vacío, que acepta una
+  cabecera de cualquier origen
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.proxyProtocolTrustedSources`
+- **Variable de entorno:** `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES`
+
 ## Configuración de clúster
 
 Varios servidores que comparten un estado: las expectativas y el estado de los escenarios se replican entre los
@@ -5243,6 +5273,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.proxyAuthenticationRealm` | `MOCKSERVER_PROXY_SERVER_REALM` | [Realm de la autenticación de proxy hacia mock-server](#realm-de-la-autenticación-de-proxy-hacia-mock-server) |
 | `mockserver.proxyAuthenticationUsername` | `MOCKSERVER_PROXY_AUTHENTICATION_USERNAME` | [Usuario requerido para la autenticación de proxy hacia mock-server](#usuario-requerido-para-la-autenticación-de-proxy-hacia-mock-server) |
 | `mockserver.proxyPass` | `MOCKSERVER_PROXY_PASS` | [Asignaciones de ProxyPass](#asignaciones-de-proxypass) |
+| `mockserver.proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | [Orígenes de confianza del protocolo PROXY](#orígenes-de-confianza-del-protocolo-proxy) |
 | `mockserver.proxyRemoteHost` | `MOCKSERVER_PROXY_REMOTE_HOST` | [Host remoto del proxy](#host-remoto-del-proxy) |
 | `mockserver.proxyRemotePort` | `MOCKSERVER_PROXY_REMOTE_PORT` | [Puerto remoto del proxy](#puerto-remoto-del-proxy) |
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Configuración del proxy: generar una CA segura única](#configuración-del-proxy-generar-una-ca-segura-única) |

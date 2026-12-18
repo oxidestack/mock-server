@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 896885723c00 -->
+<!-- translation of docs/guide/configuration.md: aa22e3e8487f -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -3486,6 +3486,26 @@ DNS 服务器只使用 UDP。大于客户端 UDP 上限（512 字节，或 EDNS(
 - **系统属性和属性文件键：** `mockserver.transparentProxyEbpfMapPath`
 - **环境变量：** `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH`
 
+### PROXY 协议受信任来源
+
+当 `transparentProxyEnabled` 开启时，接受 [PROXY 协议头](transparent-proxy.md) 的连接来源：IPv4 和 IPv6 地址以及 CIDR 块，以逗号分隔
+（`10.0.1.17`、`10.0.1.0/24`、`fd00:1::/64`）。来自任何其他来源、且以版本 1 或 2 的 PROXY 协议头开头的连接，在读到签名后立即被关闭：
+该协议头既不会生效，也不会被转发。不发送协议头的连接不受影响，隧道的环回段也不受影响。请列出添加协议头的负载均衡器，
+绝不要列出客户端所在的网段。
+
+来源是连接的 TCP 对端；在保留客户端地址的负载均衡器之后，它是客户端而不是负载均衡器。IPv4 映射的 IPv6 对端按其所含的 IPv4 地址匹配。
+下列条目会被拒绝，启动也随之被拒绝，且发生在绑定任何端口之前：主机名、带否定的条目、前缀之后仍有置位比特的条目（`10.1.2.3/8`）、`/0`、
+覆盖所有 IPv4 地址的条目（包含 `::ffff:0:0/96` 的 IPv6 块）、带区域 ID 的条目、IPv4 部分带前导零的条目、写作 `::a.b.c.d` 的条目，
+以及值不为空却没有任何条目的情况。即使 `transparentProxyEnabled` 当前关闭，也会进行该检查，因为配置更新可能将其开启。生效的条目会在启动时写入日志。
+
+拒绝会以警告形式记录，每分钟最多一次，并附上自上次警告以来的拒绝次数；其间的拒绝以 `DEBUG` 级别记录，这样不断发送协议头的客户端无法写满事件日志。
+
+该属性在启动时固定：提供不同值的配置更新会被忽略，并记录一条警告。
+
+- **类型** 字符串（以逗号分隔的 IP 地址和 CIDR 块），**默认值** 为空，表示接受来自任何来源的协议头
+- **系统属性和属性文件键：** `mockserver.proxyProtocolTrustedSources`
+- **环境变量：** `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES`
+
 ## 集群配置
 
 多台服务器共享同一个状态：期望和场景状态在共享同一个集群名称的服务器之间复制，通过二进制文件内置的、兼容 JGroups 的传输实现。每台服务器仍然只记录它自己收到的请求；
@@ -4346,6 +4366,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.proxyAuthenticationRealm` | `MOCKSERVER_PROXY_SERVER_REALM` | [对 mock-server 的代理认证的 Realm](#对-mock-server-的代理认证的-realm) |
 | `mockserver.proxyAuthenticationUsername` | `MOCKSERVER_PROXY_AUTHENTICATION_USERNAME` | [对 mock-server 的代理认证所需的用户名](#对-mock-server-的代理认证所需的用户名) |
 | `mockserver.proxyPass` | `MOCKSERVER_PROXY_PASS` | [ProxyPass 映射](#proxypass-映射) |
+| `mockserver.proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | [PROXY 协议受信任来源](#proxy-协议受信任来源) |
 | `mockserver.proxyRemoteHost` | `MOCKSERVER_PROXY_REMOTE_HOST` | [代理远程主机](#代理远程主机) |
 | `mockserver.proxyRemotePort` | `MOCKSERVER_PROXY_REMOTE_PORT` | [代理远程端口](#代理远程端口) |
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [代理设置——生成唯一的安全 CA](#代理设置生成唯一的安全-ca) |

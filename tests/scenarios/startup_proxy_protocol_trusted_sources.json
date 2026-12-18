@@ -1,0 +1,27 @@
+{
+ "properties": {
+  "transparentProxyEnabled": "true",
+  "proxyAuthenticationUsername": "testuser",
+  "proxyAuthenticationPassword": "testpass",
+  "proxyProtocolTrustedSources": " 10.0.1.0/24 ,, fd00:1::/64"
+ },
+ "startupLog": true,
+ "steps": [
+  {
+   "note": "transparentProxyEnabled with credentials and a trusted source list: the warning says the list is set, and the entries in force are logged",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "mask": [
+    {
+     "regex": "(\"epochTime\" : )\\d+",
+     "replace": "${1}0"
+    },
+    {
+     "regex": "(started on port)[\\s\\S]*",
+     "replace": "${1}",
+     "reason": "the CA and proxy-setup entries after the port are logged by a background thread, before or after this retrieve"
+    }
+   ]
+  }
+ ]
+}

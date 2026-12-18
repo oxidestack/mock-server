@@ -1,0 +1,75 @@
+{
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "results": [
+    {
+      "status": 200,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: 0",
+        "version: 9.3.0"
+      ],
+      "body": "",
+      "note": "proxyProtocolTrustedSources lists one address the test peer is not: a connection that starts with a PROXY header is closed, and the header is not applied"
+    },
+    {
+      "status": 201,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: 290",
+        "content-type: application/json; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/behind-proxy\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
+      "note": "answers a request that comes without a header"
+    },
+    {
+      "tcpText": "",
+      "closed": true,
+      "note": "a v1 header from an untrusted peer: the connection is closed with no answer"
+    },
+    {
+      "tcpText": "",
+      "closed": true,
+      "note": "a v2 header from an untrusted peer: closed too"
+    },
+    {
+      "tcpText": "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 8\r\n\r\nanswered",
+      "closed": true,
+      "note": "a connection with no header is not affected"
+    },
+    {
+      "tcpText": "",
+      "closed": true,
+      "note": "the signature is refused as soon as it is whole, whatever follows"
+    },
+    {
+      "status": 200,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: <masked>",
+        "content-type: text/plain; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "<timestamp> - resetting all expectations and request logs\n------------------------------------\n<timestamp> - creating expectation:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/behind-proxy\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 200,\n      \"body\" : \"answered\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n with id:\n\n  <uuid>\n\n------------------------------------\n<timestamp> - transparent proxy: refused PROXY protocol \n\n  v1\n\n header from \n\n  <peer>\n\n , which is not in proxyProtocolTrustedSources, closing the connection\n------------------------------------\n<timestamp> - received request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n matched expectation:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/behind-proxy\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 200,\n      \"body\" : \"answered\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n------------------------------------\n<timestamp> - returning response:\n\n  {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  }\n\n for request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n for action:\n\n  {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  }\n\n from expectation:\n\n  <uuid>\n\n",
+      "note": "one WARN for the refusals: the others within the minute are logged at DEBUG"
+    }
+  ]
+}

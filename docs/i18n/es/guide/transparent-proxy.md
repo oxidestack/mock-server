@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-proxy.md) · [Русский](../../ru/guide/transparent-proxy.md) · [中文](../../zh/guide/transparent-proxy.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-proxy.md: e5087e69ae94 -->
+<!-- translation of docs/guide/transparent-proxy.md: f0565813b583 -->
 
 En modo de proxy transparente, mock-server recibe conexiones que se redirigieron hacia él cuando iban a otra parte, por
 una regla de cortafuegos, un balanceador de carga o una respuesta DNS, y averigua adónde se dirigía cada una. Responde a
@@ -199,7 +199,18 @@ PROXY UNKNOWN\r\n
 > [!WARNING]
 > Cualquiera que pueda llegar directamente a mock-server puede enviar una cabecera propia y así elegir adónde se reenvían
 > sus peticiones y qué dirección de cliente llevan, incluida la del registro de auditoría del plano de control. Activa el
-> modo de proxy transparente solo donde todas las conexiones pasen por un balanceador de carga de confianza.
+> modo de proxy transparente solo donde todas las conexiones pasen por un balanceador de carga de confianza, y asigna a
+> [`proxyProtocolTrustedSources`](configuration.md#orígenes-de-confianza-del-protocolo-proxy) la dirección de ese
+> balanceador: una conexión de cualquier otro origen que empiece con una cabecera se cierra.
+
+```text
+MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true
+MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
+```
+
+- El destino de una cabecera de la versión 1 debe ser una dirección IP de la familia que declara la cabecera (`TCP4`,
+  una dirección IPv4; `TCP6`, una IPv6); un nombre de host o una dirección de la otra familia hace que la cabecera
+  esté mal formada y se ignora.
 
 ### TPROXY
 
@@ -274,6 +285,7 @@ petición `CONNECT` o SOCKS, no al destino original. Lo mismo ocurre cuando se e
 | `transparentProxyTproxy` | `MOCKSERVER_TRANSPARENT_PROXY_TPROXY` | `false` | enlazar con `IP_TRANSPARENT` y leer el destino de la dirección local del socket; Linux, `CAP_NET_ADMIN` |
 | `transparentProxyEbpf` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF` | `false` | leer el destino de un mapa BPF fijado; Linux, `CAP_BPF` |
 | `transparentProxyEbpfMapPath` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH` | `/sys/fs/bpf/mockserver_orig_dst` | la ruta del mapa |
+| `proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | vacío (cualquier origen) | los únicos orígenes de los que se acepta una cabecera del protocolo PROXY |
 
 ## Adónde ir después
 

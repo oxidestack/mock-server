@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · **Русский** · [中文](../../zh/guide/transparent-interception.md) · [Español](../../es/guide/transparent-interception.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: e49e7ac2a5bb -->
+<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
 
 Способы направить исходящий трафик приложения через mock-server, не меняя приложение: настройка прокси, правило
 брандмауэра на хосте, sidecar в поде, маршрут в облачной сети, ответ DNS. Каждый рецепт говорит, как нужно настроить
@@ -371,7 +371,11 @@ networks:
 
 Поместите mock-server на экземпляре EC2 или в задаче ECS в целевую группу с атрибутом `proxy_protocol_v2.enabled=true`.
 Тогда балансировщик нагрузки добавляет в начало каждого соединения заголовок протокола PROXY с адресами клиента и
-назначения, и mock-server читает его без дополнительных настроек.
+назначения, и mock-server читает его без дополнительных настроек. Укажите в
+[`proxyProtocolTrustedSources`](configuration.md#доверенные-источники-протокола-proxy) адреса, с которых подключается
+балансировщик нагрузки, и никакой другой источник не сможет прислать заголовок. При включённом сохранении IP клиента
+цель видит адрес клиента, а не балансировщика, поэтому список не может назвать балансировщик: отключите сохранение для
+целевой группы или ограничьте доступ к порту группой безопасности.
 
 AWS Gateway Load Balancer доставляет трафик в пакетах GENEVE по UDP-порту 6081, а не как соединения TCP, и mock-server не
 распаковывает GENEVE: используйте Network Load Balancer или таблицу маршрутов.

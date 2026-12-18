@@ -4177,6 +4177,33 @@ The pinned map for [eBPF resolution](#transparent-proxy-ebpf-original-destinatio
 - **System property and properties-file key:** `mockserver.transparentProxyEbpfMapPath`
 - **Environment variable:** `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH`
 
+### Proxy protocol trusted sources
+
+The connection sources a [PROXY protocol header](transparent-proxy.md#a-proxy-protocol-header) is accepted from when
+`transparentProxyEnabled` is on: IPv4 and IPv6 addresses and CIDR blocks, separated by commas (`10.0.1.17`,
+`10.0.1.0/24`, `fd00:1::/64`). A connection from any other source that starts with a PROXY protocol header, version 1
+or 2, is closed as soon as the signature is read; the header is neither applied nor passed on. A connection that sends
+no header is not affected, and neither is the loopback leg of a tunnel. List the load balancer that adds the header,
+never a range clients connect from.
+
+The source is the TCP peer of the connection, which behind a load balancer that keeps client addresses is the client,
+not the balancer. An IPv4-mapped IPv6 peer is matched as the IPv4 address it carries. An entry is refused, and so is
+the start, before any port is bound, when it is a host name, is negated, has bits set after its prefix (`10.1.2.3/8`),
+is `/0`, covers every IPv4 address (an IPv6 block that contains `::ffff:0:0/96`), has a zone ID, has an IPv4 part with
+a leading zero, is written `::a.b.c.d`, or when the value is not blank and lists no entry. The check is made even
+while `transparentProxyEnabled` is off, because a configuration update can turn it on. The entries in force are logged
+at start.
+
+A refusal is logged as a warning at most once a minute, with the number of refusals since the last warning, and at
+`DEBUG` in between, so a client that keeps sending headers cannot fill the event log.
+
+It is fixed at startup: a configuration update that supplies another value is ignored, and a warning is logged.
+
+- **Type** string (comma-separated IP addresses and CIDR blocks), **default** empty, which accepts a header from any
+  source
+- **System property and properties-file key:** `mockserver.proxyProtocolTrustedSources`
+- **Environment variable:** `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES`
+
 ## Clustering configuration
 
 Several servers sharing one state: expectations and scenario state replicate across the servers that share a cluster
@@ -5133,6 +5160,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.proxyAuthenticationRealm` | `MOCKSERVER_PROXY_SERVER_REALM` | [Realm for proxy authentication to mock-server](#realm-for-proxy-authentication-to-mock-server) |
 | `mockserver.proxyAuthenticationUsername` | `MOCKSERVER_PROXY_AUTHENTICATION_USERNAME` | [Required username for proxy authentication to mock-server](#required-username-for-proxy-authentication-to-mock-server) |
 | `mockserver.proxyPass` | `MOCKSERVER_PROXY_PASS` | [ProxyPass mappings](#proxypass-mappings) |
+| `mockserver.proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | [Proxy protocol trusted sources](#proxy-protocol-trusted-sources) |
 | `mockserver.proxyRemoteHost` | `MOCKSERVER_PROXY_REMOTE_HOST` | [Proxy remote host](#proxy-remote-host) |
 | `mockserver.proxyRemotePort` | `MOCKSERVER_PROXY_REMOTE_PORT` | [Proxy remote port](#proxy-remote-port) |
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Proxy setup — generate unique secure CA](#proxy-setup--generate-unique-secure-ca) |

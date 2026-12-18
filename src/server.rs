@@ -44,6 +44,11 @@ impl Server {
         if let Err(message) = crate::auth_basic::startup_check(&config) {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, message));
         }
+        // `MockServerUnificationInitializer`'s constructor parses `proxyProtocolTrustedSources`, whether or not
+        // `transparentProxyEnabled` is on now (a PUT can turn it on): an invalid entry refuses the start
+        if let Err(message) = crate::proxy_protocol_sources::parse(config.property(crate::proxy_protocol_sources::PROPERTY_NAME).as_deref()) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, message));
+        }
         // `StateBackendFactory.create`: build the backend before binding any port, so a
         // clustered one that cannot join its cluster fails fast without occupying one. A clustered backend has
         // joined the cluster and finished its initial state transfer by the time it is returned.
@@ -144,6 +149,12 @@ impl Server {
                 for warning in crate::tls::context_warnings(&state.config, for_server) {
                     crate::log::warn_event(&state, LogEntry::at(Level::Warn, warning));
                 }
+            }
+            // `MockServerUnificationInitializer`'s constructor: the entries in force, whether or not
+            // `transparentProxyEnabled` is on now. The argument is an object with no properties (`{ }` in the JSON).
+            if let Some(sources) = &state.proxy_protocol_trust.sources {
+                let argument = crate::recorded::Arg::with_text(serde_json::json!({}), sources.description());
+                crate::log::info_event(&state, LogEntry::new(Kind::ServerConfiguration, "accepting PROXY protocol headers only from proxyProtocolTrustedSources:{}").args([argument]));
             }
             Ok::<_, String>(())
         })
@@ -1084,7 +1095,11 @@ async fn serve_connection(state: Arc<State>, mut conn: Connection, mut stream: T
         // `ProxyProtocolOriginalDestinationHandler` sits in front of the port unification (since b765b8271): a
         // PROXY header is consumed, and what follows it is classified as any connection's first bytes are.
         let channel = channel_description(&conn);
-        let header = proxy_protocol(&state, &channel, &mut stream, &mut buf).await;
+        let header = proxy_protocol(&state, &channel, conn.remote, &mut stream, &mut buf).await;
+        if header.refused {
+            // `refuseUntrustedSource`: `ctx.close()`, what the peer sent dropped
+            return;
+        }
         if let Some(target) = header.destination {
             conn.proxy_target = Some(target);
         }
@@ -1415,13 +1430,15 @@ fn tls_warnings(state: &State) {
 struct ProxyHeader {
     destination: Option<(String, u16)>,
     source: Option<SocketAddr>,
+    /// The peer is not in `proxyProtocolTrustedSources` and began a header: the connection is closed.
+    refused: bool,
 }
 
 /// `ProxyProtocolOriginalDestinationHandler`, in front of the port unification: a leading PROXY protocol v1 line or
 /// v2 header is consumed (a v1 line that does not parse too) and anything else is left in `buf` untouched. Bytes that
 /// stop matching a signature are passed on at once; bytes that are only the start of one are passed on once the client
 /// has been silent for [`UNDECIDED_PROTOCOL_WAIT`]. Its WARN and DEBUG entries follow it.
-async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, buf: &mut BytesMut) -> ProxyHeader {
+async fn proxy_protocol(state: &State, channel: &str, peer: SocketAddr, stream: &mut TcpStream, buf: &mut BytesMut) -> ProxyHeader {
     use crate::recorded::{Arg, Level, LogEntry};
     const V1: &[u8] = b"PROXY ";
     const V2: &[u8] = &[0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A];
@@ -1441,7 +1458,34 @@ async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, bu
             "transparent proxy: resolved original destination {} for channel {} via PROXY protocol {}",
             vec![Arg::socket_address(address), Arg::from(channel), Arg::from(via)],
         );
-        ProxyHeader { destination: Some((host, port)), source }
+        ProxyHeader { destination: Some((host, port)), source, refused: false }
+    };
+    // `refuseUntrustedSource`: a peer outside `proxyProtocolTrustedSources` that began a whole signature is refused, with a
+    // WARN at most once a minute (DEBUG in between).
+    let untrusted = || state.proxy_protocol_trust.sources.as_ref().is_some_and(|sources| !sources.trusts(peer));
+    let refuse = |version: &str| {
+        let peer = java_socket_address(peer);
+        let arguments = |extra: Option<u64>| {
+            let mut arguments = vec![Arg::from(version), Arg::from(format!("/{peer}"))];
+            arguments.extend(extra.map(|n| serde_json::json!(n).into()));
+            arguments
+        };
+        match state.proxy_protocol_trust.warnings.claim() {
+            Some(0) => crate::log::warn_event(
+                state,
+                LogEntry::at(Level::Warn, "transparent proxy: refused PROXY protocol {} header from {}, which is not in proxyProtocolTrustedSources, closing the connection").args(arguments(None)),
+            ),
+            Some(suppressed) => crate::log::warn_event(
+                state,
+                LogEntry::at(Level::Warn, "transparent proxy: refused PROXY protocol {} header from {}, which is not in proxyProtocolTrustedSources, closing the connection ({} more refused since the last warning, logged at DEBUG)")
+                    .args(arguments(Some(suppressed))),
+            ),
+            None => debug(
+                "transparent proxy: refused PROXY protocol {} header from {}, which is not in proxyProtocolTrustedSources, closing the connection",
+                arguments(None),
+            ),
+        }
+        ProxyHeader { refused: true, ..ProxyHeader::default() }
     };
     // Whether the bytes received so far match `signature` for as far as they go.
     let matches = |buf: &BytesMut, signature: &[u8]| buf[..buf.len().min(signature.len())] == signature[..buf.len().min(signature.len())];
@@ -1451,6 +1495,7 @@ async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, bu
             None => (1, false),
             Some(0x0D) if !matches(buf, V2) => return ProxyHeader::default(),
             Some(0x0D) if buf.len() < V2.len() => (V2.len(), true),
+            Some(0x0D) if untrusted() => return refuse("v2"),
             Some(0x0D) if buf.len() < 16 => (16, false),
             Some(0x0D) => {
                 let version = buf[12] >> 4;
@@ -1496,6 +1541,7 @@ async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, bu
             }
             Some(_) if !matches(buf, V1) => return ProxyHeader::default(),
             Some(_) if buf.len() < V1.len() => (V1.len(), true),
+            Some(_) if untrusted() => return refuse("v1"),
             Some(_) => match buf.windows(2).position(|w| w == b"\r\n") {
                 Some(end) => {
                     let line: String = buf[..end].iter().map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' }).collect();
@@ -1507,7 +1553,7 @@ async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, bu
                             debug("transparent proxy: PROXY protocol UNKNOWN received for channel {}, deferring to downstream resolution", vec![Arg::from(channel)]);
                             return ProxyHeader::default();
                         }
-                        ["PROXY", protocol @ ("TCP4" | "TCP6"), source, destination, source_port, port, ..] => {
+                        ["PROXY", protocol @ ("TCP4" | "TCP6"), source, destination, source_port, port, ..] if v1_destination(protocol, destination) => {
                             port.parse::<i32>().ok().filter(|p| (0..=65535).contains(p)).map(|p| {
                                 // `v1Source`: an IP literal and a port in range, else none.
                                 let source = source
@@ -1549,6 +1595,17 @@ async fn proxy_protocol(state: &State, channel: &str, stream: &mut TcpStream, bu
                 Ok(_) => {}
             }
         }
+    }
+}
+
+/// `v1Address`: a v1 destination must be an IPv4 address in dotted decimal for `TCP4`, or an IPv6 address without a
+/// zone or brackets for `TCP6`, neither with a leading zero in an IPv4 part (some readers take it as octal); a name
+/// would be resolved, or sent on, as given, so a header naming one is malformed.
+fn v1_destination(protocol: &str, address: &str) -> bool {
+    if protocol == "TCP4" {
+        address.parse::<std::net::Ipv4Addr>().is_ok()
+    } else {
+        !address.contains(['%', '[']) && address.parse::<std::net::Ipv6Addr>().is_ok()
     }
 }
 

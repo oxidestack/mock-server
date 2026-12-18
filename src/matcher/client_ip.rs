@@ -70,6 +70,12 @@ impl ClientIpMatcher {
         (!matched).then(|| Difference::Text(format_log_message(1, "client ip match failed expected:{} found:{}", &[&self.description, found])))
     }
 
+    /// `matchesAddress`: whether an address (4 bytes, or 16 for a non-mapped IPv6 one) is in the range, or outside it
+    /// when negated.
+    pub(crate) fn matches_address(&self, address: &[u8]) -> bool {
+        !address.is_empty() && self.in_range(address) != self.not
+    }
+
     fn in_range(&self, actual: &[u8]) -> bool {
         if actual.len() != self.network.len() && !(actual.len() == 4 && self.network.len() == 16) {
             return false;
@@ -116,7 +122,7 @@ fn remote_address_bytes(remote_address: &str) -> Option<Vec<u8>> {
 /// Netty's `NetUtil.createByteArrayFromIpAddressString`: 4 bytes for a dotted quad (words of one to three digits,
 /// leading zeros allowed), 16 for an IPv6 literal (optionally bracketed, a `%scope` dropped, an IPv4-compatible
 /// `::a.b.c.d` read as IPv4-mapped); `None` for anything else.
-fn ip_bytes(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn ip_bytes(text: &str) -> Option<Vec<u8>> {
     if let Some(v4) = ipv4_bytes(text) {
         return Some(v4.to_vec());
     }

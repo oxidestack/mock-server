@@ -5,7 +5,7 @@ mod backtrack;
 mod body;
 pub(crate) use body::{jayway_compile_check, jayway_truthy};
 mod client_cert;
-mod client_ip;
+pub(crate) mod client_ip;
 mod compact_json;
 #[cfg(test)]
 mod concurrency_tests;

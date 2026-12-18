@@ -1072,6 +1072,7 @@ const STARTUP_ONLY_AFTER_LLM: &[(&str, Shown, &str)] = &[
     ("forwardProxyBlockPrivateNetworks", Shown::Plain, "it decides whether the server may send requests to private-network and cloud-metadata addresses, so a request to the control plane cannot widen it"),
     ("forwardProxyAllowedHosts", Shown::Quoted, SENDS_REQUESTS),
     ("forwardProxyDeniedHosts", Shown::Quoted, SENDS_REQUESTS),
+    ("proxyProtocolTrustedSources", Shown::Quoted, "it decides which clients may name the destination and source of their connection in a PROXY protocol header, so a request to the control plane cannot widen it"),
     ("noProxyHosts", Shown::Quoted, "it decides which forwarded requests bypass the upstream proxy, so a request to the control plane cannot change it"),
     ("tlsMutualAuthenticationAllowBundledCa", Shown::Plain, "it lets mTLS trust client certificates anyone can create, so a request to the control plane cannot enable it"),
     ("recordedBodyFilesDirectory", Shown::Quoted, WRITES_FILES),

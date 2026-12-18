@@ -1,0 +1,110 @@
+{
+ "properties": {
+  "transparentProxyEnabled": "true",
+  "proxyProtocolTrustedSources": "0.0.0.0/1, 128.0.0.0/1",
+  "logLevel": "INFO"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset",
+   "note": "proxyProtocolTrustedSources lists every IPv4 address in two blocks (one entry may not be /0), so the test peer is trusted: its PROXY headers are applied"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/behind-proxy",
+     "clientIp": "192.168.1.1"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "from the header"
+    }
+   },
+   "note": "matches only a request whose client address is the header's source"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP4 192.168.1.1 127.0.0.1 56324 {{deadport}}\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a v1 header from a trusted peer is applied: the request carries its source address"
+  },
+  {
+   "tcp": [
+    {
+     "hex": "0d0a0d0a000d0a515549540a2111000cc0a801017f000001dc04{{deadporthex}}474554202f626568696e642d70726f787920485454502f312e310d0a486f73743a206578616d706c652e636f6d0d0a436f6e6e656374696f6e3a20636c6f73650d0a0d0a"
+    }
+   ],
+   "text": true,
+   "note": "a v2 header from a trusted peer is applied too"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "no header: the client address is the peer's, which the expectation does not match"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP4 192.168.1.1 example.com 56324 80\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a v1 destination that is a host name makes the header malformed: it is ignored, and so is its source"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP4 192.168.1.1 ::1 56324 80\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a v1 TCP4 header whose destination is an IPv6 address: malformed"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP6 192.168.1.1 127.0.0.1 56324 80\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "a v1 TCP6 header whose destination is an IPv4 address: malformed"
+  },
+  {
+   "tcp": [
+    {
+     "text": "PROXY TCP4 192.168.1.1 127.0.0.1 56324 {{deadport}}\r\nGET /behind-proxy HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true,
+   "note": "the same header with an address of the declared family, for contrast"
+  },
+  {
+   "sleepMillis": 500
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "compare": "unordered",
+   "mask": [
+    "\\[id: 0x[0-9a-f]+[^\\]]*\\]",
+    "(?s)\\n\\s+at .*?(?=\\n\\n|\\n[^\\s]|$)",
+    {
+     "regex": "/?\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+",
+     "replace": "<peer>",
+     "reason": "the test peer: a Docker gateway for the oracle, loopback on replay, with a port of its own"
+    }
+   ],
+   "note": "the warnings the malformed headers produced"
+  }
+ ]
+}

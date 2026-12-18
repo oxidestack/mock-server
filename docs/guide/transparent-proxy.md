@@ -197,7 +197,17 @@ PROXY UNKNOWN\r\n
 > [!WARNING]
 > Anyone who can reach mock-server directly can send a header of their own, and so choose where their requests are
 > forwarded and which client address they carry, the control-plane audit log's included. Turn transparent proxy mode
-> on only where every connection comes through a load balancer you trust.
+> on only where every connection comes through a load balancer you trust, and set
+> [`proxyProtocolTrustedSources`](configuration.md#proxy-protocol-trusted-sources) to that load balancer's address:
+> a connection from any other source that starts with a header is then closed.
+
+```text
+MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true
+MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
+```
+
+- A destination in a version 1 header must be an IP address of the family the header declares (`TCP4` an IPv4 address,
+  `TCP6` an IPv6 one); a host name, or an address of the other family, makes the header malformed, and it is ignored.
 
 ### TPROXY
 
@@ -270,6 +280,7 @@ request named, not to the original destination. The same holds when `proxyRemote
 | `transparentProxyTproxy` | `MOCKSERVER_TRANSPARENT_PROXY_TPROXY` | `false` | bind with `IP_TRANSPARENT` and read the destination from the socket's local address; Linux, `CAP_NET_ADMIN` |
 | `transparentProxyEbpf` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF` | `false` | read the destination from a pinned BPF map; Linux, `CAP_BPF` |
 | `transparentProxyEbpfMapPath` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH` | `/sys/fs/bpf/mockserver_orig_dst` | the map's path |
+| `proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | empty (any source) | the only sources a PROXY protocol header is accepted from |
 
 ## Where to go next
 

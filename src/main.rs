@@ -104,7 +104,7 @@ fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
         // `ControlPlaneMutualTlsConfigurationException` is an `IllegalArgumentException`: `MockServer` stops what its
         // `LifeCycle` built (`stopped for ports: []`), and `RunCommand` takes it for a usage error, shows the usage
         // without the message and exits 0. `DataPlaneMutualTlsConfigurationException` (9.1.0) is one too, checked next.
-        if cli::unusable_control_plane_mtls(&config) || cli::unusable_control_plane_basic(&config) || cli::unusable_data_plane_mtls(&config) {
+        if cli::unusable_control_plane_mtls(&config) || cli::unusable_control_plane_basic(&config) || cli::unusable_data_plane_mtls(&config) || cli::unusable_proxy_protocol_sources(&config) {
             cli::main_line(&config, &config.log_level(), "INFO", "stopped for ports: []");
             emit(&cli::startup_failure_usage(&env), "");
             return ExitCode::SUCCESS;

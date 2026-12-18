@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-proxy.md) · [Русский](../../ru/guide/transparent-proxy.md) · **中文** · [Español](../../es/guide/transparent-proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-proxy.md: e5087e69ae94 -->
+<!-- translation of docs/guide/transparent-proxy.md: f0565813b583 -->
 
 在透明代理模式下，mock-server 接收那些在前往别处的途中被防火墙规则、负载均衡器或 DNS 应答重定向过来的连接，并自行判断每个连接原本要去哪里。
 匹配某个期望的请求由它应答，其余请求则转发到原始目的地。应用不需要任何代理设置，也不需要任何改动。本页讲的是这个模式本身：它如何找到目的地，以及如何在
@@ -166,7 +166,14 @@ PROXY UNKNOWN\r\n
 - 每个请求的客户端地址，即回调和响应模板中的 `remoteAddress`，是协议头中的源地址和端口，而不是负载均衡器的。
 
 > [!WARNING]
-> 任何能直接访问 mock-server 的人都可以发送自己的协议头，从而选择其请求被转发到哪里，以及带上哪个客户端地址，包括控制平面审计日志中记录的地址。只在每个连接都经过你信任的负载均衡器的地方才开启透明代理模式。
+> 任何能直接访问 mock-server 的人都可以发送自己的协议头，从而选择其请求被转发到哪里，以及带上哪个客户端地址，包括控制平面审计日志中记录的地址。只在每个连接都经过你信任的负载均衡器的地方才开启透明代理模式，并把 [`proxyProtocolTrustedSources`](configuration.md#proxy-协议受信任来源) 设为该负载均衡器的地址：此后来自其他来源、且以协议头开头的连接会被关闭。
+
+```text
+MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true
+MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
+```
+
+- 版本 1 协议头中的目的地必须是该协议头所声明地址族的 IP 地址（`TCP4` 为 IPv4 地址，`TCP6` 为 IPv6 地址）；主机名或另一地址族的地址会使协议头格式错误，并被忽略。
 
 ### TPROXY
 
@@ -224,6 +231,7 @@ PROXY UNKNOWN\r\n
 | `transparentProxyTproxy` | `MOCKSERVER_TRANSPARENT_PROXY_TPROXY` | `false` | 以 `IP_TRANSPARENT` 绑定，并从套接字的本地地址读取目的地；Linux，`CAP_NET_ADMIN` |
 | `transparentProxyEbpf` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF` | `false` | 从固定的 BPF 映射读取目的地；Linux，`CAP_BPF` |
 | `transparentProxyEbpfMapPath` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH` | `/sys/fs/bpf/mockserver_orig_dst` | 该映射的路径 |
+| `proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | 空（任何来源） | 接受 PROXY 协议头的唯一来源 |
 
 ## 接下来读什么
 

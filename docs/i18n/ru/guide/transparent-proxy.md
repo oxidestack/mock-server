@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-proxy.md) · **Русский** · [中文](../../zh/guide/transparent-proxy.md) · [Español](../../es/guide/transparent-proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-proxy.md: e5087e69ae94 -->
+<!-- translation of docs/guide/transparent-proxy.md: f0565813b583 -->
 
 В режиме прозрачного прокси mock-server принимает соединения, которые по дороге к другому серверу были перенаправлены
 к нему правилом межсетевого экрана, балансировщиком нагрузки или ответом DNS, и сам выясняет, куда каждое из них
@@ -200,7 +200,18 @@ PROXY UNKNOWN\r\n
 > [!WARNING]
 > Каждый, кто может подключиться к mock-server напрямую, может отправить собственный заголовок и тем самым выбрать,
 > куда пересылаются его запросы и какой адрес клиента они несут, в том числе в журнале аудита control plane. Включайте
-> режим прозрачного прокси только там, где каждое соединение идёт через надёжный балансировщик нагрузки.
+> режим прозрачного прокси только там, где каждое соединение идёт через надёжный балансировщик нагрузки, и укажите в
+> [`proxyProtocolTrustedSources`](configuration.md#доверенные-источники-протокола-proxy) адрес этого балансировщика:
+> тогда соединение от любого другого источника, которое начинается с заголовка, закрывается.
+
+```text
+MOCKSERVER_TRANSPARENT_PROXY_ENABLED=true
+MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
+```
+
+- Адрес назначения в заголовке версии 1 должен быть IP-адресом того семейства, которое объявляет заголовок (`TCP4` —
+  адрес IPv4, `TCP6` — адрес IPv6); имя хоста или адрес другого семейства делает заголовок некорректным, и он
+  игнорируется.
 
 ### TPROXY
 
@@ -276,6 +287,7 @@ mock-server открывает туннель к самому себе, сопо
 | `transparentProxyTproxy` | `MOCKSERVER_TRANSPARENT_PROXY_TPROXY` | `false` | привязываться с `IP_TRANSPARENT` и брать адрес назначения из локального адреса сокета; Linux, `CAP_NET_ADMIN` |
 | `transparentProxyEbpf` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF` | `false` | брать адрес назначения из закреплённой карты BPF; Linux, `CAP_BPF` |
 | `transparentProxyEbpfMapPath` | `MOCKSERVER_TRANSPARENT_PROXY_EBPF_MAP_PATH` | `/sys/fs/bpf/mockserver_orig_dst` | путь к карте |
+| `proxyProtocolTrustedSources` | `MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES` | пусто (любой источник) | единственные источники, от которых принимается заголовок протокола PROXY |
 
 ## Что читать дальше
 

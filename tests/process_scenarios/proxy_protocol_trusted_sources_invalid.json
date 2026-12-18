@@ -1,0 +1,27 @@
+{
+  "note": "an entry of proxyProtocolTrustedSources that is not an IP address or CIDR block (here a host name) is refused before anything is bound, with transparentProxyEnabled off too (MockServerUnificationInitializer parses the list at once); the exception is an IllegalArgumentException, so RunCommand shows the usage without its message and exits 0",
+  "target": "both",
+  "args": [
+    "-serverPort",
+    "{{serverPort}}"
+  ],
+  "env": {
+    "MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES": "10.0.0.0/8, lb.example.com"
+  },
+  "readiness": {
+    "exit": true
+  },
+  "timeoutSecs": 60,
+  "expect": {
+    "running": false,
+    "exitCode": 0,
+    "stdoutInOrder": [
+      "[INFO] stopped for ports: []",
+      "java -jar <path to mockserver-netty-jar-with-dependencies.jar> -serverPort <port>"
+    ],
+    "stdoutNotContains": [
+      "started on port",
+      "is not an IP address or CIDR block"
+    ]
+  }
+}

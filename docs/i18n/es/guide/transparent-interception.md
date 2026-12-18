@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · [Русский](../../ru/guide/transparent-interception.md) · [中文](../../zh/guide/transparent-interception.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: e49e7ac2a5bb -->
+<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
 
 Las formas de enviar el tráfico saliente de una aplicación a través de mock-server sin cambiarla: un ajuste de proxy, una
 regla de cortafuegos en el host, un sidecar en el pod, una ruta en la red de la nube, una respuesta DNS. Cada receta dice
@@ -372,7 +372,12 @@ Estas envían a mock-server el tráfico de toda una subred, sin configurar nada 
 
 Pon mock-server, en una instancia EC2 o una tarea ECS, en un grupo de destino con el atributo
 `proxy_protocol_v2.enabled=true`. El balanceador de carga antepone entonces una cabecera del protocolo PROXY a cada
-conexión, con las direcciones del cliente y del destino, y mock-server la lee sin más ajustes.
+conexión, con las direcciones del cliente y del destino, y mock-server la lee sin más ajustes. Asigna a
+[`proxyProtocolTrustedSources`](configuration.md#orígenes-de-confianza-del-protocolo-proxy) las direcciones desde las
+que se conecta el balanceador, y ningún otro origen podrá enviar una cabecera. Con la conservación de la IP del cliente
+activada, el destino ve la dirección del cliente y no la del balanceador, así que la lista no puede nombrar al
+balanceador: desactiva la conservación en el grupo de destino o limita con un grupo de seguridad quién puede llegar al
+puerto.
 
 AWS Gateway Load Balancer entrega el tráfico en paquetes GENEVE sobre el puerto UDP 6081, no como conexiones TCP, y
 mock-server no desencapsula GENEVE: usa un Network Load Balancer o una tabla de rutas.

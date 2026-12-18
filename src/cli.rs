@@ -822,6 +822,12 @@ pub fn unusable_control_plane_basic(config: &Config) -> bool {
     crate::auth_basic::startup_check(config).is_err()
 }
 
+/// A `proxyProtocolTrustedSources` list with an entry that is not usable, which `MockServerUnificationInitializer` refuses
+/// to start with, before any port is bound (`proxy_protocol_sources::parse`).
+pub fn unusable_proxy_protocol_sources(config: &Config) -> bool {
+    crate::proxy_protocol_sources::parse(config.property(crate::proxy_protocol_sources::PROPERTY_NAME).as_deref()).is_err()
+}
+
 /// Data-plane mTLS that would trust the bundled CA without `tlsMutualAuthenticationAllowBundledCa`, which `MockServer`
 /// refuses to start with (`tls::unusable_data_plane_mtls`).
 pub fn unusable_data_plane_mtls(config: &Config) -> bool {

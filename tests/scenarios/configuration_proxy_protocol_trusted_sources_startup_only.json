@@ -1,0 +1,58 @@
+{
+ "properties": {
+  "proxyProtocolTrustedSources": "192.0.2.1"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "note": "a configuration update that supplies another list is not applied, and warns",
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "proxyProtocolTrustedSources": "10.0.0.0/8"
+   },
+   "mask": [
+    {
+     "regex": "(?s)^\\{.*\\}$",
+     "reason": "the whole configuration, whose machine-dependent defaults are not compared here"
+    },
+    {
+     "regex": "^content-length: \\d+$",
+     "reason": "the configuration's length"
+    }
+   ]
+  },
+  {
+   "note": "the same list again: no warning",
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "proxyProtocolTrustedSources": "192.0.2.1"
+   },
+   "mask": [
+    {
+     "regex": "(?s)^\\{.*\\}$",
+     "reason": "the whole configuration"
+    },
+    {
+     "regex": "^content-length: \\d+$",
+     "reason": "the configuration's length"
+    }
+   ]
+  },
+  {
+   "note": "the list in force, and the warning the first update logged",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "mask": [
+    {
+     "regex": "(\"epochTime\" : )\\d+",
+     "replace": "${1}0"
+    }
+   ]
+  }
+ ]
+}
