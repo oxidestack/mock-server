@@ -2568,7 +2568,7 @@ fn logged_expectation(e: &crate::store::Evaluated) -> std::rc::Rc<LoggedExpectat
         }
         let snapshot = e.expectation.current_at(remaining);
         let json = crate::log_entry::Json::new(crate::canonical::logged_matched_expectation(&snapshot, e.expectation.end_date_millis()));
-        let shown = std::rc::Rc::new(LoggedExpectation { json, block: Default::default(), console: Default::default(), weight: Default::default() });
+        let shown = std::rc::Rc::new(LoggedExpectation { json, block: Default::default(), console: Default::default(), console_clean: Default::default(), weight: Default::default() });
         if logged.len() >= REMEMBERED {
             logged.clear();
         }
@@ -2584,6 +2584,8 @@ struct LoggedExpectation {
     block: std::cell::OnceCell<String>,
     /// [`LoggedExpectation::console_block`]: the block and the bytes of long strings it leaves out.
     console: std::cell::OnceCell<Option<(String, usize)>>,
+    /// [`LoggedExpectation::console_block`]'s text holds no byte a console line escapes.
+    console_clean: std::cell::OnceCell<bool>,
     weight: std::cell::OnceCell<u64>,
 }
 
@@ -2612,6 +2614,10 @@ impl LoggedExpectation {
     fn push_block(&self, out: &mut String) {
         if crate::log::writing_console_line() {
             let (block, omitted) = self.console_block();
+            // a block within the lines' limit is written whole, and the scan of the line passes over it when it is clean
+            if omitted == 0 && block.len() <= crate::log::CONSOLE_BLOCK_SHOWN && *self.console_clean.get_or_init(|| !crate::log::has_suspect(block.as_bytes())) {
+                return crate::log::push_clean_block(out, block);
+            }
             crate::log::push_block_of(out, block, omitted)
         } else {
             crate::log::push_block(out, self.block())

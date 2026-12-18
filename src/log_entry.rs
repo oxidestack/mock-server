@@ -43,6 +43,8 @@ struct LastBlock {
     of: std::sync::Weak<JsonCell>,
     /// The block is a console line's ([`crate::recorded::console_block_into`]).
     console: bool,
+    /// The block holds no byte a console line escapes ([`crate::log::push_clean_block`]): known when it was written.
+    clean: bool,
     block: String,
     text: String,
 }
@@ -69,7 +71,7 @@ fn write_last_shown<T>(out: &mut String, items: &[T], mut write: impl FnMut(&mut
 
 thread_local! {
     static LAST_REQUEST_BLOCK: std::cell::RefCell<LastBlock> =
-        const { std::cell::RefCell::new(LastBlock { of: std::sync::Weak::new(), console: false, block: String::new(), text: String::new() }) };
+        const { std::cell::RefCell::new(LastBlock { of: std::sync::Weak::new(), console: false, clean: false, block: String::new(), text: String::new() }) };
 }
 
 /// What a [`Json`] is rendered from when first read.
@@ -190,15 +192,23 @@ impl Json {
         }
         LAST_REQUEST_BLOCK.with(|last| {
             let Ok(mut last) = last.try_borrow_mut() else { return false };
-            let LastBlock { of, console: of_console, block, text } = &mut *last;
+            let LastBlock { of, console: of_console, clean, block, text } = &mut *last;
             // the weak reference keeps the cell's allocation, so an equal address is always this value
             if !std::ptr::eq(of.as_ptr(), std::sync::Arc::as_ptr(&self.0)) || *of_console != console {
                 *of = std::sync::Arc::downgrade(&self.0);
                 *of_console = console;
                 text.clear();
                 block.clear();
+                *clean = false;
                 match (self.0.value.get(), &self.0.source) {
-                    (_, Some(Source::Logged(request))) if console => crate::recorded::console_block_into(block, request),
+                    (_, Some(Source::Logged(request))) if console => {
+                        // the plain block is written from names and values with nothing to escape
+                        *clean = crate::recorded::plain_block_into(block, request);
+                        if !*clean {
+                            crate::recorded::console_block_into(block, request);
+                            *clean = !crate::log::has_suspect(block.as_bytes());
+                        }
+                    }
                     (None, Some(Source::Logged(request))) => crate::recorded::logged_block_into(block, request),
                     _ => {
                         self.write_text(text);
@@ -209,7 +219,11 @@ impl Json {
                     *text = String::new();
                 }
             }
-            out.push_str(block);
+            if *clean && console {
+                crate::log::push_clean_block(out, block);
+            } else {
+                out.push_str(block);
+            }
             if block.capacity() > LAST_BLOCK_KEPT {
                 // a large request's block is not kept beyond its own line
                 *of = std::sync::Weak::new();

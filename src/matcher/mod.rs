@@ -1755,7 +1755,7 @@ pub fn format_log_message_blocks_into(out: &mut String, indent: usize, message: 
 fn find_braces(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut from = 0;
-    while let Some(at) = bytes[from..].iter().position(|&b| b == b'{') {
+    while let Some(at) = memchr::memchr(b'{', &bytes[from..]) {
         let at = from + at;
         if bytes.get(at + 1) == Some(&b'}') {
             return Some(at);

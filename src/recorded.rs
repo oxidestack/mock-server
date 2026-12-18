@@ -2856,7 +2856,25 @@ pub fn logged_block_into(out: &mut String, request: &HttpRequest) {
 
 /// Whether `s` is written by the JSON printer as it is: printable ASCII with nothing to escape.
 fn escape_free(s: &str) -> bool {
-    s.bytes().all(|b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\')
+    let mut rest = s.as_bytes();
+    // eight bytes at a time: a byte of the word is outside 0x20..0x7f, or a quote or a backslash
+    while let Some((word, tail)) = rest.split_first_chunk::<8>() {
+        const ONES: u64 = 0x0101_0101_0101_0101;
+        // the high bit of each byte of the result is set where the byte of `x` is zero, and only there
+        let zero = |x: u64| !(((x & (ONES * 0x7f)) + (ONES * 0x7f)) | x | (ONES * 0x7f));
+        let x = u64::from_le_bytes(*word);
+        let bad = (x & (ONES * 0x80)) | zero(x & (ONES * 0xe0)) | zero(x ^ (ONES * 0x7f)) | zero(x ^ (ONES * 0x22)) | zero(x ^ (ONES * 0x5c));
+        if bad != 0 {
+            return false;
+        }
+        rest = tail;
+    }
+    rest.iter().all(|&b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\')
+}
+
+#[cfg(test)]
+pub(crate) fn escape_free_for_test(s: &str) -> bool {
+    escape_free(s)
 }
 
 /// Whether [`literal`] writes the name or value `s` as itself: nothing to escape, and neither blank nor started by a
@@ -2891,7 +2909,8 @@ pub(crate) fn plain_block_into(out: &mut String, request: &HttpRequest) -> bool 
     // one multimap as the printer writes it: names in descending order, each a list of its values
     // `opening` is the field up to its object's `{`
     fn map_into(out: &mut String, opening: &str, map: &impl Entries) -> bool {
-        let mut items = [("", Values::Strings(&[])); MOST];
+        // the entries are written before they are read: a started array of `MOST` was written to on each call
+        let mut items = [const { std::mem::MaybeUninit::<(&str, Values)>::uninit() }; MOST];
         let mut count = 0;
         for (name, values) in map.entries() {
             if count == MOST || !written_as_is(name, false) || values.into_iter().any(|v| !written_as_is(v, true)) {
@@ -2899,17 +2918,19 @@ pub(crate) fn plain_block_into(out: &mut String, request: &HttpRequest) -> bool 
             }
             // a stable insertion sort, descending by name (UTF-16 order is byte order for ASCII)
             let mut at = count;
-            while at > 0 && items[at - 1].0.as_bytes() < name.as_bytes() {
+            // SAFETY: the first `count` entries are written, and `at <= count`
+            while at > 0 && unsafe { items[at - 1].assume_init_ref() }.0.as_bytes() < name.as_bytes() {
                 items[at] = items[at - 1];
                 at -= 1;
             }
-            items[at] = (name, values);
+            items[at].write((name, values));
             count += 1;
         }
         if count == 0 {
             return true;
         }
-        let items = &items[..count];
+        // SAFETY: the first `count` entries are written
+        let items = unsafe { items[..count].assume_init_ref() };
         // a repeated name is written once, with all its values: left to the printer
         if items.windows(2).any(|pair| pair[0].0 == pair[1].0) {
             return false;

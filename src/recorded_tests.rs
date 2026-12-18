@@ -683,6 +683,27 @@ fn a_plain_request_block_is_written_without_the_serialiser() {
     }
 }
 
+/// The word-at-a-time check of a text the printer writes as it is gives the byte-at-a-time answer, for a bad byte at any place.
+#[test]
+fn escape_free_checks_every_byte_at_every_place() {
+    let slow = |s: &str| s.bytes().all(|b| (0x20..0x7f).contains(&b) && b != b'"' && b != b'\\');
+    for length in 0..40 {
+        let base = "a".repeat(length);
+        assert!(crate::recorded::escape_free_for_test(&base));
+        for place in 0..length {
+            for byte in 0u8..128 {
+                let mut text = base.clone().into_bytes();
+                text[place] = byte;
+                let text = String::from_utf8(text).unwrap();
+                assert_eq!(crate::recorded::escape_free_for_test(&text), slow(&text), "{text:?}");
+            }
+            let mut text = base.clone();
+            text.replace_range(place..place + 1, "\u{e9}");
+            assert_eq!(crate::recorded::escape_free_for_test(&text), slow(&text));
+        }
+    }
+}
+
 /// `MockServerEventLog.clear` with INFO enabled only marks the entries deleted: readers no longer see them, but they
 /// keep their place in the log until evicted, so a later entry evicts an older live one sooner than after a removal.
 #[test]

@@ -1039,17 +1039,19 @@ fn shown_note(out: &mut String, shown: usize, length: usize) {
 }
 
 /// [`ON_CONSOLE`] set for as long as it lives, then put back as it was (a line written inside another's message).
-struct OnConsole(bool);
+/// The stretches [`push_clean_block`] noted inside it are dropped with it.
+struct OnConsole(bool, usize);
 
 impl OnConsole {
     fn enter() -> OnConsole {
-        OnConsole(ON_CONSOLE.replace(true))
+        OnConsole(ON_CONSOLE.replace(true), CLEAN.with_borrow(Vec::len))
     }
 }
 
 impl Drop for OnConsole {
     fn drop(&mut self) {
         ON_CONSOLE.set(self.0);
+        CLEAN.with_borrow_mut(|clean| clean.truncate(self.1));
     }
 }
 
@@ -1058,6 +1060,8 @@ impl Drop for OnConsole {
 /// escaped as that formatter escapes them; `scratch` is lent to `text`.
 fn format_line(out: &mut String, scratch: &mut String, now: std::time::SystemTime, level: Level, target: Target, port: Option<u16>, text: Text) {
     let _console = OnConsole::enter();
+    // a line written inside another's message leaves that one's stretches as they were
+    let base = _console.1;
     push_timestamp(out, now);
     out.push_str(match level {
         Level::Trace => " TRACE ",
@@ -1075,7 +1079,7 @@ fn format_line(out: &mut String, scratch: &mut String, now: std::time::SystemTim
     }
     let start = out.len();
     text(out, scratch);
-    escape_controls(out, start, scratch);
+    escape_controls(out, start, scratch, base);
     out.push('\n');
 }
 
@@ -1147,13 +1151,63 @@ fn push_timestamp(out: &mut String, now: std::time::SystemTime) {
 
 /// Whether `bytes` hold a byte [`escape_controls`] may rewrite. Compared 32 at a time with no early exit inside a
 /// block, which the compiler turns into vector compares: a console line is kilobytes.
-fn has_suspect(bytes: &[u8]) -> bool {
+pub(crate) fn has_suspect(bytes: &[u8]) -> bool {
     next_suspect(bytes, 0) < bytes.len()
 }
 
 /// A byte [`escape_controls`] may rewrite. 0xC2 leads the UTF-8 of every C1 control (U+0080 .. U+009F).
 fn suspect(b: u8) -> bool {
     (b == 0x1b) | (b == 0x07) | (b == 0x08) | (b == 0x0c) | (b == 0x7f) | (b == 0xc2)
+}
+
+thread_local! {
+    /// The stretches of the console lines this thread is writing that are known to hold no byte [`escape_controls`] may
+    /// rewrite: (the line's `String`, start, end). A block kept from an earlier line was scanned when it was made.
+    static CLEAN: std::cell::RefCell<Vec<(usize, usize, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `block`, which holds no byte [`escape_controls`] may rewrite, appended to `out`: on a console line, its scan passes
+/// the block over.
+pub(crate) fn push_clean_block(out: &mut String, block: &str) {
+    let start = out.len();
+    out.push_str(block);
+    if ON_CONSOLE.get() && !block.is_empty() {
+        let line = std::ptr::from_ref::<String>(out) as usize;
+        CLEAN.with_borrow_mut(|clean| match clean.last_mut() {
+            // a block that follows the last one joins it
+            Some(last) if last.0 == line && last.2 == start => last.2 = out.len(),
+            _ => clean.push((line, start, out.len())),
+        });
+    }
+}
+
+/// Whether the message of `out` from `start` holds no byte [`escape_controls`] may rewrite, scanning only what the
+/// stretches noted by [`push_clean_block`] since `base` leave out. They are dropped.
+fn clean_by_scan(out: &String, start: usize, base: usize) -> bool {
+    let line = std::ptr::from_ref::<String>(out) as usize;
+    let bytes = out.as_bytes();
+    CLEAN.with_borrow_mut(|clean| {
+        let mut at = start;
+        let mut found = false;
+        let mut whole = false;
+        for &(owner, from, to) in &clean[base..] {
+            if owner != line || from < at || to > bytes.len() {
+                // not a stretch of this message: all of it is scanned
+                whole = true;
+                break;
+            }
+            found |= has_suspect(&bytes[at..from]);
+            debug_assert!(!has_suspect(&bytes[from..to]), "a stretch noted clean holds a byte to escape");
+            at = to;
+        }
+        if whole {
+            at = start;
+            found = false;
+        }
+        found |= has_suspect(&bytes[at..]);
+        clean.truncate(base);
+        !found
+    })
 }
 
 /// A byte outside printable ASCII and the line feed: every [`suspect`] byte is one, and almost no byte of a console line
@@ -1176,14 +1230,30 @@ fn next_suspect(bytes: &[u8], from: usize) -> usize {
         }
         at += 32;
     }
-    bytes[at..].iter().position(|&b| suspect(b)).map_or(bytes.len(), |p| at + p)
+    // what is left is short, and is passed over by half-blocks too: the gaps between the blocks a line quotes whole are
+    // a few dozen bytes
+    let mut tail = &bytes[at..];
+    macro_rules! passed {
+        ($n:literal) => {
+            while let Some(block) = tail.first_chunk::<$n>() {
+                if block.iter().fold(0u8, |found, &b| found | u8::from(unusual(b))) != 0 && block.iter().fold(0u8, |found, &b| found | u8::from(suspect(b))) != 0 {
+                    break;
+                }
+                tail = &tail[$n..];
+            }
+        };
+    }
+    passed!(16);
+    passed!(8);
+    let at = bytes.len() - tail.len();
+    tail.iter().position(|&b| suspect(b)).map_or(bytes.len(), |p| at + p)
 }
 
 /// The message from `start` on with ESC, BEL, BS, FF and DEL written `\x1b` .. and C1 controls `\u{85}` .., as
 /// `tracing-subscriber` escapes a message against terminal injection. Most messages have none of them: those are only
 /// scanned ([`has_suspect`]).
-fn escape_controls(out: &mut String, start: usize, scratch: &mut String) {
-    if !has_suspect(&out.as_bytes()[start..]) {
+fn escape_controls(out: &mut String, start: usize, scratch: &mut String, base: usize) {
+    if clean_by_scan(out, start, base) {
         return;
     }
     scratch.clear();
@@ -1386,6 +1456,36 @@ mod tests {
     }
 
     /// Timestamps are UTC, to the microsecond, as `tracing-subscriber`'s `SystemTime` timer writes them.
+    /// A block pushed as clean is passed over by the line's scan of its control characters, what lies between the
+    /// blocks is not, and a block that is pushed to another string than the line's is scanned with the rest.
+    #[test]
+    fn a_line_scan_passes_over_the_clean_blocks_only() {
+        let line = |text: &dyn Fn(&mut String, &mut String)| {
+            let mut out = String::new();
+            super::format_line(&mut out, &mut String::new(), std::time::SystemTime::UNIX_EPOCH, super::Level::Info, super::Target::General, None, text);
+            out.split_once(": ").expect("a head").1.to_string()
+        };
+        let clean = "{\n  \"a\" : [ \"b\" ]\n}".repeat(5);
+        assert_eq!(line(&|out, _| { out.push_str("x\x1b"); super::push_clean_block(out, &clean); out.push_str("\x07y"); super::push_clean_block(out, &clean); }), format!("x\\x1b{clean}\\x07y{clean}\n"));
+        assert_eq!(line(&|out, _| { super::push_clean_block(out, &clean); super::push_clean_block(out, &clean); out.push_str("\u{85} the end"); }), format!("{clean}{clean}\\u{{85}} the end\n"));
+        // another string than the line's: scanned
+        assert_eq!(line(&|out, _| { let mut other = String::from("o"); super::push_clean_block(&mut other, &clean); out.push_str(&other); out.push('\x7f'); }), format!("o{clean}\\x7f\n"));
+        // a line inside the message leaves the stretches of the outer one
+        assert_eq!(line(&|out, _| { super::push_clean_block(out, &clean); let _ = line_in_line(); out.push('\x08'); }), format!("{clean}\\x08\n"));
+        // gaps of every length around a suspect byte
+        for gap in 0..70 {
+            for suspect in [0x1b_u8, 0x7f, 0x0c] {
+                let text = format!("{}{}", "a".repeat(gap), char::from(suspect));
+                assert_eq!(line(&|out, _| { super::push_clean_block(out, &clean); out.push_str(&text); }), format!("{clean}{}\\x{suspect:02x}\n", "a".repeat(gap)), "gap {gap}");
+            }
+        }
+        fn line_in_line() -> String {
+            let mut out = String::new();
+            super::format_line(&mut out, &mut String::new(), std::time::SystemTime::UNIX_EPOCH, super::Level::Info, super::Target::General, None, &|out, _| out.push_str("inner\x1b"));
+            out
+        }
+    }
+
     #[test]
     fn console_timestamps() {
         for (seconds, micros, text) in [
