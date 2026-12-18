@@ -193,7 +193,14 @@
       "path": "/mockserver/retrieve?type=REQUEST_RESPONSES",
       "body": {
         "path": "/idle/fwd/.*"
-      }
+      },
+      "mask": [
+        {
+          "regex": "(\"x-mockserver-first-chunk-delay-ms\" : \\[ \")\\d+\"",
+          "replace": "${1}<ms>\"",
+          "reason": "measured: the time from the start of the forward to its first chunk"
+        }
+      ]
     },
     {
       "note": "log",
@@ -212,6 +219,11 @@
         {
           "regex": "(\"(?:connectionEstablishedMillis|connectionTimeInMillis|requestStartedMillis|responseReceivedMillis|timeToFirstByteInMillis|totalTimeInMillis)\" : )\\d+",
           "replace": "${1}<ms>"
+        },
+        {
+          "regex": "(\"x-mockserver-first-chunk-delay-ms\" : \\[ \")\\d+\"",
+          "replace": "${1}<ms>\"",
+          "reason": "measured: the time from the start of the forward to its first chunk"
         }
       ]
     }

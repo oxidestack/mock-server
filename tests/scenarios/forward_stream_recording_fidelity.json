@@ -1,0 +1,110 @@
+{
+  "steps": [
+    {
+      "method": "PUT",
+      "path": "/mockserver/expectation",
+      "body": [
+        {
+          "httpRequest": {
+            "path": "/up/utf8"
+          },
+          "httpError": {
+            "dropConnection": false,
+            "responseBytes": "SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvZXZlbnQtc3RyZWFtDQpUcmFuc2Zlci1FbmNvZGluZzogY2h1bmtlZA0KVHJhaWxlcjogWC1TdW0NCg0KZA0KZGF0YTogY2Fmw6kKCg0KOQ0KZGF0YTogYgoKDQowDQpYLVN1bTogNDINCg0K"
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/fwd/utf8"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/up/utf8",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/up/cr"
+          },
+          "httpError": {
+            "dropConnection": false,
+            "responseBytes": "SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IHRleHQvZXZlbnQtc3RyZWFtDQpUcmFuc2Zlci1FbmNvZGluZzogY2h1bmtlZA0KDQoxMg0KZGF0YTogYQ0NZGF0YTogYg0NDQowDQoNCg=="
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/fwd/cr"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/up/cr",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "forwarded utf8",
+      "method": "GET",
+      "path": "/fwd/utf8",
+      "trailers": true
+    },
+    {
+      "note": "forwarded cr",
+      "method": "GET",
+      "path": "/fwd/cr",
+      "trailers": true
+    },
+    {
+      "note": "recorded",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=RECORDED_EXPECTATIONS&format=JSON",
+      "body": {
+        "path": "/fwd/.*"
+      },
+      "mask": [
+        {
+          "regex": "(\"x-mockserver-chunk-delays-ms\" : \\[ \"0),\\d+\"",
+          "replace": "${1},<ms>\"",
+          "reason": "measured"
+        },
+        {
+          "regex": "(\"x-mockserver-(?:first-chunk-delay|response-time)-ms\" : \\[ \")\\d+\"",
+          "replace": "${1}<ms>\"",
+          "reason": "measured"
+        }
+      ]
+    },
+    {
+      "note": "exchanges",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=REQUEST_RESPONSES",
+      "body": {
+        "path": "/fwd/.*"
+      },
+      "mask": [
+        {
+          "regex": "(\"x-mockserver-chunk-delays-ms\" : \\[ \"0),\\d+\"",
+          "replace": "${1},<ms>\"",
+          "reason": "measured"
+        },
+        {
+          "regex": "(\"x-mockserver-(?:first-chunk-delay|response-time)-ms\" : \\[ \")\\d+\"",
+          "replace": "${1}<ms>\"",
+          "reason": "measured"
+        }
+      ]
+    }
+  ]
+}

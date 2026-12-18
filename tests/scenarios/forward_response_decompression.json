@@ -836,7 +836,12 @@
         "path": "/dec/fwd/.*"
       },
       "mask": [
-        "\"(local|remote)Address\" : \"[^\"]*\""
+        "\"(local|remote)Address\" : \"[^\"]*\"",
+        {
+          "regex": "(\"x-mockserver-first-chunk-delay-ms\" : \\[ \")\\d+\"",
+          "replace": "${1}<ms>\"",
+          "reason": "measured: the time from the start of the forward to its first chunk"
+        }
       ]
     },
     {
