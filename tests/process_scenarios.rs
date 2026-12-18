@@ -78,7 +78,7 @@
 //!   sends the request over TLS presenting that certificate, any server certificate accepted.
 //! - `expect.tls` `{label: "served" | "refused"}`, `expect.sameCertificate` / `differentCertificate` `[[labelA, labelB]]`
 //!   (the last leaf certificate each label saw), `expect.fileModes` `{path: "rw-------"}`, `expect.fileContent`
-//!   `{path: text}` and `expect.stdoutOccurrences` `{text: n}` (an exact count). `expect.fileLines` `{path: [regex]}`
+//!   `{path: text}`, `expect.fileContains` `{path: [text]}` and `expect.stdoutOccurrences` `{text: n}` (an exact count). `expect.fileLines` `{path: [regex]}`
 //!   matches a file line by line, with a `*` in the file name and per-target lists (see `run_target`);
 //!   `expect.absentFiles` `[path]` asserts that no file matches such a path.
 //! - A `propertyFile` is written under `target/scratch/process-properties/`, not the system temp directory: the Docker VM shares
@@ -1074,6 +1074,14 @@ fn run_target(file: &Path, scenario: &Value, target: &str, mode: Mode) {
     for (path, want) in expect["fileContent"].as_object().into_iter().flatten() {
         let path = PathBuf::from(path.replace("{{scratch}}", &scratch.to_string_lossy()));
         assert_eq!(fs::read_to_string(&path).ok().as_deref(), want.as_str(), "{}: content of {}", file.display(), path.display());
+    }
+    // `expect.fileContains` {path: [text, ..]}: the file holds each text.
+    for (path, want) in expect["fileContains"].as_object().into_iter().flatten() {
+        let path = PathBuf::from(path.replace("{{scratch}}", &scratch.to_string_lossy()));
+        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}: {e}", file.display(), path.display()));
+        for needle in string_array(want) {
+            assert!(text.contains(&needle), "{}: {target} file {} lacks {needle:?}:\n{text}", file.display(), path.display());
+        }
     }
     // `expect.fileLines` {path: [regex, ..]}: the file has exactly that many lines, each matching its regex
     // whole. A `*` in the path's file name stands for any text (one file must match), e.g. a date the server puts in

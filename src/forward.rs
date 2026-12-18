@@ -118,6 +118,8 @@ pub struct Forwarded {
     pub file_error: Option<action::FileBodyError>,
     /// The forward loop guard answered `508` in place of the upstream ([`client::Upstream::loop_detected`]).
     pub loop_detected: bool,
+    /// A streamed forward kept open for a stop to end (`recordOpenStreamsOnStop`); dropped once it has been recorded.
+    pub open_stream: Option<crate::open_streams::OpenStream>,
 }
 
 /// `RecordingHeaders.ALL`: the log-only headers a recording carries, never a fixture.
@@ -176,6 +178,14 @@ impl Streaming {
         let state = state.clone();
         tokio::spawn(async move {
             let mut capture = Capture::new(max_capture);
+            // `OpenRecordedStreams.track`: only under `recordOpenStreamsOnStop`
+            let (open_stream, mut stop) = match state.config.bool_property("recordOpenStreamsOnStop", false) {
+                true => {
+                    let (open, stop) = state.open_streams.track();
+                    (Some(open), Some(stop))
+                }
+                false => (None, None),
+            };
             loop {
                 // a client that has gone is noticed at once, not at the next chunk: a quiet upstream sends none (a
                 // stream reset for a write stall, `ResponseWriteStallTimeoutIntegrationTest`)
@@ -183,6 +193,11 @@ impl Streaming {
                     chunk = chunks.recv() => chunk,
                     _ = tx.closed() => {
                         capture.truncated = true;
+                        break;
+                    }
+                    // a stop ends the stream as complete: the client sees its normal end
+                    Some(Ok(())) = async { match stop.as_mut() { Some(stop) => Some(stop.await), None => std::future::pending().await } } => {
+                        capture.closed_by_stop = true;
                         break;
                     }
                 };
@@ -224,7 +239,9 @@ impl Streaming {
             let head = Head { status, reason, headers, response_override, response_modifier, timing };
             // `firstChunkDelayMillis`: from the start of the forward, on the clock of the response time
             let first_chunk = capture.arrivals.as_ref().and_then(|a| a.first()).map(|t| t.saturating_duration_since(started).as_millis() as i64);
-            done(Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64, first_chunk));
+            let mut forwarded = Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64, first_chunk);
+            forwarded.open_stream = open_stream;
+            done(forwarded);
         });
         rx
     }
@@ -237,6 +254,9 @@ impl Streaming {
         let mut streamed_headers = vec![("x-mockserver-streamed".to_string(), "true".to_string())];
         if capture.truncated {
             streamed_headers.push(("x-mockserver-stream-truncated".into(), "true".into()));
+        }
+        if capture.closed_by_stop {
+            streamed_headers.push(("x-mockserver-stream-closed-by-mockserver-stop".into(), "true".into()));
         }
         if let Some(delays) = capture.delays().filter(|d| !d.is_empty()) {
             streamed_headers.push(("x-mockserver-chunk-delays-ms".into(), delays.iter().map(u64::to_string).collect::<Vec<_>>().join(",")));
@@ -291,11 +311,13 @@ struct Capture {
     bytes: bytes::BytesMut,
     arrivals: Option<Vec<Instant>>,
     truncated: bool,
+    /// A stop ended the stream (`recordOpenStreamsOnStop`).
+    closed_by_stop: bool,
 }
 
 impl Capture {
     fn new(max: usize) -> Self {
-        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), truncated: false }
+        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), truncated: false, closed_by_stop: false }
     }
 
     fn add(&mut self, chunk: &[u8]) {

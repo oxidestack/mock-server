@@ -136,6 +136,8 @@ pub struct State {
     pub xsd_reported: crate::xsd::Reported,
     /// The forward connection pool (`HttpActionHandler`'s `NettyHttpClient`), closed by [`State::stop`].
     pub forward_connections: crate::client::ForwardConnections,
+    /// The streamed forwards still open, kept under `recordOpenStreamsOnStop` for a stop to end and record.
+    pub open_streams: Arc<crate::open_streams::OpenStreams>,
     /// The tokio runtime the state was built on: `Server::start` builds it there and spawns its accept loops on
     /// the same runtime, so this is the one serving the listeners, an embedder's own included. The scrape and OTLP
     /// read its `RuntimeMetrics` (`crate::metrics::tokio_snapshots`); `None` outside a runtime.
@@ -311,6 +313,7 @@ impl State {
             audit: Default::default(),
             xsd_reported: Default::default(),
             forward_connections,
+            open_streams: Default::default(),
             runtime: tokio::runtime::Handle::try_current().ok(),
             cluster_fan_in: parking_lot::RwLock::new(Arc::new(cluster_fan_in)),
             state_backend,
@@ -497,6 +500,13 @@ impl State {
             _ => format!("stopped for ports: [{}]", ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")),
         };
         crate::log::info_event(self, LogEntry::new(Kind::ServerConfiguration, stopped));
+        // `recordOpenStreamsOnStop`: while the event loops still run, before the listeners close (a process exits once
+        // they have), before the drain an open stream would hold to its timeout and before the recorded-expectations
+        // file's last write
+        self.complete_open_streams().await;
+        // the recorded-expectations file is written once more, before a process exits with the listeners, whether
+        // or not anything changed since its last write
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.log.flush_recorded()));
         // `send_replace`, not `send`: `send` keeps the old value while nothing subscribes, and a listener task that
         // has not run yet subscribes later, so it would never see the stop.
         self.closing.send_replace(true);
@@ -516,6 +526,8 @@ impl State {
                 crate::log::warn_event(self, LogEntry::new(Kind::ServerConfiguration, text).level(Level::Warn));
             }
         }
+        // streams opened since are ended too, and wait only for what is left of the one budget
+        self.complete_open_streams().await;
         // a step that fails must not skip the ones after it: the event log's listeners (the persistence files) and the
         // state backend are closed whatever happened before (7648ed70)
         use futures_util::FutureExt;
@@ -537,6 +549,18 @@ impl State {
         self.forward_connections.close();
         self.llm.close();
         self.stopped.send_replace(true);
+    }
+
+    /// `HttpState.completeOpenRecordedStreams`: ends and records the streams still open, with one WARN for those not
+    /// recorded in time.
+    async fn complete_open_streams(&self) {
+        let timeout = crate::open_streams::STOP_WAIT;
+        let not_recorded = self.open_streams.complete_all_on_stop(timeout).await;
+        if not_recorded > 0 {
+            use crate::recorded::{Level, LogEntry};
+            let text = format!("{not_recorded} streamed response(s) still open at stop were not recorded in the {}ms a stop waits for them", timeout.as_millis());
+            crate::log::warn_event(self, LogEntry::at(Level::Warn, text));
+        }
     }
 
     /// `HttpState.setClusterFanIn`: the test seam that injects a coordinator (with a stub peer accessor).

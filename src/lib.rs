@@ -89,6 +89,7 @@ mod graphql_schema;
 mod pact;
 pub mod protobuf;
 mod persistence;
+mod open_streams;
 mod jackson_syntax;
 mod property_file;
 mod capture;

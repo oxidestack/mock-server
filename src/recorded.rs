@@ -1133,6 +1133,11 @@ impl RequestLog {
         *self.recorded_hook.lock() = None;
     }
 
+    /// The recorded-expectations file's last write on a stop (`RecordedExpectationFileSystemPersistence.stop`).
+    pub fn flush_recorded(&self) {
+        self.notify_recorded();
+    }
+
     fn notify_recorded(&self) {
         let hook = self.recorded_hook.lock().clone();
         if let Some(hook) = hook {

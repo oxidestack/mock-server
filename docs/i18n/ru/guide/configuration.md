@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 4ed980ff132e -->
+<!-- translation of docs/guide/configuration.md: b90211509ce4 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -3628,6 +3628,23 @@ Grafana Cloud и Mimir, New Relic, VictoriaMetrics, Thanos Receive. Всегда
 - **Системное свойство и ключ файла свойств:** `mockserver.streamIdleTimeoutSeconds`
 - **Переменная окружения:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Запись открытых потоков при остановке
+
+Потоковая пересылка записывается, когда её поток заканчивается, поэтому поток, который upstream никогда не завершает
+(например, поток событий), теряется, если сервер остановится раньше. Когда свойство включено, остановка
+(`PUT /mockserver/stop`, `stop()` в процессе или `SIGINT` либо `SIGTERM` командной строки) сначала завершает каждый
+открытый записываемый поток: клиент видит обычный конец потока, а пересылка записывается как завершённая, с
+`x-mockserver-chunk-delays-ms` и заголовком `x-mockserver-stream-closed-by-mockserver-stop: true`. Затем остановка ждёт,
+пока запись попадёт в `persistedRecordedExpectationsPath`. Все пути остановки делят одно ожидание в 5 секунд: более
+поздний вызов всё равно завершает потоки, открытые с тех пор, но ждёт только остаток, а поток, не записанный вовремя,
+отмечается один раз в `WARN`. [`maxStreamingCaptureBytes`](#максимальный-захват-тела-потокового-ответа) по-прежнему ограничивает сохраняемое. Включение также
+заставляет сигнал останавливать сервер так же, как `PUT /mockserver/stop` ([Остановка](operations.md#остановка)).
+`PUT /mockserver/configuration` меняет его для потоков, которые начнутся после этого.
+
+- **Тип** булево, **по умолчанию** `false`
+- **Системное свойство и ключ файла свойств:** `mockserver.recordOpenStreamsOnStop`
+- **Переменная окружения:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
+
 ### Глобальная задержка ответа
 
 Добавляет столько миллисекунд к каждому ответу, который отправляет ожидание, поверх собственной задержки ожидания: 200
@@ -5139,6 +5156,7 @@ upstream, чей сертификат называет другой хост (о
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Настройка прокси — создание уникального защищённого CA](#настройка-прокси--создание-уникального-защищённого-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Вывод настройки прокси при запуске — блок для копирования](#вывод-настройки-прокси-при-запуске--блок-для-копирования) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Максимум именованных квот ограничения частоты](#максимум-именованных-квот-ограничения-частоты) |
+| `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Запись открытых потоков при остановке](#запись-открытых-потоков-при-остановке) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Каталог файлов записанных тел](#каталог-файлов-записанных-тел) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Скрытие секретов в журнале событий и панели](#скрытие-секретов-в-журнале-событий-и-панели) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Скрытие секретов в записанных ожиданиях](#скрытие-секретов-в-записанных-ожиданиях) |

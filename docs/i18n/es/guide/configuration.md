@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 4ed980ff132e -->
+<!-- translation of docs/guide/configuration.md: b90211509ce4 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -3693,6 +3693,21 @@ stream por inactividad, de modo que un servicio ascendente detenido retiene su c
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.streamIdleTimeoutSeconds`
 - **Variable de entorno:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Grabar los streams abiertos al parar
+
+Un reenvío en streaming se graba cuando su stream termina, así que un stream que el upstream nunca termina (un flujo de eventos, por ejemplo) se pierde si
+el servidor se para antes. Con esto activado, una parada (`PUT /mockserver/stop`, un `stop()` en proceso, o `SIGINT` o `SIGTERM` de la línea de
+comandos) termina primero cada stream grabable que sigue abierto: el cliente ve el final normal del stream, y el reenvío se graba como completo, con su
+`x-mockserver-chunk-delays-ms` y la cabecera `x-mockserver-stream-closed-by-mockserver-stop: true`. Después la parada espera a que la grabación llegue a
+`persistedRecordedExpectationsPath`. Todos los caminos de una parada comparten una sola espera de 5 segundos: una llamada posterior sigue terminando los
+streams abiertos desde entonces, pero espera solo lo que queda, y un stream no grabado a tiempo se avisa una vez con un `WARN`.
+[`maxStreamingCaptureBytes`](#captura-máxima-del-cuerpo-de-una-respuesta-en-streaming) sigue limitando lo que se conserva. Activarlo también hace que una señal pare el servidor como
+`PUT /mockserver/stop` ([Parada](operations.md#parada)). `PUT /mockserver/configuration` lo cambia para los streams que empiecen después.
+
+- **Tipo** booleano, **valor predeterminado** `false`
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.recordOpenStreamsOnStop`
+- **Variable de entorno:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
+
 ### Retraso global de respuesta
 
 Añade este número de milisegundos a cada respuesta que envía una expectativa, además del retraso propio de la
@@ -5211,6 +5226,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Configuración del proxy: generar una CA segura única](#configuración-del-proxy-generar-una-ca-segura-única) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Registro de la configuración del proxy: imprimir un bloque para copiar y pegar al arrancar](#registro-de-la-configuración-del-proxy-imprimir-un-bloque-para-copiar-y-pegar-al-arrancar) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Máximo de cuotas con nombre de limitación de tasa](#máximo-de-cuotas-con-nombre-de-limitación-de-tasa) |
+| `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Grabar los streams abiertos al parar](#grabar-los-streams-abiertos-al-parar) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Directorio de archivos de cuerpos grabados](#directorio-de-archivos-de-cuerpos-grabados) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Censurar secretos en el registro de eventos y el panel](#censurar-secretos-en-el-registro-de-eventos-y-el-panel) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Censurar secretos en las expectativas grabadas](#censurar-secretos-en-las-expectativas-grabadas) |

@@ -3603,6 +3603,23 @@ stalled upstream holds its connection for good.
 - **System property and properties-file key:** `mockserver.streamIdleTimeoutSeconds`
 - **Environment variable:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Record open streams on stop
+
+A streamed forward is recorded when its stream ends, so a stream the upstream never ends (an event stream, say) is lost
+if the server stops first. With this on, a stop (`PUT /mockserver/stop`, an in-process `stop()`, or `SIGINT` or `SIGTERM`
+of the command line) first ends each open recorded stream: the client sees the normal end of the stream, and the forward
+is recorded as complete, with its `x-mockserver-chunk-delays-ms` and the header
+`x-mockserver-stream-closed-by-mockserver-stop: true`. The stop then waits for the recording to reach
+`persistedRecordedExpectationsPath`. Every path of a stop shares one wait of 5 seconds: a later call still ends the
+streams opened since, but waits only for what is left, and a stream not recorded in time is reported once in a `WARN`.
+[`maxStreamingCaptureBytes`](#maximum-streaming-response-body-capture) still limits what is kept. Setting it also makes a signal stop the server the way
+`PUT /mockserver/stop` does ([Stopping](operations.md#stopping)). `PUT /mockserver/configuration` changes it for the
+streams that start afterwards.
+
+- **Type** boolean, **default** `false`
+- **System property and properties-file key:** `mockserver.recordOpenStreamsOnStop`
+- **Environment variable:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
+
 ### Global response delay
 
 Adds this many milliseconds to every response an expectation sends, on top of the expectation's own delay: 200 here and
@@ -5102,6 +5119,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Proxy setup — generate unique secure CA](#proxy-setup--generate-unique-secure-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Proxy setup logging — print copy-paste block at startup](#proxy-setup-logging--print-copy-paste-block-at-startup) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Rate limit max named quotas](#rate-limit-max-named-quotas) |
+| `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Record open streams on stop](#record-open-streams-on-stop) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Recorded body files directory](#recorded-body-files-directory) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Redact secrets in event log and dashboard](#redact-secrets-in-event-log-and-dashboard) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Redact secrets in recorded expectations](#redact-secrets-in-recorded-expectations) |

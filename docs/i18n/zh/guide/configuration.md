@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 4ed980ff132e -->
+<!-- translation of docs/guide/configuration.md: b90211509ce4 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -2992,6 +2992,19 @@ MOCKSERVER_OTEL_ENDPOINT=http://otel-collector:4318 mock-server run -p 1080
 - **系统属性和属性文件键：** `mockserver.streamIdleTimeoutSeconds`
 - **环境变量：** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### 停止时记录仍打开的流
+
+流式转发在其流结束时才被记录，因此上游永不结束的流（例如事件流）会在服务器先停止时丢失。开启后，停止（`PUT /mockserver/stop`、进程内的
+`stop()`，或命令行的 `SIGINT`、`SIGTERM`）会先结束每个仍打开的被记录的流：客户端看到流的正常结束，该转发被记录为已完成，带有
+`x-mockserver-chunk-delays-ms` 和头 `x-mockserver-stream-closed-by-mockserver-stop: true`。随后停止会等待记录写入
+`persistedRecordedExpectationsPath`。停止的所有路径共用一次 5 秒的等待：之后的调用仍会结束此后打开的流，但只等待剩余的时间，未能及时记录的流会在一条
+`WARN` 中报告一次。[`maxStreamingCaptureBytes`](#流式响应体的最大捕获量) 仍限制保留的内容。设置它还会使信号像 `PUT /mockserver/stop` 一样停止服务器
+（[停止](operations.md#停止)）。`PUT /mockserver/configuration` 对此后开始的流生效。
+
+- **类型** 布尔值，**默认值** `false`
+- **系统属性和属性文件键：** `mockserver.recordOpenStreamsOnStop`
+- **环境变量：** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
+
 ### 全局响应延迟
 
 在期望发送的每个响应上，除期望自己的延迟之外，再增加这么多毫秒：这里 200，期望上 100，合计 300。这是给每个被 mock 的端点加上一些延迟的快捷方法。
@@ -4320,6 +4333,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [代理设置——生成唯一的安全 CA](#代理设置生成唯一的安全-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [代理设置日志——启动时打印可复制粘贴的块](#代理设置日志启动时打印可复制粘贴的块) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [速率限制的最大命名配额数](#速率限制的最大命名配额数) |
+| `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [停止时记录仍打开的流](#停止时记录仍打开的流) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [录制的请求体文件目录](#录制的请求体文件目录) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [在事件日志和仪表板中遮蔽机密](#在事件日志和仪表板中遮蔽机密) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [在录制的期望中遮蔽机密](#在录制的期望中遮蔽机密) |
