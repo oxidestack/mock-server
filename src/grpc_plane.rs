@@ -1309,7 +1309,10 @@ pub fn forward_request(state: &State, out: &crate::client::Outbound, secure: boo
     let descriptor = state.grpc.method(&service, &method)?;
     let pool = state.grpc.pool();
     let body = String::from_utf8_lossy(&out.body).into_owned();
-    let framed = if body.is_empty() {
+    // A client stream that sent no messages stays empty; an empty unary request is one zero-length message.
+    let framed = if body.is_empty() && descriptor.client_streaming {
+        Vec::new()
+    } else if body.is_empty() {
         encode_frame(&[])
     } else if body.trim_start().starts_with('[') {
         let items: Vec<serde_json::Value> = serde_json::from_str(&body).ok()?;
