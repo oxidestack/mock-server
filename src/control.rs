@@ -625,12 +625,8 @@ fn traffic_validate(state: &State, request: &HttpRequest) -> Reply {
         crate::log::warn_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "traffic validation spec fetch blocked by SSRF policy:{}").args([reason.as_str()]));
         return error(403, &format!("traffic validation spec fetch blocked by SSRF policy: {reason}"));
     }
-    // `runOffTheEventLoop` refused by a shut-down scheduler (fe354ebd5), logged as the offload's failure
+    // `runOffTheEventLoop` refused by a shut-down scheduler (7d9552ec7): 503, nothing logged at ERROR
     if state.scheduler_is_shut_down() {
-        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Error, "exception offloading traffic validation request:{}error:{}")
-            .request(request)
-            .args([crate::recorded::logged(request), Value::String("MockServer is stopping".into())]);
-        crate::log::error_event(state, entry);
         return error(503, "unable to schedule traffic validation: MockServer is stopping");
     }
     let rendered = validation_pairs(&state.log.exchanges());

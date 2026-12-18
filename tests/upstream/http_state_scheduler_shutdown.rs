@@ -88,6 +88,9 @@ async fn answers_a_traffic_validation_with_503() {
     assert_eq!(response.status, 503, "{}", response.body);
     assert_eq!(response.body, r#"{"error":"unable to schedule traffic validation: MockServer is stopping"}"#);
     assert_eq!(content_type(&response.head), Some("application/json; charset=utf-8"));
+    // 7d9552ec7: the refusal is the client's answer, not a server error
+    let logs = common::send(running.port, "PUT", "/mockserver/retrieve?type=LOGS", "").await;
+    assert!(!logs.body.contains("exception offloading traffic validation"), "{}", logs.body);
     running.server.shutdown().await;
 }
 

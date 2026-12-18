@@ -201,12 +201,10 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         return Outcome::respond(reply.finalize(&request, &state.config));
     }
     // `processAction`: a preflight for a request the control plane serves is answered under the control-plane origin
-    // policy before CRUD and expectation matching (9.1.0, `isControlPlaneRoutePreflight`).
+    // policy before CRUD and expectation matching (9.1.0, `isControlPlaneRoutePreflight`); 9.3.0 does not record it as a
+    // received request.
     if is_preflight(&request) && crate::cors_origin::is_control_plane_request(&request, &state.config) {
         let reply = Reply::api(200).finalize(&request, &state.config);
-        if !looped {
-            state.log.received(HttpRequest::clone(&request));
-        }
         if state.info_enabled() {
             state.log.message(crate::recorded::LogEntry::new(crate::recorded::Kind::Info, "returning CORS response for OPTIONS request").correlation(request.log_correlation_id.clone()));
         }
