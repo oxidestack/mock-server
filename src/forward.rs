@@ -239,14 +239,15 @@ impl Streaming {
             let head = Head { status, reason, headers, response_override, response_modifier, timing };
             // `firstChunkDelayMillis`: from the start of the forward, on the clock of the response time
             let first_chunk = capture.arrivals.as_ref().and_then(|a| a.first()).map(|t| t.saturating_duration_since(started).as_millis() as i64);
-            let mut forwarded = Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64, first_chunk);
+            let trailers = if end.is_aborted() { Vec::new() } else { end.trailers().to_vec() };
+            let mut forwarded = Streaming::completed(head, logged_request, capture, started.elapsed().as_millis() as i64, first_chunk, trailers);
             forwarded.open_stream = open_stream;
             done(forwarded);
         });
         rx
     }
 
-    fn completed(head: Head, logged_request: HttpRequest, capture: Capture, response_time: i64, first_chunk: Option<i64>) -> Forwarded {
+    fn completed(head: Head, logged_request: HttpRequest, capture: Capture, response_time: i64, first_chunk: Option<i64>, trailers: Vec<(String, String)>) -> Forwarded {
         let Head { status, reason, headers, response_override, response_modifier, timing } = head;
         let content_type = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.clone()).filter(|v| !v.is_empty());
         // `attachStreamingHeaders`, appended to the head as the override function left it (the response time last,
@@ -263,6 +264,9 @@ impl Streaming {
         }
         if let Some(delays) = capture.delays().filter(|d| !d.is_empty()) {
             streamed_headers.push(("x-mockserver-chunk-delays-ms".into(), delays.iter().map(u64::to_string).collect::<Vec<_>>().join(",")));
+            if capture.sizes.len() == delays.len() {
+                streamed_headers.push(("x-mockserver-chunk-sizes-bytes".into(), capture.sizes.iter().map(usize::to_string).collect::<Vec<_>>().join(",")));
+            }
             if let Some(ms) = first_chunk {
                 streamed_headers.push(("x-mockserver-first-chunk-delay-ms".into(), ms.max(0).to_string()));
             }
@@ -270,7 +274,11 @@ impl Streaming {
         // `setCapturedStreamingBody`: a textual content type logs the bytes decoded in its charset as a plain string
         // body, any other one binary; with none, the bytes are sniffed.
         let captured = capture.bytes.freeze();
+        // The forward client decodes every coding it can and drops its `Content-Encoding`, so one still there is a
+        // coding it cannot decode: its bytes are kept as they are (`RecordingHeaders.isStillContentEncoded`).
+        let still_encoded = headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("content-encoding") && v.split(',').any(|c| !c.trim().is_empty() && !c.trim().eq_ignore_ascii_case("identity")));
         let text = match &content_type {
+            _ if still_encoded => None,
             Some(ct) => {
                 let media = crate::media_type::MediaType::parse(Some(ct));
                 media.is_string().then(|| crate::media_type::decode(&captured, media.charset_or_default()))
@@ -282,8 +290,17 @@ impl Streaming {
             Some(text) => bytes::Bytes::from(text.into_bytes()),
             None => captured,
         };
-        let upstream = Upstream { status, reason, headers, body: body.clone(), timing, text_body, response_time: Some(response_time), streamed_headers, ..Default::default() };
+        let upstream = Upstream { status, reason, headers, body: body.clone(), timing, text_body, response_time: Some(response_time), streamed_headers, trailers, ..Default::default() };
         let mut forwarded = finish(None, logged_request, Ok(upstream), response_override.as_ref(), response_modifier.as_ref());
+        if text_body && let Some((canonical, _)) = forwarded.recorded.as_mut() && let Some(ct) = &content_type {
+            // A `StringBody` without a charset keeps `rawBytes` in `DEFAULT_TEXT_HTTP_CHARACTER_SET` (ISO-8859-1), though
+            // a stream UTF-8 by definition was read as UTF-8 (`b78042f7f`).
+            let media = crate::media_type::MediaType::parse(Some(ct));
+            if media.charset().is_none() && media.is_utf8_by_definition() && !body.is_ascii() && let Some(raw) = canonical["httpResponse"]["body"].get_mut("rawBytes") {
+                use base64::Engine;
+                *raw = json!(base64::engine::general_purpose::STANDARD.encode(crate::media_type::encode(&String::from_utf8_lossy(&body), Some("iso-8859-1"))));
+            }
+        }
         if !text_body && !body.is_empty() {
             // A `BinaryBody` without a content type, whatever the header says.
             use base64::Engine;
@@ -313,6 +330,8 @@ struct Capture {
     max: usize,
     bytes: bytes::BytesMut,
     arrivals: Option<Vec<Instant>>,
+    /// The bytes captured from each timed chunk, index for index with `arrivals` (`chunkCapturedBytes`).
+    sizes: Vec<usize>,
     truncated: bool,
     /// A stop ended the stream (`recordOpenStreamsOnStop`).
     closed_by_stop: bool,
@@ -322,19 +341,27 @@ struct Capture {
 
 impl Capture {
     fn new(max: usize) -> Self {
-        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), truncated: false, closed_by_stop: false, closed_by_client: false }
+        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), sizes: Vec::new(), truncated: false, closed_by_stop: false, closed_by_client: false }
     }
 
     fn add(&mut self, chunk: &[u8]) {
-        if !self.truncated && let Some(a) = self.arrivals.as_mut() {
-            a.push(Instant::now());
+        let timed = !self.truncated && self.arrivals.is_some();
+        if timed {
+            if let Some(a) = self.arrivals.as_mut() {
+                a.push(Instant::now());
+            }
+            self.sizes.push(0);
         }
         if self.truncated || chunk.is_empty() {
             return;
         }
         let remaining = self.max.saturating_sub(self.bytes.len());
         if remaining > 0 {
-            self.bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+            let taken = chunk.len().min(remaining);
+            if timed && let Some(size) = self.sizes.last_mut() {
+                *size = taken;
+            }
+            self.bytes.extend_from_slice(&chunk[..taken]);
             if self.bytes.len() >= self.max {
                 self.truncate();
             }

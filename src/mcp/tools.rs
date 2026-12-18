@@ -1343,6 +1343,11 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
         }
         return rebuilt("httpResponse", Value::Object(fallback));
     }
+    // events cannot be read from bytes still in a content coding, so they replay as recorded
+    let encoded = header("content-encoding").is_some_and(|v| v.split(',').any(|c| !c.trim().is_empty() && !c.trim().eq_ignore_ascii_case("identity")));
+    if encoded {
+        return without_recording_headers(e);
+    }
     let Some(body) = resp.get("body").and_then(Redactor::body_text).filter(|b| !b.is_empty()) else { return without_recording_headers(e) };
     let mut delays: Option<Vec<i64>> = header("x-mockserver-chunk-delays-ms").and_then(|v| v.split(',').map(|p| p.trim().parse::<i64>().ok()).collect());
     // the first event also waits the recorded time from the start of the forward to the first chunk
@@ -1353,7 +1358,9 @@ fn sse_aware(e: &Value, keep_comments: bool) -> Value {
         *slot = first;
     }
     let timed = delays.is_some() && first_chunk.is_some();
-    let events = parse_sse(&body, delays.as_deref(), keep_comments);
+    let chunk_sizes: Option<Vec<i64>> = header("x-mockserver-chunk-sizes-bytes").and_then(|v| v.split(',').map(|p| p.trim().parse::<i64>().ok()).collect());
+    let charset = header("content-type").map(|c| crate::media_type::MediaType::parse(Some(&c))).and_then(|m| m.charset_or_default().map(str::to_string)).unwrap_or_else(|| "utf-8".into());
+    let events = parse_sse(&body, delays.as_deref(), chunk_sizes.as_deref().map(|s| (s, charset.as_str())), keep_comments);
     if events.is_empty() {
         return without_recording_headers(e);
     }
@@ -1401,7 +1408,8 @@ fn line_end(s: &[u8]) -> usize {
 
 /// `SseBodyParser.BLOCK_BOUNDARY`'s split: the blocks between two consecutive line ends, blank ones included (each is
 /// one recorded chunk).
-fn sse_blocks(text: &str) -> Vec<&str> {
+/// Each block comes with the end of its segment: the offset after the line ends that closed it.
+fn sse_blocks(text: &str) -> Vec<(&str, usize)> {
     let bytes = text.as_bytes();
     let (mut blocks, mut start, mut i) = (Vec::new(), 0, 0);
     while i < bytes.len() {
@@ -1412,25 +1420,31 @@ fn sse_blocks(text: &str) -> Vec<&str> {
         }
         let second = line_end(&bytes[i + first..]);
         if second > 0 {
-            blocks.push(&text[start..i]);
             i += first + second;
+            blocks.push((&text[start..i - first - second], i));
             start = i;
         } else {
             i += first;
         }
     }
-    blocks.push(&text[start..]);
+    blocks.push((&text[start..], text.len()));
     blocks
 }
 
 /// `SseBodyParser.parse`: block `i` takes chunk delay `i`, and the delay of a block that becomes no event is added to
 /// the next one, so later events keep their recorded timing. Only line breaks are cut from a block's edges.
-fn parse_sse(text: &str, delays: Option<&[i64]>, keep_comments: bool) -> Vec<Value> {
+fn parse_sse(text: &str, delays: Option<&[i64]>, chunks: Option<(&[i64], &str)>, keep_comments: bool) -> Vec<Value> {
     let clamp = |d: i64| d.clamp(0, MAX_REPLAYED_DELAY_MS);
+    let block_event = |block: &str| if block.trim_matches(|c: char| c <= ' ').is_empty() { None } else { parse_sse_block(block.trim_matches(['\r', '\n']), keep_comments) };
+    if let (Some(delays), Some((sizes, charset))) = (delays, chunks)
+        && let Some(events) = parse_sse_by_chunk(text, delays, sizes, charset, &block_event, clamp)
+    {
+        return events;
+    }
     let mut events: Vec<Value> = Vec::new();
     let mut skipped = 0i64;
-    for (index, block) in sse_blocks(text).into_iter().enumerate() {
-        let event = if block.trim_matches(|c: char| c <= ' ').is_empty() { None } else { parse_sse_block(block.trim_matches(['\r', '\n']), keep_comments) };
+    for (index, (block, _)) in sse_blocks(text).into_iter().enumerate() {
+        let event = block_event(block);
         let recorded = delays.and_then(|d| d.get(index).copied());
         let mut block_delay = recorded.map_or(0, clamp);
         let Some(mut e) = event else {
@@ -1448,6 +1462,46 @@ fn parse_sse(text: &str, delays: Option<&[i64]>, keep_comments: bool) -> Vec<Val
         skipped = 0;
     }
     events
+}
+
+/// `SseBodyParser.parse(text, delays, chunkBytes, charset)`: each event replays when the chunk holding the last byte
+/// of its terminating blank line arrived, as a client dispatches it: events sharing a chunk replay together, an event
+/// split across chunks waits for its last one. `None` when the chunk sizes cannot place the events (they do not match
+/// the delays, are negative or do not cover the text), which then replays one block per chunk.
+fn parse_sse_by_chunk(text: &str, delays: &[i64], sizes: &[i64], charset: &str, block_event: &dyn Fn(&str) -> Option<Map<String, Value>>, clamp: impl Fn(i64) -> i64) -> Option<Vec<Value>> {
+    if text.is_empty() || sizes.len() != delays.len() || sizes.iter().any(|s| *s < 0) {
+        return None;
+    }
+    let (mut ends, mut arrivals, mut total, mut arrival) = (Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()), 0i64, 0i64);
+    for (size, delay) in sizes.iter().zip(delays) {
+        total += size;
+        arrival = clamp(arrival + clamp(*delay));
+        ends.push(total);
+        arrivals.push(arrival);
+    }
+    let utf8 = charset.eq_ignore_ascii_case("utf-8");
+    let mut events = Vec::new();
+    let (mut last_arrival, mut block_end_bytes, mut chunk, mut start) = (0i64, 0i64, 0usize, 0usize);
+    for (block, segment_end) in sse_blocks(text) {
+        let segment = &text[start..segment_end];
+        block_end_bytes += if utf8 { segment.len() } else { crate::media_type::encode(segment, Some(charset)).len() } as i64;
+        if block_end_bytes > total {
+            return None;
+        }
+        while ends[chunk] < block_end_bytes {
+            chunk += 1;
+        }
+        if let Some(mut e) = block_event(block) {
+            let delay = clamp(arrivals[chunk] - last_arrival);
+            if delay > 0 {
+                e.insert("delay".into(), json!({"timeUnit": "MILLISECONDS", "value": delay}));
+            }
+            events.push(Value::Object(e));
+            last_arrival = arrivals[chunk];
+        }
+        start = segment_end;
+    }
+    Some(events)
 }
 
 /// `SseBodyParser.parseBlock`: a line ends with CRLF, LF or a lone CR; a comment line is kept (after its `:`, exactly)
@@ -1702,7 +1756,7 @@ mod tests {
 
     #[test]
     fn sse_blocks_become_events() {
-        let events = parse_sse("event: a\ndata: {\"x\":1}\n\ndata: two\n\n", None, false);
+        let events = parse_sse("event: a\ndata: {\"x\":1}\n\ndata: two\n\n", None, None, false);
         assert_eq!(events, vec![json!({"data": "{\"x\":1}", "event": "a"}), json!({"data": "two", "delay": {"timeUnit": "MILLISECONDS", "value": 50}})]);
     }
 
@@ -1721,14 +1775,14 @@ mod tests {
     #[test]
     fn sse_events_keep_their_own_chunk_delay_past_dropped_comments() {
         let text = "data: a\n\n:heartbeat\n\ndata: b\n\n";
-        let events = parse_sse(text, Some(&[0, 100, 200]), false);
+        let events = parse_sse(text, Some(&[0, 100, 200]), None, false);
         assert_eq!(events, vec![json!({"data": "a"}), json!({"data": "b", "delay": delay(300)})]);
     }
 
     #[test]
     fn sse_comments_are_kept_exactly_when_asked() {
         let text = "data: a\n\n: heartbeat \n\ndata: b\n\n";
-        let events = parse_sse(text, Some(&[7, 100, 200]), true);
+        let events = parse_sse(text, Some(&[7, 100, 200]), None, true);
         assert_eq!(
             events,
             vec![json!({"data": "a", "delay": delay(7)}), json!({"comment": " heartbeat ", "delay": delay(100)}), json!({"data": "b", "delay": delay(200)})]
@@ -1737,10 +1791,27 @@ mod tests {
 
     #[test]
     fn sse_reads_cr_and_crlf_line_ends_and_caps_the_delay() {
-        let events = parse_sse("data: a\r\rdata: b\r\n\r\ndata: c\n\n", Some(&[0, 5_000_000, 1]), false);
+        let events = parse_sse("data: a\r\rdata: b\r\n\r\ndata: c\n\n", Some(&[0, 5_000_000, 1]), None, false);
         assert_eq!(events, vec![json!({"data": "a"}), json!({"data": "b", "delay": delay(MAX_REPLAYED_DELAY_MS)}), json!({"data": "c", "delay": delay(1)})]);
         // one CRLF is one line end, so a lone one does not end a block
-        assert_eq!(parse_sse("data: a\r\ndata: b\r\n\r\n", None, false), vec![json!({"data": "a\nb"})]);
+        assert_eq!(parse_sse("data: a\r\ndata: b\r\n\r\n", None, None, false), vec![json!({"data": "a\nb"})]);
+    }
+
+    #[test]
+    fn sse_events_replay_when_the_chunk_that_completed_them_arrived() {
+        // two events in one chunk share its delay; an event in two pieces waits for the last one
+        let text = "data: a\n\ndata: b\n\ndata: c\n\n";
+        let events = parse_sse(text, Some(&[10, 100, 200]), Some((&[18, 4, 10], "utf-8")), false);
+        assert_eq!(events, vec![json!({"data": "a", "delay": delay(10)}), json!({"data": "b"}), json!({"data": "c", "delay": delay(300)})]);
+        // sizes that do not cover the text, or do not match the delays, replay one block per chunk
+        assert_eq!(parse_sse(text, Some(&[10, 100, 200]), Some((&[1, 1, 1], "utf-8")), false), parse_sse(text, Some(&[10, 100, 200]), None, false));
+        assert_eq!(parse_sse(text, Some(&[10, 100, 200]), Some((&[27], "utf-8")), false), parse_sse(text, Some(&[10, 100, 200]), None, false));
+        // bytes, not characters: "é" is two bytes in UTF-8 and one in ISO-8859-1
+        let text = "data: \u{e9}\n\ndata: b\n\n";
+        let utf8 = parse_sse(text, Some(&[0, 50]), Some((&[10, 10], "utf-8")), false);
+        assert_eq!(utf8, vec![json!({"data": "\u{e9}"}), json!({"data": "b", "delay": delay(50)})]);
+        let latin = parse_sse(text, Some(&[0, 50]), Some((&[9, 10], "iso-8859-1")), false);
+        assert_eq!(latin, utf8);
     }
 
     #[test]

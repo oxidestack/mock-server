@@ -328,6 +328,14 @@ Model APIs stream their answers as server-sent events. The server passes each ev
 arrives, and keeps up to 256 KB of the stream in the recording. A longer stream is recorded cut short, marked with the
 header `x-mockserver-stream-truncated: true`; the agent still receives all of it.
 
+The recording also keeps when each chunk arrived and how many bytes it carried, in the log-only headers
+`x-mockserver-chunk-delays-ms` and `x-mockserver-chunk-sizes-bytes`; they never reach a client and are left out of
+fixtures. A fixture replays each event when the chunk that completed it arrived: events that came together replay
+together, and an event that came in pieces waits for its last piece. Trailers that end a chunked or HTTP/2 stream are
+passed on to the agent and recorded as the response's trailers; they are sent after the log-only headers. A stream
+without a `charset` is read as UTF-8, and one in a content coding the server cannot decode is recorded and replayed as
+its raw bytes.
+
 A response is streamed through when its `Content-Type` is `text/event-stream`, `application/vnd.amazon.eventstream`
 (Bedrock) or `application/x-ndjson` (Ollama). When the provider sends none of these, the request decides: an
 `Accept: text/event-stream` header, `"stream": true` in its body, or a Gemini `:streamGenerateContent` call. This holds

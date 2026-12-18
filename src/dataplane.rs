@@ -2048,6 +2048,8 @@ fn relayed(
     // The streaming body's completion listeners fire after its last chunk went through the writer (and any frame
     // hold): `on_end` runs once every chunk has passed, before the stream is closed.
     let (tx, out) = tokio::sync::mpsc::channel(16);
+    let (trailers_tx, trailers) = tokio::sync::oneshot::channel();
+    let trailer_end = upstream_end.clone();
     let mut chunks = chunks;
     tokio::spawn(async move {
         // a client that has gone is noticed at once, not at the next chunk, which a quiet upstream may never send
@@ -2059,9 +2061,11 @@ fn relayed(
         }
         drop(chunks);
         on_end.await;
+        // the trailers that ended the upstream's stream end the client's response too (`withUpstreamTrailers`)
+        let _ = trailers_tx.send(trailer_end.trailers().to_vec());
         drop(tx);
     });
-    Outcome::Stream { head: Box::new(head), chunks: out, close, trailers: None, cut, chunk_count: None, upstream_end: Some(upstream_end) }
+    Outcome::Stream { head: Box::new(head), chunks: out, close, trailers: Some(trailers), cut, chunk_count: None, upstream_end: Some(upstream_end) }
 }
 
 /// `writeChunkedResponseWithDelay`: with `chunkSize` and `chunkDelay`, the head goes out first, then each chunk after

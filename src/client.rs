@@ -96,6 +96,8 @@ pub struct StreamEnd {
     cut: std::sync::atomic::AtomicBool,
     idle: OnceLock<String>,
     header_limit: OnceLock<String>,
+    /// The trailers that ended the stream (`StreamingBody.setTrailers`), set before its last chunk is handed on.
+    trailers: OnceLock<Vec<(String, String)>>,
     /// The HTTP/2 stream the body came on, for an HTTP/2 upstream.
     h2_stream: Option<u32>,
     /// The client of the relayed response closed its stream or connection (`StreamingBody.closeUpstreamForClientClose`),
@@ -132,6 +134,11 @@ impl StreamEnd {
     /// upstream a78886b4d, after 8.0.0): the refusal's reason, which the forward logs.
     pub fn header_limit(&self) -> Option<&str> {
         self.header_limit.get().map(String::as_str)
+    }
+
+    /// The trailers the upstream's stream ended with, none when it sent none.
+    pub fn trailers(&self) -> &[(String, String)] {
+        self.trailers.get().map_or(&[], Vec::as_slice)
     }
 
     /// The stream ended aborted (`StreamingBody.StreamAbortedException`, upstream c9fb69fd5 with a78886b4d, after
@@ -1269,7 +1276,7 @@ async fn aggregate_h2(
 
 /// A streamed HTTP/2 body whose trailer block, when one ends it, is measured as a header block of the stream
 /// (`ForwardHeaderLimit.Http2Stream` / `Http2Connection`, upstream a78886b4d, after 8.0.0): over `maxHeaderSize` the stream ends aborted with the refusal,
-/// which the forward logs. The trailers are not relayed either way, as on 8.0.0.
+/// which the forward logs. Within it they are kept for the client and the recording (`StreamingBody.setTrailers`, upstream 973cda92c, 9.3.0).
 fn trailer_bounded(
     mut body: tokio::sync::mpsc::Receiver<Bytes>,
     mut trailers: tokio::sync::oneshot::Receiver<(Vec<(String, String)>, usize)>,
@@ -1284,9 +1291,13 @@ fn trailer_bounded(
             }
         }
         // The client sends the trailers before it ends the body, so they are here when there are any.
-        if let Ok((fields, block_len)) = trailers.try_recv() && let Err(Error::HeaderLimit(reason, _)) = h2_header_limit(block_len, list_size(&fields), TRAILERS, max) {
-            let _ = end.header_limit.set(reason);
-            end.cut();
+        if let Ok((fields, block_len)) = trailers.try_recv() {
+            if let Err(Error::HeaderLimit(reason, _)) = h2_header_limit(block_len, list_size(&fields), TRAILERS, max) {
+                let _ = end.header_limit.set(reason);
+                end.cut();
+            } else if !fields.is_empty() {
+                let _ = end.trailers.set(fields);
+            }
         }
     });
     rx
@@ -2945,10 +2956,14 @@ async fn relay_body<S: AsyncRead + Unpin>(mut stream: S, mut buf: BytesMut, chun
                 // The trailer section, up to its blank line: the last content. Trailers over what the head left of
                 // `maxHeaderSize` fail it, and the connection is closed (`ForwardHeaderLimit.Http1Response`).
                 let mut counted = header_size;
+                let mut trailers = Vec::new();
                 loop {
                     let line = loop {
                         if let Some(i) = buf.windows(2).position(|w| w == b"\r\n") {
                             let length = i;
+                            if let Some((name, value)) = String::from_utf8_lossy(&buf[..i]).split_once(':') {
+                                trailers.push((name.trim().to_string(), value.trim().to_string()));
+                            }
                             buf.advance(i + 2);
                             break length;
                         }
@@ -2958,6 +2973,9 @@ async fn relay_body<S: AsyncRead + Unpin>(mut stream: S, mut buf: BytesMut, chun
                         }
                     };
                     if line == 0 {
+                        if !trailers.is_empty() {
+                            let _ = end.trailers.set(trailers);
+                        }
                         return;
                     }
                     counted += line;

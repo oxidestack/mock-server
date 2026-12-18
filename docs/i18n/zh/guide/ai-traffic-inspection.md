@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-traffic-inspection.md) · [Русский](../../ru/guide/ai-traffic-inspection.md) · **中文** · [Español](../../es/guide/ai-traffic-inspection.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-traffic-inspection.md: 7ab25f54acb7 -->
+<!-- translation of docs/guide/ai-traffic-inspection.md: 67d515eed888 -->
 
 AI 编程智能体，或你自己构建的智能体，通过 HTTPS 与它的模型提供商和 MCP 服务器通信，而你对此一无所知：看不到它真正发送的提示词、它提供的工具，也看不到它花掉的 token。把服务器作为 HTTPS 代理放在智能体与提供商之间，每一次交互都会被记录下来，包括流式响应，而且无需修改智能体的代码。之后你可以在仪表盘中阅读这些对话，导出它们，并把它们变成在测试中回放提供商的夹具（fixture）。
 
@@ -280,6 +280,8 @@ curl -X PUT "http://localhost:1080/mockserver/import?format=recording" --data-bi
 ## 流式响应
 
 模型 API 以服务器发送事件（server-sent events）的形式流式返回其响应。服务器在每个事件到达的瞬间就把它传给智能体，并在记录中最多保留流的 256 KB。更长的流会被截断记录，并带有响应头 `x-mockserver-stream-truncated: true`；智能体仍然会收到完整的内容。
+
+记录还会在仅用于日志的响应头 `x-mockserver-chunk-delays-ms` 和 `x-mockserver-chunk-sizes-bytes` 中保存每个数据块到达的时间及其字节数；这些响应头不会发给客户端，也不会出现在固件中。固件会在完成某个事件的数据块到达时重放该事件：一起到达的事件一起重放，分多段到达的事件则等待其最后一段。结束分块流或 HTTP/2 流的尾部字段（trailers）会转发给智能体，并记录为响应的 trailers；它们在仅用于日志的响应头之后发送。没有 `charset` 的流按 UTF-8 读取；使用服务器无法解码的内容编码的流，则按原始字节记录并重放。
 
 当响应的 `Content-Type` 为 `text/event-stream`、`application/vnd.amazon.eventstream`（Bedrock）或 `application/x-ndjson`（Ollama）时，它会被流式传递。当提供商不发送其中任何一个时，由请求决定：`Accept: text/event-stream` 请求头、请求体中的 `"stream": true`，或 Gemini 的 `:streamGenerateContent` 调用。这适用于来自任何主机的每个被代理的响应，无论智能体与服务器之间使用 HTTP/1.1 还是 HTTP/2，也无论经由 `HTTPS_PROXY` 还是 SOCKS。其他响应，无论是否分块，仍照常整体收集。
 

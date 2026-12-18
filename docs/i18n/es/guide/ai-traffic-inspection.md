@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-traffic-inspection.md) · [Русский](../../ru/guide/ai-traffic-inspection.md) · [中文](../../zh/guide/ai-traffic-inspection.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-traffic-inspection.md: 7ab25f54acb7 -->
+<!-- translation of docs/guide/ai-traffic-inspection.md: 67d515eed888 -->
 
 Un agente de programación con IA, o un agente que usted haya construido, habla con su proveedor de modelos y con sus
 servidores MCP por HTTPS, y usted no ve nada de ello: ni el prompt que realmente envió, ni las herramientas que ofreció,
@@ -335,6 +335,14 @@ panel o las llamadas de recuperación desde su máquina.
 Las API de modelos transmiten sus respuestas como server-sent events. El servidor pasa cada evento al agente en el
 momento en que llega y conserva hasta 256 KB del flujo en la grabación. Un flujo más largo se registra truncado, con la
 cabecera `x-mockserver-stream-truncated: true`; el agente sigue recibiéndolo entero.
+
+La grabación guarda además cuándo llegó cada fragmento y cuántos bytes llevaba, en las cabeceras solo de registro
+`x-mockserver-chunk-delays-ms` y `x-mockserver-chunk-sizes-bytes`; nunca llegan a un cliente y no aparecen en los
+fixtures. Un fixture reproduce cada evento cuando llegó el fragmento que lo completó: los eventos que llegaron juntos se
+reproducen juntos, y un evento que llegó en partes espera a la última. Los trailers que cierran un flujo chunked o
+HTTP/2 se pasan al agente y se graban como trailers de la respuesta; se envían después de las cabeceras solo de registro.
+Un flujo sin `charset` se lee como UTF-8, y uno en una codificación de contenido que el servidor no sabe decodificar se
+graba y se reproduce como sus bytes originales.
 
 Una respuesta se transmite en streaming cuando su `Content-Type` es `text/event-stream`,
 `application/vnd.amazon.eventstream` (Bedrock) o `application/x-ndjson` (Ollama). Cuando el proveedor no envía ninguno

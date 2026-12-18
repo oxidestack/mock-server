@@ -121,12 +121,17 @@ impl MediaType {
         self.charset.as_deref()
     }
 
+    /// Server-Sent Events and newline-delimited JSON are always UTF-8, whatever charset they omit.
+    pub fn is_utf8_by_definition(&self) -> bool {
+        self.subtype.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("event-stream") || s.eq_ignore_ascii_case("x-ndjson"))
+    }
+
     /// `getCharsetOrDefault()`: the named charset, else UTF-8 for blank / JSON / XML, else ISO-8859-1 for text.
     pub fn charset_or_default(&self) -> Option<&str> {
         if let Some(c) = &self.charset {
             return Some(c);
         }
-        if self.blank || self.is_json() || self.is_xml() {
+        if self.blank || self.is_json() || self.is_xml() || self.is_utf8_by_definition() {
             Some("utf-8")
         } else if self.is_string() {
             Some("iso-8859-1")
