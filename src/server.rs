@@ -137,6 +137,7 @@ impl Server {
             }
             // `SystemValueTemplateHelper.logAllowList`
             crate::templates::system_value::log_allow_list(&state);
+            crate::forward_credentials::log_template_class_warning(&state);
             // `requireUsableControlPlaneBasicAuthentication`, when it does not refuse: each weak hash, then AllowInsecure
             for (format, args) in crate::auth_basic::startup_check(&state.config).unwrap_or_default() {
                 crate::log::warn_event(&state, LogEntry::new(Kind::ServerConfiguration, format).args(args));
@@ -156,6 +157,8 @@ impl Server {
                 let argument = crate::recorded::Arg::with_text(serde_json::json!({}), sources.description());
                 crate::log::info_event(&state, LogEntry::new(Kind::ServerConfiguration, "accepting PROXY protocol headers only from proxyProtocolTrustedSources:{}").args([argument]));
             }
+            // `ForwardCredentialHeaders` startup report (the forward client's creation): hosts and header names, never values
+            crate::forward_credentials::log_startup(&state);
             Ok::<_, String>(())
         })
         .await

@@ -40,6 +40,7 @@ mod file_path_guard;
 mod forward;
 mod forward_breaker;
 mod forward_loop;
+mod forward_credentials;
 mod forward_target_policy;
 pub mod proxy_protocol_sources;
 mod generate_expectation;

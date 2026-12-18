@@ -780,6 +780,35 @@ fn configuration(state: &State, request: &HttpRequest) -> Reply {
             return Reply::api_header(400, "text/plain", message);
         }
         // `warnIfLoweringTlsPosture` audits the update before it is validated, so a refused one is warned about too
+        // connections that carry a forwardCredentialHeadersByHost credential keep the forward trust in force at startup
+        if state.config.forward_credentials().configures_tls() {
+            let supplied = |name: &str| match update.get(name)? {
+                Value::String(s) => Some(s.clone()),
+                Value::Bool(b) => Some(b.to_string()),
+                _ => None,
+            };
+            let mut unchanged: Vec<&str> = Vec::new();
+            if let Some(trust) = supplied("forwardProxyTLSX509CertificatesTrustManagerType") {
+                let current = state.config.property("forwardProxyTLSX509CertificatesTrustManagerType").unwrap_or_else(|| "ANY".into());
+                let current = match current.trim() {
+                    valid @ ("ANY" | "JVM" | "CUSTOM") => valid,
+                    _ => "null",
+                };
+                if !trust.eq_ignore_ascii_case(current) {
+                    unchanged.push("forwardProxyTLSX509CertificatesTrustManagerType");
+                }
+            }
+            if supplied("forwardProxyTLSCustomTrustX509Certificates").is_some_and(|v| v != state.config.property("forwardProxyTLSCustomTrustX509Certificates").unwrap_or_default()) {
+                unchanged.push("forwardProxyTLSCustomTrustX509Certificates");
+            }
+            if supplied("forwardProxyTLSHostnameVerificationEnabled").is_some_and(|v| v != state.config.bool_property("forwardProxyTLSHostnameVerificationEnabled", true).to_string()) {
+                unchanged.push("forwardProxyTLSHostnameVerificationEnabled");
+            }
+            if !unchanged.is_empty() {
+                let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::ServerConfiguration, "control plane PUT /mockserver/configuration changed {}, which does not apply to the connections that carry forwardCredentialHeadersByHost credentials: they keep the forward TLS trust and host name verification in force when the server started").args([unchanged.join(" and ")]);
+                crate::log::warn_event(state, entry);
+            }
+        }
         let lowered = crate::config::tls_posture_changes(&state.config, &update);
         if !lowered.is_empty() {
             let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::Warn, "control plane PUT /mockserver/configuration changed TLS-sensitive configuration that lowers or alters security posture: {} — verify this was intended, especially as control plane authentication is disabled by default")
@@ -1102,6 +1131,7 @@ const STARTUP_ONLY_AFTER_LLM: &[(&str, Shown, &str)] = &[
     ("logRawNetworkTraffic", Shown::Plain, "it writes the traffic of every connection, credentials and bodies included, to the server's log, so a request to the control plane cannot change it"),
     ("clusterVerifyFanInPeers", Shown::Quoted, "the cluster peer authentication token is sent to every peer, so a request to the control plane cannot choose where it goes"),
     ("clusterFanInPeerAuthToken", Shown::Hidden, "the cluster peer client reads the token once, when the server starts"),
+    ("forwardCredentialHeadersByHost", Shown::Hidden, "it decides which upstream hosts are sent the credentials it names, and they are read once, when the server starts"),
     ("asyncKafkaSaslJaasConfig", Shown::Hidden, "a JAAS configuration chooses which login module class the Kafka client loads, so a request to the control plane cannot set it"),
     ("asyncKafkaBootstrapServers", Shown::Quoted, "every Kafka SASL credential is held by the server and is sent only to the Kafka brokers chosen at startup"),
     ("asyncKafkaSslTruststoreLocation", Shown::Quoted, KAFKA_KEYSTORE),

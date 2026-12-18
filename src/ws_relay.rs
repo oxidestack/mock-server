@@ -276,6 +276,11 @@ where
     if tls && let Some(context) = state.tls.as_ref() {
         context.client_context_needed(&state);
     }
+    // `forwardCredentialHeadersByHost`: the upgrade sent upstream carries the credential, a private copy of what the
+    // client sent that is neither logged nor recorded
+    let credential = state.config.forward_credentials().for_upgrade(&host, port, tls);
+    let credential_tls = credential.as_ref().and_then(|c| c.tls);
+    let credential_headers = credential.as_ref().map(|c| c.headers()).unwrap_or_default();
     let timeout = Duration::from_millis(state.config.int_property("socketConnectionTimeoutInMillis", 20_000).max(1) as u64);
     // A failed connect is named by the exception Netty fails it with (`Connection refused: host/ip:port`).
     let tcp = match crate::client::connect_timed_named(host.trim_start_matches('[').trim_end_matches(']'), port, timeout, looks_up(&state)).await {
@@ -293,7 +298,7 @@ where
     let (wait, wait_name) = handshake_timeout(&state);
     let handshake = async {
         let upstream: Box<dyn Io> = if tls {
-            match crate::client::websocket_tls_connect(&state.config, &host, tcp, state.forward_identity(&host)).await {
+            match crate::client::websocket_tls_connect(&state.config, &host, tcp, state.forward_identity(&host), credential_tls).await {
                 Ok(stream) => stream,
                 Err(crate::client::Error::TlsFailure(description)) => return Err(format!("TLS with the upstream failed: {description}").into()),
                 Err(_) => return Err("upstream WebSocket error: TLS handshake failed".to_string().into()),
@@ -301,7 +306,7 @@ where
         } else {
             Box::new(tcp)
         };
-        handshake_upstream(&state, upstream, &sent, &host, port, tls, relays_loop_detected).await
+        handshake_upstream(&state, upstream, &sent, &host, port, tls, relays_loop_detected, &credential_headers).await
     };
     let timed = async {
         match wait {
@@ -605,6 +610,7 @@ impl From<String> for HandshakeFailed {
     }
 }
 
+#[allow(clippy::too_many_arguments, reason = "the upstream connection and the request it is sent, each its own argument as at the one call site")]
 async fn handshake_upstream(
     state: &State,
     mut upstream: Box<dyn Io>,
@@ -613,6 +619,7 @@ async fn handshake_upstream(
     port: u16,
     tls: bool,
     relays_loop_detected: bool,
+    credential_headers: &[(String, String)],
 ) -> Result<(Box<dyn Io>, BytesMut, Option<String>, Vec<(String, String)>), HandshakeFailed> {
     // The handshaker's own headers, and the hop-by-hop ones (RFC 9110 7.6.1) with those the client's `Connection` names:
     // none of them is relayed.
@@ -648,12 +655,15 @@ async fn handshake_upstream(
     let host_value = crate::forward::host_header(host, port, tls);
     let mut head = format!("GET {target} HTTP/1.1\r\n");
     for (name, values) in &request.headers {
-        if MANAGED.iter().any(|m| name.eq_ignore_ascii_case(m)) || named.iter().any(|n| name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case("x-mockserver-response-index") {
+        if MANAGED.iter().any(|m| name.eq_ignore_ascii_case(m)) || named.iter().any(|n| name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case("x-mockserver-response-index") || credential_headers.iter().any(|(h, _)| h.eq_ignore_ascii_case(name)) {
             continue;
         }
         for v in values {
             head.push_str(&format!("{name}: {v}\r\n"));
         }
+    }
+    for (name, value) in credential_headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
     }
     head.push_str(&format!("host: {host_value}\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-key: {key}\r\n"));
     // `WebSocketClientHandshaker13.newHandshakeRequest`: an `origin` is generated when the client sent none

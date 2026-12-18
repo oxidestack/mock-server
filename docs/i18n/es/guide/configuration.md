@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: aa22e3e8487f -->
+<!-- translation of docs/guide/configuration.md: 1c43ef99d84d -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -3083,6 +3083,32 @@ Una cabecera `Host` para cada petición reenviada, sea cual sea el destino, para
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.forwardDefaultHostHeader`
 - **Variable de entorno:** `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER`
 
+### Credenciales para peticiones reenviadas
+
+Añade una cabecera, como `Authorization`, a cada petición que el servidor reenvía o hace pasar por proxy a un host dado, tomando su valor de una variable de entorno. Sirve para un servidor ascendente que necesita un token o una clave de API que no debe aparecer en tus expectativas, plantillas, registros, grabaciones ni en el panel. La propiedad solo nombra las variables; sus valores se leen una vez, al arrancar.
+
+- **Tipo** cadena, **valor predeterminado** vacío: no añade nada
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.forwardCredentialHeadersByHost`
+- **Variable de entorno:** `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST`
+
+Una lista separada por comas de entradas `host=Header-Name:ENV_VAR`; separa varias cabeceras de un host con `;`. Añade `:port` tras el host para que la entrada valga solo para ese puerto: sin él, la entrada vale para todos los puertos HTTPS del host, así que indica el puerto siempre que puedas. Una entrada con puerto gana a una sin él. El nombre de una variable solo lleva letras, dígitos y `_` y no empieza por `MOCKSERVER_`. La cabecera sustituye a otra del mismo nombre de la petición.
+
+```sh
+MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST='api.example.com:443=Authorization:API_TOKEN;X-Tenant:TENANT_ID'
+MOCKSERVER_FORWARD_PROXY_TLS_X509_CERTIFICATES_TRUST_MANAGER_TYPE=JVM
+API_TOKEN='Bearer eyJhbGciOi...'
+```
+
+- **Solo HTTPS por defecto.** Para enviar una credencial por HTTP sin cifrar, que cualquiera en el camino puede leer, escribe la entrada como `http://host:port=Header-Name:ENV_VAR`; el puerto es obligatorio.
+- **Las entradas HTTPS necesitan un servidor ascendente verificado.** No hacen nada, con un aviso al arrancar, salvo que [`forwardProxyTLSX509CertificatesTrustManagerType`](#grupo-de-certificados-de-confianza-de-salida) sea `JVM` (o `CUSTOM` con `forwardProxyTLSCustomTrustX509Certificates`) y `forwardProxyTLSHostnameVerificationEnabled` siga en `true`. Una credencial sale solo por una conexión nueva, creada para esa petición y cerrada después, que confía solo en las raíces de la JVM (o solo en el archivo `CUSTOM`) tal como estaban al arrancar, nunca en la autoridad certificadora del propio servidor, comprueba el nombre del host y no usa TLS 1.0 ni 1.1. Presenta el certificado de cliente de `forwardProxyPrivateKey` y `forwardProxyCertificateChain` si hay uno. Cambiar la configuración de confianza con `PUT /mockserver/configuration` no cambia en qué confían estas conexiones.
+- **Qué peticiones reciben la cabecera.** Solo cuando la dirección a la que se envía la petición, su única cabecera `Host` (un nombre de host o dirección IP y un puerto opcional, sin espacios ni caracteres de control) y su ruta (que debe empezar por `/`) encajan con la entrada; nunca en `TRACE` ni `CONNECT`. Los nombres se comparan sin distinguir mayúsculas y sin consulta DNS, así que `localhost` y `127.0.0.1` son distintos; una dirección IPv6 coincide se escriba como se escriba, pero una con zona nunca.
+- **Dónde se aplica.** Expectativas de reenvío, peticiones por proxy (también HTTPS descifrado), HTTP/2, actualizaciones a WebSocket, webhooks y callbacks. No se aplica a retransmisiones binarias ni a HTTPS que el servidor no descifra, cuyo contenido no puede cambiar.
+- **Nunca se muestra.** Las peticiones reenviadas se registran y graban tal como las recibió el servidor, sin la cabecera, incluso con `redactSecretsInLog` desactivado. Al arrancar se registra qué hosts reciben qué nombres de cabecera, nunca valores, y un aviso por cada entrada ignorada, indicada por su posición (`entry 2 header 1`) y no por su contenido: una entrada mal formada, una variable sin definir o vacía, un valor con salto de línea o con un carácter que no sea ASCII imprimible, o una cabecera que controla el servidor o la conexión (`Host`, `Content-Length`, `Cookie`, `Transfer-Encoding`, `Connection` y similares).
+- **Plantillas.** `systemValue` nunca lee una variable nombrada aquí, ni siquiera en una entrada ignorada ni aunque [`templateSystemValueAllowList`](#lista-de-valores-del-sistema-permitidos-en-plantillas) la cubra. Una plantilla que puede usar clases de Java aún puede alcanzar el entorno, así que mientras esto esté definido el arranque avisa si `javascriptAllowedClasses` está definida, se usa `javascriptDisallowedClasses` o `velocityDisallowClassLoading` es `false`; esas tres solo se pueden cambiar antes de arrancar el servidor.
+- **Fija al arrancar.** `PUT /mockserver/configuration` la ignora con un aviso y `GET` nunca la devuelve.
+
+Quien pueda crear expectativas o enviar peticiones a través del servidor como proxy puede hacer que envíe peticiones a ese host con la credencial, aunque no pueda leerla: nombra solo hosts a los que pueda llamar cualquiera que use el servidor y mantén autenticado el plano de control. Si el servidor ascendente devuelve la cabecera, el cliente la recibe y queda registrada; una petición HTTP sin cifrar se la entrega a cualquier proxy ascendente del camino; no nombres nunca el host y el puerto del propio servidor.
+
 ### Host remoto del proxy
 
 El host al que se reenvía toda petición sin coincidencia (reenvío de puertos), con [`proxyRemotePort`](#puerto-remoto-del-proxy);
@@ -5115,6 +5141,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.forwardConnectionPoolKeepAlive` | `MOCKSERVER_FORWARD_CONNECTION_POOL_KEEP_ALIVE` | [Mantener calientes las conexiones del pool bajo carga sostenida](#mantener-calientes-las-conexiones-del-pool-bajo-carga-sostenida) |
 | `mockserver.forwardConnectionPoolMaxIdlePerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_IDLE_PER_KEY` | [Máximo de conexiones inactivas en el pool por servicio ascendente](#máximo-de-conexiones-inactivas-en-el-pool-por-servicio-ascendente) |
 | `mockserver.forwardConnectionPoolMaxTotalPerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_TOTAL_PER_KEY` | [Máximo de conexiones calientes en el pool por servicio ascendente](#máximo-de-conexiones-calientes-en-el-pool-por-servicio-ascendente) |
+| `mockserver.forwardCredentialHeadersByHost` | `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST` | [Credenciales para peticiones reenviadas](#credenciales-para-peticiones-reenviadas) |
 | `mockserver.forwardDefaultHostHeader` | `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER` | [Cabecera Host predeterminada para peticiones reenviadas](#cabecera-host-predeterminada-para-peticiones-reenviadas) |
 | `mockserver.forwardHttpProxy` | `MOCKSERVER_FORWARD_HTTP_PROXY` | [Proxy HTTP para peticiones reenviadas](#proxy-http-para-peticiones-reenviadas) |
 | `mockserver.forwardHttpsProxy` | `MOCKSERVER_FORWARD_HTTPS_PROXY` | [Proxy HTTPS para peticiones reenviadas](#proxy-https-para-peticiones-reenviadas) |

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: aa22e3e8487f -->
+<!-- translation of docs/guide/configuration.md: 1c43ef99d84d -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -2487,6 +2487,32 @@ MOCKSERVER_PROXY_PASS='[{"pathPrefix":"/api/","targetUri":"https://inventory-bac
 - **系统属性和属性文件键：** `mockserver.forwardDefaultHostHeader`
 - **环境变量：** `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER`
 
+### 转发请求的凭据
+
+为服务器转发或代理到指定主机的每个请求添加一个请求头（例如 `Authorization`），其值取自环境变量。适用于需要令牌或 API 密钥的上游，而这些凭据不应出现在你的期望、模板、日志、录制和仪表板中。该属性只给出变量名；变量值在启动时读取一次。
+
+- **类型** 字符串，**默认值** 空：不添加任何内容
+- **系统属性和属性文件键：** `mockserver.forwardCredentialHeadersByHost`
+- **环境变量：** `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST`
+
+以逗号分隔的 `host=Header-Name:ENV_VAR` 条目列表；同一主机的多个请求头用 `;` 分隔。在主机后加 `:port` 可使条目只匹配该端口：不加端口时，条目匹配该主机的所有 HTTPS 端口，因此请尽量写明端口。带端口的条目优先于不带端口的条目。变量名只能包含字母、数字和 `_`，且不能以 `MOCKSERVER_` 开头。该请求头会替换请求上同名的请求头。
+
+```sh
+MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST='api.example.com:443=Authorization:API_TOKEN;X-Tenant:TENANT_ID'
+MOCKSERVER_FORWARD_PROXY_TLS_X509_CERTIFICATES_TRUST_MANAGER_TYPE=JVM
+API_TOKEN='Bearer eyJhbGciOi...'
+```
+
+- **默认仅限 HTTPS。** 要通过明文 HTTP 发送凭据（路径上的任何人都能读取），请把条目写成 `http://host:port=Header-Name:ENV_VAR`；端口必不可少。
+- **HTTPS 条目需要经过验证的上游。** 除非 [`forwardProxyTLSX509CertificatesTrustManagerType`](#出站受信任证书组) 为 `JVM`（或为 `CUSTOM` 并设置 `forwardProxyTLSCustomTrustX509Certificates`），且 `forwardProxyTLSHostnameVerificationEnabled` 保持 `true`，否则这些条目不起作用，启动时会给出警告。凭据只通过专为该请求新建、用后即关闭的连接发送；该连接只信任启动时的 JVM 根证书（或仅 `CUSTOM` 文件），绝不信任服务器自己的证书颁发机构，会校验主机名，且不使用 TLS 1.0 和 1.1。若设置了 `forwardProxyPrivateKey` 和 `forwardProxyCertificateChain`，它会出示该客户端证书。通过 `PUT /mockserver/configuration` 更改信任设置不会改变这些连接的信任。
+- **哪些请求会带上该请求头。** 仅当请求发往的地址、它唯一的 `Host` 请求头（主机名或 IP 地址加可选端口，不含空格和控制字符）以及它的路径（必须以 `/` 开头）都符合条目时；`TRACE` 和 `CONNECT` 绝不带。名称比较忽略大小写且不做 DNS 查询，因此 `localhost` 与 `127.0.0.1` 不同；IPv6 地址无论怎么书写都能匹配，但带区域标识的地址绝不匹配。
+- **适用范围。** 转发期望、代理请求（包括服务器解密的 HTTPS）、HTTP/2、WebSocket 升级、Webhook 和回调。不适用于二进制中继和服务器不解密的 HTTPS，因为服务器无法更改其内容。
+- **绝不显示。** 转发的请求按服务器收到时的样子记入日志和录制，不含该请求头，即使关闭了 `redactSecretsInLog` 也是如此。启动时会记录哪些主机接收哪些请求头名称（绝不含值），并对每个被忽略的条目给出警告，按位置（如 `entry 2 header 1`）而非内容指明：格式错误的条目、未设置或为空的变量、含换行符或非可打印 ASCII 字符的值，或由服务器或连接控制的请求头（`Host`、`Content-Length`、`Cookie`、`Transfer-Encoding`、`Connection` 等）。
+- **模板。** `systemValue` 绝不读取此处列出的变量，即使它在被忽略的条目中，也即使 [`templateSystemValueAllowList`](#模板系统值允许列表) 涵盖了它。可使用 Java 类的模板仍可能接触到环境，因此该属性设置期间，若设置了 `javascriptAllowedClasses`、使用了 `javascriptDisallowedClasses` 或 `velocityDisallowClassLoading` 为 `false`，启动时会给出警告；这三项只能在服务器启动前更改。
+- **启动时固定。** `PUT /mockserver/configuration` 会忽略它并给出警告，`GET` 绝不返回它。
+
+任何能创建期望或把服务器当作代理发送请求的人，都能让它带着凭据向该主机发送请求，但无法读取凭据：只列出所有能使用服务器的人都可以访问的主机，并保持控制平面需要认证。若上游把请求头回显回来，客户端会收到它，且它会被记入日志；明文 HTTP 请求会把它交给路径上的任何上游代理；绝不要列出服务器自己的主机和端口。
+
 ### 代理远程主机
 
 每个未匹配的请求被转发到的主机（端口转发），与 [`proxyRemotePort`](#代理远程端口) 配合；`Host` 请求头变为该主机，除非设置了
@@ -4209,6 +4235,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.forwardConnectionPoolKeepAlive` | `MOCKSERVER_FORWARD_CONNECTION_POOL_KEEP_ALIVE` | [在持续负载下保持池化连接处于预热状态](#在持续负载下保持池化连接处于预热状态) |
 | `mockserver.forwardConnectionPoolMaxIdlePerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_IDLE_PER_KEY` | [每个上游的最大空闲池化连接数](#每个上游的最大空闲池化连接数) |
 | `mockserver.forwardConnectionPoolMaxTotalPerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_TOTAL_PER_KEY` | [每个上游的最大预热池化连接数](#每个上游的最大预热池化连接数) |
+| `mockserver.forwardCredentialHeadersByHost` | `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST` | [转发请求的凭据](#转发请求的凭据) |
 | `mockserver.forwardDefaultHostHeader` | `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER` | [转发请求的默认 Host 请求头](#转发请求的默认-host-请求头) |
 | `mockserver.forwardHttpProxy` | `MOCKSERVER_FORWARD_HTTP_PROXY` | [转发请求的 HTTP 代理](#转发请求的-http-代理) |
 | `mockserver.forwardHttpsProxy` | `MOCKSERVER_FORWARD_HTTPS_PROXY` | [转发请求的 HTTPS 代理](#转发请求的-https-代理) |

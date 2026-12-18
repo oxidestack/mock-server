@@ -2997,6 +2997,60 @@ A `Host` header for every forwarded request, whatever the target, for an upstrea
 - **System property and properties-file key:** `mockserver.forwardDefaultHostHeader`
 - **Environment variable:** `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER`
 
+### Credentials for forwarded requests
+
+Adds a header, such as `Authorization`, to every request the server forwards or proxies to a given host, taking its value
+from an environment variable, for an upstream that needs a token or API key that must stay out of your expectations,
+templates, logs, recordings and dashboard. The property names the variables; their values are read once, at start.
+
+- **Type** string, **default** empty: adds nothing
+- **System property and properties-file key:** `mockserver.forwardCredentialHeadersByHost`
+- **Environment variable:** `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST`
+
+A comma-separated list of `host=Header-Name:ENV_VAR` entries; separate several headers for one host with `;`. Add
+`:port` after the host to match that port only: without one the entry matches every HTTPS port of the host, so name the
+port where you can. An entry with a port wins over one without. A variable name holds only letters, digits and `_` and
+does not start with `MOCKSERVER_`. The header replaces one of the same name on the request.
+
+```sh
+MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST='api.example.com:443=Authorization:API_TOKEN;X-Tenant:TENANT_ID'
+MOCKSERVER_FORWARD_PROXY_TLS_X509_CERTIFICATES_TRUST_MANAGER_TYPE=JVM
+API_TOKEN='Bearer eyJhbGciOi...'
+```
+
+- **HTTPS only by default.** To send a credential over plain HTTP, which anyone on the path can read, write the entry
+  as `http://host:port=Header-Name:ENV_VAR`; the port is required.
+- **HTTPS entries need a verified upstream.** They do nothing, with a warning at start, unless
+  [`forwardProxyTLSX509CertificatesTrustManagerType`](#outbound-trusted-certificates-group) is `JVM` (or `CUSTOM` with
+  `forwardProxyTLSCustomTrustX509Certificates`) and `forwardProxyTLSHostnameVerificationEnabled` stays `true`. A
+  credential goes out only on a new connection made for that request and closed after it, which trusts only the JVM's
+  roots (or only the `CUSTOM` file) as they were at start, never the server's own certificate authority, checks the host
+  name, and never uses TLS 1.0 or 1.1. It offers the client certificate of `forwardProxyPrivateKey` and
+  `forwardProxyCertificateChain` when one is set. Changing the trust settings with `PUT /mockserver/configuration` does
+  not change what these connections trust.
+- **Which requests get the header.** Only when the address the request is sent to, its one `Host` header (a host name
+  or IP address and an optional port, with no spaces or control characters) and its path (which must start with `/`) all
+  fit the entry; never on `TRACE` or `CONNECT`. Names are compared ignoring case and without a DNS lookup, so
+  `localhost` and `127.0.0.1` differ; an IPv6 address matches however it is written, but one with a zone never does.
+- **Where it applies.** Forward expectations, proxied requests (decrypted HTTPS included), HTTP/2, WebSocket upgrades,
+  webhooks and callbacks. Not binary relays or HTTPS the server does not decrypt, whose contents it cannot change.
+- **Never shown.** Forwarded requests are logged and recorded as received, without the header, even with
+  `redactSecretsInLog` off. Start logs which hosts receive which header names, never values, and a warning for each
+  entry it ignores, named by its position (`entry 2 header 1`), never its content: a malformed entry, an unset or empty
+  variable, a value with a line break or a character other than printable ASCII, or a header the server or the
+  connection controls (`Host`, `Content-Length`, `Cookie`, `Transfer-Encoding`, `Connection` and similar).
+- **Templates.** `systemValue` never reads a variable named here, even in an ignored entry and even when
+  [`templateSystemValueAllowList`](#template-system-value-allow-list) covers it. A template that can use Java classes
+  may still reach the environment, so while this is set the start warns if `javascriptAllowedClasses` is set,
+  `javascriptDisallowedClasses` is used or `velocityDisallowClassLoading` is `false`, and those three can be changed only
+  before the server starts.
+- **Fixed at start.** `PUT /mockserver/configuration` ignores it with a warning, and `GET` never returns it.
+
+Anyone who can create expectations or send requests through the server as a proxy can make it send requests to that host
+with the credential, though not read it: name only hosts everyone who can use the server may call, and keep the control
+plane authenticated. If the upstream echoes the header, the client receives it and it is logged; a plain HTTP request
+gives it to any upstream proxy on the way; never name the server's own host and port.
+
 ### Proxy remote host
 
 The host every unmatched request is forwarded to (port forwarding), with [`proxyRemotePort`](#proxy-remote-port); the
@@ -5002,6 +5056,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.forwardConnectionPoolKeepAlive` | `MOCKSERVER_FORWARD_CONNECTION_POOL_KEEP_ALIVE` | [Keep pooled connections warm under sustained load](#keep-pooled-connections-warm-under-sustained-load) |
 | `mockserver.forwardConnectionPoolMaxIdlePerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_IDLE_PER_KEY` | [Maximum idle pooled connections per upstream](#maximum-idle-pooled-connections-per-upstream) |
 | `mockserver.forwardConnectionPoolMaxTotalPerKey` | `MOCKSERVER_FORWARD_CONNECTION_POOL_MAX_TOTAL_PER_KEY` | [Maximum warm pooled connections per upstream](#maximum-warm-pooled-connections-per-upstream) |
+| `mockserver.forwardCredentialHeadersByHost` | `MOCKSERVER_FORWARD_CREDENTIAL_HEADERS_BY_HOST` | [Credentials for forwarded requests](#credentials-for-forwarded-requests) |
 | `mockserver.forwardDefaultHostHeader` | `MOCKSERVER_FORWARD_DEFAULT_HOST_HEADER` | [Default host header for forwarded requests](#default-host-header-for-forwarded-requests) |
 | `mockserver.forwardHttpProxy` | `MOCKSERVER_FORWARD_HTTP_PROXY` | [HTTP proxy for forwarded requests](#http-proxy-for-forwarded-requests) |
 | `mockserver.forwardHttpsProxy` | `MOCKSERVER_FORWARD_HTTPS_PROXY` | [HTTPS proxy for forwarded requests](#https-proxy-for-forwarded-requests) |

@@ -655,6 +655,22 @@ pub async fn send(
     identity: Option<ForwardIdentity>,
     connect_timeout: Duration,
 ) -> Result<Upstream, Error> {
+    send_with(config, host, port, secure, request, identity, connect_timeout, None).await
+}
+
+/// [`send`], over `credential_tls` (the trust of a request that carries a `forwardCredentialHeadersByHost` credential)
+/// instead of the forwarding client's own when it is given.
+#[allow(clippy::too_many_arguments, reason = "the route, target and request of one forward, each its own argument as at every call site")]
+async fn send_with(
+    config: &Config,
+    host: &str,
+    port: u16,
+    secure: bool,
+    request: &Outbound,
+    identity: Option<ForwardIdentity>,
+    connect_timeout: Duration,
+    credential_tls: Option<&CredentialTls>,
+) -> Result<Upstream, Error> {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     if secure {
         set_up(config, host)?;
@@ -717,10 +733,10 @@ pub async fn send(
     // `HttpClientInitializer`: the proxy's handler first, then TLS offering `h2` inside the tunnel; a connection
     // through an upstream proxy is never pooled.
     if request.http2 {
-        return h2_over(config, host, port, stream, channel, request, identity).await.map(|(upstream, _)| upstream);
+        return h2_over(config, host, port, stream, channel, request, identity, credential_tls).await.map(|(upstream, _)| upstream);
     }
     let name = ServerName::try_from(host.to_string()).map_err(|_| Error::Connect)?;
-    let connector = tokio_rustls::TlsConnector::from(tls_config(Some(config), identity, host));
+    let connector = tokio_rustls::TlsConnector::from(tls_config_for(config, identity, false, host, credential_tls));
     let tls = handshake(config, &connector, name, stream).await?;
     negotiated(config, host, true, false).await;
     exchange(tls, request, limits(config, channel)).await.map(|(upstream, _)| upstream)
@@ -949,6 +965,19 @@ async fn send_pooled_untimed(
     connect_timeout: Duration,
     carrier: Option<&CarrierHook<'_>>,
 ) -> Result<Upstream, Error> {
+    // `forwardCredentialHeadersByHost`: a request to a configured host goes out as a private copy with the header
+    // added, on a connection of its own when it is TLS; every other request pays one load and a test of an empty list.
+    let credentials = config.forward_credentials();
+    let credentialed;
+    let mut credential_tls = None;
+    let request = match credentials.applies(host, port, secure, request) {
+        Some(applied) => {
+            credentialed = applied.sent(request);
+            credential_tls = applied.tls;
+            &credentialed
+        }
+        None => request,
+    };
     let carried = |c: Carrier<'_>| carrier.and_then(|carrier| carrier(c));
     let held = |until: Option<tokio::time::Instant>| async move {
         if let Some(until) = until {
@@ -964,15 +993,16 @@ async fn send_pooled_untimed(
     }
     // `poolable` (and HTTP/2) only for a connection through no upstream proxy: a destination on `noProxyHosts` is one.
     let proxied = UpstreamProxies::for_destination(config, host.trim_start_matches('[').trim_end_matches(']')).any();
-    if request.http2 && secure && !proxied {
+    if request.http2 && secure && !proxied && credential_tls.is_none() {
         if !config.bool_property("forwardConnectionPoolEnabled", true) {
             return send_h2(config, host, port, request, identity, connect_timeout).await;
         }
         return send_h2_pooled(config, connections, host, port, request, identity, connect_timeout).await;
     }
-    if proxied || !config.bool_property("forwardConnectionPoolEnabled", true) {
+    // a credential over TLS is never pooled: its connection trusts what no other forward trusts
+    if proxied || credential_tls.is_some() || !config.bool_property("forwardConnectionPoolEnabled", true) {
         held(carried(Carrier::New)).await;
-        return send(config, host, port, secure, request, identity, connect_timeout).await;
+        return send_with(config, host, port, secure, request, identity, connect_timeout, credential_tls).await;
     }
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let pool = ForwardPool::configured(config, connections);
@@ -1038,15 +1068,16 @@ async fn send_h2(config: &Config, host: &str, port: u16, request: &Outbound, ide
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let stream = connect_forward(config, host, port, connect_timeout).await?;
     let channel = channel_description(&stream, host);
-    h2_over(config, host, port, stream, channel, request, identity).await.map(|(upstream, _)| upstream)
+    h2_over(config, host, port, stream, channel, request, identity, None).await.map(|(upstream, _)| upstream)
 }
 
 /// TLS offering `h2` then `http/1.1` over `stream` (direct, or a tunnel through an upstream proxy), then the request:
 /// as HTTP/2 when the upstream picks `h2`, with the connection when it can carry another request; else as HTTP/1.1.
-async fn h2_over(config: &Config, host: &str, port: u16, stream: TcpStream, channel: String, request: &Outbound, identity: Option<ForwardIdentity>) -> Result<(Upstream, Option<crate::h2::ClientConnection>), Error> {
+#[allow(clippy::too_many_arguments)]
+async fn h2_over(config: &Config, host: &str, port: u16, stream: TcpStream, channel: String, request: &Outbound, identity: Option<ForwardIdentity>, credential_tls: Option<&CredentialTls>) -> Result<(Upstream, Option<crate::h2::ClientConnection>), Error> {
     let _ = stream.set_nodelay(true);
     let name = ServerName::try_from(host.to_string()).map_err(|_| Error::Connect)?;
-    let connector = tokio_rustls::TlsConnector::from(tls_config_alpn(Some(config), identity, true, jdk_sni(host)));
+    let connector = tokio_rustls::TlsConnector::from(tls_config_for(config, identity, true, host, credential_tls));
     let tls = handshake(config, &connector, name, stream).await?;
     let h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
     negotiated(config, host, true, h2).await;
@@ -1097,7 +1128,7 @@ async fn send_h2_pooled(config: &Config, connections: &ForwardConnections, host:
     let stream = connect_forward(config, host, port, connect_timeout).await?;
     let channel = channel_description(&stream, host);
     let connected = now_millis();
-    let (mut upstream, connection) = h2_over(config, host, port, stream, channel.clone(), request, identity).await?;
+    let (mut upstream, connection) = h2_over(config, host, port, stream, channel.clone(), request, identity, None).await?;
     upstream.timing.connection_established = connected;
     if let Some(connection) = connection {
         connections.release_h2(config, &key, connection, channel);
@@ -2324,10 +2355,10 @@ pub(crate) async fn binary_relay_tls_connect<S: AsyncRead + AsyncWrite + Unpin>(
 /// The WebSocket relay's TLS handshake with its upstream (`WebSocketProxyRelayHandler`, master): the forwarding
 /// client's trust and client certificate, bounded by `socketConnectionTimeoutInMillis`, a failure the JDK names
 /// reported as [`Error::TlsFailure`].
-pub(crate) async fn websocket_tls_connect(config: &Config, host: &str, stream: TcpStream, identity: Option<ForwardIdentity>) -> Result<Box<dyn crate::ws_relay::Io>, Error> {
+pub(crate) async fn websocket_tls_connect(config: &Config, host: &str, stream: TcpStream, identity: Option<ForwardIdentity>, credential_tls: Option<&CredentialTls>) -> Result<Box<dyn crate::ws_relay::Io>, Error> {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let name = ServerName::try_from(host.to_string()).map_err(|_| Error::Tls)?;
-    let connector = tokio_rustls::TlsConnector::from(tls_config(Some(config), identity, host));
+    let connector = tokio_rustls::TlsConnector::from(tls_config_for(config, identity, false, host, credential_tls));
     Ok(Box::new(handshake(config, &connector, name, stream).await?))
 }
 
@@ -3396,6 +3427,107 @@ fn tls_config_alpn(config: Option<&Config>, identity: Option<ForwardIdentity>, h
     }
     configs.insert(key, config.clone());
     config
+}
+
+/// [`tls_config_alpn`], or the credential connection's own trust when `credential_tls` is given.
+fn tls_config_for(config: &Config, identity: Option<ForwardIdentity>, h2: bool, host: &str, credential_tls: Option<&CredentialTls>) -> Arc<rustls::ClientConfig> {
+    match credential_tls {
+        Some(own) => own.client_config(identity, h2, jdk_sni(host)),
+        None => tls_config_alpn(Some(config), identity, h2, jdk_sni(host)),
+    }
+}
+
+/// What a `forwardCredentialHeadersByHost` connection trusts, read once when the server starts: the JVM's roots
+/// (`JVM`) or the certificates of `forwardProxyTLSCustomTrustX509Certificates` (`CUSTOM`), never MockServer's own
+/// certificate authority, with the host name always checked and TLS 1.2 or later.
+pub(crate) struct CredentialTls {
+    provider: Arc<rustls::crypto::CryptoProvider>,
+    roots: Arc<rustls::RootCertStore>,
+    exact: Vec<CertificateDer<'static>>,
+    configs: Mutex<HashMap<Vec<u8>, Arc<rustls::ClientConfig>>>,
+}
+
+impl std::fmt::Debug for CredentialTls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CredentialTls")
+    }
+}
+
+impl CredentialTls {
+    /// The trust of the credential connections, with the warnings its reading gave; `Err` with why there is none.
+    pub(crate) fn build(config: &Config) -> Result<(CredentialTls, Vec<String>), String> {
+        let kind = config.startup_property("forwardProxyTLSX509CertificatesTrustManagerType").unwrap_or_default();
+        let jvm = match kind.trim().to_ascii_uppercase().as_str() {
+            "JVM" => true,
+            "CUSTOM" => false,
+            _ => return Err("forwardProxyTLSX509CertificatesTrustManagerType is not JVM or CUSTOM, so an upstream's certificate is not verified".into()),
+        };
+        if !config.startup_property("forwardProxyTLSHostnameVerificationEnabled").is_none_or(|v| v.trim().eq_ignore_ascii_case("true")) {
+            return Err("forwardProxyTLSHostnameVerificationEnabled is false, so an upstream's host name is not verified".into());
+        }
+        let mut warnings = Vec::new();
+        let mut exact: Vec<CertificateDer<'static>> = Vec::new();
+        // the certificates MockServer's own authority is, shares a key with, or signed are never trusted
+        let own = crate::tls::certificate_authority_der(config);
+        let is_own = |der: &[u8]| {
+            let Some(own) = own.as_deref() else { return false };
+            if own == der {
+                return true;
+            }
+            match (x509_parser::parse_x509_certificate(own), x509_parser::parse_x509_certificate(der)) {
+                (Ok((_, authority)), Ok((_, certificate))) => {
+                    authority.public_key().raw == certificate.public_key().raw || certificate.verify_signature(Some(authority.public_key())).is_ok()
+                }
+                _ => false,
+            }
+        };
+        let source = if jvm { "the JVM's default trust store" } else { "forwardProxyTLSCustomTrustX509Certificates" };
+        if !jvm {
+            let path = config.startup_property("forwardProxyTLSCustomTrustX509Certificates").unwrap_or_default();
+            let bytes = crate::class_path::read_or_file(path.trim()).unwrap_or_default();
+            let certificates = crate::tls::x509::generate_certificates(&bytes).unwrap_or_default();
+            let total = certificates.len();
+            exact.extend(certificates.into_iter().filter(|c| !is_own(&c.der)).map(|c| CertificateDer::from(c.der)));
+            if exact.len() < total {
+                warnings.push(format!("{source} holds {} of MockServer's own CA or certificates, which connections that carry forwardCredentialHeadersByHost headers never trust, so they are left out of the trust for those connections", total - exact.len()));
+            }
+            if exact.is_empty() {
+                return Err(format!("{source} holds no certificate other than MockServer's own CA or certificate"));
+            }
+        }
+        let mut store = rustls::RootCertStore::empty();
+        if jvm {
+            store.add_parsable_certificates(crate::tls::client_cert::pem_chain(JDK_CACERTS).into_iter().map(CertificateDer::from));
+        }
+        store.add_parsable_certificates(exact.clone());
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        Ok((CredentialTls { provider, roots: Arc::new(store), exact, configs: Mutex::new(HashMap::new()) }, warnings))
+    }
+
+    /// One configuration per client identity, built when first needed from the trust read at startup.
+    fn client_config(&self, identity: Option<ForwardIdentity>, h2: bool, sni: bool) -> Arc<rustls::ClientConfig> {
+        let mut key = identity.as_ref().and_then(|i| i.key.end_entity_cert().ok().map(|c| c.to_vec())).unwrap_or_default();
+        key.push(h2 as u8);
+        key.push(sni as u8);
+        if let Some(found) = self.configs.lock().get(&key) {
+            return found.clone();
+        }
+        let verifier = Arc::new(ValidatingServerCertificate { provider: self.provider.clone(), roots: self.roots.clone(), exact: self.exact.clone() });
+        let builder = rustls::ClientConfig::builder_with_provider(self.provider.clone())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default protocol versions")
+            .dangerous()
+            .with_custom_certificate_verifier(verifier);
+        let mut config = match identity {
+            Some(identity) => builder.with_client_cert_resolver(Arc::new(Identity(identity))),
+            None => builder.with_no_client_auth(),
+        };
+        config.alpn_protocols = if h2 { vec![b"h2".to_vec(), b"http/1.1".to_vec()] } else { Vec::new() };
+        config.enable_sni = sni;
+        let config = Arc::new(config);
+        self.configs.lock().insert(key, config.clone());
+        config
+    }
 }
 
 /// Netty's client `keyManager` (the JDK's `SunX509KeyManagerImpl.chooseClientAlias`): its one certificate to an

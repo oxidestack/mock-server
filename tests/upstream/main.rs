@@ -68,6 +68,7 @@ mod no_proxy_hosts;
 mod streamed_decode_bound;
 mod forward_pool_per_server;
 mod forward_header_limit_h2;
+mod forward_credentials;
 mod forwarding_fidelity;
 mod gen_ai_spans;
 mod llm_stream_usage;

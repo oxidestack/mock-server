@@ -91,6 +91,10 @@ impl AllowList {
         self.exact.iter().any(|e| e == name) || self.prefixes.iter().any(|p| name.starts_with(p.as_str()))
     }
 
+    fn allows_ignoring_case(&self, name: &str) -> bool {
+        self.exact.iter().any(|e| e.eq_ignore_ascii_case(name)) || self.prefixes.iter().any(|p| starts_with_ignoring_case(name, p))
+    }
+
     fn is_empty(&self) -> bool {
         self.exact.is_empty() && self.prefixes.is_empty()
     }
@@ -104,6 +108,11 @@ fn allow_list(state: &State) -> Arc<AllowList> {
 /// settings; nothing for an empty list.
 pub fn log_allow_list(state: &State) {
     let list = allow_list(state);
+    // the headers' variables the list covers, named by position and never by name
+    let covered = state.config.forward_credentials().positions_of(|name| list.allows_ignoring_case(name));
+    if !covered.is_empty() {
+        crate::log::warn_event(state, LogEntry::at(Level::Warn, "templateSystemValueAllowList covers the environment variables forwardCredentialHeadersByHost reads for {}, which systemValue never reads whatever the list says").args([covered.join(", ")]));
+    }
     if !list.ignored.is_empty() {
         crate::log::warn_event(state, LogEntry::at(Level::Warn, "templateSystemValueAllowList entries {} were ignored: an entry must be an exact name or a prefix followed by a single * at the end, and a bare * is not allowed because it would let templates read every environment variable and system property").args([list.ignored.join(", ")]));
     }
@@ -142,7 +151,7 @@ pub fn logged<T>(state: &State, render: impl FnOnce() -> T) -> T {
             continue;
         }
         let format = if reserved {
-            "template systemValue refused to read {} {} because names starting with mockserver. or MOCKSERVER_, and the javax.net.ssl store passwords, are never readable by templates, so it returned an empty value"
+            "template systemValue refused to read {} {} because names starting with mockserver. or MOCKSERVER_, the javax.net.ssl store passwords and the environment variables forwardCredentialHeadersByHost reads are never readable by templates, so it returned an empty value"
         } else {
             "template systemValue refused to read {} {} because it is not on templateSystemValueAllowList, so it returned an empty value; add the name, or a prefix ending in *, to templateSystemValueAllowList when the server starts if templates should read it, remembering that anyone who can create expectations can then read its value"
         };
@@ -159,6 +168,8 @@ pub struct SystemValue {
     allow: Arc<AllowList>,
     env: HashMap<String, String>,
     properties: HashMap<String, String>,
+    /// Every word of `forwardCredentialHeadersByHost` that could name an environment variable, lower-cased: never read.
+    credentials: Vec<String>,
 }
 
 impl SystemValue {
@@ -167,20 +178,22 @@ impl SystemValue {
         let pick = |values: Vec<(String, String)>| -> HashMap<String, String> {
             if allow.is_empty() { HashMap::new() } else { values.into_iter().filter(|(k, _)| allow.allows(k) && !is_reserved(k)).collect() }
         };
-        let env = pick(state.config.env_vars());
+        let credentials = state.config.forward_credentials().possible_variables().to_vec();
+        let env = pick(state.config.env_vars()).into_iter().filter(|(k, _)| !credentials.contains(&k.to_lowercase())).collect();
         let properties = pick(state.config.all_system_property_values());
-        SystemValue { allow, env, properties }
+        SystemValue { allow, env, properties, credentials }
     }
 
     /// `ON_DEMAND_HELPERS`' `new SystemValueTemplateHelper("", null)`: reads nothing and logs nothing, for a render
     /// no server's configuration reaches.
     pub fn nothing() -> SystemValue {
-        SystemValue { allow: AllowList::of(""), env: HashMap::new(), properties: HashMap::new() }
+        SystemValue { allow: AllowList::of(""), env: HashMap::new(), properties: HashMap::new(), credentials: Vec::new() }
     }
 
     fn read(&self, kind: &'static str, name: Option<&str>) -> String {
         let Some(name) = name.filter(|n| !n.is_empty()) else { return String::new() };
         let reserved = is_reserved(name);
+        let reserved = reserved || (kind == "environment variable" && self.credentials.iter().any(|c| *c == name.to_lowercase()));
         if !reserved && self.allow.allows(name) {
             let values = if kind == "environment variable" { &self.env } else { &self.properties };
             return values.get(name).cloned().unwrap_or_default();

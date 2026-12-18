@@ -59,6 +59,8 @@ pub struct Config {
     startup_cache: std::sync::OnceLock<std::sync::Arc<StartupCache>>,
     /// The version the server reports to clients (`reportedVersion`), resolved once from the startup tiers.
     reported_version: std::sync::OnceLock<std::sync::Arc<str>>,
+    /// `forwardCredentialHeadersByHost`, parsed once with each value it names read from the environment.
+    forward_credentials: std::sync::OnceLock<std::sync::Arc<crate::forward_credentials::ForwardCredentials>>,
     /// Values an embedder set through `Server::set_property` (upstream's `ConfigurationProperties.<name>(value)`,
     /// which writes a system property that `PUT /mockserver/configuration` never touches). The effective
     /// configuration reports them with the `system-property` source.
@@ -294,6 +296,12 @@ impl Config {
     fn sources_changed(&mut self) {
         self.startup_cache = std::sync::OnceLock::new();
         self.reported_version = std::sync::OnceLock::new();
+        self.forward_credentials = std::sync::OnceLock::new();
+    }
+
+    /// `forwardCredentialHeadersByHost`, as read when first asked (the server asks at startup).
+    pub(crate) fn forward_credentials(&self) -> &crate::forward_credentials::ForwardCredentials {
+        self.forward_credentials.get_or_init(|| std::sync::Arc::new(crate::forward_credentials::ForwardCredentials::read(self)))
     }
 
     /// The version the server reports to clients: the `version` response header, the status document, the metrics'
@@ -2428,6 +2436,7 @@ pub mod credentials {
         "blobStoreConnectionString",
         "controlPlaneBasicAuthenticationCredentials",
         "asyncKafkaSaslJaasConfig",
+        "forwardCredentialHeadersByHost",
         "asyncKafkaSslTruststorePassword",
         "asyncKafkaSslKeystorePassword",
         "asyncKafkaSslKeyPassword",
