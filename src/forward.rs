@@ -177,7 +177,7 @@ impl Streaming {
         let Streaming { status, reason, headers, mut chunks, response_override, response_modifier, timing, started, end, mut observer } = self;
         let state = state.clone();
         tokio::spawn(async move {
-            let mut capture = Capture::new(max_capture);
+            let mut capture = Capture::new(max_capture, state.config.bool_property("recordTruncatedStreamTiming", false));
             // `OpenRecordedStreams.track`: only under `recordOpenStreamsOnStop`
             let (open_stream, mut stop) = match state.config.bool_property("recordOpenStreamsOnStop", false) {
                 true => {
@@ -209,7 +209,7 @@ impl Streaming {
                 if tx.send(chunk).await.is_err() {
                     // the client has gone: the upstream's connection is closed with its reader rather than read to the
                     // end for nobody, an endless one included (`StreamedResponseAbandonIntegrationTest`)
-                    capture.truncated = true;
+                    capture.cut();
                     break;
                 }
             }
@@ -229,8 +229,7 @@ impl Streaming {
             }
             if end.is_aborted() {
                 // `StreamingBody.error`: truncated, and the chunk timestamps are dropped. Since c9fb69fd5 (adopted) the idle timeout fails the body too, so a close-delimited body it cuts is truncated.
-                capture.truncated = true;
-                capture.arrivals = None;
+                capture.cut();
             }
             let headers = match end.h2_stream() {
                 Some(id) => std::iter::once(("x-http2-stream-id".to_string(), id.to_string())).chain(headers).collect(),
@@ -337,11 +336,13 @@ struct Capture {
     closed_by_stop: bool,
     /// The client closed the stream and `recordClientClosedStreamsComplete` is on: recorded complete.
     closed_by_client: bool,
+    /// `recordTruncatedStreamTiming`: a truncated capture keeps the arrivals of the chunks captured before the cut.
+    keep_timing: bool,
 }
 
 impl Capture {
-    fn new(max: usize) -> Self {
-        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), sizes: Vec::new(), truncated: false, closed_by_stop: false, closed_by_client: false }
+    fn new(max: usize, keep_timing: bool) -> Self {
+        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), sizes: Vec::new(), truncated: false, closed_by_stop: false, closed_by_client: false, keep_timing }
     }
 
     fn add(&mut self, chunk: &[u8]) {
@@ -363,10 +364,15 @@ impl Capture {
             }
             self.bytes.extend_from_slice(&chunk[..taken]);
             if self.bytes.len() >= self.max {
-                self.truncate();
+                self.cut();
             }
         } else {
-            self.truncate();
+            // nothing of this chunk is captured, so it has no place in the recorded timing
+            if self.keep_timing && let Some(a) = self.arrivals.as_mut() {
+                a.pop();
+                self.sizes.pop();
+            }
+            self.cut();
         }
     }
 
@@ -378,13 +384,17 @@ impl Capture {
         if !self.truncated && end.is_client_gone() && !*state.closing.borrow() && state.config.bool_property("recordClientClosedStreamsComplete", false) {
             self.closed_by_client = true;
         } else {
-            self.truncated = true;
+            self.cut();
         }
     }
 
-    fn truncate(&mut self) {
+    /// The capture ends truncated: its chunk timing goes with it, unless `recordTruncatedStreamTiming` keeps the part
+    /// captured before the cut (nothing is timed after it, so memory stays bounded).
+    fn cut(&mut self) {
         self.truncated = true;
-        self.arrivals = None;
+        if !self.keep_timing {
+            self.arrivals = None;
+        }
     }
 
     /// `interChunkDelaysMillis`: 0, then each gap between consecutive arrivals, in whole milliseconds.

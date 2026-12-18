@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 1c43ef99d84d -->
+<!-- translation of docs/guide/configuration.md: 5cfeeed4e315 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -3728,6 +3728,25 @@ Grafana Cloud и Mimir, New Relic, VictoriaMetrics, Thanos Receive. Всегда
 - **Системное свойство и ключ файла свойств:** `mockserver.recordOpenStreamsOnStop`
 - **Переменная окружения:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
 
+### Запись времени усечённых потоков
+
+Потоковая пересылка, записанная усечённой (upstream закрывает или сбрасывает её, не закончив, она простаивает дольше
+[`streamIdleTimeoutSeconds`](#тайм-аут-простоя-потокового-ответа), её вызов upstream завершается ошибкой или она
+превышает [`maxStreamingCaptureBytes`](#максимальный-захват-тела-потокового-ответа)), записывается без времени
+чанков. Когда свойство включено, она сохраняет `x-mockserver-chunk-delays-ms` для чанков, захваченных до обрыва, и
+остаётся помеченной `x-mockserver-stream-truncated: true`; после обрыва время не измеряется, поэтому память остаётся
+ограниченной. Затем `record_llm_fixtures` превращает усечённую запись `text/event-stream` с таким временем в
+SSE-ответ, который воспроизводит события, захваченные до обрыва, с записанными задержками, пропускает событие,
+оборванное на середине, добавляет заголовок `x-mockserver-fixture-warning` и завершает поток штатно. Усечённая запись
+любого другого типа содержимого и любая запись при выключенном свойстве по-прежнему становятся одним статическим
+ответом. Поток, который закрывает клиент, описан в разделе
+[Запись закрытых клиентом потоков как завершённых](#запись-закрытых-клиентом-потоков-как-завершённых).
+`PUT /mockserver/configuration` меняет его для потоков, которые начнутся после этого.
+
+- **Тип** булево, **по умолчанию** `false`
+- **Системное свойство и ключ файла свойств:** `mockserver.recordTruncatedStreamTiming`
+- **Переменная окружения:** `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING`
+
 ### Глобальная задержка ответа
 
 Добавляет столько миллисекунд к каждому ответу, который отправляет ожидание, поверх собственной задержки ожидания: 200
@@ -5272,6 +5291,7 @@ upstream, чей сертификат называет другой хост (о
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Максимум именованных квот ограничения частоты](#максимум-именованных-квот-ограничения-частоты) |
 | `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Запись закрытых клиентом потоков как завершённых](#запись-закрытых-клиентом-потоков-как-завершённых) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Запись открытых потоков при остановке](#запись-открытых-потоков-при-остановке) |
+| `mockserver.recordTruncatedStreamTiming` | `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING` | [Запись времени усечённых потоков](#запись-времени-усечённых-потоков) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Каталог файлов записанных тел](#каталог-файлов-записанных-тел) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Скрытие секретов в журнале событий и панели](#скрытие-секретов-в-журнале-событий-и-панели) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Скрытие секретов в записанных ожиданиях](#скрытие-секретов-в-записанных-ожиданиях) |

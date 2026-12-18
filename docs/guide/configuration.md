@@ -3693,6 +3693,24 @@ streams that start afterwards.
 - **System property and properties-file key:** `mockserver.recordOpenStreamsOnStop`
 - **Environment variable:** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
 
+### Record truncated stream timing
+
+A streamed forward recorded truncated (the upstream closes or resets without ending it, it goes idle past
+[`streamIdleTimeoutSeconds`](#streaming-response-idle-timeout), its upstream call fails, or it passes
+[`maxStreamingCaptureBytes`](#maximum-streaming-response-body-capture)) is recorded without chunk timing. With this on it
+keeps `x-mockserver-chunk-delays-ms` for the chunks captured before the cut and stays marked
+`x-mockserver-stream-truncated: true`; nothing is timed after the cut, so memory stays bounded. `record_llm_fixtures` then
+turns a truncated `text/event-stream` recording with that timing into an SSE response that replays the events captured
+before the cut with their recorded delays, leaves out an event the cut ended part way, adds an
+`x-mockserver-fixture-warning` header, and ends the stream normally. A truncated recording of any other content type,
+and every recording with this off, becomes a single static response as before. A stream the client closes is covered by
+[Record client-closed streams as complete](#record-client-closed-streams-as-complete). `PUT /mockserver/configuration`
+changes it for the streams that start afterwards.
+
+- **Type** boolean, **default** `false`
+- **System property and properties-file key:** `mockserver.recordTruncatedStreamTiming`
+- **Environment variable:** `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING`
+
 ### Global response delay
 
 Adds this many milliseconds to every response an expectation sends, on top of the expectation's own delay: 200 here and
@@ -5223,6 +5241,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Rate limit max named quotas](#rate-limit-max-named-quotas) |
 | `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Record client-closed streams as complete](#record-client-closed-streams-as-complete) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Record open streams on stop](#record-open-streams-on-stop) |
+| `mockserver.recordTruncatedStreamTiming` | `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING` | [Record truncated stream timing](#record-truncated-stream-timing) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Recorded body files directory](#recorded-body-files-directory) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Redact secrets in event log and dashboard](#redact-secrets-in-event-log-and-dashboard) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [Redact secrets in recorded expectations](#redact-secrets-in-recorded-expectations) |

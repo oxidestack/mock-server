@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 1c43ef99d84d -->
+<!-- translation of docs/guide/configuration.md: 5cfeeed4e315 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -3049,6 +3049,20 @@ MOCKSERVER_OTEL_ENDPOINT=http://otel-collector:4318 mock-server run -p 1080
 - **系统属性和属性文件键：** `mockserver.recordOpenStreamsOnStop`
 - **环境变量：** `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP`
 
+### 记录被截断流的时序
+
+被记录为截断的流式转发（上游未结束就关闭或重置它、空闲超过
+[`streamIdleTimeoutSeconds`](#流式响应空闲超时)、它的上游调用失败，或超过
+[`maxStreamingCaptureBytes`](#流式响应体的最大捕获量)）默认不带分块时序。开启后，它会保留截断前已捕获分块的
+`x-mockserver-chunk-delays-ms`，并仍标记为 `x-mockserver-stream-truncated: true`；截断之后不再计时，因此内存保持有界。随后
+`record_llm_fixtures` 会把带这种时序的截断 `text/event-stream` 记录转成 SSE 响应，按记录的延迟重放截断前捕获的事件，略去被截断在中途的事件，
+加上 `x-mockserver-fixture-warning` 头，并让流正常结束。其他内容类型的截断记录，以及关闭本项时的所有记录，仍像以前一样变成单个静态响应。
+客户端关闭的流见[客户端关闭的流记录为已完成](#客户端关闭的流记录为已完成)。`PUT /mockserver/configuration` 对此后开始的流生效。
+
+- **类型** 布尔值，**默认值** `false`
+- **系统属性和属性文件键：** `mockserver.recordTruncatedStreamTiming`
+- **环境变量：** `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING`
+
 ### 全局响应延迟
 
 在期望发送的每个响应上，除期望自己的延迟之外，再增加这么多毫秒：这里 200，期望上 100，合计 300。这是给每个被 mock 的端点加上一些延迟的快捷方法。
@@ -4401,6 +4415,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [速率限制的最大命名配额数](#速率限制的最大命名配额数) |
 | `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [客户端关闭的流记录为已完成](#客户端关闭的流记录为已完成) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [停止时记录仍打开的流](#停止时记录仍打开的流) |
+| `mockserver.recordTruncatedStreamTiming` | `MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING` | [记录被截断流的时序](#记录被截断流的时序) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [录制的请求体文件目录](#录制的请求体文件目录) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [在事件日志和仪表板中遮蔽机密](#在事件日志和仪表板中遮蔽机密) |
 | `mockserver.redactSecretsInRecordedExpectations` | `MOCKSERVER_REDACT_SECRETS_IN_RECORDED_EXPECTATIONS` | [在录制的期望中遮蔽机密](#在录制的期望中遮蔽机密) |

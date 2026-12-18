@@ -124,4 +124,4 @@ Not applicable (JVM-only behaviour), except CLI parsing and configuration plumbi
 | core-state | **total** | 141 | 2 | 87 | 20 | 32 | 0 |
 | core-verify | **total** | 8 | 0 | 0 | 0 | 8 | 0 |
 
-Configuration plumbing (`conformance/config_properties.py`): of 365 `ConfigurationProperties` properties, 328 are set by a process scenario (`tests/process_scenarios/`; the `config_tier_*` and `config_values_*` scenarios compare `GET /mockserver/config` with the oracle's), 37 are listed with a reason in `tests/process_scenarios/config_properties.txt`, 0 are neither.
+Configuration plumbing (`conformance/config_properties.py`): of 365 `ConfigurationProperties` properties, 329 are set by a process scenario (`tests/process_scenarios/`; the `config_tier_*` and `config_values_*` scenarios compare `GET /mockserver/config` with the oracle's), 36 are listed with a reason in `tests/process_scenarios/config_properties.txt`, 0 are neither.

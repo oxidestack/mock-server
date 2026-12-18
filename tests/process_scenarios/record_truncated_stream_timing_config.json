@@ -1,0 +1,30 @@
+{
+  "note": "recordTruncatedStreamTiming set through its environment variable shows in the configuration the server reports",
+  "target": "both",
+  "args": [
+    "-serverPort",
+    "{{serverPort}}"
+  ],
+  "env": {
+    "MOCKSERVER_RECORD_TRUNCATED_STREAM_TIMING": "true"
+  },
+  "readiness": {
+    "logContains": "started on port"
+  },
+  "timeoutSecs": 40,
+  "afterReady": [
+    {
+      "http": {
+        "method": "PUT",
+        "path": "/mockserver/configuration",
+        "ownHost": true,
+        "body": "{}",
+        "expectStatus": 200,
+        "expectBodyContains": "\"recordTruncatedStreamTiming\" : true"
+      }
+    }
+  ],
+  "expect": {
+    "running": true
+  }
+}
