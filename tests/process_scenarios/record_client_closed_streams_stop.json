@@ -1,0 +1,63 @@
+{
+  "note": "recordClientClosedStreamsComplete does not record a stream a stop ends: with recordOpenStreamsOnStop off, a streamed forward still open at PUT /mockserver/stop is lost and the persisted recorded expectations file stays empty, as the stop is not the client leaving",
+  "target": "both",
+  "args": [
+    "-serverPort",
+    "{{serverPort}}"
+  ],
+  "env": {
+    "MOCKSERVER_PERSIST_RECORDED_EXPECTATIONS": "true",
+    "MOCKSERVER_PERSISTED_RECORDED_EXPECTATIONS_PATH": "{{scratch}}/recorded.json",
+    "MOCKSERVER_STOP_DRAIN_MILLIS": "10000",
+    "MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE": "true"
+  },
+  "readiness": {
+    "logContains": "started on port"
+  },
+  "timeoutSecs": 40,
+  "afterReady": [
+    {
+      "http": {
+        "method": "PUT",
+        "path": "/mockserver/expectation",
+        "ownHost": true,
+        "body": "[{\"httpRequest\": {\"path\": \"/sse\"}, \"httpSseResponse\": {\"events\": [{\"data\": \"one\"}, {\"data\": \"two\", \"delay\": {\"timeUnit\": \"SECONDS\", \"value\": 60}}]}}, {\"httpRequest\": {\"path\": \"/fwd\"}, \"httpOverrideForwardedRequest\": {\"requestOverride\": {\"path\": \"/sse\", \"headers\": {\"Host\": [\"localhost:{{ownPort}}\"]}}}}]",
+        "expectStatus": 201
+      }
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/fwd",
+        "ownHost": true,
+        "background": "stream"
+      }
+    },
+    {
+      "sleepMillis": 1500
+    },
+    {
+      "http": {
+        "method": "PUT",
+        "path": "/mockserver/stop",
+        "ownHost": true,
+        "expectStatus": 200
+      }
+    },
+    {
+      "exitWithinMillis": 15000
+    }
+  ],
+  "expect": {
+    "running": false,
+    "exitCode": 0,
+    "background": {
+      "stream": {
+        "answered": true
+      }
+    },
+    "fileContent": {
+      "{{scratch}}/recorded.json": "[]"
+    }
+  }
+}

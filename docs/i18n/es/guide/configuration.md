@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 0681c2156226 -->
+<!-- translation of docs/guide/configuration.md: 896885723c00 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -3699,6 +3699,22 @@ stream por inactividad, de modo que un servicio ascendente detenido retiene su c
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.streamIdleTimeoutSeconds`
 - **Variable de entorno:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Grabar como completos los streams que cierra el cliente
+
+Un reenvío en streaming que su cliente cierra a medias (una desconexión, o un reinicio de su stream HTTP/2 o HTTP/3) se
+graba truncado, sin tiempos de chunks. Con esto activado se graba como completo: conserva `x-mockserver-chunk-delays-ms`
+y se marca con `x-mockserver-stream-closed-by-client: true`, de modo que la grabación de un stream que un cliente
+decidió abandonar antes se reproduce como uno entero. Solo cuenta un cierre del cliente: un stream que el upstream
+interrumpe, y todo cierre que hace el propio servidor (un bloqueo de escritura de la respuesta, una acción de error o
+de caos, un error de protocolo o de transporte QUIC, el tramo de un túnel, una parada, un `CLOSE` de punto de
+interrupción), se sigue grabando truncado, y decide el primer cierre. Una respuesta del upstream delimitada por el cierre
+de la conexión (sin `Content-Length`, no chunked) que el servidor cierra por una razón propia también se graba
+truncada, con esta propiedad activada o no. `PUT /mockserver/configuration` la cambia para los streams que empiecen después.
+
+- **Tipo** booleano, **valor por defecto** `false`
+- **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.recordClientClosedStreamsComplete`
+- **Variable de entorno:** `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE`
+
 ### Grabar los streams abiertos al parar
 
 Un reenvío en streaming se graba cuando su stream termina, así que un stream que el upstream nunca termina (un flujo de eventos, por ejemplo) se pierde si
@@ -5232,6 +5248,7 @@ Todas las propiedades de esta página, por orden alfabético, con la sección qu
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Configuración del proxy: generar una CA segura única](#configuración-del-proxy-generar-una-ca-segura-única) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Registro de la configuración del proxy: imprimir un bloque para copiar y pegar al arrancar](#registro-de-la-configuración-del-proxy-imprimir-un-bloque-para-copiar-y-pegar-al-arrancar) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Máximo de cuotas con nombre de limitación de tasa](#máximo-de-cuotas-con-nombre-de-limitación-de-tasa) |
+| `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Grabar como completos los streams que cierra el cliente](#grabar-como-completos-los-streams-que-cierra-el-cliente) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Grabar los streams abiertos al parar](#grabar-los-streams-abiertos-al-parar) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Directorio de archivos de cuerpos grabados](#directorio-de-archivos-de-cuerpos-grabados) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Censurar secretos en el registro de eventos y el panel](#censurar-secretos-en-el-registro-de-eventos-y-el-panel) |

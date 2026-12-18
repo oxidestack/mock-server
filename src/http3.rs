@@ -411,8 +411,8 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         Outcome::Stream { head, trailers: None, .. } if head_only => {
             let _ = send(&mut stream, head.status, &fields(&head, true), None).await;
         }
-        Outcome::Stream { head, chunks, trailers, .. } => {
-            let _ = send_stream(&mut stream, &head, chunks, trailers).await;
+        Outcome::Stream { head, chunks, trailers, upstream_end, .. } => {
+            let _ = send_stream(&mut stream, &head, chunks, trailers, upstream_end).await;
         }
         Outcome::Hang => {
             quic.closed().await;
@@ -555,7 +555,7 @@ async fn serve_bidi(state: Arc<State>, quic: &quinn::Connection, peer: &Peer, st
             }
         }
     });
-    let mut writer = Box::pin(send_stream(&mut send, &head, chunks, trailers));
+    let mut writer = Box::pin(send_stream(&mut send, &head, chunks, trailers, None));
     tokio::select! {
         // The response is done: nothing more is read.
         _ = &mut writer => return,
@@ -600,10 +600,17 @@ fn inside_message(data: &[u8], limit: usize) -> bool {
 }
 
 /// A streamed outcome: the head (without `content-length`), each chunk as it is produced, the trailers if any.
-async fn send_stream<S: h3::quic::SendStream<Bytes>>(stream: &mut h3::server::RequestStream<S, Bytes>, head: &Reply, mut chunks: tokio::sync::mpsc::Receiver<Bytes>, trailers: Option<tokio::sync::oneshot::Receiver<Vec<(String, String)>>>) -> Result<(), h3::error::StreamError> {
+async fn send_stream<S: h3::quic::SendStream<Bytes>>(stream: &mut h3::server::RequestStream<S, Bytes>, head: &Reply, mut chunks: tokio::sync::mpsc::Receiver<Bytes>, trailers: Option<tokio::sync::oneshot::Receiver<Vec<(String, String)>>>, upstream_end: Option<std::sync::Arc<crate::client::StreamEnd>>) -> Result<(), h3::error::StreamError> {
     stream.send_response(response(head.status, &fields(head, true))).await?;
     while let Some(chunk) = chunks.recv().await {
-        stream.send_data(chunk).await?;
+        if let Err(e) = stream.send_data(chunk).await {
+            // the client reset its side of the stream or closed the connection; a QUIC or TLS error, a stall reset
+            // and a stop are MockServer's own closes (`ServerClosedChannels`)
+            if let Some(end) = upstream_end.filter(|_| client_closed(&e)) {
+                end.mark_client_gone();
+            }
+            return Err(e);
+        }
     }
     if let Some(trailers) = trailers {
         let trailers = trailers.await.unwrap_or_default();
@@ -612,6 +619,12 @@ async fn send_stream<S: h3::quic::SendStream<Bytes>>(stream: &mut h3::server::Re
         }
     }
     stream.finish().await
+}
+
+/// Whether `error` is the client's own close of the stream (a reset of its side or a STOP_SENDING); a close of the
+/// connection, a QUIC or TLS error and a stall reset are not told from MockServer's own, so they stay truncated.
+fn client_closed(error: &h3::error::StreamError) -> bool {
+    matches!(error, h3::error::StreamError::RemoteTerminate { .. })
 }
 
 /// `Http3HttpObjectEncoder`: the response head as a HEADERS frame (without `content-length`), each content as a DATA

@@ -192,7 +192,7 @@ impl Streaming {
                 let chunk = tokio::select! {
                     chunk = chunks.recv() => chunk,
                     _ = tx.closed() => {
-                        capture.truncated = true;
+                        capture.client_closed(&state, &end);
                         break;
                     }
                     // a stop ends the stream as complete: the client sees its normal end
@@ -255,6 +255,9 @@ impl Streaming {
         if capture.truncated {
             streamed_headers.push(("x-mockserver-stream-truncated".into(), "true".into()));
         }
+        if capture.closed_by_client {
+            streamed_headers.push(("x-mockserver-stream-closed-by-client".into(), "true".into()));
+        }
         if capture.closed_by_stop {
             streamed_headers.push(("x-mockserver-stream-closed-by-mockserver-stop".into(), "true".into()));
         }
@@ -313,11 +316,13 @@ struct Capture {
     truncated: bool,
     /// A stop ended the stream (`recordOpenStreamsOnStop`).
     closed_by_stop: bool,
+    /// The client closed the stream and `recordClientClosedStreamsComplete` is on: recorded complete.
+    closed_by_client: bool,
 }
 
 impl Capture {
     fn new(max: usize) -> Self {
-        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), truncated: false, closed_by_stop: false }
+        Capture { max, bytes: bytes::BytesMut::new(), arrivals: Some(Vec::new()), truncated: false, closed_by_stop: false, closed_by_client: false }
     }
 
     fn add(&mut self, chunk: &[u8]) {
@@ -335,6 +340,18 @@ impl Capture {
             }
         } else {
             self.truncate();
+        }
+    }
+
+    /// The relay's receiver closed: a close the client made, with `recordClientClosedStreamsComplete` on, ends the
+    /// stream complete and marked (`StreamingResponseRelayHandler.channelInactive`); every other close, MockServer's
+    /// own (a write stall, an error or chaos action, a stop, a tunnel leg, a breakpoint CLOSE), leaves it truncated,
+    /// and the first close decides.
+    fn client_closed(&mut self, state: &State, end: &client::StreamEnd) {
+        if !self.truncated && end.is_client_gone() && !*state.closing.borrow() && state.config.bool_property("recordClientClosedStreamsComplete", false) {
+            self.closed_by_client = true;
+        } else {
+            self.truncated = true;
         }
     }
 

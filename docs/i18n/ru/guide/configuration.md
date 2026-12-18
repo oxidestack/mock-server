@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 0681c2156226 -->
+<!-- translation of docs/guide/configuration.md: 896885723c00 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -3634,6 +3634,23 @@ Grafana Cloud и Mimir, New Relic, VictoriaMetrics, Thanos Receive. Всегда
 - **Системное свойство и ключ файла свойств:** `mockserver.streamIdleTimeoutSeconds`
 - **Переменная окружения:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Запись закрытых клиентом потоков как завершённых
+
+Потоковая пересылка, которую клиент закрывает на середине (отключение или сброс её потока HTTP/2 либо HTTP/3),
+записывается усечённой, без времени чанков. Когда свойство включено, она записывается как завершённая: сохраняет
+`x-mockserver-chunk-delays-ms` и помечается `x-mockserver-stream-closed-by-client: true`, поэтому запись потока, который
+клиент сам решил покинуть раньше, воспроизводится как целая. Учитывается только закрытие со стороны клиента: поток,
+который обрывает upstream, и любое закрытие, которое делает сам сервер (зависшая запись ответа,
+действие ошибки или хаоса, ошибка протокола или транспорта QUIC, плечо туннеля, остановка, `CLOSE` точки останова),
+по-прежнему записываются усечёнными, и решает первое закрытие. Ответ upstream, ограниченный закрытием соединения (без
+`Content-Length`, не chunked), который сервер закрывает по собственной причине, тоже записывается усечённым, при
+включённом и выключенном свойстве.
+`PUT /mockserver/configuration` меняет его для потоков, которые начнутся после этого.
+
+- **Тип** булево, **по умолчанию** `false`
+- **Системное свойство и ключ файла свойств:** `mockserver.recordClientClosedStreamsComplete`
+- **Переменная окружения:** `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE`
+
 ### Запись открытых потоков при остановке
 
 Потоковая пересылка записывается, когда её поток заканчивается, поэтому поток, который upstream никогда не завершает
@@ -5162,6 +5179,7 @@ upstream, чей сертификат называет другой хост (о
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Настройка прокси — создание уникального защищённого CA](#настройка-прокси--создание-уникального-защищённого-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Вывод настройки прокси при запуске — блок для копирования](#вывод-настройки-прокси-при-запуске--блок-для-копирования) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Максимум именованных квот ограничения частоты](#максимум-именованных-квот-ограничения-частоты) |
+| `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Запись закрытых клиентом потоков как завершённых](#запись-закрытых-клиентом-потоков-как-завершённых) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Запись открытых потоков при остановке](#запись-открытых-потоков-при-остановке) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Каталог файлов записанных тел](#каталог-файлов-записанных-тел) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Скрытие секретов в журнале событий и панели](#скрытие-секретов-в-журнале-событий-и-панели) |

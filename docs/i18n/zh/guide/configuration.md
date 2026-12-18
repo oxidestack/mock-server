@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 0681c2156226 -->
+<!-- translation of docs/guide/configuration.md: 896885723c00 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -2998,6 +2998,18 @@ MOCKSERVER_OTEL_ENDPOINT=http://otel-collector:4318 mock-server run -p 1080
 - **系统属性和属性文件键：** `mockserver.streamIdleTimeoutSeconds`
 - **环境变量：** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### 客户端关闭的流记录为已完成
+
+客户端在中途关闭的流式转发（断开连接，或重置其 HTTP/2、HTTP/3 流）默认被记录为被截断，且没有块的时间信息。开启后，它改为被记录为已完成，保留
+`x-mockserver-chunk-delays-ms`，并标记 `x-mockserver-stream-closed-by-client: true`，这样客户端自行提前离开的流，其记录会作为完整的流回放。只有客户端发起的关闭才算：
+上游中断的流，以及服务器自己造成的每一种关闭（响应写入停滞、错误或混沌动作、协议或 QUIC 传输错误、隧道的一侧、停止、断点的
+`CLOSE`），仍被记录为被截断，且以最先发生的关闭为准。服务器因自身原因关闭的、以连接关闭来界定结束的上游响应（没有 `Content-Length`，也不是分块的）同样被记录为被截断，无论本属性开启与否。
+`PUT /mockserver/configuration` 对此后开始的流生效。
+
+- **类型** 布尔值，**默认值** `false`
+- **系统属性和属性文件键：** `mockserver.recordClientClosedStreamsComplete`
+- **环境变量：** `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE`
+
 ### 停止时记录仍打开的流
 
 流式转发在其流结束时才被记录，因此上游永不结束的流（例如事件流）会在服务器先停止时丢失。开启后，停止（`PUT /mockserver/stop`、进程内的
@@ -4339,6 +4351,7 @@ Java 客户端读取同一个属性，作为它通过 TLS 连接服务器时所�
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [代理设置——生成唯一的安全 CA](#代理设置生成唯一的安全-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [代理设置日志——启动时打印可复制粘贴的块](#代理设置日志启动时打印可复制粘贴的块) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [速率限制的最大命名配额数](#速率限制的最大命名配额数) |
+| `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [客户端关闭的流记录为已完成](#客户端关闭的流记录为已完成) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [停止时记录仍打开的流](#停止时记录仍打开的流) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [录制的请求体文件目录](#录制的请求体文件目录) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [在事件日志和仪表板中遮蔽机密](#在事件日志和仪表板中遮蔽机密) |

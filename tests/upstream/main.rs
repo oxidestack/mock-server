@@ -104,6 +104,7 @@ mod native_transport;
 mod openapi_tools;
 mod persistence_restore;
 mod recorded_traffic_reimport;
+mod record_client_closed_streams;
 mod relay_after_failed_write;
 mod relay_http2_tunnel_close;
 mod relay_raw_bytes_error;

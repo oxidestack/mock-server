@@ -98,9 +98,22 @@ pub struct StreamEnd {
     header_limit: OnceLock<String>,
     /// The HTTP/2 stream the body came on, for an HTTP/2 upstream.
     h2_stream: Option<u32>,
+    /// The client of the relayed response closed its stream or connection (`StreamingBody.closeUpstreamForClientClose`),
+    /// set by the writer that saw it; a close MockServer made (a write stall, a stop, a tunnel leg) leaves it unset.
+    client_gone: std::sync::atomic::AtomicBool,
 }
 
 impl StreamEnd {
+    /// `closeUpstreamForClientClose`: the client left, rather than MockServer closing the stream.
+    pub fn mark_client_gone(&self) {
+        self.client_gone.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// `StreamingBody.isClosedByClient`.
+    pub fn is_client_gone(&self) -> bool {
+        self.client_gone.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn cut(&self) {
         self.cut.store(true, std::sync::atomic::Ordering::SeqCst);
     }

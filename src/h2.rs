@@ -201,6 +201,7 @@ where
         last_stream: 0,
         max_header_list,
         relay,
+        client_left: false,
     };
     // `Http2MultiplexChildInitializer` installs the gRPC handlers once per connection, if descriptors are loaded.
     connection.grpc = connection.state.grpc.has_services();
@@ -223,6 +224,11 @@ where
         // it had sent in full go on being handled, as Netty's stream channels hand theirs on before the close reaches
         // them: each is received and logged, and its response goes nowhere (`ReadAfterFailedWrite`, after 8.0.0).
         Ended::Read => {
+            // the read side ended without a protocol error of ours: the client closed (a write stall or a stop ends
+            // the connection otherwise)
+            if connection.client_left && !*connection.state.closing.borrow() && !relay {
+                connection.backlog.client_closed(0);
+            }
             let _ = tx.send(Out::Close);
             connection.tasks.clear();
         }
@@ -310,6 +316,18 @@ const BACKLOG_HIGH_WATER: usize = 64 * 1024;
 struct Backlog {
     streams: std::sync::Mutex<BacklogStreams>,
     changed: tokio::sync::Notify,
+    /// The relayed forwards' streams, so that a client's reset or its connection's end can be told from a close
+    /// MockServer makes (`recordClientClosedStreamsComplete`).
+    relayed: std::sync::Mutex<HashMap<u32, Arc<crate::client::StreamEnd>>>,
+}
+
+/// A relayed stream's [`crate::client::StreamEnd`] held by the [`Backlog`] until its writer is done.
+struct Watched<'a>(&'a Backlog, u32);
+
+impl Drop for Watched<'_> {
+    fn drop(&mut self) {
+        self.0.relayed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.1);
+    }
 }
 
 #[derive(Default)]
@@ -322,6 +340,20 @@ struct BacklogStreams {
 impl Backlog {
     fn lock(&self) -> std::sync::MutexGuard<'_, BacklogStreams> {
         self.streams.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn watch(&self, stream: u32, end: &Arc<crate::client::StreamEnd>) -> Watched<'_> {
+        self.relayed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(stream, end.clone());
+        Watched(self, stream)
+    }
+
+    /// The client reset `stream` (`stream` 0: every stream, its connection having ended on its side).
+    fn client_closed(&self, stream: u32) {
+        let relayed = self.relayed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match stream {
+            0 => relayed.values().for_each(|end| end.mark_client_gone()),
+            _ => relayed.get(&stream).into_iter().for_each(|end| end.mark_client_gone()),
+        }
     }
 
     fn handed(&self, stream: u32, bytes: usize) {
@@ -406,13 +438,18 @@ struct Reader {
     max_header_list: u32,
     /// The HTTP/2 of a CONNECT or SOCKS tunnel (`Http2RequestHeaderLimit.tunnelServerHandler`).
     relay: bool,
+    /// The read side ended by the client's close or a failed read, not by a protocol error found here.
+    client_left: bool,
 }
 
 
 impl Reader {
     async fn run<R: AsyncRead + Unpin>(&mut self, reader: &mut R, buf: &mut BytesMut) -> Result<(), ()> {
         loop {
-            fill_to(reader, buf, 9).await.map_err(|_| ())?;
+            if fill_to(reader, buf, 9).await.is_err() {
+                self.client_left = true;
+                return Err(());
+            }
             let length = ((buf[0] as usize) << 16) | ((buf[1] as usize) << 8) | buf[2] as usize;
             let (kind, flags) = (buf[3], buf[4]);
             let stream = u32::from_be_bytes([buf[5], buf[6], buf[7], buf[8]]) & 0x7fff_ffff;
@@ -420,7 +457,10 @@ impl Reader {
                 self.go_away(FRAME_SIZE_ERROR);
                 return Err(());
             }
-            fill_to(reader, buf, 9 + length).await.map_err(|_| ())?;
+            if fill_to(reader, buf, 9 + length).await.is_err() {
+                self.client_left = true;
+                return Err(());
+            }
             buf.advance(9);
             let payload = buf.split_to(length).freeze();
             self.tasks.forget_finished();
@@ -563,6 +603,10 @@ impl Reader {
                     }
                 }
                 RST_STREAM => {
+                    // a reset on a tunnel's loopback leg is the relay's own, not the client's
+                    if !self.relay {
+                        self.backlog.client_closed(stream);
+                    }
                     self.streams.remove(&stream);
                     self.unreturned_stream.remove(&stream);
                     if let Some(task) = self.tasks.remove(&stream) {
@@ -570,7 +614,10 @@ impl Reader {
                     }
                     let _ = self.tx.send(Out::Forget(stream));
                 }
-                GOAWAY => return Ok(()),
+                GOAWAY => {
+                    self.client_left = true;
+                    return Ok(());
+                }
                 _ => {}
             }
         }
@@ -1086,6 +1133,7 @@ async fn write_outcome(tx: mpsc::UnboundedSender<Out>, backlog: &Backlog, stream
             }
         }
         Outcome::Stream { head, mut chunks, trailers, chunk_count, upstream_end, .. } => {
+            let _watched = upstream_end.as_ref().map(|end| backlog.watch(stream, end));
             let _ = tx.send(Out::Headers { stream, fields: response_fields(&head), end: false });
             let mut trailers = trailers;
             let mut sent = 0;

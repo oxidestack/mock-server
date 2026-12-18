@@ -3607,6 +3607,21 @@ stalled upstream holds its connection for good.
 - **System property and properties-file key:** `mockserver.streamIdleTimeoutSeconds`
 - **Environment variable:** `MOCKSERVER_STREAM_IDLE_TIMEOUT_SECONDS`
 
+### Record client-closed streams as complete
+
+A streamed forward whose client closes it part way (a disconnect, or a reset of its HTTP/2 or HTTP/3 stream) is
+recorded truncated, with no chunk timing. With this on, it is recorded complete instead, keeping
+`x-mockserver-chunk-delays-ms` and marked `x-mockserver-stream-closed-by-client: true`, so a recording of a stream that
+a client chose to leave early replays as a whole one. Only a close the client makes counts: a stream the upstream
+breaks, and every close the server makes itself (a response write stall, an error or chaos action, a protocol or QUIC
+transport error, the leg of a tunnel, a stop, a breakpoint `CLOSE`), is still recorded truncated, and the first close
+decides. A close-delimited upstream response (no `Content-Length`, not chunked) that the server closes for a reason of its own
+is recorded truncated too, with this on or off. `PUT /mockserver/configuration` changes it for the streams that start afterwards.
+
+- **Type** boolean, **default** `false`
+- **System property and properties-file key:** `mockserver.recordClientClosedStreamsComplete`
+- **Environment variable:** `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE`
+
 ### Record open streams on stop
 
 A streamed forward is recorded when its stream ends, so a stream the upstream never ends (an event stream, say) is lost
@@ -5123,6 +5138,7 @@ Every property on this page, alphabetically, with the section that describes it.
 | `mockserver.proxySetup` | `MOCKSERVER_PROXY_SETUP` | [Proxy setup — generate unique secure CA](#proxy-setup--generate-unique-secure-ca) |
 | `mockserver.proxySetupLogging` | `MOCKSERVER_PROXY_SETUP_LOGGING` | [Proxy setup logging — print copy-paste block at startup](#proxy-setup-logging--print-copy-paste-block-at-startup) |
 | `mockserver.rateLimitMaxNamedQuotas` | `MOCKSERVER_RATE_LIMIT_MAX_NAMED_QUOTAS` | [Rate limit max named quotas](#rate-limit-max-named-quotas) |
+| `mockserver.recordClientClosedStreamsComplete` | `MOCKSERVER_RECORD_CLIENT_CLOSED_STREAMS_COMPLETE` | [Record client-closed streams as complete](#record-client-closed-streams-as-complete) |
 | `mockserver.recordOpenStreamsOnStop` | `MOCKSERVER_RECORD_OPEN_STREAMS_ON_STOP` | [Record open streams on stop](#record-open-streams-on-stop) |
 | `mockserver.recordedBodyFilesDirectory` | `MOCKSERVER_RECORDED_BODY_FILES_DIRECTORY` | [Recorded body files directory](#recorded-body-files-directory) |
 | `mockserver.redactSecretsInLog` | `MOCKSERVER_REDACT_SECRETS_IN_LOG` | [Redact secrets in event log and dashboard](#redact-secrets-in-event-log-and-dashboard) |

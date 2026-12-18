@@ -754,7 +754,13 @@ where
                     framed.extend_from_slice(b"\r\n");
                     if stream.write_all(&framed).await.is_err() || stream.flush().await.is_err() || conn.write_stall.output_ended() {
                         // the client has gone: the producer is dropped with its receiver, and a forward's upstream
-                        // with it, rather than run to its end (`StreamedResponseAbandonIntegrationTest`)
+                        // with it, rather than run to its end (`StreamedResponseAbandonIntegrationTest`). A write the
+                        // write that failed for another reason than a stall (the
+                        // client reset the connection: `WriteStallIo` ends its output) is the client leaving; a stall's
+                        // or a tunnel's loopback leg is not (`ServerClosedChannels`)
+                        if let Some(end) = upstream_end.as_ref().filter(|_| conn.write_stall.output_ended() && conn.proxy_target.is_none()) {
+                            end.mark_client_gone();
+                        }
                         let _ = stream.shutdown().await;
                         return;
                     }
