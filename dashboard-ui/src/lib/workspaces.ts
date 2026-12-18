@@ -1,7 +1,7 @@
 // Workspaces: independent investigation contexts, each with its own view, its own search terms per panel and,
 // optionally, its own target server. Kept under `mockserver-workspaces` and shared by the browser's tabs.
 import { isRecord, readJson, readSearch } from './storage.ts';
-import { baseUrl, readTarget, type Target } from './target.ts';
+import { baseUrl, readTarget, sameTarget, type Target } from './target.ts';
 import { readView, type ViewId } from './views.ts';
 
 export interface Workspace {
@@ -79,4 +79,22 @@ export function cleanName(next: string, old: string): string {
 /** The base URLs of the servers the workspaces talk to: each one's own target, else the page URL's. */
 export function basesInUse(list: readonly Workspace[], fallback: Target): Set<string> {
   return new Set(list.map((workspace) => baseUrl(workspace.target ?? fallback)));
+}
+
+/**
+ * The workspaces for a page opened by a link that names a server (`?host=`, `?port=`, `?secure=`, `?basePath=`). A
+ * workspace without a server of its own follows the link, so when the active one is such a workspace, or already has
+ * the link's server, nothing changes. Otherwise the link opens in a workspace that follows it, an existing free one
+ * or a new one made by `fresh`, and the active workspace keeps its server, view and searches. With every slot
+ * taken by a workspace of its own, the link cannot open anywhere new and the workspaces stay as they are.
+ */
+export function openLink(all: Workspaces, link: { target: Target; named: boolean }, fresh: () => Workspace): Workspaces {
+  if (!link.named) return all;
+  const current = all.list.find((workspace) => workspace.id === all.activeId);
+  if (current === undefined || current.target === undefined || sameTarget(current.target, link.target)) return all;
+  const free = all.list.find((workspace) => workspace.target === undefined);
+  if (free !== undefined) return { ...all, activeId: free.id };
+  if (all.list.length >= WORKSPACE_LIMIT) return all;
+  const made = fresh();
+  return { list: [...all.list, made], activeId: made.id };
 }

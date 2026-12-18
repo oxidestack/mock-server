@@ -6,7 +6,8 @@ import { isRecord } from './storage.ts';
 
 
 export function asJson(expectation: unknown): string {
-  return JSON.stringify(expectation, null, 2);
+  // U+2028 and U+2029 are line breaks to some targets' lexers and to older JavaScript: write them as escapes
+  return JSON.stringify(expectation, null, 2).replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 }
 
 function shellQuote(text: string): string {
@@ -23,7 +24,11 @@ const JAVA_ESCAPES: Readonly<Record<string, string>> = { '\\': '\\\\', '"': '\\"
 /** A Java string literal. */
 export function javaString(text: string): string {
   let out = '"';
-  for (const ch of text) out += JAVA_ESCAPES[ch] ?? ch;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    // the other control characters and the Unicode line separators would break or hide in a literal
+    out += JAVA_ESCAPES[ch] ?? (code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029 ? `\\u${code.toString(16).padStart(4, '0')}` : ch);
+  }
   return `${out}"`;
 }
 

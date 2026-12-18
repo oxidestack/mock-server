@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dashboard.md) · [Русский](../../ru/guide/dashboard.md) · [中文](../../zh/guide/dashboard.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/dashboard.md: df13bd014909 -->
+<!-- translation of docs/guide/dashboard.md: ef43525e79d1 -->
 
 El panel es una página web que el servidor sirve en `/mockserver/dashboard`. Muestra, a medida que ocurren, las
 expectativas que tiene el servidor, las peticiones que recibe, qué respondió y por qué, y te permite hacer casi todo lo
@@ -294,11 +294,15 @@ dice por qué (se requieren credenciales, un certificado en el que el navegador 
 respuesta en cinco segundos), y **Usarlo de todos modos** guarda el destino de todas formas, para un servidor que aún
 no está en marcha. **Seguir la URL de la página** devuelve el espacio al servidor que sirvió la página. Todo lo que se
 hace en ese espacio, la vista en vivo, un borrado, una limpieza, va solo a su servidor, y la pestaña muestra la
-dirección del servidor.
+dirección del servidor. En una pestaña que no estás mirando y cuyo servidor no es el de la pantalla, un contador indica
+cuántas peticiones, respuestas y tramas de flujo esperan en un punto de interrupción de ese servidor (una vez abierta su
+vista Puntos de interrupción); al hacer clic se abre la vista Puntos de interrupción de ese espacio.
 
 Un enlace también puede apuntar el panel a un servidor: los parámetros `host`, `port`, `secure` y `basePath` de la
 dirección de la página fijan el destino. Cuando no es el servidor que sirvió la página, un aviso lo nombra y ofrece
-**Usar el servidor de esta página**, ya que todo lo que hagas se envía allí.
+**Usar el servidor de esta página**, ya que todo lo que hagas se envía allí. Un enlace que nombra un servidor se abre en él aunque el espacio actual tenga
+servidor propio: se abre en un espacio que sigue el enlace, uno existente sin servidor propio o uno nuevo, y el espacio
+actual conserva su servidor, su vista y sus búsquedas.
 
 Al otro servidor se llega desde otro origen, así que el navegador le pregunta primero. Responde a un panel abierto en
 `localhost`, `127.0.0.1` o `[::1]` sin ningún ajuste; un panel en cualquier otra dirección necesita su origen en el
@@ -660,8 +664,9 @@ acepta dos o más pasos que deben haber llegado en ese orden, con cualquier cosa
 método, una ruta (o una expresión regular) y, bajo **Cabeceras, parámetros y cuerpo**, líneas de cabecera
 (`Name: value`), líneas de consulta (`name=value`) y un cuerpo, que coincide como JSON que el cuerpo contiene o, si no,
 como texto en cualquier parte del cuerpo; un campo en blanco coincide con todo. **Respuesta** exige opcionalmente que
-también coincida la respuesta que envió el servidor: su estado puede ser un valor (`201`), una clase (`4xx`) o una
-comparación (`>= 500`). El cuadro **Filtro rápido** rellena los campos a partir de los términos `method:`, `path:`,
+también coincida la respuesta: su estado puede ser un valor (`201`), una clase (`4xx`) o una comparación (`>= 500`).
+Comprueba las respuestas del tráfico proxificado o reenviado y de las peticiones que respondió una expectativa; el `404`
+propio del servidor ante una petición sin coincidencia no se cuenta. El cuadro **Filtro rápido** rellena los campos a partir de los términos `method:`, `path:`,
 `host:` y `status:`. Una línea de cabecera o de consulta sin su `:` o `=` se marca y detiene la comprobación, de modo
 que un error tipográfico nunca pasa. Un fallo muestra el informe del servidor; **Como código** muestra la verificación
 para los clientes Java, Node.js, Python, Go, C#, Ruby y Rust, JSON y `curl`. Un botón **Verificar esta solicitud** en

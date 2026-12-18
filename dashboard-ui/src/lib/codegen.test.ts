@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asCurl, asJava, asJavaCall, asProgram, REST_LANGUAGES } from './codegen.ts';
+import { asCurl, asJava, asJavaCall, asProgram, javaString, REST_LANGUAGES } from './codegen.ts';
 
 const expectation = {
   httpRequest: { method: 'GET', path: '/a "b"', headers: { 'X-Id': ['1', '2'] }, body: { type: 'JSON', json: { q: 1 } } },
@@ -82,5 +82,26 @@ describe('a body as a Java program over the REST API', () => {
       .replaceAll('""\\"', '"""')
       .replaceAll('\\\\', '\\');
     expect(JSON.parse(text)).toEqual(body);
+  });
+});
+
+describe('an SSE event comment in generated code', () => {
+  const comment = 'keep-alive: "x" \\ back\nline two\ttab end';
+  const expectation = { httpRequest: { path: '/s' }, httpSseResponse: { events: [{ data: 'a', comment }] } };
+
+  it('is in the program of every language and reads back as written', () => {
+    const json = JSON.stringify(comment).replaceAll('\u2028', '\\u2028');
+    for (const language of REST_LANGUAGES) {
+      const code = asProgram(language, expectation, 'http://h:1');
+      expect(code, language).toContain('"comment": ' + json.replaceAll(' ', ' '));
+    }
+  });
+
+  it('is in the curl call, quoted for the shell', () => {
+    expect(asCurl({ comment: "it's" }, 'http://h:1')).toContain(`it'\\''s`);
+  });
+
+  it('escapes the characters a Java string literal cannot hold', () => {
+    expect(javaString('a\u0001b\u007f ')).toBe('"a\\u0001b\\u007f\\u2028"');
   });
 });

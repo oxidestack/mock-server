@@ -72,6 +72,8 @@ export interface UrlTarget {
   foreign: boolean;
   /** the query names any of the four */
   fromQuery: boolean;
+  /** at least one field the query names was valid: the link does name a server */
+  named: boolean;
 }
 
 /** The target the page URL names. */
@@ -92,7 +94,8 @@ export function urlTarget(search: string, page: PageLocation): UrlTarget {
   take('secure', readSecure, (v) => (target.secure = v));
   take('basePath', readBasePath, (v) => (target.basePath = v));
   const fromQuery = ['host', 'port', 'secure', 'basePath'].some((field) => query.has(field));
-  return { target, invalid, foreign: target.host.toLowerCase() !== own.host.toLowerCase(), fromQuery };
+  const present = ['host', 'port', 'secure', 'basePath'].filter((field) => query.has(field)).length;
+  return { target, invalid, named: present > invalid.length, foreign: target.host.toLowerCase() !== own.host.toLowerCase(), fromQuery };
 }
 
 /** `http://host:port/base/` */

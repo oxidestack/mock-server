@@ -51,9 +51,12 @@ describe('the URL target', () => {
       invalid: ['port'],
       foreign: true,
       fromQuery: true,
+      named: true,
     });
+    expect(urlTarget('?port=99999', page).named).toBe(false);
+    expect(urlTarget('?port=99999&basePath=/x', page).named).toBe(true);
     expect(urlTarget('?host=LOCALHOST', page).foreign).toBe(false);
-    expect(urlTarget('', page)).toEqual({ target: pageTarget(page), invalid: [], foreign: false, fromQuery: false });
+    expect(urlTarget('', page)).toEqual({ target: pageTarget(page), invalid: [], foreign: false, fromQuery: false, named: false });
     expect(urlTarget('?host=http://evil&basePath=../a', page).invalid).toEqual(['host', 'basePath']);
   });
 });

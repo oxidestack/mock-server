@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { t } from '../i18n/index.ts';
 import { Dialog } from '../kit/Dialog.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { pausedAt } from '../views/breakpoints/session.ts';
 import {
   baseUrl,
   blockedBeforeSending,
@@ -15,7 +16,8 @@ import {
   validHost,
 } from '../lib/target.ts';
 import { NAME_LIMIT, type Workspace } from '../lib/workspaces.ts';
-import { fromUrl } from './target.ts';
+import { navigate } from './router.ts';
+import { activeBase, fromUrl } from './target.ts';
 import { close, displayName, newWorkspace, rename, setTarget, switchTo, tabsShown, workspaces } from './workspaces.ts';
 
 const PROBE_TIMEOUT_MS = 5000;
@@ -39,6 +41,9 @@ export async function probe(target: Target): Promise<ProbeOutcome> {
 function Tab(props: { workspace: Workspace; onTarget: (workspace: Workspace) => void }) {
   const [editing, setEditing] = createSignal(false);
   const isActive = () => workspaces().activeId === props.workspace.id;
+  const base = () => baseUrl(props.workspace.target ?? fromUrl.target);
+  // held items matter on a tab out of sight whose server is not the one on screen; the tab of the server shown has the view
+  const paused = () => (!isActive() && base() !== activeBase() ? pausedAt(base()) : 0);
   const showTargets = () => workspaces().list.some((w) => w.target !== undefined);
   return (
     <div class="workspace-tab" classList={{ active: isActive() }} role="presentation">
@@ -78,6 +83,20 @@ function Tab(props: { workspace: Workspace; onTarget: (workspace: Workspace) => 
           }}
           onBlur={() => setEditing(false)}
         />
+      </Show>
+      <Show when={paused() > 0}>
+        <button
+          type="button"
+          class="workspace-paused"
+          aria-label={t('shell.workspace.paused', { count: paused(), name: displayName(props.workspace) })}
+          title={t('shell.workspace.paused', { count: paused(), name: displayName(props.workspace) })}
+          onClick={() => {
+            switchTo(props.workspace.id);
+            navigate('breakpoints', new URLSearchParams(), true);
+          }}
+        >
+          {paused()}
+        </button>
       </Show>
       <button
         type="button"

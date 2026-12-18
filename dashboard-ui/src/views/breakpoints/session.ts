@@ -36,12 +36,22 @@ export interface Session {
 }
 
 const sessions = new Map<string, Session>();
+// the same map as a signal, for what shows the held items of a server whose view is not open (the workspace tabs)
+const [known, setKnown] = createSignal<ReadonlyMap<string, Session>>(new Map());
+const publish = () => setKnown(new Map(sessions));
+
+/** How many requests, responses and stream frames are held at a breakpoint on the server at `base`, as far as this dashboard's socket to it knows. */
+export function pausedAt(base: string): number {
+  const session = known().get(base);
+  return session === undefined ? 0 : session.exchanges().length + session.frames().length;
+}
 
 export function sessionFor(base: string): Session {
   let session = sessions.get(base);
   if (session === undefined) {
     session = createRoot((dispose) => open(base, dispose));
     sessions.set(base, session);
+    publish();
   }
   return session;
 }
@@ -129,6 +139,7 @@ function open(base: string, dispose: () => void): Session {
         window.clearTimeout(timer);
         socket?.close();
         sessions.delete(base);
+        publish();
         dispose();
       },
       { defer: true },

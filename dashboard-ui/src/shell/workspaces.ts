@@ -4,10 +4,10 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { t } from '../i18n/index.ts';
 import { KEYS, readSearch } from '../lib/storage.ts';
 import type { Target } from '../lib/target.ts';
-import { adopt, cleanName, nextName, readWorkspaces, type Workspace, WORKSPACE_LIMIT, type Workspaces, writeWorkspaces } from '../lib/workspaces.ts';
+import { adopt, cleanName, nextName, openLink, readWorkspaces, type Workspace, WORKSPACE_LIMIT, type Workspaces, writeWorkspaces } from '../lib/workspaces.ts';
 import { navigate, onViewChange, view } from './router.ts';
 import { local } from './store.ts';
-import { useOverride } from './target.ts';
+import { fromUrl, useOverride } from './target.ts';
 
 function newId(): string {
   return crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -43,6 +43,23 @@ function save(next: Workspaces): void {
 function update(id: string, change: (workspace: Workspace) => Workspace): void {
   const all = workspaces();
   save({ ...all, list: all.list.map((workspace) => (workspace.id === id ? change(workspace) : workspace)) });
+}
+
+/**
+ * Applies a page URL that names a server (`?host=` and the rest): see `openLink`. Called once at start, after the
+ * language is loaded (a new workspace is named in it) and before the first render; the followed workspace takes the
+ * view the router opened on, which is the link's own when it has one.
+ */
+export function openLinkWorkspace(): void {
+  const all = workspaces();
+  const fresh = (): Workspace => {
+    const names = all.list.map((w) => ({ ...w, name: displayName(w) }));
+    return { id: newId(), name: nextName(names, (n) => t('shell.workspace.name', { n })), view: view(), search: {} };
+  };
+  const next = openLink(all, fromUrl, fresh);
+  if (next === all) return;
+  const followed = next.list.find((workspace) => workspace.id === next.activeId)!;
+  save({ ...next, list: next.list.map((workspace) => (workspace === followed ? { ...workspace, view: view() } : workspace)) });
 }
 
 /** A workspace's name as shown: its own, or the first numbered name for the nameless first one. */

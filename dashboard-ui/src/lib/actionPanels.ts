@@ -178,6 +178,7 @@ export const ACTION_FIELDS: Readonly<Record<string, readonly FieldDef[]>> = {
         { key: 'data', kind: 'area' },
         { key: 'id', kind: 'text' },
         { key: 'retry', kind: 'number' },
+        { key: 'comment', kind: 'area' },
         DELAY,
       ],
     },

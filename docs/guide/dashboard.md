@@ -279,11 +279,15 @@ asks the server for its status before it saves; if it does not answer as a mock-
 (credentials wanted, a certificate the browser does not trust, a blocked origin, no answer in five seconds), and **Use
 it anyway** saves the target regardless, for a server that is not running yet. **Follow the page URL** takes the
 workspace back to the server that served the page. Everything done in that workspace, the live view, a deletion, a
-clear, goes to its server only, and the tab shows the server's address.
+clear, goes to its server only, and the tab shows the server's address. On a tab you are not looking at, whose server is
+not the one on screen, a count shows how many requests, responses and stream frames wait at a breakpoint on that server
+(once its Breakpoints view has been opened); clicking it opens that workspace's Breakpoints.
 
 A link can point the dashboard at a server too: the page address's `host`, `port`, `secure` and `basePath` parameters
 set the target. When that is not the server that served the page, a warning names it and offers **Use this page's own
-server**, since everything you do is sent there.
+server**, since everything you do is sent there. A link that names a server opens on it even when the current workspace
+has a server of its own: it opens in a workspace that follows the link, an existing one without a server of its own or a
+new one, and the current workspace keeps its server, view and searches.
 
 The other server is reached from another origin, so the browser asks it first. It answers a dashboard opened at
 `localhost`, `127.0.0.1` or `[::1]` without any setting; a dashboard at any other address needs its origin in the other
@@ -623,8 +627,9 @@ matcher and **Times**: **at least**, **at most**, **exactly** or **between**; **
 steps that must have arrived in that order, with anything in between. A matcher has a method, a path (or a regular
 expression), and, under **Headers, query and body**, header lines (`Name: value`), query lines (`name=value`) and a
 body, which matches as JSON that the body contains, or else as text anywhere in the body; a blank field matches
-anything. **Response** optionally also requires the response the server sent to match: its status can be one value
-(`201`), a class (`4xx`) or a comparison (`>= 500`). The **Quick scope** box fills the fields from `method:`, `path:`,
+anything. **Response** optionally also requires the response to match: its status can be one value (`201`), a class (`4xx`)
+or a comparison (`>= 500`). It checks the responses of proxied or forwarded traffic and of requests an expectation
+answered; the server's own `404` for an unmatched request is not counted. The **Quick scope** box fills the fields from `method:`, `path:`,
 `host:` and `status:` terms. A header or query line without its `:` or `=` is marked and stops the check, so a typo
 never passes. A failure shows the server's report; **As code** shows the verification for the Java, Node.js, Python, Go,
 C#, Ruby and Rust clients, JSON and `curl`. A **Verify this request** button elsewhere in the dashboard fills this form.
