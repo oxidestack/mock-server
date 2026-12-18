@@ -1,0 +1,161 @@
+{
+  "properties": {
+    "streamingResponsesEnabled": "true",
+    "recordClientClosedStreamsComplete": "true"
+  },
+  "isolated": true,
+  "steps": [
+    {
+      "method": "PUT",
+      "path": "/mockserver/expectation",
+      "body": [
+        {
+          "httpRequest": {
+            "path": "/sse"
+          },
+          "httpSseResponse": {
+            "events": [
+              {
+                "data": "e0"
+              },
+              {
+                "data": "e1",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e2",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e3",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e4",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e5",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e6",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e7",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e8",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e9",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e10",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              },
+              {
+                "data": "e11",
+                "delay": {
+                  "timeUnit": "MILLISECONDS",
+                  "value": 600
+                }
+              }
+            ]
+          }
+        },
+        {
+          "httpRequest": {
+            "path": "/fwd"
+          },
+          "httpOverrideForwardedRequest": {
+            "requestOverride": {
+              "path": "/sse",
+              "headers": {
+                "Host": [
+                  "localhost:{{port}}"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "the client reads a few events and closes its connection part way: with recordClientClosedStreamsComplete on the forward is recorded complete, marked x-mockserver-stream-closed-by-client",
+      "tcp": [
+        {
+          "text": "GET /fwd HTTP/1.1\r\nHost: localhost:{{port}}\r\nAccept: text/event-stream\r\n\r\n"
+        }
+      ]
+    },
+    {
+      "sleepMillis": 1500,
+      "note": "the close reaches the relay"
+    },
+    {
+      "note": "the exchange logged for the forward",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=REQUEST_RESPONSES",
+      "body": {
+        "path": "/fwd"
+      },
+      "mask": [
+        {
+          "regex": "(x-mockserver-chunk-delays-ms\\\"[^\\]]*?\\[ \\\")[0-9,]+",
+          "replace": "${1}<delays>",
+          "reason": "measured gaps between chunk arrivals"
+        },
+        {
+          "regex": "(x-mockserver-first-chunk-delay-ms\\\"[^\\]]*?\\[ \\\")[0-9]+",
+          "replace": "${1}<ms>",
+          "reason": "measured time to the first chunk"
+        },
+        {
+          "regex": "\\n\\s*\"x-mockserver-chunk-sizes-bytes\" : \\[ \"[0-9,]+\" \\],",
+          "replace": "",
+          "reason": "the chunk sizes header is a separate change; its value follows the event count too"
+        },
+        {
+          "regex": ",\\n\\s*\"body\" : \"data: [^\\n]*(?:\\\\n)*\"\\n",
+          "replace": "\n",
+          "reason": "how many events arrive before the close is seen differs by one"
+        }
+      ]
+    }
+  ]
+}

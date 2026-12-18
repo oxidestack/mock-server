@@ -622,10 +622,13 @@ async fn send_stream<S: h3::quic::SendStream<Bytes>>(stream: &mut h3::server::Re
     stream.finish().await
 }
 
-/// Whether `error` is the client's own close of the stream (a reset of its side or a STOP_SENDING); a close of the
-/// connection, a QUIC or TLS error and a stall reset are not told from MockServer's own, so they stay truncated.
+/// Whether `error` is the client's own close: a reset of its side of the stream, a STOP_SENDING, or its application
+/// close of the QUIC connection. A QUIC transport or TLS error (`Remote(Undefined)`), an idle timeout, a stall reset
+/// and our own close (`Local`) are not the client's, so they stay truncated. h3 makes the connection error's variants
+/// private, and quinn's `close_reason` reads `LocallyClosed` once h3 answers the peer's close, so the application
+/// close is read off the error's `Debug` text; this runs once, on a write that failed.
 fn client_closed(error: &h3::error::StreamError) -> bool {
-    matches!(error, h3::error::StreamError::RemoteTerminate { .. })
+    matches!(error, h3::error::StreamError::RemoteTerminate { .. }) || format!("{error:?}").contains("Remote(ApplicationClose(")
 }
 
 /// `Http3HttpObjectEncoder`: the response head as a HEADERS frame (without `content-length`), each content as a DATA
