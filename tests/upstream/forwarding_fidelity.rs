@@ -719,8 +719,8 @@ fn hpack(fields: &[(&str, &str)]) -> Vec<u8> {
 /// `ForwardHeaderLimit.Http2Stream` / `Http2Connection` on a streamed HTTP/2 response (the snapshot's
 /// answers): a trailer block over `maxHeaderSize` (or more than
 /// a quarter over it, encoded) aborts the stream after the chunks already relayed, without the terminating chunk; the
-/// refusal is logged and the exchange recorded truncated. 8.0.0 relays it whole and drops the trailers, as a stream
-/// within the limit still does.
+/// refusal is logged and the exchange recorded truncated. 8.0.0 relays it whole and drops the trailers; a stream within
+/// the limit relays its trailers to the client (upstream 973cda92c, 9.3.0).
 #[tokio::test(flavor = "multi_thread")]
 async fn streamed_http2_response_whose_trailers_exceed_max_header_size_ends_aborted() {
     let server = common::start(&[("maxHeaderSize", "4096"), ("forwardProxyHttp2Upgrade", "true"), ("forwardProxyTLSX509CertificatesTrustManagerType", "ANY")]).await;
@@ -736,7 +736,7 @@ async fn streamed_http2_response_whose_trailers_exceed_max_header_size_ends_abor
         let expectation = json!({"httpRequest": {"path": path}, "httpForward": {"host": "localhost", "port": port, "scheme": "HTTPS"}});
         common::expect(server.port, &expectation).await;
         let r = send(server.port, "GET", path, &[], b"").await;
-        let expected = if refusal.is_some() { "b\r\ndata: one\n\n\r\n" } else { "b\r\ndata: one\n\n\r\n0\r\n\r\n" };
+        let expected = if refusal.is_some() { "b\r\ndata: one\n\n\r\n" } else { "b\r\ndata: one\n\n\r\n0\r\nx-t: tt\r\n\r\n" };
         assert_eq!((r.status, String::from_utf8_lossy(&r.body).as_ref()), (200, expected), "{path}: {}", r.head);
         let exchanges = put(server.port, "/mockserver/retrieve?type=REQUEST_RESPONSES", &json!({"path": path})).await;
         let truncated = exchanges[0]["httpResponse"]["headers"]["x-mockserver-stream-truncated"].clone();
