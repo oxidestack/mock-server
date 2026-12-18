@@ -1,0 +1,167 @@
+{
+ "source": "9.3.0 NettyHttpProxyConnectHandler / SocksProxyHandler: WebSocket traffic through CONNECT and SOCKS5 tunnels, mocked and relayed; an HTTP request after a tunnelled upgrade; a bare 101 in a tunnel",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\":{\"path\":\"/mock\"},\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]}}",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/relay-connect\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/relay-connect\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/relay-socks\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/relay-socks\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT mocked.example.test:80 HTTP/1.1\r\nHost: mocked.example.test:80\r\n\r\n"
+    },
+    {
+     "text": "GET /mock HTTP/1.1\r\nHost: mocked.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "8182000000006161"
+    },
+    {
+     "hex": "82810000000000"
+    },
+    {
+     "hex": "8885000000000fa1627965"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (56ea9c55): a mocked WebSocket through a CONNECT tunnel: text and binary frames, the close frame answered"
+  },
+  {
+   "tcp": [
+    {
+     "hex": "050100"
+    },
+    {
+     "hex": "05010003136d6f636b65642e6578616d706c652e746573740050"
+    },
+    {
+     "text": "GET /mock HTTP/1.1\r\nHost: mocked.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "8182000000006161"
+    },
+    {
+     "hex": "82810000000000"
+    },
+    {
+     "hex": "8885000000000fa1627965"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (56ea9c55): a mocked WebSocket through a SOCKS5 tunnel"
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT mocked.example.test:80 HTTP/1.1\r\nHost: mocked.example.test:80\r\n\r\n"
+    },
+    {
+     "text": "GET /relay-connect HTTP/1.1\r\nHost: mocked.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "8182000000006161"
+    },
+    {
+     "hex": "8282000000000102"
+    },
+    {
+     "hex": "8883000000000fa278"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (56ea9c55, cb18160a): a relayed WebSocket through a CONNECT tunnel: the close frame is answered to the client"
+  },
+  {
+   "tcp": [
+    {
+     "hex": "050100"
+    },
+    {
+     "hex": "05010003136d6f636b65642e6578616d706c652e746573740050"
+    },
+    {
+     "text": "GET /relay-socks HTTP/1.1\r\nHost: mocked.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "8182000000006161"
+    },
+    {
+     "hex": "8883000000000fa278"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (56ea9c55, cb18160a): a relayed WebSocket through a SOCKS5 tunnel"
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT mocked.example.test:80 HTTP/1.1\r\nHost: mocked.example.test:80\r\n\r\n"
+    },
+    {
+     "text": "GET /mock HTTP/1.1\r\nHost: mocked.example.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: mocked.example.test\r\n\r\n"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (bbdaa94a): an HTTP request written in a tunnel after a WebSocket upgrade is refused with close 1002, as a frame that is not masked"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\":{\"path\":\"/status-101\"},\"httpResponse\":{\"statusCode\":101}}",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\":{\"path\":\"/after-101\"},\"httpResponse\":{\"body\":\"after\"}}",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "CONNECT mocked.example.test:80 HTTP/1.1\r\nHost: mocked.example.test:80\r\n\r\n"
+    },
+    {
+     "text": "GET /status-101 HTTP/1.1\r\nHost: mocked.example.test\r\nContent-Length: 0\r\n\r\n"
+    },
+    {
+     "text": "GET /after-101 HTTP/1.1\r\nHost: mocked.example.test\r\nContent-Length: 0\r\n\r\n"
+    }
+   ],
+   "chunkMillis": 1000,
+   "note": "9.3.0 (bbdaa94a): a bare 101 to a protocol that is not HTTP/1.x switches the tunnel to bytes only for a WebSocket upgrade; here the next request is served as usual",
+   "text": true
+  }
+ ]
+}

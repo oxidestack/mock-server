@@ -794,16 +794,20 @@ where
             }
             Outcome::WebSocket { request, response } => {
                 let io = crate::rewind::Rewind { prefix: std::mem::take(&mut buf), inner: stream };
+                // in a CONNECT or SOCKS tunnel the `101` is read back by the loopback leg and written again with a
+                // `content-length: 0`
+                let tunnelled = conn.write_stall.get() == crate::write_stall::Protocol::Tunnel;
                 conn.write_stall.set(crate::write_stall::Protocol::WebSocket);
                 conn.idle.long_lived();
-                crate::ws_mock::serve(state.clone(), *request, *response, io, conn.write_stall.clone(), conn.sni.clone()).await;
+                crate::ws_mock::serve(state.clone(), *request, *response, io, conn.write_stall.clone(), conn.sni.clone(), tunnelled).await;
                 return;
             }
             Outcome::WebSocketRelay { request, host, port, tls, guarded } => {
                 let io = crate::rewind::Rewind { prefix: std::mem::take(&mut buf), inner: stream };
+                let tunnelled = conn.write_stall.get() == crate::write_stall::Protocol::Tunnel;
                 conn.write_stall.set(crate::write_stall::Protocol::WebSocket);
                 conn.idle.long_lived();
-                crate::ws_relay::relay(state.clone(), *request, io, host, port, tls, guarded).await;
+                crate::ws_relay::relay(state.clone(), *request, io, host, port, tls, guarded, tunnelled).await;
                 return;
             }
             Outcome::Hang => {

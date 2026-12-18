@@ -238,7 +238,8 @@ fn blocked_kind(ip: &str, address: std::net::IpAddr, host: &str) -> Option<Strin
 /// Any failure before that answers the client `502` with the reason and closes.
 /// `guarded`: an upgrade a forward expectation relays counts against `forwardLoopMaxHops` and carries
 /// `x-mockserver-forwarded-by` ([`crate::forward_loop`]); the unmatched proxy path's does not.
-pub async fn relay<S>(state: Arc<State>, request: HttpRequest, mut client: S, host: String, port: u16, tls: bool, guarded: bool)
+#[allow(clippy::too_many_arguments)]
+pub async fn relay<S>(state: Arc<State>, request: HttpRequest, mut client: S, host: String, port: u16, tls: bool, guarded: bool, tunnelled: bool)
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -326,6 +327,10 @@ where
     if let Some(p) = &subprotocol {
         head.push_str(&format!("sec-websocket-protocol: {p}\r\n"));
     }
+    // in a CONNECT or SOCKS tunnel the loopback leg writes the `101` again with a `content-length: 0`
+    if tunnelled {
+        head.push_str("content-length: 0\r\n");
+    }
     head.push_str("\r\n");
     if client.write_all(head.as_bytes()).await.is_err() {
         return;
@@ -345,8 +350,12 @@ where
     let idle = state.config.int_property("webSocketProxyIdleTimeoutSeconds", 0);
     let (mut client_read, mut client_write) = tokio::io::split(client);
     let (mut upstream_read, mut upstream_write) = tokio::io::split(&mut upstream);
-    let mut to_upstream_state = Pump::new(early);
-    let mut to_client_state = Pump::new(upstream_buf);
+    // `WebSocketServerHandshaker13`'s decoder limit on what the client sends (`maxRequestBodySize`), the relay's
+    // upstream handshaker's on what the upstream sends (`maxResponseBodySize`), each applied to one frame.
+    let limit = |name: &str, default: i64| usize::try_from(state.config.int_property(name, default)).unwrap_or(0);
+    let (request_limit, response_limit) = (limit("maxRequestBodySize", 10_485_760), limit("maxResponseBodySize", 52_428_800));
+    let mut to_upstream_state = Pump::new(early, request_limit);
+    let mut to_client_state = Pump::new(upstream_buf, response_limit);
     let reaper = async {
         if idle <= 0 {
             return std::future::pending::<()>().await;
@@ -399,13 +408,33 @@ where
         }
         // the side that sent the close frame is ended once what is on its way to it is written; the other was sent
         // the close frame
+        // (`CloseWebSocketFrame` answered with the same status and reason, as the side's own handshaker closes)
         Some((Direction::ClientToUpstream, Ended::Close)) => {
             let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
-            tokio::join!(end_leg(&mut client_read, &mut client_write, to_client, None), end_leg(&mut upstream_read, &mut upstream_write, to_upstream, None));
+            let echo = close_frame(&to_upstream_state.close, false);
+            tokio::join!(end_leg(&mut client_read, &mut client_write, to_client, Some(echo)), end_leg(&mut upstream_read, &mut upstream_write, to_upstream, None));
         }
         Some((Direction::UpstreamToClient, Ended::Close)) => {
             let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
-            tokio::join!(end_leg(&mut upstream_read, &mut upstream_write, to_upstream, None), end_leg(&mut client_read, &mut client_write, to_client, None));
+            let echo = close_frame(&to_client_state.close, true);
+            tokio::join!(end_leg(&mut upstream_read, &mut upstream_write, to_upstream, Some(echo)), end_leg(&mut client_read, &mut client_write, to_client, None));
+        }
+        // a frame over the limit: its sender is sent 1009 (message too big), the other side 1001 (going away)
+        Some((Direction::ClientToUpstream, Ended::TooLong)) => {
+            let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
+            let too_big = too_big(request_limit, false);
+            tokio::join!(
+                end_leg(&mut client_read, &mut client_write, to_client, Some(too_big)),
+                end_leg(&mut upstream_read, &mut upstream_write, to_upstream, Some(going_away(true)))
+            );
+        }
+        Some((Direction::UpstreamToClient, Ended::TooLong)) => {
+            let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
+            let too_big = too_big(response_limit, true);
+            tokio::join!(
+                end_leg(&mut upstream_read, &mut upstream_write, to_upstream, Some(too_big)),
+                end_leg(&mut client_read, &mut client_write, to_client, Some(going_away(false)))
+            );
         }
         // a side that ended without a close frame is closed; the other is sent what is on its way to it and 1001
         // (going away)
@@ -464,15 +493,41 @@ where
 fn going_away(masked: bool) -> Vec<u8> {
     let mut payload = 1001u16.to_be_bytes().to_vec();
     payload.extend_from_slice(b"Endpoint unavailable");
-    let mut frame = vec![0x88, payload.len() as u8];
+    close_frame(&payload, masked)
+}
+
+/// `WebSocket08FrameDecoder.protocolViolation`'s close for a frame over `maxFramePayloadLength`: 1009 (message too
+/// big) and the decoder's text.
+fn too_big(limit: usize, masked: bool) -> Vec<u8> {
+    let mut payload = 1009u16.to_be_bytes().to_vec();
+    payload.extend_from_slice(format!("Max frame length of {limit} has been exceeded.").as_bytes());
+    close_frame(&payload, masked)
+}
+
+/// A close frame carrying `payload` (a status code and its reason), masked when it is sent as a client's.
+fn close_frame(payload: &[u8], masked: bool) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(payload.len() + 14);
+    frame.push(0x88);
+    let mask_bit = if masked { 0x80 } else { 0 };
+    match payload.len() {
+        n @ 0..=125 => frame.push(mask_bit | n as u8),
+        n @ 126..=65535 => {
+            frame.push(mask_bit | 126);
+            frame.extend_from_slice(&(n as u16).to_be_bytes());
+        }
+        n => {
+            frame.push(mask_bit | 127);
+            frame.extend_from_slice(&(n as u64).to_be_bytes());
+        }
+    }
     if masked {
         let mut mask = [0u8; 4];
         rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut mask);
-        frame[1] |= 0x80;
         frame.extend_from_slice(&mask);
-        payload.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+        frame.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+    } else {
+        frame.extend_from_slice(payload);
     }
-    frame.extend_from_slice(&payload);
     frame
 }
 
@@ -544,8 +599,25 @@ async fn handshake_upstream(
     tls: bool,
     relays_loop_detected: bool,
 ) -> Result<(Box<dyn Io>, BytesMut, Option<String>, Vec<(String, String)>), HandshakeFailed> {
-    const MANAGED: &[&str] =
-        &["host", "upgrade", "connection", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol", "sec-websocket-extensions", "content-length"];
+    // The handshaker's own headers, and the hop-by-hop ones (RFC 9110 7.6.1) with those the client's `Connection` names:
+    // none of them is relayed.
+    const MANAGED: &[&str] = &[
+        "host",
+        "upgrade",
+        "connection",
+        "sec-websocket-key",
+        "sec-websocket-version",
+        "sec-websocket-protocol",
+        "sec-websocket-extensions",
+        "content-length",
+        "keep-alive",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "proxy-authorization",
+        "proxy-connection",
+    ];
+    let named: Vec<&str> = request.headers.get("connection").into_iter().flat_map(|v| v.iter()).flat_map(|v| v.split(',')).map(str::trim).filter(|t| !t.is_empty()).collect();
     let mut target = if request.path.starts_with('/') { request.path.clone() } else { format!("/{}", request.path) };
     if !request.query.is_empty() {
         let pairs: Vec<String> = request
@@ -561,7 +633,7 @@ async fn handshake_upstream(
     let host_value = crate::forward::host_header(host, port, tls);
     let mut head = format!("GET {target} HTTP/1.1\r\n");
     for (name, values) in &request.headers {
-        if MANAGED.iter().any(|m| name.eq_ignore_ascii_case(m)) || name.eq_ignore_ascii_case("x-mockserver-response-index") {
+        if MANAGED.iter().any(|m| name.eq_ignore_ascii_case(m)) || named.iter().any(|n| name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case("x-mockserver-response-index") {
             continue;
         }
         for v in values {
@@ -574,7 +646,7 @@ async fn handshake_upstream(
     if request.first_header("origin").is_none() {
         head.push_str(&format!("origin: {}\r\n", origin_value(host, port, tls)));
     }
-    let requested = request.first_header("sec-websocket-protocol").filter(|p| !p.is_empty()).map(str::to_string);
+    let requested = subprotocols(request);
     if let Some(p) = &requested {
         head.push_str(&format!("sec-websocket-protocol: {p}\r\n"));
     }
@@ -628,6 +700,14 @@ async fn handshake_upstream(
     Ok((upstream, buf, negotiated, relayed))
 }
 
+/// The `Sec-WebSocket-Protocol` lines of a handshake request joined with `", "` (Netty's `HttpHeaders.getAll` joined),
+/// the protocols it offers; `None` when it offers none.
+pub(crate) fn subprotocols(request: &HttpRequest) -> Option<String> {
+    let lines = request.headers.get("sec-websocket-protocol")?;
+    let joined = if lines.len() == 1 { lines.first()?.to_string() } else { lines.join(", ") };
+    (!joined.is_empty()).then_some(joined)
+}
+
 /// `URLEncoder.encode(value, "UTF-8")`.
 fn url_encode(value: &str) -> String {
     form_urlencoded::byte_serialize(value.as_bytes()).collect()
@@ -675,6 +755,8 @@ enum Ended {
     Input,
     /// A write to the destination failed; the pump, polled again, reads on and drops what it reads.
     WriteFailed,
+    /// A frame announced a payload over the direction's limit.
+    TooLong,
 }
 
 /// One direction's state, kept outside [`pump`] so that the frame on its way when the relay ends is still known.
@@ -688,11 +770,15 @@ struct Pump {
     failed: bool,
     /// The frame being written is a close frame.
     closing: bool,
+    /// The payload of that close frame (its status and reason), which the side that sent it is answered with.
+    close: Vec<u8>,
+    /// The longest frame payload this direction relays.
+    limit: usize,
 }
 
 impl Pump {
-    fn new(buf: BytesMut) -> Pump {
-        Pump { buf, out: Vec::new(), written: 0, failed: false, closing: false }
+    fn new(buf: BytesMut, limit: usize) -> Pump {
+        Pump { buf, out: Vec::new(), written: 0, failed: false, closing: false, close: Vec::new(), limit }
     }
 }
 
@@ -724,8 +810,10 @@ where
             return Ended::Close;
         }
         let frame = loop {
-            if let Some(frame) = parse_frame(&mut state.buf) {
-                break frame;
+            match parse_frame(&mut state.buf, state.limit) {
+                Ok(Some(frame)) => break frame,
+                Ok(None) => {}
+                Err(TooLong) => return Ended::TooLong,
             }
             state.buf.reserve(16 * 1024);
             match from.read_buf(&mut state.buf).await {
@@ -736,6 +824,9 @@ where
         *activity.lock() = Instant::now();
         transcript.lock().record(direction, &frame);
         state.closing = frame.opcode == 0x8;
+        if state.closing {
+            state.close = frame.payload;
+        }
         if !state.failed {
             (state.out, state.written) = (frame.raw, 0);
         }
@@ -750,22 +841,29 @@ struct Frame {
     payload: Vec<u8>,
 }
 
-/// One whole frame off the front of `buf` (RFC 6455 §5.2), or `None` until it has arrived.
-fn parse_frame(buf: &mut BytesMut) -> Option<Frame> {
+/// A frame announced a payload longer than the limit (`WebSocket08FrameDecoder`'s `maxFramePayloadLength`).
+struct TooLong;
+
+/// One whole frame off the front of `buf` (RFC 6455 §5.2), `None` until it has arrived, or [`TooLong`] as soon as its
+/// header announces a payload over `limit`.
+fn parse_frame(buf: &mut BytesMut, limit: usize) -> Result<Option<Frame>, TooLong> {
     if buf.len() < 2 {
-        return None;
+        return Ok(None);
     }
     let opcode = buf[0] & 0x0f;
     let masked = buf[1] & 0x80 != 0;
     let (length, mut offset) = match buf[1] & 0x7f {
         126 if buf.len() >= 4 => (u16::from_be_bytes([buf[2], buf[3]]) as usize, 4),
-        127 if buf.len() >= 10 => (u64::from_be_bytes(buf[2..10].try_into().ok()?) as usize, 10),
-        126 | 127 => return None,
+        127 if buf.len() >= 10 => (u64::from_be_bytes(buf[2..10].try_into().unwrap_or_default()) as usize, 10),
+        126 | 127 => return Ok(None),
         n => (n as usize, 2),
     };
+    if length > limit {
+        return Err(TooLong);
+    }
     let mask = if masked {
         if buf.len() < offset + 4 {
-            return None;
+            return Ok(None);
         }
         let m = [buf[offset], buf[offset + 1], buf[offset + 2], buf[offset + 3]];
         offset += 4;
@@ -774,7 +872,7 @@ fn parse_frame(buf: &mut BytesMut) -> Option<Frame> {
         None
     };
     if buf.len() < offset + length {
-        return None;
+        return Ok(None);
     }
     let raw = buf.split_to(offset + length).to_vec();
     let mut payload = raw[offset..].to_vec();
@@ -783,7 +881,7 @@ fn parse_frame(buf: &mut BytesMut) -> Option<Frame> {
             *b ^= m[i % 4];
         }
     }
-    Some(Frame { opcode, raw, payload })
+    Ok(Some(Frame { opcode, raw, payload }))
 }
 
 /// `FrameTranscript`: at most `max_frames` frames, payloads cut to [`MAX_RECORDED_FRAME_BYTES`], text frames as
@@ -929,16 +1027,18 @@ mod tests {
     #[test]
     fn frames_parse_masked_and_unmasked_with_extended_lengths() {
         let mut buf = BytesMut::from(&[0x81u8, 0x85, 1, 2, 3, 4, b'h' ^ 1, b'e' ^ 2, b'l' ^ 3, b'l' ^ 4, b'o' ^ 1][..]);
-        let frame = parse_frame(&mut buf).unwrap();
+        let frame = parse_frame(&mut buf, usize::MAX).ok().flatten().unwrap();
         assert_eq!((frame.opcode, frame.payload.as_slice(), frame.raw.len()), (1, &b"hello"[..], 11));
         assert!(buf.is_empty());
 
         let mut long = vec![0x82u8, 126, 0x01, 0x00];
         long.extend(std::iter::repeat_n(7u8, 256));
         let mut buf = BytesMut::from(&long[..long.len() - 1]);
-        assert!(parse_frame(&mut buf).is_none());
+        assert!(matches!(parse_frame(&mut buf, usize::MAX), Ok(None)));
         buf.extend_from_slice(&[7]);
-        assert_eq!(parse_frame(&mut buf).unwrap().payload.len(), 256);
+        assert_eq!(parse_frame(&mut buf, 256).ok().flatten().unwrap().payload.len(), 256);
+        let mut over = BytesMut::from(&long[..4]);
+        assert!(parse_frame(&mut over, 255).is_err());
     }
 
     #[test]

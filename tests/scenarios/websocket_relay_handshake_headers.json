@@ -1,0 +1,97 @@
+{
+ "source": "9.3.0 WebSocketProxyRelayHandler: all Sec-WebSocket-Protocol lines of the client are joined for the upstream, and the hop-by-hop request headers are dropped from the relayed handshake",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/s1\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"subprotocol\":\"chat\",\"messages\":[{\"text\":\"hi\"}]},\"httpRequest\":{\"path\":\"/s1\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /s1 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: v1, v2\r\n\r\n"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (5497db00): the upstream declines every offered subprotocol: the client's 101 names none"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/s2\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"subprotocol\":\"v2\",\"messages\":[{\"text\":\"hi\"}]},\"httpRequest\":{\"path\":\"/s2\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /s2 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: v1\r\nSec-WebSocket-Protocol: v2, v3\r\n\r\n"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (5497db00): two Sec-WebSocket-Protocol lines are joined into one (\"v1, v2, v3\") for the upstream, which picks v2"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/h1\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"messages\":[{\"text\":\"hi\"}]},\"httpRequest\":{\"path\":\"/h1\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /h1 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade, X-Named\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nKeep-Alive: timeout=5\r\nTE: trailers\r\nTrailer: X-T\r\nX-Named: secret\r\nProxy-Connection: keep-alive\r\nX-Keep: kept\r\n\r\n"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (9f54c24f): hop-by-hop request headers (Keep-Alive, TE, Trailer, Proxy-Connection and the header the Connection header names) are not relayed in the upstream handshake"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/h2\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"messages\":[{\"text\":\"hi\"}]},\"httpRequest\":{\"path\":\"/h2\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /h2 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nProxy-Authorization: Basic dTpw\r\nX-Keep: kept\r\n\r\n"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (9f54c24f): Proxy-Authorization is a hop-by-hop header too"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS",
+   "mask": [
+    "\"sec-websocket-key\" : \\[ \"[^\"]+\" \\]"
+   ],
+   "note": "the requests the server received: the client's, and the relayed handshake the upstream saw"
+  }
+ ]
+}

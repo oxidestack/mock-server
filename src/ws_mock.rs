@@ -106,6 +106,11 @@ fn try_again_later() -> Message {
     Message::Close(Some(CloseFrame { code: CloseCode::Again, reason: "Try Again Later".into() }))
 }
 
+/// A close frame `WebSocket08FrameDecoder.protocolViolation` sends for what the client sent, before the connection closes.
+fn violation(code: CloseCode, reason: String) -> Message {
+    Message::Close(Some(CloseFrame { code, reason: reason.into() }))
+}
+
 /// A scripted frame: text (possibly templated) or binary, with its delay. A template that fails to render is the
 /// `Err` (upstream's `StreamTemplateRenderer` throws).
 fn frame(state: &State, message: &Value, template: Option<crate::templates::Engine>, request: &HttpRequest) -> Option<Result<Message, String>> {
@@ -158,7 +163,7 @@ pub fn unsupported_version(request: &HttpRequest) -> bool {
 pub const UNSUPPORTED_VERSION: &[u8] = b"HTTP/1.1 426 Upgrade Required\r\nsec-websocket-version: 13\r\ncontent-length: 0\r\n\r\n";
 
 /// Completes the handshake on `stream` and serves the mocked session until either side closes.
-pub async fn serve<S>(state: Arc<State>, request: HttpRequest, response: Value, mut stream: S, output: crate::write_stall::Kind, sni: Option<String>)
+pub async fn serve<S>(state: Arc<State>, request: HttpRequest, response: Value, mut stream: S, output: crate::write_stall::Kind, sni: Option<String>, tunnelled: bool)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -179,7 +184,7 @@ where
         return;
     }
     let key = request.first_header("sec-websocket-key").unwrap_or_default();
-    let subprotocol = select_subprotocol(response.get("subprotocol").and_then(Value::as_str), request.first_header("sec-websocket-protocol"));
+    let subprotocol = select_subprotocol(response.get("subprotocol").and_then(Value::as_str), crate::ws_relay::subprotocols(&request).as_deref());
     let mut head = format!(
         "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-accept: {}\r\n",
         derive_accept_key(key.as_bytes())
@@ -187,12 +192,20 @@ where
     if let Some(p) = &subprotocol {
         head.push_str(&format!("sec-websocket-protocol: {p}\r\n"));
     }
+    if tunnelled {
+        head.push_str("content-length: 0\r\n");
+    }
     head.push_str("\r\n");
     // Netty closes a channel whose client has closed (no half-closure), so the handshake's write of the `101` fails
     // once the client is gone, e.g. during the action's delay; a write to our socket would still succeed.
     let (early, gone) = read_ready(&mut stream);
     let raw = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut stream = RawTail { inner: crate::rewind::Rewind { prefix: early, inner: stream }, raw: raw.clone(), written: 0 };
+    // The decoder's `maxFramePayloadLength` and the aggregator's `maxContentLength` are both `maxRequestBodySize`
+    // (the limit is read as the connection upgrades). A frame header over it is seen on the way in, which is what
+    // tells the decoder's close text from the aggregator's.
+    let limit = usize::try_from(state.config.hot_int(crate::config::Hot::MaxRequestBodySize, 10_485_760)).unwrap_or(0);
+    let frame_over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut stream = RawTail { inner: crate::rewind::Rewind { prefix: early, inner: stream }, raw: raw.clone(), written: 0, watch: FrameWatch::new(limit, frame_over.clone()) };
     if gone || stream.write_all(head.as_bytes()).await.is_err() || stream.flush().await.is_err() {
         log_handshake_failed(&state, &request);
         let _ = stream.shutdown().await;
@@ -200,7 +213,8 @@ where
     }
     // `CrossProtocolEventBus.fire(WEBSOCKET_CONNECT, path)` once the handshake succeeded
     state.bus().fire(crate::scenario::Trigger::WebSocketConnect, &request.path);
-    let ws = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
+    let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(limit)).max_frame_size(Some(limit));
+    let ws = WebSocketStream::from_raw_socket(stream, Role::Server, Some(config)).await;
     let (mut sink, mut source) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
     // Set once the close frame is out: the reader stops, and dropping both halves closes the connection.
@@ -316,12 +330,14 @@ where
     let mut left = WriteFailure::Closed;
     // A TLS record that did not decrypt ended the session (`TlsFault`), logged before the write in progress fails.
     let mut fault = None;
+    // The close frame the decoder answers a frame it refuses with (too long, or not masked).
+    let mut refused_frame = None;
     // What the session runs besides reading (the script, the matchers' responses, subscriptions): ended with it.
     let mut tasks = tokio::task::JoinSet::new();
 
     if let (true, Some(filter)) = (graphql, filter.as_ref()) {
         let mut session = GraphQlSession::new(&state, filter, messages, subprotocol.as_deref() == Some("graphql-ws"), tx.clone(), outbound.clone());
-        while let Some(message) = next_message(&mut source, &closed, &mut left, &mut fault).await {
+        while let Some(message) = next_message(&mut source, &closed, &mut left, &mut fault, &frame_over, &mut refused_frame).await {
             match message {
                 // `GraphQLSubscriptionHandler.channelRead0`: the text is held before the protocol sees it.
                 Message::Text(text) => match crate::breakpoint::pass(inbound.as_ref(), text.to_string(), |t| t.clone().into_bytes(), |_, b| String::from_utf8_lossy(&b).into_owned()).await {
@@ -427,7 +443,7 @@ where
                     _ = closed.notified() => break,
                 }
             }
-            let Some(message) = next_message(&mut source, &closed, &mut left, &mut fault).await else { break };
+            let Some(message) = next_message(&mut source, &closed, &mut left, &mut fault, &frame_over, &mut refused_frame).await else { break };
             if matches!(message, Message::Close(_)) {
                 peer_closed = true;
                 let _ = tx.send(Out::Flush);
@@ -503,6 +519,11 @@ where
     }
     if let Some(fault) = fault {
         log_tls_fault(&state, sni.as_deref(), fault);
+    }
+    if let Some(close) = refused_frame {
+        // the close frame goes out, then the connection closes
+        peer_closed = true;
+        let _ = tx.send(Out::CloseWith(close));
     }
     if !peer_closed || cut {
         // the client left (or an INBOUND_STREAM CLOSE closed the channel): a write in progress fails
@@ -602,11 +623,99 @@ struct RawTail<S> {
     raw: Arc<std::sync::Mutex<Vec<u8>>>,
     /// How much of `raw` is already written.
     written: usize,
+    /// Watches the frame headers coming in.
+    watch: FrameWatch,
+}
+
+/// Notes whether a frame header announced a payload over the limit: one length compare per frame, the payload skipped
+/// by its length.
+struct FrameWatch {
+    limit: u64,
+    over: Arc<std::sync::atomic::AtomicBool>,
+    /// The header bytes read so far, and how many.
+    head: [u8; 14],
+    have: usize,
+    /// Payload bytes still to skip.
+    skip: u64,
+    /// A frame header said it was not masked (`WebSocket08FrameDecoder` refuses it on its second byte).
+    unmasked: bool,
+}
+
+/// The read error [`RawTail`] gives for a client frame that is not masked.
+#[derive(Debug)]
+struct UnmaskedFrame;
+
+impl std::fmt::Display for UnmaskedFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("received a frame that is not masked as expected")
+    }
+}
+
+impl std::error::Error for UnmaskedFrame {}
+
+impl FrameWatch {
+    fn new(limit: usize, over: Arc<std::sync::atomic::AtomicBool>) -> FrameWatch {
+        FrameWatch { limit: limit as u64, over, head: [0; 14], have: 0, skip: 0, unmasked: false }
+    }
+
+    /// The header's length given the bytes read of it: 2, its extended length 0, 2 or 8 more and the mask 0 or 4.
+    fn need(&self) -> usize {
+        if self.have < 2 {
+            return 2;
+        }
+        let extended = match self.head[1] & 0x7f {
+            126 => 2,
+            127 => 8,
+            _ => 0,
+        };
+        2 + extended + if self.head[1] & 0x80 != 0 { 4 } else { 0 }
+    }
+
+    fn feed(&mut self, mut bytes: &[u8]) {
+        while !bytes.is_empty() {
+            if self.skip > 0 {
+                let n = self.skip.min(bytes.len() as u64);
+                self.skip -= n;
+                bytes = &bytes[n as usize..];
+                continue;
+            }
+            let take = (self.need() - self.have).min(bytes.len());
+            self.head[self.have..self.have + take].copy_from_slice(&bytes[..take]);
+            self.have += take;
+            bytes = &bytes[take..];
+            if self.have >= 2 && self.head[1] & 0x80 == 0 {
+                self.unmasked = true;
+                return;
+            }
+            if self.have < self.need() {
+                continue;
+            }
+            let length = match self.head[1] & 0x7f {
+                126 => u64::from(u16::from_be_bytes([self.head[2], self.head[3]])),
+                127 => u64::from_be_bytes(self.head[2..10].try_into().unwrap_or_default()),
+                n => u64::from(n),
+            };
+            if length > self.limit {
+                self.over.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            self.skip = length;
+            self.have = 0;
+        }
+    }
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for RawTail<S> {
     fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, out: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::pin::Pin::new(&mut self.inner).poll_read(cx, out)
+        let before = out.filled().len();
+        let read = std::pin::Pin::new(&mut self.inner).poll_read(cx, out);
+        if matches!(read, std::task::Poll::Ready(Ok(()))) {
+            let this = &mut *self;
+            this.watch.feed(&out.filled()[before..]);
+            if this.watch.unmasked {
+                return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::InvalidData, UnmaskedFrame)));
+            }
+        }
+        read
     }
 }
 
@@ -731,11 +840,21 @@ async fn pass_outbound(held: Option<&crate::breakpoint::HeldStream>, frame: Mess
 /// fails before the read does (`ChannelOutputShutdownException`); an end of input or any other read failure closes the
 /// channel under it (`StacklessClosedChannelException`).
 /// A record that does not decrypt sets `fault` (`TlsFault`).
-async fn next_message<S>(source: &mut futures_util::stream::SplitStream<WebSocketStream<S>>, closed: &tokio::sync::Notify, left: &mut WriteFailure, fault: &mut Option<TlsFault>) -> Option<Message>
+/// A frame the decoder refuses sets `refused` to the close frame it answers with: 1009 over `maxRequestBodySize` (a frame
+/// whose header says so, `frame_over`, else a message the fragments add up to), 1002 for one the client did not mask.
+async fn next_message<S>(
+    source: &mut futures_util::stream::SplitStream<WebSocketStream<S>>,
+    closed: &tokio::sync::Notify,
+    left: &mut WriteFailure,
+    fault: &mut Option<TlsFault>,
+    frame_over: &std::sync::atomic::AtomicBool,
+    refused: &mut Option<Message>,
+) -> Option<Message>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     use tokio_tungstenite::tungstenite::Error;
+    use tokio_tungstenite::tungstenite::error::CapacityError;
     tokio::select! {
         message = source.next() => match message {
             Some(Ok(message)) => Some(message),
@@ -745,6 +864,15 @@ where
             }
             Some(Err(Error::Io(e))) if matches!(e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()), Some(rustls::Error::DecryptError)) => {
                 *fault = Some(TlsFault::BadRecordMac);
+                None
+            }
+            Some(Err(Error::Capacity(CapacityError::MessageTooLong { max_size, .. }))) => {
+                let what = if frame_over.load(std::sync::atomic::Ordering::Relaxed) { "frame" } else { "message" };
+                *refused = Some(violation(CloseCode::Size, format!("Max {what} length of {max_size} has been exceeded.")));
+                None
+            }
+            Some(Err(Error::Io(e))) if e.get_ref().is_some_and(|inner| inner.is::<UnmaskedFrame>()) => {
+                *refused = Some(violation(CloseCode::Protocol, "received a frame that is not masked as expected".into()));
                 None
             }
             _ => None,

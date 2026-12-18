@@ -1,0 +1,140 @@
+{
+ "source": "9.3.0 HttpWebSocketResponseActionHandler: inbound frames are limited by maxRequestBodySize (WebSocketServerHandshaker decoder and the frame aggregator), over it the connection is closed with 1009 and Netty's text; fragments are aggregated whole before the matchers; a frame the client did not mask is answered 1002 (probes recorded on the 9.3.0 oracle with maxRequestBodySize and maxResponseBodySize at 262144)",
+ "properties": {
+  "maxRequestBodySize": "262144",
+  "maxResponseBodySize": "262144"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\":{\"path\":\"/ws\"},\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]}}",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ],
+   "note": "a mocked WebSocket whose matchers answer \"hello world\" and a+"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "01850000000068656c6c6f"
+    },
+    {
+     "hex": "00810000000020"
+    },
+    {
+     "hex": "808500000000776f726c64"
+    },
+    {
+     "hex": "818300000000616161"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (b37284e4): a message fragmented over three frames is matched whole, then the next one"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "01ff00000000000249f000000000{{repeat:150000:61}}"
+    },
+    {
+     "hex": "80ff00000000000249f000000000{{repeat:150000:61}}"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (811f9e6e): fragments adding up to more than maxRequestBodySize (262144): close 1009 \"Max message length of 262144 has been exceeded.\", then the connection ends"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "81ff000000000001900000000000{{repeat:102400:61}}"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (a1df15c9): a single 100 KiB frame, over the former 64 KiB frame limit, is read and matched"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "81ff000000000004000000000000{{repeat:262144:61}}"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "a frame of exactly maxRequestBodySize is read"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "81ff000000000004000100000000{{repeat:262145:61}}"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (a1df15c9, 811f9e6e): a single frame one byte over maxRequestBodySize: close 1009 \"Max frame length of 262144 has been exceeded.\", then the connection ends"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "text": "GET /x HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (bbdaa94a): an HTTP request written after the upgrade is not a masked frame: close 1002 \"received a frame that is not masked as expected\", then the connection ends"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\":{\"path\":\"/out\"},\"httpWebSocketResponse\":{\"messages\":[{\"binary\":\"{{repeat:51200:AAAA}}\"},{\"text\":\"after\"}]}}",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ],
+   "note": "a script of a 150 KiB binary message and a text one"
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /out HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (a1df15c9): a scripted message of 150 KiB is written whole, then the next one and the close",
+   "mask": [
+    {
+     "regex": "A{64,}",
+     "replace": "A...",
+     "reason": "a payload of zero bytes, its base64 a long run of A; the frame header before it says how long"
+    }
+   ]
+  }
+ ]
+}

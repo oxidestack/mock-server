@@ -1,0 +1,152 @@
+{
+ "source": "9.3.0 WebSocketProxyRelayHandler: the relay limits a frame from the client by maxRequestBodySize and one from the upstream by maxResponseBodySize (close 1009 to the sender, 1001 to the other side), answers a close frame with the same status and reason; the upstream here is the server itself (a counted httpForward, then a mocked WebSocket) (probes recorded on the 9.3.0 oracle with maxRequestBodySize and maxResponseBodySize at 262144)",
+ "properties": {
+  "maxRequestBodySize": "262144",
+  "maxResponseBodySize": "262144"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r1\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/r1\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r1 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "8182000000006161"
+    },
+    {
+     "hex": "8885000000000fa1627965"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (cb18160a): a relayed WebSocket: the client's close frame reaches the upstream and is answered to the client with the same status and reason, then the connection ends"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r2\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"messages\":[{\"text\":\"one\"}]},\"httpRequest\":{\"path\":\"/r2\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r2 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (cb18160a): the upstream's script ends with its close frame (1000 Bye): it reaches the client, and the relay ends both sides"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r3\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/r3\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r3 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "81ff000000000003200000000000{{repeat:204800:61}}"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (a1df15c9): a 200 KiB frame from the client, over the former 64 KiB limit, is relayed whole (the upstream matches it)"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r4\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/r4\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r4 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "81ff000000000004000100000000{{repeat:262145:61}}"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (811f9e6e): a client frame over maxRequestBodySize: the client is sent close 1009 \"Max frame length of 262144 has been exceeded.\" and the connection ends; the upstream is sent 1001"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r5\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"hello world\",\"responses\":[{\"text\":\"matched hello world\"}]},{\"textMatcher\":\"a+\",\"responses\":[{\"text\":\"matched a+\"}]}]},\"httpRequest\":{\"path\":\"/r5\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r5 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "01ff00000000000249f000000000{{repeat:150000:61}}"
+    },
+    {
+     "hex": "80ff00000000000249f000000000{{repeat:150000:61}}"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (811f9e6e): client fragments adding up to more than the limit are relayed frame by frame (the relay limits one frame); the upstream, a mocked WebSocket, refuses their sum with 1009, which reaches the client"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r6\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"go\",\"responses\":[{\"binary\":\"{{repeat:51200:AAAA}}\"}]}]},\"httpRequest\":{\"path\":\"/r6\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r6 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "818200000000676f"
+    },
+    {
+     "hex": "88860000000003e8646f6e65"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (a1df15c9): an upstream frame of 150 KiB is relayed whole",
+   "mask": [
+    {
+     "regex": "A{64,}",
+     "replace": "A...",
+     "reason": "a payload of zero bytes, its base64 a long run of A; the frame header before it says how long"
+    }
+   ]
+  }
+ ]
+}

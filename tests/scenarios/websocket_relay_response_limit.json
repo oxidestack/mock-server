@@ -1,0 +1,40 @@
+{
+ "source": "9.3.0 WebSocketProxyRelayHandler: a frame from the upstream is limited by maxResponseBodySize (close 1009 to the upstream, 1001 to the client)",
+ "properties": {
+  "maxRequestBodySize": "1048576",
+  "maxResponseBodySize": "262144"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "[{\"httpRequest\":{\"path\":\"/r7\"},\"priority\":10,\"times\":{\"remainingTimes\":1},\"httpForward\":{\"host\":\"localhost\",\"port\":{{port}},\"scheme\":\"HTTP\"}},{\"httpWebSocketResponse\":{\"closeConnection\":false,\"matchers\":[{\"textMatcher\":\"go\",\"responses\":[{\"binary\":\"{{repeat:87381:AAAA}}AAA=\"}]}]},\"httpRequest\":{\"path\":\"/r7\"}}]",
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "tcp": [
+    {
+     "text": "GET /r7 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    },
+    {
+     "hex": "818200000000676f"
+    }
+   ],
+   "chunkMillis": 500,
+   "note": "9.3.0 (811f9e6e): an upstream frame of 262145 bytes, over maxResponseBodySize: the client is sent close 1001 \"Endpoint unavailable\" and the connection ends; the upstream is sent 1009",
+   "mask": [
+    {
+     "regex": "A{64,}",
+     "replace": "A...",
+     "reason": "a payload of zero bytes, its base64 a long run of A; the frame header before it says how long"
+    }
+   ]
+  }
+ ]
+}
