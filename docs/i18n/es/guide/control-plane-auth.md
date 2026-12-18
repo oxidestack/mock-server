@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/control-plane-auth.md) · [Русский](../../ru/guide/control-plane-auth.md) · [中文](../../zh/guide/control-plane-auth.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/control-plane-auth.md: 491bf4ca3cf3 -->
+<!-- translation of docs/guide/control-plane-auth.md: d7c5ced285c9 -->
 
 <!-- example-env: MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_REQUIRED=true MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read -->
 
@@ -359,7 +359,11 @@ Las comprobaciones anteriores protegen el plano de control. Dos ajustes distinto
 - **El proxy.** Con `proxyAuthenticationUsername`, `proxyAuthenticationPassword` y, opcionalmente,
   `proxyAuthenticationRealm` definidos, el servidor responde a un `CONNECT` o a una petición con proxy que carezca de
   credenciales `Proxy-Authorization` válidas con `407 Proxy Authentication Required` y
-  `Proxy-Authenticate: Basic realm="…"`.
+  `Proxy-Authenticate: Basic realm="…"`. El nombre del esquema `Basic` puede ir en cualquier caso ASCII, con uno o más
+  espacios antes del token; el token se compara de forma exacta. Una petición a otro host en forma absoluta
+  (`GET http://other/…`) se rechaza antes de comparar con ninguna expectativa. La cabecera `Proxy-Authorization` se
+  elimina una vez comprobada, así que no aparece en el registro, en `retrieve`, en las grabaciones ni en el
+  handshake de WebSocket con proxy.
 
 El `withProxyConfiguration()` del cliente Java es otra cosa: establece cómo llega el cliente al servidor a través de un proxy
 de tu red, y no añade autenticación al servidor ([Clientes](clients.md)).

@@ -1310,18 +1310,57 @@ pub fn proxy_rejection(config: &Config, request: &HttpRequest) -> Option<crate::
     proxy_rejection_for(config, supplied)
 }
 
-/// [`proxy_rejection`] for the `Proxy-Authorization` values a request supplied.
-pub fn proxy_rejection_for<'a>(config: &Config, supplied: impl Iterator<Item = &'a str>) -> Option<crate::reply::Reply> {
-    let non_blank = |name: &str| config.property(name).filter(|v| !v.trim().is_empty());
-    let (username, password) = (non_blank("proxyAuthenticationUsername")?, non_blank("proxyAuthenticationPassword")?);
-    let expected = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}")));
-    if supplied.fold(false, |ok, v| ok | constant_time_eq(v.as_bytes(), expected.as_bytes())) {
+/// `authenticateAndRemoveCredentials`: [`proxy_rejection`], and then, with proxy credentials configured, every
+/// `Proxy-Authorization` header removed whatever the verdict: it is the client's credential for this hop, so it never
+/// reaches the log, a recording, a matcher or a forward. Without credentials the request is left as it is.
+pub fn proxy_rejection_removing(config: &Config, request: &mut HttpRequest) -> Option<crate::reply::Reply> {
+    if !proxy_credentials_configured(config) {
         return None;
     }
+    let rejection = proxy_rejection(config, request);
+    request.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("proxy-authorization"));
+    rejection
+}
+
+/// Whether `proxyAuthenticationUsername` and `proxyAuthenticationPassword` are both set and not blank. Costs two
+/// cached reads while neither is set (`proxyAuthenticationConfigured`).
+pub fn proxy_credentials_configured(config: &Config) -> bool {
+    config.proxy_credentials_possibly_set() && proxy_credentials(config).is_some()
+}
+
+fn proxy_credentials(config: &Config) -> Option<(String, String)> {
+    let non_blank = |name: &str| config.property(name).filter(|v| !v.trim().is_empty());
+    Some((non_blank("proxyAuthenticationUsername")?, non_blank("proxyAuthenticationPassword")?))
+}
+
+/// The `407` that asks a proxy client for its credentials.
+pub fn proxy_challenge(config: &Config) -> crate::reply::Reply {
     let realm = config.property("proxyAuthenticationRealm").unwrap_or_else(|| "MockServer HTTP Proxy".into());
     let mut reply = crate::reply::Reply::status(407);
     reply.headers.push(("proxy-authenticate".into(), format!("Basic realm=\"{}\", charset=\"UTF-8\"", java_compat::escape_java(&realm))));
-    Some(reply)
+    reply
+}
+
+/// The token after a `Basic` scheme (any ASCII case, never a Unicode fold of it: `ı` and `ſ` stay different) and the
+/// spaces that separate it; `None` when the value has another scheme, no space after it, or no token.
+fn basic_credential_token(value: &str) -> Option<&str> {
+    let bytes = value.as_bytes();
+    if bytes.len() <= 5 || !bytes[..5].eq_ignore_ascii_case(b"basic") || bytes[5] != b' ' {
+        return None;
+    }
+    let token = value[5..].trim_start_matches(' ');
+    (!token.is_empty()).then_some(token)
+}
+
+/// [`proxy_rejection`] for the `Proxy-Authorization` values a request supplied.
+pub fn proxy_rejection_for<'a>(config: &Config, supplied: impl Iterator<Item = &'a str>) -> Option<crate::reply::Reply> {
+    let (username, password) = proxy_credentials(config)?;
+    let expected = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+    // no early exit: the work does not depend on which value matched
+    if supplied.fold(false, |ok, v| ok | constant_time_eq(basic_credential_token(v).unwrap_or_default().as_bytes(), expected.as_bytes())) {
+        return None;
+    }
+    Some(proxy_challenge(config))
 }
 
 /// `ConstantTimeEquals.equals`.
@@ -1331,6 +1370,93 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
     }
     diff == 0
+}
+
+/// `ProxyAuthenticationValidatorTest`: the `Basic` scheme in any ASCII case, the token exact, the header removed.
+#[cfg(test)]
+mod proxy_validator_tests {
+    use super::*;
+
+    const TOKEN: &str = "dXNlcjpwYXNz";
+
+    fn config() -> Config {
+        Config::default().with_property("proxyAuthenticationUsername", "user").with_property("proxyAuthenticationPassword", "pass")
+    }
+
+    fn accepted(value: &str) -> bool {
+        proxy_rejection_for(&config(), std::iter::once(value)).is_none()
+    }
+
+    #[test]
+    fn scheme_matches_in_any_ascii_case_with_one_or_more_spaces() {
+        for value in ["Basic dXNlcjpwYXNz", "basic dXNlcjpwYXNz", "BASIC dXNlcjpwYXNz", "bAsIc dXNlcjpwYXNz", "Basic    dXNlcjpwYXNz"] {
+            assert!(accepted(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn refuses_what_is_not_one_scheme_one_separator_and_the_exact_token() {
+        for value in [
+            "Basic\tdXNlcjpwYXNz",
+            "Basic \tdXNlcjpwYXNz",
+            "Basic",
+            "Basic ",
+            "Basic    ",
+            "Basic dXNlcjpwYXNz, Basic dXNlcjpwYXNz",
+            "Basic a, b",
+            "Basic dXNlcjpwYXNz\r\n",
+            "Basic dXNlcjpwYXNz\n",
+            "Basic dxnlcjpwyxnz",
+            "BasicdXNlcjpwYXNz",
+            "Bearer dXNlcjpwYXNz",
+            " Basic dXNlcjpwYXNz",
+            "Basic: dXNlcjpwYXNz",
+            "\u{0131}asic dXNlcjpwYXNz",
+            "ba\u{17f}ic dXNlcjpwYXNz",
+            "ba\u{17f}ic",
+            "",
+        ] {
+            assert!(!accepted(value), "{value:?}");
+        }
+        assert_eq!(TOKEN, base64::engine::general_purpose::STANDARD.encode("user:pass"));
+    }
+
+    #[test]
+    fn any_of_several_values_may_carry_the_credential() {
+        assert!(proxy_rejection_for(&config(), ["Basic wrong", "basic  dXNlcjpwYXNz"].into_iter()).is_none());
+        assert!(proxy_rejection_for(&config(), ["Basic wrong", "Bearer dXNlcjpwYXNz"].into_iter()).is_some());
+    }
+
+    #[test]
+    fn credentials_not_configured_challenge_nothing_and_remove_nothing() {
+        let mut request = HttpRequest::default();
+        request.headers.insert(0, ("Proxy-Authorization".into(), vec!["Basic x".into()]));
+        assert!(proxy_rejection_removing(&Config::default(), &mut request).is_none());
+        assert!(request.first_header("proxy-authorization").is_some());
+        let half = Config::default().with_property("proxyAuthenticationUsername", "user");
+        assert!(proxy_rejection_removing(&half, &mut request).is_none());
+        assert!(request.first_header("proxy-authorization").is_some());
+    }
+
+    #[test]
+    fn the_header_is_removed_once_checked_right_or_wrong() {
+        for (value, rejected) in [("basic dXNlcjpwYXNz", false), ("Basic nope", true)] {
+            let mut request = HttpRequest::default();
+            request.headers.insert(0, ("proxy-authorization".into(), vec![value.into()]));
+            request.headers.insert(1, ("Proxy-Authorization".into(), vec!["Basic other".into()]));
+            request.headers.insert(2, ("x-keep".into(), vec!["1".into()]));
+            assert_eq!(proxy_rejection_removing(&config(), &mut request).is_some(), rejected, "{value}");
+            assert!(request.first_header("proxy-authorization").is_none());
+            assert_eq!(request.first_header("x-keep"), Some("1"));
+        }
+    }
+
+    #[test]
+    fn the_challenge_names_the_realm() {
+        let reply = proxy_challenge(&config().with_property("proxyAuthenticationRealm", "my \"realm\""));
+        assert_eq!(reply.status, 407);
+        assert_eq!(reply.header("proxy-authenticate"), Some("Basic realm=\"my \\\"realm\\\"\", charset=\"UTF-8\""));
+    }
 }
 
 /// `ConstantTimeEqualsTest`. Upstream's helper has `String`/`byte[]` overloads and treats two nulls as equal; here

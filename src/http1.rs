@@ -284,6 +284,7 @@ where
                     headers,
                     keep_alive,
                     secure,
+                    absolute_form: !head.target.starts_with('/') && head.target != "*",
                     protocol: "HTTP_1_1",
                     local_address: local_address.clone(),
                     remote_address: remote_address.clone(),
@@ -302,8 +303,12 @@ where
                 // `firstMatchingEarlyExpectation`: a request the control plane serves never is (`isControlPlaneRequest`).
                 // `EarlyMatchingHandler` checks data-plane credentials first, since the match uses up `Times` and moves
                 // scenarios: without them the request falls through to the gate's 401 (upstream 6dcc66b58).
+                // The proxy credential is checked and removed first, as on the standard path; a proxy request for another
+                // host without it falls through to the 407.
+                let proxy_ok = crate::auth::proxy_rejection_removing(&state.config, &mut early).is_none();
                 let (found, evaluated) = if crate::cors_origin::is_control_plane_request(&early, &state.config)
                     || !crate::auth::has_data_plane_credentials_if_required(&state.config, &early)
+                    || (!proxy_ok && crate::dataplane::proxy_credentials_required(&state, &early))
                 {
                     (None, Vec::new())
                 } else {
@@ -393,6 +398,7 @@ where
                 return;
             }
             let mut headers = head.headers;
+            let absolute_form = !head.target.starts_with('/') && head.target != "*";
             let (path, query) = split_target(std::mem::take(&mut head.target), &mut headers);
             // What the aggregator holds of a request whose connection ends before its body is complete
             // (`Http1RequestCutShort`): the head as read.
@@ -465,6 +471,7 @@ where
                 keep_alive,
                 keep_alive_null: false,
                 secure,
+                absolute_form,
                 protocol: "HTTP_1_1",
                 local_address: local_address.clone(),
                 remote_address: remote_address.clone(),
@@ -497,7 +504,7 @@ where
             }
             if http_request.method == "CONNECT" {
                 // `HttpRequestHandler`: CONNECT is answered here, never matched or recorded.
-                if let Some(mut reply) = crate::auth::proxy_rejection(&state.config, &http_request) {
+                if let Some(mut reply) = crate::auth::proxy_rejection_removing(&state.config, &mut http_request) {
                     let logged = serde_json::json!({
                         "statusCode": 407,
                         "headers": {"proxy-authenticate": [reply.header("proxy-authenticate").unwrap_or_default()]},
@@ -508,10 +515,12 @@ where
                     reply.suppress_connection_header = true;
                     let reply = reply.finalize(&http_request, &state.config);
                     if state.info_enabled() {
+                        http_request.log_correlation_id = crate::request::new_correlation_id();
                         let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning response:{}for forwarded request:{}")
+                            .correlation(http_request.log_correlation_id.clone())
                             .request(&http_request)
                             .response(logged.clone())
-                            .expectation(serde_json::json!({"httpRequest": crate::recorded::logged(&http_request), "httpResponse": logged.clone()}))
+                            .expectation(crate::dataplane::proxy_refusal_expectation(&http_request, &logged))
                             .args([crate::recorded::Arg::from(&logged), crate::recorded::logged(&http_request).into()]);
                         state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(http_request.clone())));
                     }

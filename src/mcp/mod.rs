@@ -456,6 +456,7 @@ pub fn internal_now(state: &Arc<State>, method: &str, path: &str, body: &str) ->
         raw_query: query.map(str::to_string),
         body: body.as_bytes().to_vec().into(),
         keep_alive: true,
+        absolute_form: false,
         trusted: true,
         ..HttpRequest::default()
     };

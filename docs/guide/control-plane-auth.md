@@ -354,7 +354,11 @@ The checks above guard the control plane. Two separate settings guard the rest:
 - **The proxy.** With `proxyAuthenticationUsername`, `proxyAuthenticationPassword` and, optionally,
   `proxyAuthenticationRealm` set, the server answers a `CONNECT` or proxied request that lacks valid
   `Proxy-Authorization` credentials with `407 Proxy Authentication Required` and
-  `Proxy-Authenticate: Basic realm="…"`.
+  `Proxy-Authenticate: Basic realm="…"`. The scheme name `Basic` may be in any ASCII case with one or more spaces
+  before the token; the token itself is compared exactly. A request for another host in absolute form
+  (`GET http://other/…`) is refused before any expectation is matched. The `Proxy-Authorization` header is removed
+  once it is checked, so it never appears in the log, in `retrieve`, in recordings or in a proxied WebSocket
+  handshake.
 
 The Java client's `withProxyConfiguration()` is something else: it sets how the client reaches the server through a
 proxy of your network, and adds no authentication to the server ([Clients](clients.md)).

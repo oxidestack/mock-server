@@ -125,14 +125,62 @@ pub fn handle(state: &Arc<State>, request: Arc<HttpRequest>) -> impl std::future
     crate::boxed::layer(handle_inline(state, request))
 }
 
+/// Whether a proxy request must be refused for want of proxy credentials before anything else happens to it
+/// (`AbsoluteFormProxyAuthentication.requiresCredentials`): an absolute-form request for another host, outside a tunnel,
+/// port-forwarding and transparent proxying, which carry no proxy credentials.
+pub(crate) fn proxy_credentials_required(state: &State, request: &HttpRequest) -> bool {
+    request.absolute_form
+        && request.remote_target.is_none()
+        && !state.config.hot_bool(crate::config::Hot::TransparentProxyEnabled, false)
+        && crate::auth::proxy_credentials_configured(&state.config)
+        && !request.first_header("host").is_some_and(|h| state.is_local_host(h))
+}
+
+/// `setExpectation(request, response)` of a refused proxy request's `AUTHENTICATION_FAILED` entry: a whole expectation.
+pub(crate) fn proxy_refusal_expectation(request: &HttpRequest, response: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "httpRequest": crate::recorded::logged(request),
+        "httpResponse": response,
+        "id": uuid::Uuid::new_v4().to_string(),
+        "priority": 0,
+        "timeToLive": {"unlimited": true},
+        "times": {"remainingTimes": 1},
+    })
+}
+
+/// The `407` a proxy request without valid credentials gets, logged as `AUTHENTICATION_FAILED`.
+fn proxy_authentication_required(state: &State, request: &HttpRequest) -> Outcome {
+    let reply = crate::auth::proxy_challenge(&state.config).finalize(request, &state.config);
+    if state.info_enabled() {
+        let logged = serde_json::json!({"statusCode": 407, "headers": {"proxy-authenticate": [reply.header("proxy-authenticate").unwrap_or_default()]}});
+        let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning response:{}for forwarded request:{}")
+            .request(request)
+            .response(logged.clone())
+            .expectation(proxy_refusal_expectation(request, &logged))
+            .args([crate::recorded::Arg::from(&logged), crate::recorded::logged(request).into()]);
+        state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(request.clone())));
+    }
+    Outcome::respond(reply)
+}
+
 async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Outcome {
     if request.log_correlation_id.is_empty() {
         Arc::make_mut(&mut request).log_correlation_id = crate::request::new_correlation_id();
     }
+    // `authenticateAndRemoveCredentials`: the proxy hop's credential is checked and removed before the request is
+    // refused, logged, matched or forwarded; the refusals below never show it
+    let proxy_authenticated = !crate::auth::proxy_credentials_configured(&state.config) || {
+        let rejection = crate::auth::proxy_rejection_removing(&state.config, Arc::make_mut(&mut request));
+        rejection.is_none()
+    };
     let looped = request.first_header(FORWARDED_BY).is_some_and(|v| v == state.forwarded_by);
     if let Some(challenge) = crate::auth::data_plane_rejection(&state.config, &request) {
         let reply = unauthorized_response(state, &request, challenge);
         return Outcome::respond(reply.finalize(&request, &state.config));
+    }
+    // before matching: a proxy request for another host is not served in any way without the proxy credentials
+    if !proxy_authenticated && proxy_credentials_required(state, &request) {
+        return proxy_authentication_required(state, &request);
     }
     // `HttpRequestHandler`: with `tlsMutualAuthenticationRequired`, a plain-HTTP data-plane request is told to upgrade.
     if !request.secure && state.config.hot_bool(crate::config::Hot::TlsMutualAuthenticationRequired, false) {
@@ -525,7 +573,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         }
         // `attemptWebSocketPassthrough`: an unmatched upgrade in proxy mode is relayed to the port-forward remote,
         // else to its `Host`, over TLS when it arrived over TLS.
-        None if !looped && crate::ws_relay::is_upgrade(&request) && websocket_target(state, &request).is_some() => {
+        None if !looped && crate::ws_relay::is_upgrade(&request) && (proxy_authenticated || !potentially_http_proxy(state, &request)) && websocket_target(state, &request).is_some() => {
             let (host, port) = websocket_target(state, &request).expect("websocket_target");
             let tls = request.secure;
             return Outcome::WebSocketRelay { request: Box::new(Arc::unwrap_or_clone(request)), host, port, tls, guarded: false };
@@ -553,7 +601,7 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         }
         // `handleUnmatchedProxyForward`: in a tunnel or port-forwarding mode whatever no expectation matches goes to
         // the remote socket; otherwise a request for a non-local `Host` is proxied there (exploratory proxy).
-        None if !looped && !is_preflight(&request) && unmatched_target(state, &request).is_some() => return unmatched_forward(state, Arc::unwrap_or_clone(request)).await,
+        None if !looped && !is_preflight(&request) && unmatched_target(state, &request).is_some() => return unmatched_forward(state, Arc::unwrap_or_clone(request), proxy_authenticated).await,
         // OpenAI Responses API server-side state: a stored response answers `GET …/responses/{id}`.
         None if stored.is_some() => {
             let body = stored.clone().unwrap_or_default();
@@ -1493,27 +1541,22 @@ async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure:
     Some(reply)
 }
 
+/// `potentiallyHttpProxy`: whether an unmatched request is the exploratory HTTP proxy's, which is asked for proxy credentials.
+fn potentially_http_proxy(state: &State, request: &HttpRequest) -> bool {
+    request.remote_target.is_none() && (state.config.proxy_remote().is_some() || unmatched_target(state, request).is_some_and(|(_, exploratory)| exploratory))
+}
+
 /// `handleUnmatchedProxyForward`: the remote socket of a tunnel or port-forwarding mode, or a non-local `Host`.
 /// Boxed: its future is large ([`crate::boxed`]).
-fn unmatched_forward(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'_, Outcome> {
+fn unmatched_forward(state: &Arc<State>, request: HttpRequest, proxy_authenticated: bool) -> crate::boxed::Boxed<'_, Outcome> {
     Box::pin(async move {
         let (target, exploratory) = unmatched_target(state, &request).expect("unmatched_target");
         let invalid_target = target.clone().err();
         let (host, port) = target.unwrap_or_default();
         // `potentiallyHttpProxy`: the exploratory proxy, or (outside a tunnel) a configured `proxyRemoteHost` and
         // `proxyRemotePort` (`hasConfiguredRemoteProxy`, live; scenario `proxy_remote_host_runtime`)
-        if (exploratory || (request.remote_target.is_none() && state.config.proxy_remote().is_some())) && let Some(reply) = crate::auth::proxy_rejection(&state.config, &request) {
-            let reply = reply.finalize(&request, &state.config);
-            if state.info_enabled() {
-                let logged = serde_json::json!({"statusCode": 407, "headers": {"proxy-authenticate": [reply.header("proxy-authenticate").unwrap_or_default()]}});
-                let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning response:{}for forwarded request:{}")
-                    .request(&request)
-                    .response(logged.clone())
-                    .synthetic_expectation(serde_json::json!({"httpRequest": crate::recorded::logged(&request), "httpResponse": logged.clone()}))
-                    .args([crate::recorded::Arg::from(&logged), crate::recorded::logged(&request).into()]);
-                state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(request.clone())));
-            }
-            return Outcome::respond(reply);
+        if !proxy_authenticated && (exploratory || (request.remote_target.is_none() && state.config.proxy_remote().is_some())) {
+            return proxy_authentication_required(state, &request);
         }
         // Validation proxy (`validateProxyOpenAPISpec`): the request is checked against the spec first.
         let validation_spec = state.config.property("validateProxyOpenAPISpec").filter(|s| !s.is_empty());

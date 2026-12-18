@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/control-plane-auth.md) · **Русский** · [中文](../../zh/guide/control-plane-auth.md) · [Español](../../es/guide/control-plane-auth.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/control-plane-auth.md: 491bf4ca3cf3 -->
+<!-- translation of docs/guide/control-plane-auth.md: d7c5ced285c9 -->
 
 <!-- example-env: MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_REQUIRED=true MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read -->
 
@@ -357,7 +357,11 @@ CA не подписывал, получает `no client certificates can be va
 - **Прокси.** Если заданы `proxyAuthenticationUsername`, `proxyAuthenticationPassword` и, по желанию,
   `proxyAuthenticationRealm`, сервер отвечает на `CONNECT` или проксируемый запрос без действительных учётных данных
   `Proxy-Authorization` статусом `407 Proxy Authentication Required` и
-  `Proxy-Authenticate: Basic realm="…"`.
+  `Proxy-Authenticate: Basic realm="…"`. Имя схемы `Basic` может быть в любом ASCII-регистре, перед токеном допустимы
+  один или несколько пробелов; сам токен сравнивается точно. Запрос к другому хосту в абсолютной форме
+  (`GET http://other/…`) отклоняется до сопоставления с любыми ожиданиями. Заголовок `Proxy-Authorization` удаляется
+  после проверки, поэтому он не попадает ни в журнал, ни в `retrieve`, ни в записи, ни в проксируемое рукопожатие
+  WebSocket.
 
 `withProxyConfiguration()` клиента Java — это другое: он задаёт, как клиент достигает сервера через прокси вашей сети, и не
 добавляет серверу аутентификации ([Клиенты](clients.md)).

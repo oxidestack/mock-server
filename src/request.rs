@@ -184,6 +184,8 @@ pub struct HttpRequest {
     /// A request definition without `keepAlive` (a `debugMismatch` probe): `isKeepAlive()` is null.
     pub keep_alive_null: bool,
     pub secure: bool,
+    /// The request-target was not origin-form (`isAbsoluteFormRequestTarget`): a client sends such a target to a proxy.
+    pub absolute_form: bool,
     /// `HTTP_1_1` or `HTTP_2`.
     pub protocol: &'static str,
     /// Shared by the connection's requests.

@@ -406,6 +406,11 @@ impl Config {
 
     /// Whether `hot` has no value, `true`, or another value: as read at the current runtime generation, else read now
     /// and kept for it. A value set over the API afterwards counts the generation on, so what was kept is read again.
+    /// Whether both proxy credentials have a value, without reading either while neither has.
+    pub fn proxy_credentials_possibly_set(&self) -> bool {
+        self.hot_state(Hot::ProxyAuthenticationUsername) != HOT_ABSENT && self.hot_state(Hot::ProxyAuthenticationPassword) != HOT_ABSENT
+    }
+
     fn hot_state(&self, hot: Hot) -> u64 {
         use std::sync::atomic::Ordering;
         // Acquire: a read at this generation sees every runtime value counted into it
@@ -859,6 +864,8 @@ pub enum Hot {
     OpenApiResponseValidation,
     OtelGenerateTraceId,
     OtelPropagateTraceContext,
+    ProxyAuthenticationPassword,
+    ProxyAuthenticationUsername,
     ProxyPass,
     ProxyPassMappings,
     TlsMutualAuthenticationRequired,
@@ -890,6 +897,8 @@ impl Hot {
             Hot::OpenApiResponseValidation => "openAPIResponseValidation",
             Hot::OtelGenerateTraceId => "otelGenerateTraceId",
             Hot::OtelPropagateTraceContext => "otelPropagateTraceContext",
+            Hot::ProxyAuthenticationPassword => "proxyAuthenticationPassword",
+            Hot::ProxyAuthenticationUsername => "proxyAuthenticationUsername",
             Hot::ProxyPass => "proxyPass",
             Hot::ProxyPassMappings => "proxyPassMappings",
             Hot::TlsMutualAuthenticationRequired => "tlsMutualAuthenticationRequired",

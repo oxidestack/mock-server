@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/control-plane-auth.md) · [Русский](../../ru/guide/control-plane-auth.md) · **中文** · [Español](../../es/guide/control-plane-auth.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/control-plane-auth.md: 491bf4ca3cf3 -->
+<!-- translation of docs/guide/control-plane-auth.md: d7c5ced285c9 -->
 
 <!-- example-env: MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_REQUIRED=true MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read -->
 
@@ -294,7 +294,8 @@ Node 客户端在选项中接受 `clientCertPemFilePath` 和 `clientKeyPemFilePa
 - **被模拟的路径。** `dataPlaneAuthenticationRequired` 和 `dataPlane*` 属性使每个数据面请求都必须带有 HTTP Basic 凭据、bearer 令牌或 API 密钥，无论服务器如何启动。DNS 模拟不在其覆盖范围内。
   属性见[配置](configuration.md)。
 - **代理。** 设置了 `proxyAuthenticationUsername`、`proxyAuthenticationPassword` 以及可选的 `proxyAuthenticationRealm` 后，对于缺少有效 `Proxy-Authorization` 凭据的 `CONNECT` 或被代理的请求，
-  服务器会返回 `407 Proxy Authentication Required` 和 `Proxy-Authenticate: Basic realm="…"`。
+  服务器会返回 `407 Proxy Authentication Required` 和 `Proxy-Authenticate: Basic realm="…"`。方案名 `Basic` 可以是任意 ASCII 大小写，令牌前可有一个或多个空格；令牌本身按原样精确比较。
+  对其他主机的绝对形式请求（`GET http://other/…`）会在匹配任何期望之前被拒绝。`Proxy-Authorization` 头在检查后即被移除，因此不会出现在日志、`retrieve`、录制或被代理的 WebSocket 握手中。
 
 Java 客户端的 `withProxyConfiguration()` 是另一回事：它设置客户端如何通过你网络中的代理访问服务器，并不给服务器增加认证（[客户端](clients.md)）。
 

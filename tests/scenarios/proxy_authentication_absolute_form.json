@@ -1,0 +1,220 @@
+{
+ "properties": {
+  "proxyAuthenticationUsername": "testuser",
+  "proxyAuthenticationPassword": "testpass"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset",
+   "note": "absolute-form proxy requests with credentials configured"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/matched"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "matched"
+    }
+   },
+   "note": "an expectation that matches the proxied request whatever its Host"
+  },
+  {
+   "note": "absolute-form request for another host, no credentials: 407 although an expectation matches it",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a wrong credential: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic d3Jvbmc6d3Jvbmc=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "the right credential: matched",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "scheme name in lower case",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: basic dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "scheme name in upper case",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: BASIC dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "several spaces before the token",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic    dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a tab between scheme and token: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic\tdGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a scheme without a token: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "comma-joined values: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: Basic dGVzdHVzZXI6dGVzdHBhc3M=, Basic dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a long s in the scheme name: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: baſic dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a dotless i in the scheme name: 407",
+   "tcp": [
+    {
+     "text": "GET http://other.invalid/matched HTTP/1.1\r\nHost: other.invalid\r\nProxy-Authorization: ıasic dGVzdHVzZXI6dGVzdHBhc3M=\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "origin-form request with another Host is matched without credentials",
+   "tcp": [
+    {
+     "text": "GET /matched HTTP/1.1\r\nHost: other.invalid\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "origin-form request nothing matches, for another host: 407",
+   "tcp": [
+    {
+     "text": "GET /unmatched HTTP/1.1\r\nHost: other.invalid\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "absolute-form request for the server's own address needs no credentials",
+   "tcp": [
+    {
+     "text": "GET http://{{host}}/matched HTTP/1.1\r\nHost: {{host}}\r\nConnection: close\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "a WebSocket upgrade for another host without credentials: 407, not relayed",
+   "tcp": [
+    {
+     "text": "GET /socket HTTP/1.1\r\nHost: {{deadhost}}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "with credentials it is relayed (the dead host refuses)",
+   "tcp": [
+    {
+     "text": "GET /socket HTTP/1.1\r\nHost: {{deadhost}}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nProxy-Authorization: Basic dGVzdHVzZXI6dGVzdHBhc3M=\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "CONNECT without credentials: 407, refusal logged without a credential",
+   "tcp": [
+    {
+     "text": "CONNECT other.invalid:443 HTTP/1.1\r\nHost: other.invalid:443\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "note": "CONNECT with a wrong credential: 407",
+   "tcp": [
+    {
+     "text": "CONNECT other.invalid:443 HTTP/1.1\r\nHost: other.invalid:443\r\nProxy-Authorization: Basic d3Jvbmc6d3Jvbmc=\r\n\r\n"
+    }
+   ],
+   "text": true
+  },
+  {
+   "sleepMillis": 300
+  },
+  {
+   "note": "the received requests hold no credential, right or wrong",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS",
+   "mask": [
+    {
+     "regex": "\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+",
+     "replace": "<address>",
+     "reason": "the client's and the server's address differ between the oracle's container and a replay"
+    }
+   ]
+  },
+  {
+   "note": "the refusals as log entries",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "mask": [
+    {
+     "regex": "(\"epochTime\" : )\\d+",
+     "replace": "${1}0"
+    },
+    {
+     "regex": "\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+",
+     "replace": "<address>",
+     "reason": "the client's and the server's address differ between the oracle's container and a replay"
+    }
+   ]
+  }
+ ]
+}
