@@ -21,9 +21,25 @@
     "httpResponse": {
      "statusCode": 200,
      "body": "from the header"
+    },
+    "priority": 10
+   },
+   "note": "matches only a request whose client address is the header's source; it has the higher priority, so a request that does not match it falls to the answer below, and nothing is proxied out"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "priority": 0,
+    "httpRequest": {
+     "path": "/behind-proxy"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "from the peer"
     }
    },
-   "note": "matches only a request whose client address is the header's source"
+   "note": "answers every other request, so that none is forwarded to the host it names"
   },
   {
    "tcp": [
