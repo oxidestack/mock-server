@@ -1,0 +1,57 @@
+{
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "results": [
+    {
+      "status": 201,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: <masked>",
+        "content-type: application/json; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/late\",\n    \"headers\" : {\n      \"Host\" : [ \"localhost:31211\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"body\" : \"answered by the late target\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
+      "note": "matches only the Host an unmatched request is forwarded to the remote with"
+    },
+    {
+      "status": 502,
+      "headers": [
+        "connection: keep-alive",
+        "content-length: 101"
+      ],
+      "body": "upstream refused the connection: check the upstream is running and listening on the port forwarded to",
+      "note": "nothing listens on the remote port yet: the forward fails"
+    },
+    {
+      "status": 200,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: <varies>",
+        "content-type: application/json; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "{\n  \"artifactId\" : \"mockserver-core\",\n  \"gitHash\" : \"98be534e\",\n  \"groupId\" : \"org.mock-server\",\n  \"ports\" : [ 31211 ],\n  \"version\" : \"9.3.0\"\n}",
+      "note": "the target starts"
+    },
+    {
+      "status": 200,
+      "headers": [
+        "connection: keep-alive",
+        "content-length: 27"
+      ],
+      "body": "answered by the late target",
+      "note": "the name is looked up again: the target is reached"
+    }
+  ]
+}

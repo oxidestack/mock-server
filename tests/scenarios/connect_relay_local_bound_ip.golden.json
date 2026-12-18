@@ -1,0 +1,64 @@
+{
+  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "results": [
+    {
+      "status": 200,
+      "headers": [
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>",
+        "<masked>"
+      ],
+      "body": "<masked>",
+      "note": "later binds listen on the IPv4 loopback only"
+    },
+    {
+      "status": 200,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: <varies>",
+        "content-type: application/json; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "{\n  \"artifactId\" : \"mockserver-core\",\n  \"gitHash\" : \"98be534e\",\n  \"groupId\" : \"org.mock-server\",\n  \"ports\" : [ 31215 ],\n  \"version\" : \"9.3.0\"\n}",
+      "note": "the proxy listener"
+    },
+    {
+      "status": 201,
+      "headers": [
+        "access-control-allow-credentials: false",
+        "access-control-allow-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: Allow, Content-Encoding, Content-Length, Content-Type, ETag, Expires, Last-Modified, Location, Server, Vary, Authorization",
+        "access-control-max-age: 0",
+        "connection: keep-alive",
+        "content-length: <masked>",
+        "content-type: application/json; charset=utf-8",
+        "version: 9.3.0"
+      ],
+      "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/target\",\n      \"secure\" : true,\n      \"socketAddress\" : {\n        \"host\" : \"127.0.0.1\",\n        \"port\" : 31215,\n        \"scheme\" : \"HTTPS\"\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/tunnelled\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/target\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"tunnelled\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
+    },
+    {
+      "status": 200,
+      "headers": [
+        "connection: keep-alive",
+        "content-length: 9"
+      ],
+      "body": "tunnelled",
+      "note": "forwarded through a CONNECT tunnel to the listener bound to 127.0.0.1, which relays it to its own address"
+    }
+  ]
+}

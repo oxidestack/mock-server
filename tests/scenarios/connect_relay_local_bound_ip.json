@@ -1,0 +1,36 @@
+{
+ "source": "9.3.0 (upstream d57f71de1): ConnectRelayLocalBoundIpIntegrationTest.shouldTunnelThroughMockServerBoundToTheIpv4Loopback: a CONNECT tunnel through a listener bound to 127.0.0.1 by localBoundIP does not dial the wildcard address, so it is not refused. The listener is a port bound after localBoundIP is set, so the readiness probe still reaches the server; the tunnel runs from the server's own secure forward (forwardHttpsProxy) to that listener, which relays the CONNECT to its own address. The ::1 and other-host-address variants depend on the host and are not recorded",
+ "isolated": true,
+ "properties": {
+  "forwardHttpsProxy": "127.0.0.1:{{bindport:31215}}"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {"localBoundIP": "127.0.0.1"},
+   "mask": ["(?s)^.*$"],
+   "note": "later binds listen on the IPv4 loopback only"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/bind",
+   "body": {"ports": ["{{bindport:31215}}"]},
+   "note": "the proxy listener"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {"httpRequest": {"path": "/tunnelled"}, "httpOverrideForwardedRequest": {"requestOverride": {"path": "/target", "secure": true, "socketAddress": {"host": "127.0.0.1", "port": "{{bindport:31215}}", "scheme": "HTTPS"}}}},
+    {"httpRequest": {"path": "/target"}, "httpResponse": {"body": "tunnelled"}}
+   ],
+   "mask": ["\"id\" : \"[0-9a-f-]+\""]
+  },
+  {
+   "method": "GET",
+   "path": "/tunnelled",
+   "note": "forwarded through a CONNECT tunnel to the listener bound to 127.0.0.1, which relays it to its own address"
+  }
+ ]
+}

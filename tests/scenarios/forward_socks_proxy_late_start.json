@@ -1,0 +1,60 @@
+{
+ "source": "9.3.0 (upstream 08554a772): an upstream proxy set by name in forwardSocksProxy is looked up per connection, so a proxy that starts after MockServer is reached on the next forward. The proxy is this server itself on a port bound only after the first forward",
+ "properties": {
+  "forwardSocksProxy": "localhost:{{bindport:31213}}"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "httpRequest": {
+      "path": "/plain"
+     },
+     "httpOverrideForwardedRequest": {
+      "requestOverride": {
+       "path": "/target",
+       "headers": {
+        "Host": [
+         "localhost:{{port}}"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "httpRequest": {
+      "path": "/target"
+     },
+     "httpResponse": {
+      "body": "answered behind the proxy"
+     }
+    }
+   ],
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/plain",
+   "note": "the proxy is not running yet: the forward fails"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/bind",
+   "body": {
+    "ports": [
+     "{{bindport:31213}}"
+    ]
+   },
+   "note": "the proxy starts"
+  },
+  {
+   "method": "GET",
+   "path": "/plain",
+   "note": "the name is looked up again: the proxy is reached"
+  }
+ ]
+}

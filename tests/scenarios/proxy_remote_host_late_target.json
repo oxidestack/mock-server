@@ -1,0 +1,50 @@
+{
+ "source": "9.3.0 (upstream cb483ebf7): proxyRemoteHost set by name is looked up per connection, so a target that starts after MockServer (a Compose service) is reached on the next request. The target is this server itself on a port bound only after the first request",
+ "properties": {
+  "proxyRemoteHost": "localhost",
+  "proxyRemotePort": "{{bindport:31211}}"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/late",
+     "headers": {
+      "Host": [
+       "localhost:{{bindport:31211}}"
+      ]
+     }
+    },
+    "httpResponse": {
+     "body": "answered by the late target"
+    }
+   },
+   "mask": [
+    "\"id\" : \"[0-9a-f-]+\""
+   ],
+   "note": "matches only the Host an unmatched request is forwarded to the remote with"
+  },
+  {
+   "method": "GET",
+   "path": "/late",
+   "note": "nothing listens on the remote port yet: the forward fails"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/bind",
+   "body": {
+    "ports": [
+     "{{bindport:31211}}"
+    ]
+   },
+   "note": "the target starts"
+  },
+  {
+   "method": "GET",
+   "path": "/late",
+   "note": "the name is looked up again: the target is reached"
+  }
+ ]
+}

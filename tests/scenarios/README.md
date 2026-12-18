@@ -16,7 +16,7 @@ fails on one. Use the placeholders below.
 | `{{port}}` | the server's own port, for self-forwarding |
 | `{{deadhost}}` | an address that is foreign and unreachable, like a Testcontainers-mapped port seen from inside the container |
 | `{{deadport}}` | just its port, for a `host` and `port` given separately; in a JSON body write `"port": "{{deadport}}"` |
-| `{{bindport:N}}` | a port to bind in place of the fixed `N`, for a `PUT /mockserver/bind` port; quoted in a JSON body the same way |
+| `{{bindport:N}}` | a port to bind in place of the fixed `N`, for a `PUT /mockserver/bind` port, or a `"properties"` value naming a proxy or remote that starts later; quoted in a JSON body the same way |
 | `{{base64:<file>}}` | the base64 of a file under `tests/files` |
 | `{{repeat:N:text}}` | `text` N times, for a large file or body |
 | `{{peerhost}}`, `{{peerport}}`, `{{peeraddress}}` | the second node of a `"peer": true` scenario; `{{peerhost}}`/`{{peerport}}` split `{{peeraddress}}`, e.g. `"port": {{peerport}}` inside a string body |

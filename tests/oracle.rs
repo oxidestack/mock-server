@@ -3197,6 +3197,14 @@ fn substitute_startup(v: &str, peer_url: &str) -> String {
     // `{{peerhost}}` and `{{peerport}}`: the peer node's address split, for `proxyRemoteHost`/`proxyRemotePort`.
     let peer_address = peer_url.split_once("://").map_or(peer_url, |(_, rest)| rest);
     let (peer_host, peer_port) = peer_address.rsplit_once(':').unwrap_or((peer_address, ""));
+    // `{{bindport:N}}`: the port a later `PUT /mockserver/bind` opens, for an upstream proxy or remote named at start
+    // that starts after the server does.
+    let mut v = v.to_string();
+    while let Some(start) = v.find("{{bindport:") {
+        let end = v[start..].find("}}").map(|e| start + e).expect("unterminated {{bindport:…}}");
+        let declared: u16 = v[start + 11..end].parse().expect("{{bindport:N}} takes a port number");
+        v.replace_range(start..end + 2, &bind_port(declared).to_string());
+    }
     v.replace("{{peerhost}}", peer_host)
         .replace("{{peerport}}", peer_port)
         .replace("{{deadhost}}", &dead_host())
