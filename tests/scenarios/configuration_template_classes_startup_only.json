@@ -1,0 +1,97 @@
+{
+ "source": "upstream 53b2b93d1, 39c7529c8 (9.3.0). velocityDisallowClassLoading, javascriptAllowedClasses and javascriptDisallowedClasses are startup-only: PUT /mockserver/configuration leaves them alone and logs the init-only WARN, between the staticFilesDirectory and templateSystemValueAllowList ones; the startup values stay readable.",
+ "properties": {
+  "javascriptAllowedClasses": "java.util.ArrayList",
+  "javascriptDisallowedClasses": "java.lang.Process"
+ },
+ "isolated": true,
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the startup values",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"javascriptAllowedClasses\" : \"[^\"]*\",\\s*\"javascriptDisallowedClasses\" : \"[^\"]*\",).*?(\"velocityDisallowClassLoading\" : \\w+,).*$",
+     "replace": "$1 $2",
+     "reason": "only the three template class settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "noProxyHosts": "a.example",
+    "javascriptAllowedClasses": "java.util.Date",
+    "javascriptDisallowedClasses": "java.lang.Runtime",
+    "velocityDisallowClassLoading": false,
+    "staticFilesDirectory": "/tmp/probe",
+    "templateSystemValueAllowList": "HOME"
+   },
+   "note": "a different value for each of the three, among other startup-only ones: none applied, the startup values shown",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"javascriptAllowedClasses\" : \"[^\"]*\",\\s*\"javascriptDisallowedClasses\" : \"[^\"]*\",).*?(\"velocityDisallowClassLoading\" : \\w+,).*$",
+     "replace": "$1 $2",
+     "reason": "only the three template class settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the values in force read back",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"javascriptAllowedClasses\" : \"[^\"]*\",\\s*\"javascriptDisallowedClasses\" : \"[^\"]*\",).*?(\"velocityDisallowClassLoading\" : \\w+,).*$",
+     "replace": "$1 $2",
+     "reason": "only the three template class settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the log: one init-only warning per property, in order",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "javascriptAllowedClasses": "java.util.ArrayList",
+    "javascriptDisallowedClasses": "java.lang.Process",
+    "velocityDisallowClassLoading": true
+   },
+   "note": "the values in force supplied again: nothing logged",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"javascriptAllowedClasses\" : \"[^\"]*\",\\s*\"javascriptDisallowedClasses\" : \"[^\"]*\",).*?(\"velocityDisallowClassLoading\" : \\w+,).*$",
+     "replace": "$1 $2",
+     "reason": "only the three template class settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "no init-only warning",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+"
+   ]
+  }
+ ]
+}

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: b90211509ce4 -->
+<!-- translation of docs/guide/configuration.md: 0681c2156226 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -1804,6 +1804,8 @@ CORS 响应的 `access-control-allow-credentials`。为 `true` 时，`access-con
 JavaScript 模板需要 JavaScript 引擎，而服务器不包含它：JavaScript 模板会失败，这个设置和其他 `javascript*` 设置都被接受，在启动警告
 `JVM-only settings have no effect in mock-server: [...]` 中被点名，并且没有任何作用。
 
+仅在启动时设置：`PUT /mockserver/configuration` 和客户端的 `updateConfiguration` 不会更改它，并会记录一条警告；其值仍可通过 `GET /mockserver/configuration` 读取。
+
 - **类型** 类名列表，**默认值** 空
 - **系统属性和属性文件键：** `mockserver.javascriptAllowedClasses`
 - **环境变量：** `MOCKSERVER_JAVASCRIPT_ALLOWED_CLASSES`
@@ -1811,6 +1813,8 @@ JavaScript 模板需要 JavaScript 引擎，而服务器不包含它：JavaScrip
 ### 在 javascript 模板中禁用类
 
 被接受，但没有任何作用（见[上文](#在-javascript-模板中只允许特定的类)）。
+
+仅在启动时设置，同上。
 
 - **类型** 类名列表，**默认值** 空
 - **系统属性和属性文件键：** `mockserver.javascriptDisallowedClasses`
@@ -1867,6 +1871,8 @@ Velocity 模板可以运行的最长时间，以毫秒计。时间到时，模�
 
 Velocity 模板无法加载 Java 类（通过 `$request.class.classLoader.loadClass(...)` 之类），否则任何能创建期望的人都可以在主机上运行命令。来自请求的值、`$uuid`、`$now`、
 `$faker` 以及 `$json`、`$xml` 和 `$math` 工具都能正常使用。无论取何值，模板都保持沙盒化：`false` 会记录一条警告，说明这需要 JVM，并在启动警告中被点名。
+
+仅在启动时设置：`PUT /mockserver/configuration` 和客户端的 `updateConfiguration` 不会更改它，并会记录一条警告；其值仍可通过 `GET /mockserver/configuration` 读取。
 
 - **类型** 布尔值，**默认值** `true`
 - **系统属性和属性文件键：** `mockserver.velocityDisallowClassLoading`

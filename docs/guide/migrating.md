@@ -167,6 +167,7 @@ change while the server runs, `PUT /mockserver/configuration` ([Configuration](c
 | [A new LLM endpoint drops the key](#a-new-llm-endpoint-drops-the-key) (9.2.0) | you change `llmBaseUrl` or `llmProvider` at runtime and rely on the earlier key | send `llmApiKey` in the same request |
 | [Kafka SASL set at start-up](#kafka-sasl-login-and-brokers-are-fixed-at-start-up) (9.2.0) | you send `kafkaSecurity.saslJaasConfig`, or SASL requests naming other brokers | set `asyncKafkaSaslJaasConfig` and `asyncKafkaBootstrapServers` at start-up |
 | [Kafka and MQTT TLS stores set at start-up](#kafka-and-mqtt-tls-stores-are-fixed-at-start-up) (9.3.0) | you send `kafkaSecurity.ssl*` or `mqttSecurity.sslProperties`, or change `asyncMqttBrokerUrl` while an MQTT store is set | set the `asyncKafkaSsl*` and `asyncMqttSsl*` properties at start-up |
+| [Template class settings set at start-up](#template-class-settings-are-fixed-at-start-up) (9.3.0) | you change `velocityDisallowClassLoading`, `javascriptAllowedClasses` or `javascriptDisallowedClasses` while the server runs | set them before it starts |
 | [Recording through retrieve needs `MUTATE`](#recording-through-retrieve-needs-the-mutate-role) (9.2.0) | with `controlPlaneAuthorizationEnabled`, a read-only principal sends `forwardUnmatchedTo` | grant it `MUTATE` |
 | [WARs enforce mTLS](#wars-enforce-mutual-tls) (9.2.0) | you deploy `mockserver-war` or `mockserver-proxy-war` | not this server, which is not a WAR |
 
@@ -688,6 +689,18 @@ fixed at start-up too; otherwise it gets `400`. Requests that use no store are u
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
+```
+
+### Template class settings are fixed at start-up
+
+In 9.2.0 `velocityDisallowClassLoading`, `javascriptAllowedClasses` and `javascriptDisallowedClasses` could still be
+changed by `PUT /mockserver/configuration` (or a client's `updateConfiguration`) unless `forwardCredentialHeadersByHost`
+was set. In 9.3.0 they are always read at start-up only: a `PUT` that sets a different value is answered, the value is
+ignored, a warning is logged and `GET /mockserver/configuration` reports the value in force. Set them as environment
+variables or `-Dmockserver.` properties; a start-up value works as before.
+
+```sh
+-e MOCKSERVER_JAVASCRIPT_DISALLOWED_CLASSES=java.lang.Runtime
 ```
 
 ### Recording through retrieve needs the MUTATE role

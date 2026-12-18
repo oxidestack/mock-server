@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · **中文** · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 11f997ed589f -->
+<!-- translation of docs/guide/migrating.md: db955002dc99 -->
 
 本页写给目前运行 MockServer、想用本服务器取而代之的团队。对大多数测试套件，迁移只需改一个镜像名：mock-server 的应答与 MockServer 9.2.0 一致，
 端口、API、配置和客户端都相同。第一部分说明如何迁移，以及迁移前要检查什么；第二部分列出 MockServer 9 的改动，
@@ -150,6 +150,7 @@ MockServer [变更日志](https://github.com/mock-server/mockserver-monorepo/blo
 | [新的 LLM 端点会丢弃密钥](#新的-llm-端点会丢弃密钥)（9.2.0） | 你在运行时更改 `llmBaseUrl` 或 `llmProvider`，并依赖之前的密钥 | 在同一个请求里发送 `llmApiKey` |
 | [Kafka SASL 在启动时设置](#kafka-sasl-登录和-broker-在启动时固定)（9.2.0） | 你发送 `kafkaSecurity.saslJaasConfig`，或指向其他 broker 的 SASL 请求 | 在启动时设置 `asyncKafkaSaslJaasConfig` 和 `asyncKafkaBootstrapServers` |
 | [Kafka 和 MQTT 的 TLS 存储在启动时设置](#kafka-和-mqtt-的-tls-存储在启动时固定)（9.3.0） | 你发送 `kafkaSecurity.ssl*` 或 `mqttSecurity.sslProperties`，或在设置了 MQTT 存储时更改 `asyncMqttBrokerUrl` | 在启动时设置 `asyncKafkaSsl*` 和 `asyncMqttSsl*` 属性 |
+| [模板类设置在启动时固定](#模板类设置在启动时固定)（9.3.0） | 你在服务器运行时更改 `velocityDisallowClassLoading`、`javascriptAllowedClasses` 或 `javascriptDisallowedClasses` | 在服务器启动前设置它们 |
 | [通过 retrieve 录制需要 `MUTATE`](#通过-retrieve-录制需要-mutate-角色)（9.2.0） | 启用 `controlPlaneAuthorizationEnabled` 时，只读主体发送 `forwardUnmatchedTo` | 授予它 `MUTATE` |
 | [WAR 强制执行 mTLS](#war-强制执行双向-tls)（9.2.0） | 你部署 `mockserver-war` 或 `mockserver-proxy-war` | 本服务器不适用，它不是 WAR |
 
@@ -599,6 +600,14 @@ URL 不是 `tcp://` 或 `ws://` 的 MQTT 请求要省略 `mqttBrokerUrl` 或重�
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
+```
+
+### 模板类设置在启动时固定
+
+在 9.2.0 中，除非设置了 `forwardCredentialHeadersByHost`，`velocityDisallowClassLoading`、`javascriptAllowedClasses` 和 `javascriptDisallowedClasses` 仍可通过 `PUT /mockserver/configuration`（或客户端的 `updateConfiguration`）更改。在 9.3.0 中，它们始终只在启动时读取：设置了不同值的 `PUT` 会得到应答，但该值被忽略，记录一条警告，`GET /mockserver/configuration` 报告生效的值。请通过环境变量或 `-Dmockserver.` 属性设置；启动时的值照常生效。
+
+```sh
+-e MOCKSERVER_JAVASCRIPT_DISALLOWED_CLASSES=java.lang.Runtime
 ```
 
 ### 通过 retrieve 录制需要 MUTATE 角色

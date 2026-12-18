@@ -2162,13 +2162,15 @@ JavaScript templates need a JavaScript engine, which the server does not include
 this setting and the other `javascript*` settings are accepted, named in the start-up warning
 `JVM-only settings have no effect in mock-server: [...]`, and do nothing.
 
+Set at start-up only: `PUT /mockserver/configuration` and a client's `updateConfiguration` leave it unchanged and log a warning; the value stays readable in `GET /mockserver/configuration`.
+
 - **Type** list of class names, **default** empty
 - **System property and properties-file key:** `mockserver.javascriptAllowedClasses`
 - **Environment variable:** `MOCKSERVER_JAVASCRIPT_ALLOWED_CLASSES`
 
 ### Disable classes in javascript templates
 
-Accepted and does nothing (see [above](#allow-only-specific-classes-in-javascript-templates)).
+Accepted and does nothing (see [above](#allow-only-specific-classes-in-javascript-templates)). Set at start-up only, as above.
 
 - **Type** list of class names, **default** empty
 - **System property and properties-file key:** `mockserver.javascriptDisallowedClasses`
@@ -2232,7 +2234,9 @@ Velocity templates cannot load Java classes (through `$request.class.classLoader
 would let anyone who can create an expectation run commands on the host. Values from the request, `$uuid`, `$now`,
 `$faker`, and the `$json`, `$xml` and `$math` tools all work. Templates stay sandboxed whatever the value: `false` logs
 a
-warning that it would need a JVM, and is named in the start-up warning.
+warning that it would need a JVM, and is named in the start-up warning. Set at start-up only: `PUT /mockserver/configuration`
+and a client's `updateConfiguration` leave it unchanged and log a warning; the value stays readable in
+`GET /mockserver/configuration`.
 
 - **Type** boolean, **default** `true`
 - **System property and properties-file key:** `mockserver.velocityDisallowClassLoading`

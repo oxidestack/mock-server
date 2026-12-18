@@ -1031,6 +1031,7 @@ const WHAT_EACH_MAY_DO: &str = "it decides what each control plane user may do, 
 const WIDEN_ORIGINS: &str = "it decides which web sites may use the control plane, so a request to the control plane cannot widen it";
 const WRITES_FILES: &str = "it decides where the server writes files, so a request to the control plane cannot change it";
 const SENDS_REQUESTS: &str = "it decides where the server may send requests, so a request to the control plane cannot widen it";
+const TEMPLATE_CLASSES: &str = "it decides whether templates can load Java classes, so a request to the control plane cannot change it";
 const EXTENSION_ADMIN: &str = "the extension admin route executor is built when the server starts";
 const EXTENSION_LISTENERS: &str = "the extension listener queues are created when the server starts";
 const EXTENSION_HELPERS: &str = "extension template helpers are set up when the server starts";
@@ -1082,6 +1083,9 @@ const STARTUP_ONLY_AFTER_LLM: &[(&str, Shown, &str)] = &[
     ("directoryToSaveDynamicSSLCertificate", Shown::Quoted, "it decides where the server writes certificate and private key files, so a request to the control plane cannot change it"),
     ("grpcProtocPath", Shown::Quoted, "it names an executable the server runs, so a request to the control plane cannot change it"),
     ("staticFilesDirectory", Shown::Quoted, "it decides which server files a request can read, so a request to the control plane cannot change it"),
+    ("javascriptAllowedClasses", Shown::Quoted, TEMPLATE_CLASSES),
+    ("javascriptDisallowedClasses", Shown::Quoted, TEMPLATE_CLASSES),
+    ("velocityDisallowClassLoading", Shown::Plain, TEMPLATE_CLASSES),
     ("templateSystemValueAllowList", Shown::Quoted, "it decides which environment variables and system properties templates can read, so a request to the control plane cannot widen it"),
     ("extensions", Shown::Quoted, "extensions are trusted code loaded when the server starts, so a request to the control plane cannot add, remove or replace them"),
     ("extensionScanning", Shown::Plain, "extensions are trusted code loaded when the server starts, so a request to the control plane cannot load more"),

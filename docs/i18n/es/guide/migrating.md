@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · [中文](../../zh/guide/migrating.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 11f997ed589f -->
+<!-- translation of docs/guide/migrating.md: db955002dc99 -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
 las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.2.0, en el mismo puerto,
@@ -171,6 +171,7 @@ comandos o en un archivo de propiedades o, para una que pueda cambiar mientras e
 | [Un nuevo endpoint LLM descarta la clave](#un-nuevo-endpoint-llm-descarta-la-clave) (9.2.0) | cambias `llmBaseUrl` o `llmProvider` en ejecución y cuentas con la clave anterior | envía `llmApiKey` en la misma petición |
 | [SASL de Kafka fijado al arrancar](#el-inicio-de-sesión-sasl-de-kafka-y-los-brokers-se-fijan-al-arrancar) (9.2.0) | envías `kafkaSecurity.saslJaasConfig`, o peticiones SASL que nombran otros brokers | fija `asyncKafkaSaslJaasConfig` y `asyncKafkaBootstrapServers` al arrancar |
 | [Almacenes TLS de Kafka y MQTT fijados al arrancar](#los-almacenes-tls-de-kafka-y-mqtt-se-fijan-al-arrancar) (9.3.0) | envías `kafkaSecurity.ssl*` o `mqttSecurity.sslProperties`, o cambias `asyncMqttBrokerUrl` con un almacén MQTT fijado | fija las propiedades `asyncKafkaSsl*` y `asyncMqttSsl*` al arrancar |
+| [Ajustes de clases de plantillas fijados al arrancar](#los-ajustes-de-clases-de-plantillas-se-fijan-al-arrancar) (9.3.0) | cambias `velocityDisallowClassLoading`, `javascriptAllowedClasses` o `javascriptDisallowedClasses` con el servidor en marcha | fíjalos antes de arrancar |
 | [Grabar mediante retrieve requiere `MUTATE`](#grabar-mediante-retrieve-requiere-el-rol-mutate) (9.2.0) | con `controlPlaneAuthorizationEnabled`, un principal de solo lectura envía `forwardUnmatchedTo` | concédele `MUTATE` |
 | [Los WAR aplican mTLS](#los-war-aplican-tls-mutuo) (9.2.0) | despliegas `mockserver-war` o `mockserver-proxy-war` | no es este servidor, que no es un WAR |
 
@@ -711,6 +712,14 @@ arrancar; si no, recibe `400`. Las peticiones que no usan almacenes no cambian.
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
+```
+
+### Los ajustes de clases de plantillas se fijan al arrancar
+
+En 9.2.0, `velocityDisallowClassLoading`, `javascriptAllowedClasses` y `javascriptDisallowedClasses` aún podían cambiarse con `PUT /mockserver/configuration` (o el `updateConfiguration` de un cliente) salvo que `forwardCredentialHeadersByHost` estuviera fijado. En 9.3.0 se leen siempre solo al arrancar: un `PUT` que fija otro valor recibe respuesta, pero el valor se ignora, se registra una advertencia y `GET /mockserver/configuration` informa del valor vigente. Fíjalos como variables de entorno o propiedades `-Dmockserver.`; un valor de arranque funciona como antes.
+
+```sh
+-e MOCKSERVER_JAVASCRIPT_DISALLOWED_CLASSES=java.lang.Runtime
 ```
 
 ### Grabar mediante retrieve requiere el rol MUTATE

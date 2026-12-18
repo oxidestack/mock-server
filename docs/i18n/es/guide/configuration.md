@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: b90211509ce4 -->
+<!-- translation of docs/guide/configuration.md: 0681c2156226 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -2220,6 +2220,8 @@ Las plantillas JavaScript necesitan un motor JavaScript, que el servidor no incl
 este ajuste y los demás ajustes `javascript*` se aceptan, se nombran en la advertencia de arranque
 `JVM-only settings have no effect in mock-server: [...]` y no hacen nada.
 
+Se fija solo al arrancar: `PUT /mockserver/configuration` y el `updateConfiguration` de un cliente lo dejan como está y registran una advertencia; el valor sigue siendo legible en `GET /mockserver/configuration`.
+
 - **Tipo** lista de nombres de clase, **valor predeterminado** vacío
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.javascriptAllowedClasses`
 - **Variable de entorno:** `MOCKSERVER_JAVASCRIPT_ALLOWED_CLASSES`
@@ -2227,6 +2229,8 @@ este ajuste y los demás ajustes `javascript*` se aceptan, se nombran en la adve
 ### Desactivar clases en plantillas javascript
 
 Se acepta y no hace nada (véase [arriba](#permitir-solo-clases-concretas-en-plantillas-javascript)).
+
+Se fija solo al arrancar, como arriba.
 
 - **Tipo** lista de nombres de clase, **valor predeterminado** vacío
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.javascriptDisallowedClasses`
@@ -2292,6 +2296,8 @@ lo que permitiría a cualquiera que pueda crear una expectativa ejecutar comando
 `$uuid`, `$now`, `$faker` y las herramientas `$json`, `$xml` y `$math` funcionan todos. Las plantillas siguen en
 sandbox sea cual sea el valor: `false` registra una advertencia que dice que necesitaría una JVM, y se nombra en la
 advertencia de arranque.
+
+Se fija solo al arrancar: `PUT /mockserver/configuration` y el `updateConfiguration` de un cliente lo dejan como está y registran una advertencia; el valor sigue siendo legible en `GET /mockserver/configuration`.
 
 - **Tipo** booleano, **valor predeterminado** `true`
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.velocityDisallowClassLoading`

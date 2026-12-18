@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · **Русский** · [中文](../../zh/guide/migrating.md) · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 11f997ed589f -->
+<!-- translation of docs/guide/migrating.md: db955002dc99 -->
 
 Эта страница для команды, которая сегодня запускает MockServer и хочет заменить его этим сервером. Для большинства
 наборов тестов переход сводится к одному изменённому имени образа: mock-server отвечает так же, как MockServer 9.2.0, на
@@ -166,6 +166,7 @@ MockServer до 9.2.0 и те небоевые изменения, которы�
 | [Новый конечный адрес LLM сбрасывает ключ](#новый-конечный-адрес-llm-сбрасывает-ключ) (9.2.0) | вы меняете `llmBaseUrl` или `llmProvider` во время работы и рассчитываете на прежний ключ | отправьте `llmApiKey` в том же запросе |
 | [Kafka SASL задаётся при запуске](#вход-sasl-и-брокеры-kafka-фиксируются-при-запуске) (9.2.0) | вы отправляете `kafkaSecurity.saslJaasConfig` или запросы SASL с другими брокерами | задайте `asyncKafkaSaslJaasConfig` и `asyncKafkaBootstrapServers` при запуске |
 | [Хранилища TLS для Kafka и MQTT задаются при запуске](#хранилища-tls-для-kafka-и-mqtt-задаются-при-запуске) (9.3.0) | вы отправляете `kafkaSecurity.ssl*` или `mqttSecurity.sslProperties` либо меняете `asyncMqttBrokerUrl` при заданном хранилище MQTT | задайте свойства `asyncKafkaSsl*` и `asyncMqttSsl*` при запуске |
+| [Параметры классов шаблонов задаются при запуске](#параметры-классов-шаблонов-задаются-при-запуске) (9.3.0) | вы меняете `velocityDisallowClassLoading`, `javascriptAllowedClasses` или `javascriptDisallowedClasses` на работающем сервере | задайте их до запуска |
 | [Запись через retrieve требует `MUTATE`](#запись-через-retrieve-требует-роли-mutate) (9.2.0) | при `controlPlaneAuthorizationEnabled` субъект только для чтения отправляет `forwardUnmatchedTo` | дайте ему `MUTATE` |
 | [WAR применяют mTLS](#war-применяют-взаимный-tls) (9.2.0) | вы развёртываете `mockserver-war` или `mockserver-proxy-war` | не этот сервер, он не WAR |
 
@@ -695,6 +696,14 @@ curl -X PUT http://localhost:1080/mockserver/configuration \
 -e MOCKSERVER_ASYNC_KAFKA_BOOTSTRAP_SERVERS=broker:9094 \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_LOCATION=/certs/kafka-trust.jks \
 -e MOCKSERVER_ASYNC_KAFKA_SSL_TRUSTSTORE_PASSWORD=changeit
+```
+
+### Параметры классов шаблонов задаются при запуске
+
+В 9.2.0 `velocityDisallowClassLoading`, `javascriptAllowedClasses` и `javascriptDisallowedClasses` ещё можно было менять через `PUT /mockserver/configuration` (или `updateConfiguration` клиента), если не был задан `forwardCredentialHeadersByHost`. В 9.3.0 они всегда читаются только при запуске: `PUT` с другим значением получает ответ, но значение игнорируется, пишется предупреждение, а `GET /mockserver/configuration` показывает действующее значение. Задавайте их переменными окружения или свойствами `-Dmockserver.`; значение при запуске работает как раньше.
+
+```sh
+-e MOCKSERVER_JAVASCRIPT_DISALLOWED_CLASSES=java.lang.Runtime
 ```
 
 ### Запись через retrieve требует роли MUTATE
