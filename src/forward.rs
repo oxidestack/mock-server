@@ -884,8 +884,11 @@ fn condition_matches(c: &Value, status: u32, headers: &MultiMap, request: &HttpR
 /// `forwardProxyHttp2Upgrade` for a secure forward, else the inbound protocol under `forwardProxyHttp2Enabled`,
 /// else HTTP/1.1 (HTTP/2 only ever goes out over TLS).
 fn matched_http2(state: &State, inbound: &HttpRequest, secure: bool) -> bool {
+    // gRPC is only defined over HTTP/2, so a gRPC call goes out as HTTP/2 whatever the properties say
+    let grpc = crate::grpc_plane::is_grpc_content_type(inbound.first_header("content-type"));
     secure
-        && ((state.config.bool_property("forwardProxyHttp2Upgrade", false))
+        && (grpc
+            || state.config.bool_property("forwardProxyHttp2Upgrade", false)
             || (state.config.bool_property("forwardProxyHttp2Enabled", false) && inbound.protocol == "HTTP_2"))
 }
 
@@ -1481,6 +1484,10 @@ async fn send_via_reporting(
 ) -> (Result<Upstream, client::Error>, bool) {
     // the property that set the upstream proxy that could not be reached
     let proxy_unreachable: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+    // `NettyHttpClient`: a gRPC call is HTTP/2, the client has no h2c path, so a plaintext upstream is called over HTTP/1.1
+    if !secure && crate::grpc_plane::is_grpc_content_type(out.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.as_str())) {
+        crate::log::warn_event(state, recorded::LogEntry::new(recorded::Kind::Warn, "HTTP2 requires ALPN but request is not secure (i.e. TLS) so protocol changed to HTTP1"));
+    }
     // `Scheduler.boundedForwardResponse` (upstream 89d8a61c9, after 8.0.0): the wait for the response head is bounded
     // by `maxFutureTimeoutInMillis` whatever the read timeout (none for `maxSocketTimeout` 0), then a `TimeoutException`.
     let backstop = std::time::Duration::from_millis(state.config.int_property("maxFutureTimeoutInMillis", 90_000).max(1) as u64);
@@ -1705,6 +1712,10 @@ fn outbound_marked(state: &State, received: &HttpRequest, r: &HttpRequest) -> Ou
     let mut filtered = r.clone();
     crate::forward_loop::mark(state, received, &mut filtered);
     filtered.headers.retain(|(k, _)| !HOP_BY_HOP_REQUEST.iter().any(|h| k.eq_ignore_ascii_case(h)));
+    // the hop-by-hop filter dropped `te`, which gRPC C-core servers require (`replaceHeader` puts it last)
+    if crate::grpc_plane::is_grpc_content_type(filtered.first_header("content-type")) {
+        filtered.headers.push(("te".into(), vec!["trailers".into()]));
+    }
     outbound(&filtered)
 }
 

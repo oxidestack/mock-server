@@ -437,6 +437,36 @@ pub async fn dispatch(state: &Arc<State>, mut request: HttpRequest, channel: &Tr
     })
 }
 
+/// `GrpcWebTranslator.buildTrailerFrame`: flag `0x80`, the length, then `grpc-status`, the percent-encoded
+/// `grpc-message` and the other trailers as CRLF lines; a line with a CR or LF in it is left out.
+fn trailer_frame(status: &str, message: Option<&str>, extra: &[(String, String)]) -> Vec<u8> {
+    let mut trailer = format!("grpc-status: {}\r\n", status.replace(['\r', '\n'], ""));
+    if let Some(m) = message.filter(|m| !m.is_empty()) {
+        trailer.push_str(&format!("grpc-message: {}\r\n", percent_encode(m)));
+    }
+    for (name, value) in extra {
+        if name.eq_ignore_ascii_case("grpc-status") || name.eq_ignore_ascii_case("grpc-message") || name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+            continue;
+        }
+        trailer.push_str(&format!("{name}: {value}\r\n"));
+    }
+    let mut frame = Vec::with_capacity(5 + trailer.len());
+    frame.push(0x80);
+    frame.extend_from_slice(&(trailer.len() as u32).to_be_bytes());
+    frame.extend_from_slice(trailer.as_bytes());
+    frame
+}
+
+/// `GrpcWebTranslator.responseContentType`.
+fn web_content_type(web: &str) -> &'static str {
+    match (web.starts_with("application/grpc-web-text"), web.contains("+proto")) {
+        (true, true) => "application/grpc-web-text+proto",
+        (true, false) => "application/grpc-web-text",
+        (false, true) => "application/grpc-web+proto",
+        (false, false) => "application/grpc-web",
+    }
+}
+
 /// `convertToGrpcWebResponse`: the message frames, then the status and remaining trailers as a trailer frame
 /// (flag `0x80`), base64 for the text variant; no HTTP trailers.
 fn grpc_web_response(state: &State, request: &HttpRequest, mut reply: Reply, web: &str) -> Reply {
@@ -445,31 +475,13 @@ fn grpc_web_response(state: &State, request: &HttpRequest, mut reply: Reply, web
     };
     let status = find(&reply, "grpc-status").filter(|s| !s.is_empty());
     let message = find(&reply, "grpc-message").map(|m| percent_decode(&m));
-    let mut trailer = format!("grpc-status: {}\r\n", status.as_deref().unwrap_or("0").replace(['\r', '\n'], ""));
-    if let Some(m) = message.filter(|m| !m.is_empty()) {
-        trailer.push_str(&format!("grpc-message: {}\r\n", percent_encode(&m)));
-    }
-    for (name, value) in &reply.trailers {
-        if name.eq_ignore_ascii_case("grpc-status") || name.eq_ignore_ascii_case("grpc-message") || name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
-            continue;
-        }
-        trailer.push_str(&format!("{name}: {value}\r\n"));
-    }
     let mut body = reply.body.to_vec();
-    body.push(0x80);
-    body.extend_from_slice(&(trailer.len() as u32).to_be_bytes());
-    body.extend_from_slice(trailer.as_bytes());
+    body.extend_from_slice(&trailer_frame(status.as_deref().unwrap_or("0"), message.as_deref(), &reply.trailers));
     let text = web.starts_with("application/grpc-web-text");
     if text {
         body = base64::engine::general_purpose::STANDARD.encode(&body).into_bytes();
     }
-    let proto = web.contains("+proto");
-    let content_type = match (text, proto) {
-        (true, true) => "application/grpc-web-text+proto",
-        (true, false) => "application/grpc-web-text",
-        (false, true) => "application/grpc-web+proto",
-        (false, false) => "application/grpc-web",
-    };
+    let content_type = web_content_type(web);
     const REMOVED: &[&str] = &["content-type", "grpc-status", "grpc-message", "x-grpc-web-content-type", "trailer", "transfer-encoding", "content-length", "connection"];
     reply.headers.retain(|(n, _)| !REMOVED.iter().any(|r| n.eq_ignore_ascii_case(r)));
     reply.headers.push(("content-type".into(), content_type.into())); // `replaceHeader` appends
@@ -897,7 +909,9 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
     use serde_json::Value;
     // Written as it is, like the other streamed heads: HTTP/2 drops the `transfer-encoding`.
     let mut head = Reply::status(200);
-    head.headers.push(("content-type".into(), CONTENT_TYPE.into()));
+    // `grpcWebContentType`: a gRPC-Web call (marked by the translation) is answered as gRPC-Web, its trailers a frame in the body.
+    let web = request.first_header("x-grpc-web-content-type").filter(|m| !m.is_empty()).map(str::to_string);
+    head.headers.push(("content-type".into(), web.as_deref().map_or(CONTENT_TYPE, web_content_type).into()));
     head.headers.push(("transfer-encoding".into(), "chunked".into()));
     for (name, values) in response.get("headers").map(crate::model::multi_values).unwrap_or_default() {
         let Some(name) = name.value else { continue };
@@ -914,6 +928,27 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
     let close = response.get("closeConnection").and_then(Value::as_bool).unwrap_or(false);
     let (tx, chunks) = tokio::sync::mpsc::channel::<Bytes>(16);
     let (trailers_tx, trailers) = tokio::sync::oneshot::channel();
+    let text = web.as_deref().is_some_and(|w| w.starts_with("application/grpc-web-text"));
+    // `forClient`: base64 of each write on its own for gRPC-Web text.
+    let for_client = move |bytes: Bytes| if text { Bytes::from(base64::engine::general_purpose::STANDARD.encode(&bytes).into_bytes()) } else { bytes };
+    let is_web = web.is_some();
+    // `terminalFrame`: HTTP trailers, or for gRPC-Web the trailer frame as the last chunk.
+    let finish = {
+        let (tx, for_client) = (tx.clone(), for_client);
+        move |trailers: Vec<(String, String)>| {
+            let (tx, for_client) = (tx.clone(), for_client);
+            async move {
+                if is_web {
+                    let status = trailers.iter().find(|(n, _)| n == "grpc-status").map_or("0", |(_, v)| v.as_str());
+                    let message = trailers.iter().find(|(n, _)| n == "grpc-message").map(|(_, v)| percent_decode(v));
+                    let _ = tx.send(for_client(Bytes::from(trailer_frame(status, message.as_deref(), &[])))).await;
+                    None
+                } else {
+                    Some(trailers)
+                }
+            }
+        }
+    };
     // A RESPONSE_STREAM breakpoint holds each message (`GrpcStreamResponseActionHandler`, `Http3GrpcResponseWriter`).
     let suffix = if request.protocol == "HTTP_3" { "-h3-grpc-stream" } else { "-grpc-stream" };
     let id = format!("{}{suffix}", crate::breakpoint::correlation(request));
@@ -942,7 +977,9 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
             if let Some(d) = deadline && tokio::time::Instant::now() + delay >= d.0 {
                 tokio::time::sleep_until(d.0).await;
                 deadline_elapsed();
-                let _ = trailers_tx.send(expired(d));
+                if let Some(t) = finish(expired(d)).await {
+                    let _ = trailers_tx.send(t);
+                }
                 return;
             }
             tokio::time::sleep(delay).await;
@@ -996,7 +1033,9 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
                     Ok(passed) => passed,
                     Err(_) => {
                         deadline_elapsed();
-                        let _ = trailers_tx.send(expired(d));
+                        if let Some(t) = finish(expired(d)).await {
+                            let _ = trailers_tx.send(t);
+                        }
                         return;
                     }
                 },
@@ -1005,7 +1044,7 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
             // CLOSE: the stream ends there, with its status trailers.
             let Some(out) = passed else { break };
             for chunk in out {
-                if tx.send(chunk).await.is_err() {
+                if tx.send(for_client(chunk)).await.is_err() {
                     return;
                 }
             }
@@ -1015,9 +1054,11 @@ pub fn stream(state: &Arc<State>, request: &HttpRequest, response: &serde_json::
         if let Some(m) = status_message {
             trailers.push(("grpc-message".into(), percent_encode(&m)));
         }
-        let _ = trailers_tx.send(trailers);
+        if let Some(t) = finish(trailers).await {
+            let _ = trailers_tx.send(t);
+        }
     });
-    Outcome::Stream { head: Box::new(head), chunks, close, trailers: Some(trailers), cut: None, chunk_count: None, upstream_end: None }
+    Outcome::Stream { head: Box::new(head), chunks, close, trailers: (!is_web).then_some(trailers), cut: None, chunk_count: None, upstream_end: None }
 }
 
 // ---------------------------------------------------------------- health
@@ -1313,7 +1354,7 @@ pub fn preserves_message_count(type_name: &str) -> bool {
 
 /// `GrpcResponseStatusResolver.resolve(..).isOk()` for an upstream response (its trailers are merged into `headers`).
 fn upstream_status_ok(upstream: &crate::client::Upstream) -> bool {
-    let header = |name: &str| upstream.headers.iter().find(|(k, v)| k.eq_ignore_ascii_case(name) && !v.is_empty()).map(|(_, v)| v.as_str());
+    let header = |name: &str| upstream.headers.iter().chain(&upstream.trailers).find(|(k, v)| k.eq_ignore_ascii_case(name) && !v.is_empty()).map(|(_, v)| v.as_str());
     if let Some(name) = header("grpc-status-name") {
         return code_from_name(name) == Code::Ok;
     }
@@ -1359,8 +1400,10 @@ pub fn forward_response(state: &State, mut upstream: crate::client::Upstream, se
     upstream.text_body = true;
     // The trailers come off the headers they were merged into; the status and its message move to the headers (the
     // trailer first, else a header of that name), the rest are relayed and recorded as trailers.
-    let mut trailers = std::mem::take(&mut upstream.merged_trailers);
-    upstream.headers.truncate(upstream.headers.len().saturating_sub(trailers.len()));
+    let merged = std::mem::take(&mut upstream.merged_trailers);
+    upstream.headers.truncate(upstream.headers.len().saturating_sub(merged.len()));
+    // a gRPC response already keeps its trailers apart (`FullHttpResponseToMockServerHttpResponse`)
+    let mut trailers = if merged.is_empty() { std::mem::take(&mut upstream.trailers) } else { merged };
     upstream.headers.push((SERVICE.into(), service.to_string()));
     upstream.headers.push((METHOD.into(), method.to_string()));
     let mut field = |headers: &[(String, String)], name: &str| -> Option<String> {

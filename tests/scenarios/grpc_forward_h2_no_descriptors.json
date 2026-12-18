@@ -1,0 +1,45 @@
+{
+ "properties": {"forwardProxyHttp2Enabled": "false"},
+ "peer": true,
+ "steps": [
+  {
+   "node": "peer",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {"path": "/com.example.grpc.GreetingService/Greeting"},
+    "httpResponse": {
+     "headers": {"content-type": ["application/grpc"]},
+     "body": {"type": "BINARY", "base64Bytes": "AAAAAAA="},
+     "trailers": {"grpc-status": ["5"], "grpc-message": ["not found"]}
+    }
+   },
+   "mask": [{"regex": "^version: .*", "replace": "version: <the peer's>"}, "\"id\" : \"[0-9a-f-]+\""],
+   "note": "the upstream: answers a gRPC call with a status in its trailers"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": "{\"httpRequest\": {}, \"httpForward\": {\"host\": \"{{peerhost}}\", \"port\": {{peerport}}, \"scheme\": \"HTTPS\"}}",
+   "mask": ["(?<=\"host\" : \")[^\"]+", "\"id\" : \"[0-9a-f-]+\""],
+   "note": "no descriptors are loaded: the call is forwarded undecoded, over HTTP/2 with te: trailers"
+  },
+  {
+   "note": "the upstream's status reaches the client in the trailers",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Greeting",
+   "headers": {"content-type": "application/grpc", "te": "trailers"},
+   "trailers": true,
+   "binaryBody": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "node": "peer",
+   "note": "the upstream saw an HTTP/2 call with te: trailers",
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS&format=JSON",
+   "mask": ["\"(?:remoteAddress|localAddress)\" : \"[^\"]*\"", "\"x-http2-stream-id\" : \\[ \"[0-9]+\" \\]", "(?<=\"host\" : \\[ \")[^\"]+(?=:<port>)"]
+  }
+ ]
+}

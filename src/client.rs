@@ -1122,6 +1122,20 @@ fn refuse_h2(connection: &crate::h2::ClientConnection, refusal: Result<(), Error
     refusal
 }
 
+/// The trailers merged into the headers, and those kept as trailers.
+type Folded = (Vec<(String, String)>, Vec<(String, String)>);
+
+/// `FullHttpResponseToMockServerHttpResponse`: a gRPC response keeps its trailers as trailers (they carry `grpc-status`
+/// and the trailing metadata); any other response has them merged into its headers. Returns `(merged, kept)`.
+fn fold_trailers(headers: &mut Vec<(String, String)>, trailers: Vec<(String, String)>) -> Folded {
+    let grpc = !trailers.is_empty() && headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("content-type") && crate::grpc_plane::is_grpc_content_type(Some(v)));
+    if grpc {
+        return (Vec::new(), trailers);
+    }
+    headers.extend(trailers.iter().cloned());
+    (trailers, Vec::new())
+}
+
 /// One HTTP/2 exchange on `connection`: the response, with its trailers merged into the headers as
 /// `FullHttpResponseToMockServerHttpResponse` does.
 async fn receive_h2(config: &Config, connection: &crate::h2::ClientConnection, request: &Outbound, authority: &str, channel: String) -> Result<Upstream, H2Failure> {
@@ -1180,8 +1194,8 @@ async fn receive_h2(config: &Config, connection: &crate::h2::ClientConnection, r
     if let Ok(Ok((trailers, block_len))) = tokio::time::timeout(Duration::from_millis(100), trailers).await {
         // A trailer block is measured on its own, as a header block of the stream (`ForwardHeaderLimit.Http2Stream`).
         refuse_h2(connection, h2_header_limit(block_len, list_size(&trailers), TRAILERS, max_header(config)), max_header(config))?;
-        headers.extend(trailers.iter().cloned());
-        return Ok(Upstream { status, reason: String::new(), headers, merged_trailers: trailers, body, stream: None, ..Default::default() });
+        let (merged_trailers, trailers) = fold_trailers(&mut headers, trailers);
+        return Ok(Upstream { status, reason: String::new(), headers, merged_trailers, trailers, body, stream: None, ..Default::default() });
     }
     Ok(Upstream { status, reason: String::new(), headers, body, stream: None, ..Default::default() })
 }
@@ -3047,8 +3061,8 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, mut buf: BytesMut, head
                 Bytes::from(body)
             }
         };
-        headers.extend(chunked_trailers.iter().cloned());
-        Ok((Upstream { status, reason, headers, merged_trailers: chunked_trailers, body, stream: None, ..Default::default() }, reusable))
+        let (merged_trailers, trailers) = fold_trailers(&mut headers, chunked_trailers);
+        Ok((Upstream { status, reason, headers, merged_trailers, trailers, body, stream: None, ..Default::default() }, reusable))
     }
 }
 

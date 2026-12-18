@@ -677,7 +677,8 @@ differ only in case match, though they decode to different bytes.
 Calls made with gRPC-Web, the variant browsers use, reach the same expectations with nothing to configure. The server
 accepts `application/grpc-web` and `application/grpc-web+proto`, framed as gRPC is, and `application/grpc-web-text`
 and `application/grpc-web-text+proto`, whose body is base64, over HTTP/1.1 and HTTP/2. The answer puts the status in a
-trailer frame at the end of the body, since a browser cannot read HTTP/2 trailers.
+trailer frame at the end of the body, since a browser cannot read HTTP/2 trailers. A `grpcStreamResponse` is answered
+the same way: each message is a frame (base64 on its own for the `-text` types) and the last chunk is the trailer frame.
 
 That makes a unary call easy to send with `curl`. `AAAAAAQKAjQy` is the framed `StockRequest` for item 42, in base64:
 
@@ -772,8 +773,9 @@ What forwarding covers:
 
 - unary and client-streaming requests, unary and server-streaming answers; bidirectional streams are not forwarded;
 - without a descriptor, the call is still forwarded, but recorded as binary;
-- a real server reached over TLS gets HTTP/2 through ALPN; a plaintext upstream may get the call over HTTP/1.1, which
-  most gRPC servers refuse.
+- a gRPC call goes to a real server reached over TLS as HTTP/2 with `te: trailers`, with or without a descriptor, so
+  the server's `grpc-status` reaches the client in the trailers; a plaintext upstream gets the call over HTTP/1.1,
+  which most gRPC servers refuse, and the server logs a warning.
 - an `OK` answer with no message is recorded with the body `[]`, and relayed and replayed as a stream with no message
   and the real `grpc-status`; a failing status with no message is recorded without a body. A real server that sends
   several messages for a method whose type is `google.protobuf.Value` or `google.protobuf.ListValue` cannot keep the

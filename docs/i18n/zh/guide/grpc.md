@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · **中文** · [Español](../../es/guide/grpc.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: aa4182520dcf -->
+<!-- translation of docs/guide/grpc.md: 0a9aeb56f9fb -->
 
 mock-server 在它通常的端口上响应 gRPC 调用，依据用 JSON 编写的期望（expectation）。把你的服务的 proto 描述符交给它，它就会把每次调用的
 protobuf 消息转换成 JSON，像匹配任何 HTTP 请求一样匹配它，并把你作为响应给出的 JSON 重新编码为 protobuf。一元调用、服务端流、客户端流和双向流都能工作，
@@ -636,7 +636,7 @@ curl -i -X PUT http://localhost:1080/mockserver/verify -d '{
 ## 从浏览器调用（gRPC-Web）
 
 通过浏览器所用的变体 gRPC-Web 发起的调用，无需任何配置就能命中同样的期望。服务器接受 `application/grpc-web` 和 `application/grpc-web+proto`（分帧方式与 gRPC 相同），
-以及请求体为 base64 的 `application/grpc-web-text` 和 `application/grpc-web-text+proto`，支持 HTTP/1.1 和 HTTP/2。响应把状态放在请求体末尾的 trailer 帧中，因为浏览器无法读取 HTTP/2 trailer。
+以及请求体为 base64 的 `application/grpc-web-text` 和 `application/grpc-web-text+proto`，支持 HTTP/1.1 和 HTTP/2。响应把状态放在请求体末尾的 trailer 帧中，因为浏览器无法读取 HTTP/2 trailer。`grpcStreamResponse` 的响应方式相同：每条消息是一个帧（`-text` 类型的每个帧各自做 base64），最后一块是 trailer 帧。
 
 这使得用 `curl` 发送一元调用很容易。`AAAAAAQKAjQy` 是商品 42 的已分帧 `StockRequest`，用 base64 表示：
 
@@ -722,7 +722,7 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d @recorded.json
 
 - 一元请求和客户端流请求，一元响应和服务端流响应；双向流不会被转发；
 - 没有描述符时，调用仍会被转发，但按二进制记录；
-- 通过 TLS 访问的真实服务器经 ALPN 获得 HTTP/2；明文的上游可能收到通过 HTTP/1.1 发送的调用，而大多数 gRPC 服务器会拒绝它。
+- 无论是否加载了描述符，gRPC 调用都会以带 `te: trailers` 的 HTTP/2 发往通过 TLS 访问的真实服务器，因此服务器的 `grpc-status` 会在 trailer 中到达客户端；明文的上游收到通过 HTTP/1.1 发送的调用，大多数 gRPC 服务器会拒绝它，同时服务器会记录一条警告。
 - 没有消息的 `OK` 应答以请求体 `[]` 记录，并作为没有消息、带真实 `grpc-status` 的流转发和回放；没有消息的失败状态则记录为没有请求体。真实服务器为类型是 `google.protobuf.Value` 或 `google.protobuf.ListValue` 的方法发送多条消息时，JSON 数组无法保留消息数量，因此该调用被记录为一条消息，服务器会记录一条警告；
 - 真实服务器的尾部元数据（`x-cost`、`-bin` 键）以 trailer 的形式到达客户端，并记录在响应的 `trailers` 下并以 trailer 回放，而不是作为响应头；`grpc-status` 和 `grpc-message` 仍留在记录的响应头中。`redactSecretsInLog` 和 `redactSecretsInRecordedExpectations` 会像遮蔽请求头一样遮蔽敏感的 trailer，例如 `x-api-key`；
 - 请求头 `grpc-timeout` 和 `grpc-previous-rpc-attempts` 不会被记录，因此使用不同截止时间或重试次数回放的调用仍能匹配。

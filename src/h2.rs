@@ -1526,7 +1526,7 @@ impl ClientConnection {
             let lower = name.to_ascii_lowercase();
             // Netty's HTTP/1-to-HTTP/2 conversion drops its own extension headers (`HTTP_TO_HTTP2_HEADER_BLACKLIST`).
             let extension = matches!(lower.as_str(), "x-http2-stream-id" | "x-http2-scheme" | "x-http2-path" | "x-http2-authority" | "x-http2-stream-weight" | "x-http2-stream-dependency-id");
-            if !CONNECTION_SPECIFIC.contains(&lower.as_str()) && lower != "te" && !extension {
+            if !CONNECTION_SPECIFIC.contains(&lower.as_str()) && (lower != "te" || value.eq_ignore_ascii_case("trailers")) && !extension {
                 fields.push((lower.into_bytes(), request::header_bytes(value)));
             }
         }

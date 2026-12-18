@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · [中文](../../zh/guide/grpc.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: aa4182520dcf -->
+<!-- translation of docs/guide/grpc.md: 0a9aeb56f9fb -->
 
 mock-server responde a llamadas gRPC en su puerto habitual, a partir de expectativas (expectations) escritas en JSON. Dale los descriptores proto de tu
 servicio y convertirá el mensaje protobuf de cada llamada en JSON, lo comparará como cualquier petición HTTP y volverá a codificar en protobuf el JSON con el
@@ -623,7 +623,7 @@ Los metadatos cuyo nombre termina en `-bin` llevan bytes, codificados en base64 
 
 ## Llamar desde un navegador (gRPC-Web)
 
-Las llamadas hechas con gRPC-Web, la variante que usan los navegadores, llegan a las mismas expectativas sin configurar nada. El servidor acepta `application/grpc-web` y `application/grpc-web+proto`, con el mismo enmarcado que gRPC, y `application/grpc-web-text` y `application/grpc-web-text+proto`, cuyo cuerpo es base64, sobre HTTP/1.1 y HTTP/2. La respuesta pone el estado en un marco de trailer al final del cuerpo, ya que un navegador no puede leer los trailers de HTTP/2.
+Las llamadas hechas con gRPC-Web, la variante que usan los navegadores, llegan a las mismas expectativas sin configurar nada. El servidor acepta `application/grpc-web` y `application/grpc-web+proto`, con el mismo enmarcado que gRPC, y `application/grpc-web-text` y `application/grpc-web-text+proto`, cuyo cuerpo es base64, sobre HTTP/1.1 y HTTP/2. La respuesta pone el estado en un marco de trailer al final del cuerpo, ya que un navegador no puede leer los trailers de HTTP/2. Un `grpcStreamResponse` se responde igual: cada mensaje es un marco (en base64 por separado para los tipos `-text`) y el último fragmento es el marco de trailer.
 
 Eso hace fácil enviar una llamada unaria con `curl`. `AAAAAAQKAjQy` es el `StockRequest` enmarcado para el artículo 42, en base64:
 
@@ -708,7 +708,7 @@ Qué cubre el reenvío:
 
 - peticiones unarias y con streaming del cliente, respuestas unarias y con streaming del servidor; los streams bidireccionales no se reenvían;
 - sin un descriptor, la llamada se reenvía igualmente, pero se registra como binaria;
-- un servidor real al que se llega por TLS obtiene HTTP/2 mediante ALPN; un upstream en texto plano puede recibir la llamada por HTTP/1.1, que la mayoría de los servidores gRPC rechazan.
+- una llamada gRPC llega a un servidor real por TLS como HTTP/2 con `te: trailers`, con o sin descriptor, así que el `grpc-status` del servidor llega al cliente en los trailers; un upstream en texto plano recibe la llamada por HTTP/1.1, que la mayoría de los servidores gRPC rechazan, y el servidor registra una advertencia.
 - una respuesta `OK` sin mensajes se registra con el cuerpo `[]`, y se retransmite y se reproduce como un flujo sin mensajes y con el `grpc-status` real; un estado de error sin mensajes se registra sin cuerpo. Si un servidor real envía varios mensajes para un método cuyo tipo es `google.protobuf.Value` o `google.protobuf.ListValue`, un arreglo JSON no puede conservar la cuenta: la llamada se registra como un solo mensaje y el servidor registra una advertencia;
 - los metadatos finales del servidor real (`x-cost`, una clave `-bin`) llegan al cliente como trailers, y se registran y reproducen bajo `trailers` de la respuesta, no como cabeceras de la respuesta; `grpc-status` y `grpc-message` se quedan con las cabeceras de la respuesta de una grabación. `redactSecretsInLog` y `redactSecretsInRecordedExpectations` enmascaran un trailer sensible como `x-api-key` igual que una cabecera;
 - las cabeceras de petición `grpc-timeout` y `grpc-previous-rpc-attempts` no se registran, así que una llamada reproducida con otro plazo u otro número de reintentos sigue coincidiendo.
