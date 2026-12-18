@@ -34,18 +34,41 @@ export interface PrefixProxy {
   prefix: string;
 }
 
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const { port } = probe.address() as AddressInfo;
-  await new Promise((resolve) => probe.close(resolve));
-  return port;
+// The ports a worker hands out: a slice of its own, below every ephemeral range (Linux starts at 32768, macOS at
+// 49152). A port the kernel picks for `listen(0)` is an ephemeral one, so once the probe released it any outbound
+// connection (a fetch, Chromium, another worker's server) could take it before the server bound it, and a server
+// that cannot bind its port exits at start with 1. The probe binds where the server does, the dual-stack wildcard: a
+// port free on 127.0.0.1 alone can still be held on another address.
+const PORTS_FROM = 20_000;
+const PORTS_PER_WORKER = 1_000;
+let nextPort = 0;
+
+/** Whether `port` can be bound on `host` (`undefined`: the host has no such address family). */
+async function probe(port: number, host: string): Promise<boolean | undefined> {
+  const server = createServer();
+  const bound = await new Promise<boolean | undefined>((resolve) => {
+    server.once('error', (e: NodeJS.ErrnoException) => resolve(e.code === 'EAFNOSUPPORT' || e.code === 'EADDRNOTAVAIL' ? undefined : false));
+    server.listen({ port, host, ipv6Only: false }, () => resolve(true));
+  });
+  if (bound) await new Promise((resolve) => server.close(resolve));
+  return bound;
 }
 
-async function untilReady(origin: string, child: ChildProcess): Promise<void> {
+async function freePort(): Promise<number> {
+  const worker = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+  const first = PORTS_FROM + (worker % 12) * PORTS_PER_WORKER;
+  for (let tried = 0; tried < PORTS_PER_WORKER; tried++) {
+    const port = first + (nextPort++ % PORTS_PER_WORKER);
+    // a host without IPv6 has the server bind 0.0.0.0, as the probe does then
+    if ((await probe(port, '::')) ?? (await probe(port, '0.0.0.0'))) return port;
+  }
+  throw new Error(`no free port in ${first}-${first + PORTS_PER_WORKER - 1}`);
+}
+
+async function untilReady(origin: string, child: ChildProcess, output: () => string): Promise<void> {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`mock-server exited with ${child.exitCode}`);
+    if (child.exitCode !== null) throw new Error(`mock-server exited with ${child.exitCode}:\n${output()}`);
     try {
       const response = await fetch(`${origin}/mockserver/status`, { method: 'PUT' });
       if (response.ok) return;
@@ -132,9 +155,14 @@ export async function startServer(env: Record<string, string> = {}): Promise<Own
       child = spawn(process.env.MOCK_SERVER_BIN || DEFAULT_BIN, ['-serverPort', String(port)], {
         cwd,
         env: serverEnv(env),
-        stdio: ['ignore', 'ignore', 'inherit'],
+        stdio: ['ignore', 'pipe', 'inherit'],
       });
-      await untilReady(origin, child);
+      // The console's last lines, for a server that exits at start: why it did is on stdout.
+      let tail = '';
+      child.stdout?.setEncoding('utf8').on('data', (text: string) => {
+        tail = (tail + text).slice(-4096);
+      });
+      await untilReady(origin, child, () => tail);
     },
     async stop() {
       const running = child;
