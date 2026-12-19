@@ -7,6 +7,7 @@ import org.mockserver.configuration.ConfigurationProperties;
 import org.mockserver.lifecycle.LifeCycle;
 import org.mockserver.netty.dns.DnsStartupException;
 import org.mockserver.proxyconfiguration.ProxyConfiguration;
+import org.mockserver.socket.SocketAddresses;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -70,7 +71,8 @@ public class MockServer extends LifeCycle {
         if (remotePort != null && (remoteHost == null || remoteHost.isBlank())) {
             remoteHost = "localhost";
         }
-        this.remoteSocket = remotePort != null ? new InetSocketAddress(remoteHost, remotePort) : null;
+        // a name is looked up per forwarded connection, by the server, not once here
+        this.remoteSocket = remotePort != null ? SocketAddresses.unresolvedUnlessIpLiteral(remoteHost, remotePort) : null;
         Map<String, String> properties = systemProperties();
         properties.putAll(configurationProperties(configuration));
         properties.putAll(proxyProperties(proxyConfigurations));
