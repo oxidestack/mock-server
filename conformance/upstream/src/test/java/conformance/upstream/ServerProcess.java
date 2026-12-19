@@ -159,6 +159,7 @@ public final class ServerProcess {
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log));
             withoutProviderCredentials(builder.environment());
+            withForwardCredentialEnvironment(properties.get("forwardCredentialHeadersByHost"), builder.environment());
             Process process = builder.start();
             LIVE.add(process);
             return process;
@@ -181,6 +182,48 @@ public final class ServerProcess {
 
     static void withoutProviderCredentials(java.util.Map<String, String> environment) {
         environment.keySet().removeIf(name -> PROVIDER_CREDENTIAL_PREFIXES.stream().anyMatch(name.toUpperCase()::startsWith));
+    }
+
+    /**
+     * The environment variables {@code forwardCredentialHeadersByHost} names ({@code host=Header:VARIABLE;...,...}), as
+     * the test JVM's {@code ForwardCredentialHeaders} would read them: upstream's tests hand it a lookup
+     * ({@code ForwardCredentialHeadersTestEnvironment.use}) in place of the JVM's environment, which they cannot set.
+     * A server process reads its own environment, so the values the lookup gives are put there.
+     */
+    static void withForwardCredentialEnvironment(String byHost, java.util.Map<String, String> environment) {
+        if (byHost == null || byHost.isBlank()) {
+            return;
+        }
+        java.util.function.Function<String, String> lookup;
+        try {
+            java.lang.reflect.Field field = Class.forName("org.mockserver.httpclient.ForwardCredentialHeaders").getDeclaredField("environment");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.function.Function<String, String> found = (java.util.function.Function<String, String>) field.get(null);
+            lookup = found;
+        } catch (ReflectiveOperationException | RuntimeException absent) {
+            return;
+        }
+        if (lookup == null) {
+            return;
+        }
+        for (String entry : byHost.split(",")) {
+            int equals = entry.indexOf('=');
+            if (equals < 0) {
+                continue;
+            }
+            for (String header : entry.substring(equals + 1).split(";")) {
+                int colon = header.indexOf(':');
+                if (colon < 0) {
+                    continue;
+                }
+                String variable = header.substring(colon + 1).trim();
+                String value = variable.isEmpty() ? null : lookup.apply(variable);
+                if (value != null) {
+                    environment.put(variable, value);
+                }
+            }
+        }
     }
 
     /**
