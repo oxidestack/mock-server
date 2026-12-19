@@ -37,12 +37,33 @@ public final class MockServerProcess {
     private final List<Integer> ports;
     private final ServerLauncher startedBy;
     private final String description;
+    /** The address the launcher's own requests go to: {@code localBoundIP} when the server listens on it alone. */
+    private final String host;
 
-    private MockServerProcess(Process process, List<Integer> ports, ServerLauncher launcher) {
+    private MockServerProcess(Process process, List<Integer> ports, ServerLauncher launcher, String host) {
         this.process = process;
         this.ports = ports;
         this.startedBy = launcher;
         this.description = launcher.describe();
+        this.host = host;
+    }
+
+    /**
+     * {@code localBoundIP} when it names one address, which is then the only one the server listens on, else
+     * {@code localhost}.
+     */
+    static String host(Map<String, String> properties) {
+        String bound = properties.get("localBoundIP");
+        bound = bound == null ? "" : bound.trim();
+        if (bound.startsWith("[") && bound.endsWith("]")) {
+            bound = bound.substring(1, bound.length() - 1);
+        }
+        return bound.isEmpty() || bound.equals("0.0.0.0") || bound.equals("::") ? "localhost" : bound;
+    }
+
+    /** {@link #host} as the host of a URL: an IPv6 address in brackets. */
+    private String urlHost() {
+        return host.contains(":") ? "[" + host + "]" : host;
     }
 
     /** The server process exited before it was ready; {@link #output()} is what it wrote, as far as kept. */
@@ -112,7 +133,7 @@ public final class MockServerProcess {
             } catch (IOException e) {
                 throw new IllegalStateException("could not start " + launcher.describe(), e);
             }
-            MockServerProcess server = new MockServerProcess(process, List.copyOf(ports), launcher);
+            MockServerProcess server = new MockServerProcess(process, List.copyOf(ports), launcher, host(properties));
             LIVE.add(server);
             try {
                 server.awaitReady(Boolean.parseBoolean(properties.get("tlsMutualAuthenticationRequired")));
@@ -212,7 +233,7 @@ public final class MockServerProcess {
             }
             if (acceptOnly) {
                 try (Socket socket = new Socket()) {
-                    socket.connect(new InetSocketAddress("localhost", ports.get(0)), 500);
+                    socket.connect(new InetSocketAddress(host, ports.get(0)), 500);
                     socket.close();
                     if (listensOn(ports.get(0))) {
                         awaitProbesClosed();
@@ -227,7 +248,7 @@ public final class MockServerProcess {
             }
             HttpURLConnection c = null;
             try {
-                c = (HttpURLConnection) new URL("http://localhost:" + ports.get(0) + "/mockserver/status").openConnection();
+                c = (HttpURLConnection) new URL("http://" + urlHost() + ":" + ports.get(0) + "/mockserver/status").openConnection();
                 c.setRequestMethod("PUT");
                 c.setRequestProperty("Connection", "close");
                 c.setConnectTimeout(500);
@@ -270,7 +291,7 @@ public final class MockServerProcess {
     private String request(String method, String path, String body) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL("http://localhost:" + ports.get(0) + path).openConnection();
+            c = (HttpURLConnection) new URL("http://" + urlHost() + ":" + ports.get(0) + path).openConnection();
             c.setRequestMethod(method);
             c.setRequestProperty("Connection", "close");
             c.setConnectTimeout(2000);
