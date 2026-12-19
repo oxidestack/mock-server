@@ -456,6 +456,21 @@ where
                 end_leg(&mut client_read, &mut client_write, to_client, Some(going_away(false)))
             );
         }
+        // a frame with the wrong mask bit: its sender is sent 1002 (protocol error), the other side 1001 (going away)
+        Some((Direction::ClientToUpstream, Ended::MaskMismatch)) => {
+            let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
+            tokio::join!(
+                end_leg(&mut client_read, &mut client_write, to_client, Some(mask_mismatch(false))),
+                end_leg(&mut upstream_read, &mut upstream_write, to_upstream, Some(going_away(true)))
+            );
+        }
+        Some((Direction::UpstreamToClient, Ended::MaskMismatch)) => {
+            let (to_client, to_upstream) = (in_flight(&to_client_state), in_flight(&to_upstream_state));
+            tokio::join!(
+                end_leg(&mut upstream_read, &mut upstream_write, to_upstream, Some(mask_mismatch(true))),
+                end_leg(&mut client_read, &mut client_write, to_client, Some(going_away(false)))
+            );
+        }
         // a side that ended without a close frame is closed; the other is sent what is on its way to it and 1001
         // (going away)
         Some((Direction::ClientToUpstream, _)) => {
@@ -521,6 +536,14 @@ fn going_away(masked: bool) -> Vec<u8> {
 fn too_big(limit: usize, masked: bool) -> Vec<u8> {
     let mut payload = 1009u16.to_be_bytes().to_vec();
     payload.extend_from_slice(format!("Max frame length of {limit} has been exceeded.").as_bytes());
+    close_frame(&payload, masked)
+}
+
+/// `WebSocket08FrameDecoder.protocolViolation`'s close for a frame whose mask bit is not the one expected: 1002
+/// (protocol error) and the decoder's text.
+fn mask_mismatch(masked: bool) -> Vec<u8> {
+    let mut payload = 1002u16.to_be_bytes().to_vec();
+    payload.extend_from_slice(b"received a frame that is not masked as expected");
     close_frame(&payload, masked)
 }
 
@@ -704,6 +727,13 @@ async fn handshake_upstream(
         let body = String::from_utf8_lossy(&buf[..length.min(buf.len())]).into_owned();
         return Err(HandshakeFailed::LoopDetected { phrase: Some(reason_phrase).filter(|p| !p.is_empty()), body });
     }
+    // `isOffered`: a subprotocol the client did not offer is refused before the handshake is checked
+    if let Some(selected) = header("sec-websocket-protocol")
+        && !requested.as_deref().is_some_and(|offered| offered.split(',').any(|token| token.trim() == selected.trim()))
+    {
+        let offered = requested.as_deref().unwrap_or("null");
+        return Err(HandshakeFailed::Reason(format!("upstream WebSocket handshake failed: subprotocol {selected} was not offered (offered: {offered})")));
+    }
     if status != 101 {
         return Err(HandshakeFailed::Reason(format!("upstream WebSocket handshake failed: Invalid handshake response getStatus: {status}")));
     }
@@ -766,7 +796,7 @@ async fn answer_and_close<S: AsyncWrite + Unpin>(state: &State, request: &HttpRe
     let _ = client.shutdown().await;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Direction {
     ClientToUpstream,
     UpstreamToClient,
@@ -782,6 +812,8 @@ enum Ended {
     WriteFailed,
     /// A frame announced a payload over the direction's limit.
     TooLong,
+    /// A frame was masked when it should not have been, or not when it should.
+    MaskMismatch,
 }
 
 /// One direction's state, kept outside [`pump`] so that the frame on its way when the relay ends is still known.
@@ -835,10 +867,11 @@ where
             return Ended::Close;
         }
         let frame = loop {
-            match parse_frame(&mut state.buf, state.limit) {
+            match parse_frame(&mut state.buf, state.limit, direction == Direction::ClientToUpstream) {
                 Ok(Some(frame)) => break frame,
                 Ok(None) => {}
-                Err(TooLong) => return Ended::TooLong,
+                Err(Violation::TooLong) => return Ended::TooLong,
+                Err(Violation::MaskMismatch) => return Ended::MaskMismatch,
             }
             state.buf.reserve(16 * 1024);
             match from.read_buf(&mut state.buf).await {
@@ -866,17 +899,26 @@ struct Frame {
     payload: Vec<u8>,
 }
 
-/// A frame announced a payload longer than the limit (`WebSocket08FrameDecoder`'s `maxFramePayloadLength`).
-struct TooLong;
+/// A frame `WebSocket08FrameDecoder` refuses as a protocol violation.
+enum Violation {
+    /// It announced a payload longer than the limit (`maxFramePayloadLength`).
+    TooLong,
+    /// Its mask bit is not the one expected (`expectMaskedFrames`, with `allowMaskMismatch` off).
+    MaskMismatch,
+}
 
-/// One whole frame off the front of `buf` (RFC 6455 §5.2), `None` until it has arrived, or [`TooLong`] as soon as its
-/// header announces a payload over `limit`.
-fn parse_frame(buf: &mut BytesMut, limit: usize) -> Result<Option<Frame>, TooLong> {
+/// One whole frame off the front of `buf` (RFC 6455 §5.2), `None` until it has arrived, or a [`Violation`] as soon as
+/// its header shows one: a mask bit other than `masked` (a client's frames are masked, an upstream's are not), or a
+/// payload over `limit`.
+fn parse_frame(buf: &mut BytesMut, limit: usize, expect_masked: bool) -> Result<Option<Frame>, Violation> {
     if buf.len() < 2 {
         return Ok(None);
     }
     let opcode = buf[0] & 0x0f;
     let masked = buf[1] & 0x80 != 0;
+    if masked != expect_masked {
+        return Err(Violation::MaskMismatch);
+    }
     let (length, mut offset) = match buf[1] & 0x7f {
         126 if buf.len() >= 4 => (u16::from_be_bytes([buf[2], buf[3]]) as usize, 4),
         127 if buf.len() >= 10 => (u64::from_be_bytes(buf[2..10].try_into().unwrap_or_default()) as usize, 10),
@@ -884,7 +926,7 @@ fn parse_frame(buf: &mut BytesMut, limit: usize) -> Result<Option<Frame>, TooLon
         n => (n as usize, 2),
     };
     if length > limit {
-        return Err(TooLong);
+        return Err(Violation::TooLong);
     }
     let mask = if masked {
         if buf.len() < offset + 4 {
@@ -1052,18 +1094,31 @@ mod tests {
     #[test]
     fn frames_parse_masked_and_unmasked_with_extended_lengths() {
         let mut buf = BytesMut::from(&[0x81u8, 0x85, 1, 2, 3, 4, b'h' ^ 1, b'e' ^ 2, b'l' ^ 3, b'l' ^ 4, b'o' ^ 1][..]);
-        let frame = parse_frame(&mut buf, usize::MAX).ok().flatten().unwrap();
+        let frame = parse_frame(&mut buf, usize::MAX, true).ok().flatten().unwrap();
         assert_eq!((frame.opcode, frame.payload.as_slice(), frame.raw.len()), (1, &b"hello"[..], 11));
         assert!(buf.is_empty());
 
         let mut long = vec![0x82u8, 126, 0x01, 0x00];
         long.extend(std::iter::repeat_n(7u8, 256));
         let mut buf = BytesMut::from(&long[..long.len() - 1]);
-        assert!(matches!(parse_frame(&mut buf, usize::MAX), Ok(None)));
+        assert!(matches!(parse_frame(&mut buf, usize::MAX, false), Ok(None)));
         buf.extend_from_slice(&[7]);
-        assert_eq!(parse_frame(&mut buf, 256).ok().flatten().unwrap().payload.len(), 256);
+        assert_eq!(parse_frame(&mut buf, 256, false).ok().flatten().unwrap().payload.len(), 256);
         let mut over = BytesMut::from(&long[..4]);
-        assert!(parse_frame(&mut over, 255).is_err());
+        assert!(matches!(parse_frame(&mut over, 255, false), Err(Violation::TooLong)));
+    }
+
+    /// `WebSocket08FrameDecoder` with `allowMaskMismatch` off: a client's frame must be masked and an upstream's must
+    /// not, checked on the frame's second byte, before its length.
+    #[test]
+    fn a_frame_with_the_wrong_mask_bit_is_refused() {
+        // `GET /` read as a frame: unmasked, from a client
+        let mut buf = BytesMut::from(&b"GE"[..]);
+        assert!(matches!(parse_frame(&mut buf, usize::MAX, true), Err(Violation::MaskMismatch)));
+        let mut buf = BytesMut::from(&[0x81u8, 0xff][..]);
+        assert!(matches!(parse_frame(&mut buf, 0, false), Err(Violation::MaskMismatch)));
+        let close = mask_mismatch(false);
+        assert_eq!((close[0], close[1] as usize, &close[2..4]), (0x88, close.len() - 2, &1002u16.to_be_bytes()[..]));
     }
 
     #[test]
