@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/configuring-sut.md) · [Русский](../../ru/guide/configuring-sut.md) · [中文](../../zh/guide/configuring-sut.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuring-sut.md: 0342ce7b0e1e -->
+<!-- translation of docs/guide/configuring-sut.md: 28ad08e115e2 -->
 
 Para grabar o verificar lo que envía tu código, sus peticiones deben llegar a mock-server. Esta página muestra cómo
 enviarlas allí: apuntando el código al servidor como si fuera el servicio, o configurando el servidor como proxy de un
@@ -66,6 +66,7 @@ Un cliente con un ajuste de proxy HTTP envía cada petición al servidor con la 
 reenvía allí. Para HTTPS, el cliente abre un túnel con `CONNECT`, y el servidor lee el tráfico de su interior con un
 certificado que firma él mismo; el cliente debe confiar en la autoridad certificadora (CA) del servidor, como muestra
 [Confiar en la CA del servidor](#confiar-en-la-ca-del-servidor).
+Un `CONNECT` enviado dentro de un flujo HTTP/2 se atiende igual: el servidor responde `200` y el flujo transporta el túnel, con la misma autenticación de proxy que un `CONNECT` de HTTP/1.1.
 
 ### Herramientas de línea de comandos y entornos de ejecución
 

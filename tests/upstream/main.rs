@@ -77,6 +77,7 @@ mod grpc_chaos;
 mod grpc_data_plane_corpus;
 mod grpc_derived_headers;
 mod inbound_connections;
+mod h2_connect_tunnel;
 mod h2_request_model;
 mod http1_connection_fixes;
 mod http2_head_response;

@@ -1,0 +1,48 @@
+{
+  "properties": {
+    "proxyAuthenticationUsername": "MockServerUser",
+    "proxyAuthenticationPassword": "MockServerPassword"
+  },
+  "steps": [
+    {
+      "note": "a CONNECT in an HTTP/2 stream with no Proxy-Authorization header is refused 407, as an HTTP/1.1 CONNECT is (RFC 9113 section 8.5; ProxyAuthenticationEntryPointMatrixIntegrationTest HTTP2_CONNECT)",
+      "h2raw": {
+        "authority": "deadhost.invalid:443",
+        "method": "CONNECT",
+        "decode": true,
+        "readMillis": 1500,
+        "headers": []
+      }
+    },
+    {
+      "note": "a wrong credential is refused 407",
+      "h2raw": {
+        "authority": "deadhost.invalid:443",
+        "method": "CONNECT",
+        "decode": true,
+        "readMillis": 1500,
+        "headers": [
+          [
+            "proxy-authorization",
+            "Basic TW9ja1NlcnZlclVzZXI6d3Jvbmc="
+          ]
+        ]
+      }
+    },
+    {
+      "note": "the right credential on a stream that ended with its HEADERS frame: answered 200 with no body, the stream ended (HttpObjectAggregator hands the CONNECT on whole)",
+      "h2raw": {
+        "authority": "deadhost.invalid:443",
+        "method": "CONNECT",
+        "decode": true,
+        "readMillis": 1500,
+        "headers": [
+          [
+            "proxy-authorization",
+            "Basic TW9ja1NlcnZlclVzZXI6TW9ja1NlcnZlclBhc3N3b3Jk"
+          ]
+        ]
+      }
+    }
+  ]
+}

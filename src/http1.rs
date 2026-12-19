@@ -499,26 +499,7 @@ where
             }
             if http_request.method == "CONNECT" {
                 // `HttpRequestHandler`: CONNECT is answered here, never matched or recorded.
-                if let Some(mut reply) = crate::auth::proxy_rejection_removing(&state.config, &mut http_request) {
-                    let logged = serde_json::json!({
-                        "statusCode": 407,
-                        "headers": {"proxy-authenticate": [reply.header("proxy-authenticate").unwrap_or_default()]},
-                    });
-                    // The oracle's 407 to a CONNECT carries no `connection` header at all (confirmed against the
-                    // oracle, scenario auth_proxy): a proxy tunnel negotiation failure, not an ordinary keep-alive
-                    // response.
-                    reply.suppress_connection_header = true;
-                    let reply = reply.finalize(&http_request, &state.config);
-                    if state.info_enabled() {
-                        http_request.log_correlation_id = crate::request::new_correlation_id();
-                        let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning response:{}for forwarded request:{}")
-                            .correlation(http_request.log_correlation_id.clone())
-                            .request(&http_request)
-                            .response(logged.clone())
-                            .expectation(crate::dataplane::proxy_refusal_expectation(&http_request, &logged))
-                            .args([crate::recorded::Arg::from(&logged), crate::recorded::logged(&http_request).into()]);
-                        state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(http_request.clone())));
-                    }
+                if let Some(reply) = connect_refusal(&state, &mut http_request) {
                     if stream.write_all(&reply.encode_http1(false)).await.is_err() || reply.close {
                         return;
                     }
@@ -1022,8 +1003,34 @@ async fn linger_close_then<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, cl
     let _ = tokio::time::timeout(LINGER, drain).await;
 }
 
+/// `HttpRequestHandler`'s answer to a CONNECT whose proxy credentials fail (HTTP/1.1 and a CONNECT stream of HTTP/2
+/// alike): the finalized `407`, logged as an authentication failure; `None` when the CONNECT is let through.
+pub(crate) fn connect_refusal(state: &State, http_request: &mut HttpRequest) -> Option<Reply> {
+    let mut reply = crate::auth::proxy_rejection_removing(&state.config, http_request)?;
+    let logged = serde_json::json!({
+        "statusCode": 407,
+        "headers": {"proxy-authenticate": [reply.header("proxy-authenticate").unwrap_or_default()]},
+    });
+    // The oracle's 407 to a CONNECT carries no `connection` header at all (confirmed against the
+    // oracle, scenario auth_proxy): a proxy tunnel negotiation failure, not an ordinary keep-alive
+    // response.
+    reply.suppress_connection_header = true;
+    let reply = reply.finalize(http_request, &state.config);
+    if state.info_enabled() {
+        http_request.log_correlation_id = crate::request::new_correlation_id();
+        let entry = crate::recorded::LogEntry::new(crate::recorded::Kind::AuthenticationFailed, "proxy authentication failed so returning response:{}for forwarded request:{}")
+            .correlation(http_request.log_correlation_id.clone())
+            .request(http_request)
+            .response(logged.clone())
+            .expectation(crate::dataplane::proxy_refusal_expectation(http_request, &logged))
+            .args([crate::recorded::Arg::from(&logged), crate::recorded::logged(http_request).into()]);
+        state.log.message_about(entry, crate::recorded::Subject::Request(Arc::new(http_request.clone())));
+    }
+    Some(reply)
+}
+
 /// `HttpRequest.splitHostPort` of a CONNECT target (`host:port`, `[v6]:port`), 443 when no port is given.
-fn connect_target(authority: &str) -> (String, u16) {
+pub(crate) fn connect_target(authority: &str) -> (String, u16) {
     let (host, port) = match authority.rsplit_once(':') {
         Some((h, p)) if !authority.ends_with(']') && (h.starts_with('[') || !h.contains(':')) => (h, p.parse().unwrap_or(443)),
         _ => (authority, 443),

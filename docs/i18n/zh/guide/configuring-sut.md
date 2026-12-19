@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/configuring-sut.md) · [Русский](../../ru/guide/configuring-sut.md) · **中文** · [Español](../../es/guide/configuring-sut.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuring-sut.md: 0342ce7b0e1e -->
+<!-- translation of docs/guide/configuring-sut.md: 28ad08e115e2 -->
 
 要记录或验证你的代码发出的内容，它的请求必须到达 mock-server。本页说明如何把请求送过去：要么让代码把服务器当作该服务来访问，要么把服务器设为
 HTTP 客户端、JVM 或整台机器的代理。它延续[代理入门](proxy.md)中的订单服务，其发往 `localhost:8081` 上库存服务的请求应当经过 `localhost:1080` 上的服务器。
@@ -56,6 +56,7 @@ docker run --rm -p 1080:1080 \
 
 设置了 HTTP 代理的客户端会把每个请求连同服务的完整 URL 发给服务器，由服务器转发过去。对于 HTTPS，客户端用 `CONNECT` 打开一条隧道，服务器用它自己签发的证书读取隧道内的流量；
 客户端必须信任服务器的证书颁发机构（CA），见[信任服务器的 CA](#信任服务器的-ca)。
+在 HTTP/2 流内发送的 `CONNECT` 以同样方式处理：服务器返回 `200`，该流承载隧道，代理认证与 HTTP/1.1 的 `CONNECT` 相同。
 
 ### 命令行工具和运行时
 

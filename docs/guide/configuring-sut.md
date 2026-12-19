@@ -65,6 +65,8 @@ A client with an HTTP proxy setting sends each request to the server with the fu
 forwards it there. For HTTPS, the client opens a tunnel with `CONNECT`, and the server reads the traffic inside it with a
 certificate it signs itself; the client must trust the server's certificate authority (CA), as [Trust the server's
 CA](#trust-the-servers-ca) shows.
+A `CONNECT` sent inside an HTTP/2 stream is served the same way: the server answers `200` and the stream carries the
+tunnel, with the same proxy authentication as an HTTP/1.1 `CONNECT`.
 
 ### Command-line tools and runtimes
 

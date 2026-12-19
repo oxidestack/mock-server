@@ -864,8 +864,12 @@ async fn send_h2raw_inner(t: &Target, step: &Value) -> Value {
     }
     let spec = &step["h2raw"];
     let mut block = Vec::new();
-    for (k, v) in [(":method", spec["method"].as_str().unwrap_or("POST")), (":scheme", "http"), (":path", spec["path"].as_str().unwrap_or("/p"))] {
-        literal(&mut block, k, v);
+    let method = spec["method"].as_str().unwrap_or("POST");
+    literal(&mut block, ":method", method);
+    // a CONNECT names its target in `:authority` alone: no `:scheme` and no `:path` (RFC 9113 section 8.5)
+    if method != "CONNECT" {
+        literal(&mut block, ":scheme", "http");
+        literal(&mut block, ":path", spec["path"].as_str().unwrap_or("/p"));
     }
     // `"authority"`: a fixed `:authority`, so a header list's size is the same on every server
     literal(&mut block, ":authority", spec["authority"].as_str().unwrap_or(&t.host));

@@ -193,6 +193,7 @@ where
         tx: tx.clone(),
         decoder: loona_hpack::Decoder::new(),
         streams: HashMap::new(),
+        tunnels: HashMap::new(),
         tasks,
         go_away_last,
         unreturned_conn: 0,
@@ -422,6 +423,8 @@ struct Reader {
     tx: mpsc::UnboundedSender<Out>,
     decoder: loona_hpack::Decoder<'static>,
     streams: HashMap<u32, Incoming>,
+    /// The streams carrying a CONNECT tunnel (RFC 9113 section 8.5): what the client sends on each goes to its tunnel.
+    tunnels: HashMap<u32, mpsc::UnboundedSender<Bytes>>,
     tasks: Tasks,
     /// The last stream of the GOAWAY sent on this connection (`u32::MAX`: none sent): Netty's decoder ignores frames
     /// for any stream above it.
@@ -541,6 +544,10 @@ impl Reader {
                         data.truncate(data.len().saturating_sub(pad));
                     }
                     let end_stream = flags & END_STREAM != 0;
+                    if !self.tunnels.is_empty() && self.tunnels.contains_key(&stream) {
+                        self.tunnel_data(stream, flow, data, end_stream);
+                        continue;
+                    }
                     if flow > 0 {
                         // Whatever arrives is consumed at once; Netty returns it once half the window is used.
                         let threshold = DEFAULT_WINDOW - DEFAULT_WINDOW / 2;
@@ -608,6 +615,7 @@ impl Reader {
                         self.backlog.client_closed(stream);
                     }
                     self.streams.remove(&stream);
+                    self.tunnels.remove(&stream);
                     self.unreturned_stream.remove(&stream);
                     if let Some(task) = self.tasks.remove(&stream) {
                         task.abort();
@@ -732,6 +740,13 @@ impl Reader {
         // No request header is refused: the multiplex codec's inbound validation is off (Netty 4.2.18 upgrade, after
         // 8.0.0), so upper-case names, connection-specific headers and `TE` other than `trailers` are accepted.
         self.last_stream = self.last_stream.max(stream);
+        if !self.tunnels.is_empty() && self.tunnels.contains_key(&stream) {
+            // a tunnel's stream takes no trailers: the end of its half is the end of its data
+            if end_stream {
+                self.tunnels.remove(&stream);
+            }
+            return Ok(());
+        }
         let first = self.streams.get(&stream).is_none_or(|i| i.fields.is_empty());
         let limit = max_request_body(&self.state).max(0) as u64;
         let incoming = self.streams.entry(stream).or_default();
@@ -745,6 +760,11 @@ impl Reader {
             if incoming.declared.is_some_and(|declared| declared > limit) {
                 // `HttpObjectAggregator` refuses a request announcing more than `maxRequestBodySize` on its head.
                 self.too_large(stream);
+                return Ok(());
+            }
+            if !self.relay && is_connect(&fields) {
+                self.streams.remove(&stream);
+                self.open_tunnel(stream, fields, end_stream);
                 return Ok(());
             }
             // `HttpObjectAggregator.newContinueResponse` on a request whose HEADERS frame leaves the stream open: `100`
@@ -783,6 +803,83 @@ impl Reader {
             self.dispatch(stream);
         }
         Ok(())
+    }
+
+    /// DATA on a tunnel's stream goes to the tunnel; the stream's window is returned as the tunnel takes it
+    /// ([`pump_in`]), so a tunnel that reads slowly holds its client back. The connection's is returned at once.
+    fn tunnel_data(&mut self, stream: u32, flow: u32, data: Bytes, end_stream: bool) {
+        if flow > 0 {
+            let threshold = DEFAULT_WINDOW - DEFAULT_WINDOW / 2;
+            self.unreturned_conn += i64::from(flow);
+            if self.unreturned_conn >= threshold {
+                let _ = self.tx.send(Out::Frame(window_update(0, self.unreturned_conn as u32)));
+                self.unreturned_conn = 0;
+            }
+        }
+        let Some(sink) = self.tunnels.get(&stream) else { return };
+        // a tunnel that has ended takes nothing more
+        let gone = sink.send(data).is_err();
+        if gone || end_stream {
+            self.tunnels.remove(&stream);
+        }
+    }
+
+    /// A CONNECT stream (RFC 9113 section 8.5; `HttpRequestHandler` serves it as an HTTP/1.1 CONNECT): answered at its
+    /// HEADERS frame, the client's stream staying open for the tunnel's bytes. Proxy authentication is the HTTP/1.1
+    /// CONNECT's; once it passes, `200` and the stream is served as a tunnel ([`crate::server::serve_tunnel`]).
+    fn open_tunnel(&mut self, stream: u32, fields: Vec<(Vec<u8>, Vec<u8>)>, end_stream: bool) {
+        let incoming = Incoming { fields, headers_only: true, ..Default::default() };
+        let Ok(mut request) = to_request(incoming, &self.conn, self.secure, None) else { return };
+        let (sink, source) = mpsc::unbounded_channel();
+        if !end_stream {
+            self.tunnels.insert(stream, sink);
+        }
+        let (state, tx, backlog) = (self.state.clone(), self.tx.clone(), self.backlog.clone());
+        let (conn, secure) = (self.conn.clone(), self.secure);
+        // an active stream keeps the connection busy (`Http2ConnectionHandler.numActiveStreams`)
+        let active = self.conn.idle.exchange();
+        let task = tokio::spawn(crate::server::on_worker(Some(self.conn.event_loop), async move {
+            let _active = active;
+            state.connections.loop_free(conn.event_loop).await;
+            if let Some(reply) = crate::http1::connect_refusal(&state, &mut request) {
+                return write_outcome(tx, &backlog, stream, Outcome::respond(reply), false).await;
+            }
+            // the tunnel's loopback leg is counted and limited as a connection (`maxInboundConnections`)
+            let Some(leg) = state.connections.loopback_leg(&state, conn.remote) else {
+                let mut reply = Reply::status(502);
+                reply.suppress_connection_header = true;
+                let reply = reply.finalize(&request, &state.config);
+                return write_outcome(tx, &backlog, stream, Outcome::respond(reply), false).await;
+            };
+            if end_stream {
+                // a stream that ended with its HEADERS frame has no tunnel to carry: `HttpObjectAggregator` hands the
+                // CONNECT on whole, and upstream answers it `200` with no body, ending the stream
+                let mut reply = Reply::status(200);
+                reply.suppress_connection_header = true;
+                let reply = reply.finalize(&request, &state.config);
+                return write_outcome(tx, &backlog, stream, Outcome::respond(reply), false).await;
+            }
+            let (host, port) = crate::http1::connect_target(&request.path);
+            if let Some(tls) = state.tls.as_ref() {
+                tls.add_subject_alternative_name(&host);
+            }
+            let tunnel = Connection { proxy_target: Some((host, port)), event_loop: leg.event_loop, ..conn };
+            let _ = tx.send(Out::Headers { stream, fields: vec![(b":status".to_vec(), b"200".to_vec())], end: false });
+            let (near, far) = tokio::io::duplex(TUNNEL_BUFFER);
+            let (far_read, far_write) = tokio::io::split(far);
+            let served = crate::server::serve_tunnel(state, tunnel, Box::new(near), secure);
+            let inbound = pump_in(source, far_write, tx.clone(), stream);
+            let serving = async {
+                tokio::pin!(served);
+                tokio::select! {
+                    () = &mut served => {}
+                    () = inbound => served.await,
+                }
+            };
+            tokio::join!(serving, pump_out(far_read, tx, &backlog, stream));
+            drop(leg);
+        }));
+        self.tasks.insert(stream, task.abort_handle());
     }
 
     /// `GrpcBidiRouterHandler` (with `grpcBidiStreamingEnabled`): a request for a bidirectional-streaming gRPC method
@@ -876,6 +973,63 @@ impl Reader {
     }
 }
 
+/// What a CONNECT tunnel's stream may hold between the stream and the tunnel's server, each way.
+const TUNNEL_BUFFER: usize = 64 * 1024;
+
+/// A request for a tunnel: method `CONNECT` and no `:protocol` (RFC 8441's extended CONNECT is a request like any
+/// other). Only the pseudo-header fields, which come first, are looked at.
+fn is_connect(fields: &[(Vec<u8>, Vec<u8>)]) -> bool {
+    let mut connect = false;
+    for (name, value) in fields {
+        match name.as_slice() {
+            b":method" => connect = value.as_slice() == b"CONNECT",
+            b":protocol" => return false,
+            n if !n.starts_with(b":") => break,
+            _ => {}
+        }
+    }
+    connect
+}
+
+/// The client's data on a tunnel's stream into the tunnel, returning the stream's window as it is taken; the client
+/// ending its half of the stream ends the tunnel's input.
+async fn pump_in<W: AsyncWrite + Unpin>(mut source: mpsc::UnboundedReceiver<Bytes>, mut sink: W, tx: mpsc::UnboundedSender<Out>, stream: u32) {
+    let threshold = (DEFAULT_WINDOW - DEFAULT_WINDOW / 2) as usize;
+    let mut taken = 0usize;
+    while let Some(chunk) = source.recv().await {
+        let flow = chunk.len();
+        if sink.write_all(&chunk).await.is_err() {
+            return;
+        }
+        taken += flow;
+        if taken >= threshold {
+            let _ = tx.send(Out::Frame(window_update(stream, taken as u32)));
+            taken = 0;
+        }
+    }
+    let _ = sink.shutdown().await;
+}
+
+/// The tunnel's output as DATA on its stream, held back while the client is not taking it; the tunnel ending ends the
+/// stream.
+async fn pump_out<R: AsyncRead + Unpin>(mut source: R, tx: mpsc::UnboundedSender<Out>, backlog: &Backlog, stream: u32) {
+    let mut buf = BytesMut::with_capacity(DEFAULT_MAX_FRAME);
+    loop {
+        backlog.until(stream, |queued| queued <= BACKLOG_HIGH_WATER).await;
+        buf.reserve(DEFAULT_MAX_FRAME);
+        match source.read_buf(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                backlog.handed(stream, n);
+                if tx.send(Out::Data { stream, data: buf.split().freeze(), end: false }).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+    let _ = tx.send(Out::Data { stream, data: Bytes::new(), end: true });
+}
+
 /// `GrpcBidiRouterHandler.synthesiseBidiRequest`: what a bidi stream is matched and logged as, `POST` to its path
 /// with the HEADERS frame's non-pseudo fields only (no `host`, scheme or stream id, no keep-alive, protocol or TLS
 /// flags), `content-type: application/grpc` when it carried none (`grpc_plane::open_bidi` adds the derived ones).
@@ -911,6 +1065,13 @@ fn to_request(incoming: Incoming, conn: &Connection, secure: bool, max_body: Opt
             n if [&b"transfer-encoding"[..], b"trailer", b"connection"].iter().any(|r| r.eq_ignore_ascii_case(n)) => {}
             n => headers.append_wire_pair(n, value),
         }
+    }
+    // a CONNECT names its target in `:authority` and has no `:path` (RFC 9113 section 8.5)
+    if method == "CONNECT"
+        && !incoming.fields.iter().any(|(n, _)| n.as_slice() == b":path")
+        && let Some(authority) = headers.first("host")
+    {
+        target = authority.to_string();
     }
     let (path, query) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), Some(q.to_string())),
