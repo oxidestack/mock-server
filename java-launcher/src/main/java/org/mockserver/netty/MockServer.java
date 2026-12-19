@@ -67,7 +67,7 @@ public class MockServer extends LifeCycle {
     }
 
     public MockServer(final Configuration configuration, final List<ProxyConfiguration> proxyConfigurations, String remoteHost, final Integer remotePort, final Integer... localPorts) {
-        super(configuration);
+        super(inJvm(configuration));
         if (remotePort != null && (remoteHost == null || remoteHost.isBlank())) {
             remoteHost = "localhost";
         }
@@ -84,6 +84,29 @@ public class MockServer extends LifeCycle {
             DnsStartupException dns = DnsStartFailure.of(failure);
             throw dns != null ? dns : failure;
         }
+    }
+
+    /**
+     * The configuration of the in-JVM {@link LifeCycle}: {@code configuration} (or, when null, what the system
+     * properties say), writing no persistence file. The server process writes them; the in-JVM state, which sees no
+     * traffic, would otherwise write its own empty state over them when it stops.
+     */
+    private static Configuration inJvm(Configuration configuration) {
+        Configuration copy = new Configuration();
+        if (configuration != null) {
+            for (Field field : Configuration.class.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    field.set(copy, field.get(configuration));
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        return copy.persistExpectations(false).persistRecordedExpectations(false).persistRecordedRequestsToDisk(false);
     }
 
     /** What {@code ConfigurationProperties} setters left in the test JVM, as the in-JVM server would read it. */
