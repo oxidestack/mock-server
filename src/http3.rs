@@ -628,7 +628,27 @@ async fn send_stream<S: h3::quic::SendStream<Bytes>>(stream: &mut h3::server::Re
 /// private, and quinn's `close_reason` reads `LocallyClosed` once h3 answers the peer's close, so the application
 /// close is read off the error's `Debug` text; this runs once, on a write that failed.
 fn client_closed(error: &h3::error::StreamError) -> bool {
-    matches!(error, h3::error::StreamError::RemoteTerminate { .. }) || format!("{error:?}").contains("Remote(ApplicationClose(")
+    matches!(error, h3::error::StreamError::RemoteTerminate { .. }) || is_client_close(&format!("{error:?}"))
+}
+
+/// The `Debug` text of a connection error that is the client leaving: an application close, or a transport
+/// `CONNECTION_CLOSE` with `NO_ERROR`, which is how Netty's QUIC codec (quiche) closes a connection.
+fn is_client_close(text: &str) -> bool {
+    text.contains("Remote(ApplicationClose(") || text.contains("Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: NO_ERROR,")
+}
+
+#[cfg(test)]
+mod client_close_tests {
+    use super::is_client_close;
+
+    #[test]
+    fn a_client_close_is_an_application_close_or_a_transport_close_without_error() {
+        assert!(is_client_close("ConnectionError(Remote(ApplicationClose(ApplicationClose { error_code: 0, reason: b\"\" })))"));
+        assert!(is_client_close("ConnectionError(Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: NO_ERROR, frame_type: None, reason: b\"\" }))))"));
+        assert!(!is_client_close("ConnectionError(Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: PROTOCOL_VIOLATION, frame_type: None, reason: b\"\" }))))"));
+        assert!(!is_client_close("ConnectionError(Remote(Undefined(TimedOut)))"));
+        assert!(!is_client_close("ConnectionError(Local { error: Application { code: H3_STREAM_CREATION_ERROR, reason: \"x\" } })"));
+    }
 }
 
 /// `Http3HttpObjectEncoder`: the response head as a HEADERS frame (without `content-length`), each content as a DATA
