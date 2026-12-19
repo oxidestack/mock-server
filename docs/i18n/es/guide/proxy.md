@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/proxy.md) · [Русский](../../ru/guide/proxy.md) · [中文](../../zh/guide/proxy.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/proxy.md: e3db578611f5 -->
+<!-- translation of docs/guide/proxy.md: 62a84392988e -->
 
 mock-server puede situarse como proxy entre tu código y los servicios reales a los que llama. Cada petición pasa al
 servicio real, y el servidor graba la petición y la respuesta que volvió. Así puedes ver lo que tu código envía de verdad,
@@ -257,6 +257,10 @@ compresión, no se negocian a través de la retransmisión. Después las tramas 
 partes cierra. El servidor graba la conexión y sus tramas (texto, binarias, ping, pong, close), hasta
 `webSocketProxyMaxRecordedFrames` tramas por conexión (`1000`; `0` graba solo el handshake). Esto cubre las actualizaciones
 HTTP/1.1 sobre conexiones en claro y TLS.
+
+Un servicio cuyo handshake elige un subprotocolo que el cliente no ofreció se rechaza: el cliente recibe `502`. Una trama
+con el bit de máscara equivocado (las del cliente van enmascaradas, las del servicio no) no se retransmite: su emisor se
+cierra con `1002` (error de protocolo) y la otra parte con `1001` (salida).
 
 ### Respuestas comprimidas
 

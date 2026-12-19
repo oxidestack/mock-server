@@ -255,6 +255,10 @@ not negotiated through the relay. Then frames flow both ways until either side c
 connection and its frames (text, binary, ping, pong, close), up to `webSocketProxyMaxRecordedFrames` frames per
 connection (`1000`; `0` records only the handshake). This covers HTTP/1.1 upgrades over plain and TLS connections.
 
+A service whose handshake selects a subprotocol the client did not offer is refused: the client is answered `502`. A
+frame with the wrong mask bit (a client's frames are masked, a service's are not) is not relayed: its sender is closed
+with `1002` (protocol error) and the other side with `1001` (going away).
+
 ### Compressed responses
 
 The server passes the client's `Accept-Encoding` on to the service, in its order and with its `q` values, leaving out

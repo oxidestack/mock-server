@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/proxy.md) · [Русский](../../ru/guide/proxy.md) · **中文** · [Español](../../es/guide/proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/proxy.md: e3db578611f5 -->
+<!-- translation of docs/guide/proxy.md: 62a84392988e -->
 
 mock-server 可以作为代理，位于你的代码和它所调用的真实服务之间。每个请求都会透传给真实服务，服务器则记录请求和返回的响应。
 之后你可以看到代码实际发送了什么，在测试中验证它，并把录制内容变成无需真实服务也能回答的期望。本页把服务器放进请求路径一次，并逐一介绍这些用法。
@@ -233,6 +233,9 @@ curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertifica
 包括其 `Set-Cookie` 标头和协商的子协议，但不含 `Keep-Alive` 和 `Proxy-*` 之类连接级标头；压缩等扩展不会通过中继协商。
 之后帧双向流动，直到任一方关闭。服务器记录连接及其帧（文本、二进制、ping、pong、close），每个连接最多 `webSocketProxyMaxRecordedFrames` 帧
 （`1000`；`0` 只记录握手）。这适用于明文和 TLS 连接上的 HTTP/1.1 升级。
+
+服务在握手中选择了客户端未提供的子协议时，中继会拒绝：客户端收到 `502`。掩码位错误的帧（客户端的帧应带掩码，服务的帧不应带）
+不会被中继：发送方以 `1002`（协议错误）关闭，另一方以 `1001`（离开）关闭。
 
 ### 压缩的响应
 
