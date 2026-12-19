@@ -174,7 +174,9 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         let rejection = crate::auth::proxy_rejection_removing(&state.config, Arc::make_mut(&mut request));
         rejection.is_none()
     };
-    let looped = request.first_header(FORWARDED_BY).is_some_and(|v| v == state.forwarded_by);
+    // `containsEntry`: any of its values, as a hop in between (the proxied-request marker, another MockServer) may
+    // have put its own first
+    let looped = request.headers.get(FORWARDED_BY).is_some_and(|values| values.iter().any(|v| v == state.forwarded_by));
     if let Some(challenge) = crate::auth::data_plane_rejection(&state.config, &request) {
         let reply = unauthorized_response(state, &request, challenge);
         return Outcome::respond(reply.finalize(&request, &state.config));
