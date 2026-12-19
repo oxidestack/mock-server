@@ -1,0 +1,14 @@
+{"source": "a forwarded request whose header value holds a line break is not encoded: ERROR exception encoding request, and the request line goes upstream alone (9.3.0)",
+ "properties": {},
+ "steps": [
+  {"method": "PUT", "path": "/mockserver/expectation", "body": [
+    {"httpRequest": {"path": "/enc-target"}, "httpResponse": {"body": "target"}},
+    {"httpRequest": {"path": "/enc-bad"}, "httpOverrideForwardedRequest": {"requestOverride": {"path": "/enc-target", "headers": {"Host": ["localhost:{{port}}"], "X-Unencodable": ["first\r\nsecond"], "X-Other": ["kept?"]}, "body": "sent?"}}},
+    {"httpRequest": {"path": "/enc-ok"}, "httpOverrideForwardedRequest": {"requestOverride": {"path": "/enc-target", "headers": {"Host": ["localhost:{{port}}"], "X-Other": ["kept"]}}}}
+  ]},
+  {"method": "PUT", "path": "/mockserver/clear?type=LOG"},
+  {"note": "the forward with the bad header: the upstream answers the request line alone", "method": "GET", "path": "/enc-bad", "headers": {"X-Marker": ["m"]}},
+  {"note": "what the upstream received: no header, no body", "method": "PUT", "path": "/mockserver/retrieve?type=REQUESTS", "body": {"path": "/enc-target"}},
+  {"note": "the log holds the ERROR entry (reduced to its message: the entries around it differ in order and in how the request is printed)", "method": "PUT", "path": "/mockserver/retrieve?type=LOGS", "mask": [{"regex": "(?s)\\A.*?- (exception encoding request)\\n.*\\z", "replace": "${1}", "reason": "the entries around the error carry timestamps, ports and a request object printed in the oracle's own order"}]},
+  {"note": "a clean forward is unchanged", "method": "GET", "path": "/enc-ok"}
+ ]}

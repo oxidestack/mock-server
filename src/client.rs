@@ -33,7 +33,38 @@ pub struct Outbound {
     pub decoded_body: Option<Bytes>,
 }
 
+/// A header value Netty's encoder accepts: no CR, LF or NUL.
+pub(crate) fn header_value_clean(value: &str) -> bool {
+    memchr::memchr3(b'\r', b'\n', 0, value.as_bytes()).is_none()
+}
+
+/// A header name that carries no CR, LF or NUL.
+pub(crate) fn header_name_clean(name: &str) -> bool {
+    memchr::memchr3(b'\r', b'\n', 0, name.as_bytes()).is_none()
+}
+
 impl Outbound {
+    /// The first thing in the request that Netty's HTTP encoder refuses (`HttpHeaders.validateHeaderValue`): a
+    /// header name or value with CR, LF or NUL. One byte scan of each, no allocation for a clean request.
+    /// Over HTTP/1.1 such a value is a header injection.
+    pub fn unencodable_header(&self) -> Option<&str> {
+        self.headers.iter().find(|(name, value)| !header_name_clean(name) || !header_value_clean(value)).map(|(name, _)| name.as_str())
+    }
+
+    /// What `MockServerHttpRequestToFullHttpRequest` sends when it cannot encode a request: the request line alone,
+    /// with no header and no body.
+    pub fn bare(&self) -> Outbound {
+        Outbound { method: self.method.clone(), target: self.target.clone(), headers: Vec::new(), body: Bytes::new(), http2: self.http2, may_stream: false, decoded_body: None }
+    }
+
+    /// The error of a request that cannot be written: a CR, LF or NUL in the request line or a header.
+    fn unwritable(&self) -> Option<Error> {
+        let line = |s: &str| memchr::memchr3(b'\r', b'\n', 0, s.as_bytes()).is_some();
+        if line(&self.method) || line(&self.target) {
+            return Some(Error::Malformed("a request line cannot hold a line break or NUL".into()));
+        }
+        self.unencodable_header().map(|name| Error::Malformed(format!("header {name} cannot hold a line break or NUL")))
+    }
     /// `requestExpectsStreamingResponse`: `Accept: text/event-stream`, Gemini's streaming method
     /// (`isStreamingRequestPath`: a JSON array sent an element at a time), or a JSON body asking for `"stream": true`.
     fn expects_streaming(&self) -> bool {
@@ -671,6 +702,9 @@ async fn send_with(
     connect_timeout: Duration,
     credential_tls: Option<&CredentialTls>,
 ) -> Result<Upstream, Error> {
+    if let Some(error) = request.unwritable() {
+        return Err(error);
+    }
     let host = host.trim_start_matches('[').trim_end_matches(']');
     if secure {
         set_up(config, host)?;
@@ -761,6 +795,9 @@ pub async fn send_with_timeout(route: Route<'_>, host: &str, port: u16, secure: 
 }
 
 async fn send_direct(host: &str, port: u16, secure: bool, request: &Outbound, timeout: Duration) -> Result<Upstream, Error> {
+    if let Some(error) = request.unwritable() {
+        return Err(error);
+    }
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let stream = connect_timed(host, port, timeout).await?;
     let _ = stream.set_nodelay(true);
@@ -965,6 +1002,10 @@ async fn send_pooled_untimed(
     connect_timeout: Duration,
     carrier: Option<&CarrierHook<'_>>,
 ) -> Result<Upstream, Error> {
+    // never a CR, LF or NUL in the request line or a header, whichever protocol carries it
+    if let Some(error) = request.unwritable() {
+        return Err(error);
+    }
     // `forwardCredentialHeadersByHost`: a request to a configured host goes out as a private copy with the header
     // added, on a connection of its own when it is TLS; every other request pays one load and a test of an empty list.
     let credentials = config.forward_credentials();
@@ -5320,5 +5361,62 @@ mod host_sent_to_http_proxy_tests {
     fn a_blank_or_missing_host_header_names_nothing() {
         assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), false, Some(" ")), None);
         assert_eq!(host_sent_to_http_proxy(&proxied(), Some("8.8.8.8"), false, None), None);
+    }
+}
+
+#[cfg(test)]
+mod unencodable_header_tests {
+    use super::*;
+
+    fn with(headers: &[(&str, &str)]) -> Outbound {
+        Outbound {
+            method: "GET".into(),
+            target: "/x?y=1".into(),
+            headers: headers.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect(),
+            body: Bytes::from_static(b"payload"),
+            http2: true,
+            may_stream: true,
+            decoded_body: None,
+        }
+    }
+
+    #[test]
+    fn clean_headers_pass() {
+        assert_eq!(with(&[("host", "a:1"), ("x-ok", "tab\there, \u{e9}")]).unencodable_header(), None);
+        assert!(with(&[("x", "v")]).unwritable().is_none());
+    }
+
+    #[test]
+    fn a_value_with_cr_lf_or_nul_is_refused() {
+        for bad in ["first\r\nsecond", "a\rb", "a\nb", "a\0b", "\r", "\n"] {
+            let request = with(&[("host", "a"), ("x-bad", bad)]);
+            assert_eq!(request.unencodable_header(), Some("x-bad"), "{bad:?}");
+            assert!(matches!(request.unwritable(), Some(Error::Malformed(_))));
+        }
+    }
+
+    #[test]
+    fn a_name_with_cr_lf_or_nul_is_refused() {
+        for bad in ["x\r\nInjected: 1", "x\n", "x\0"] {
+            assert!(with(&[(bad, "v")]).unencodable_header().is_some(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_request_line_with_cr_lf_or_nul_is_refused() {
+        let mut request = with(&[]);
+        request.target = "/a\r\nHost: evil".into();
+        assert!(request.unwritable().is_some());
+        let mut request = with(&[]);
+        request.method = "GET\0".into();
+        assert!(request.unwritable().is_some());
+    }
+
+    #[test]
+    fn the_bare_request_keeps_the_request_line_only() {
+        let bare = with(&[("x-bad", "a\r\nb")]).bare();
+        assert_eq!((bare.method.as_str(), bare.target.as_str()), ("GET", "/x?y=1"));
+        assert!(bare.headers.is_empty() && bare.body.is_empty() && bare.http2 && !bare.may_stream);
+        assert!(bare.unwritable().is_none());
     }
 }

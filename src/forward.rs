@@ -1521,6 +1521,19 @@ async fn send_forward(
     result
 }
 
+/// `MockServerHttpRequestToFullHttpRequest`'s ERROR for a request it cannot encode, about the request that was to be
+/// sent (never the credentialed copy).
+fn encoding_failed(state: &State, out: &Outbound) {
+    let mut headers = serde_json::Map::new();
+    for (name, value) in &out.headers {
+        headers.entry(name.clone()).or_insert_with(|| json!([])).as_array_mut().expect("an array").push(json!(value));
+    }
+    let path = out.target.split('?').next().unwrap_or_default();
+    let request = json!({"method": out.method, "path": path, "headers": headers, "body": String::from_utf8_lossy(&out.body)});
+    let entry = recorded::LogEntry::at(recorded::Level::Error, "exception encoding request{}").args([recorded::Arg::from(request)]);
+    crate::log::error_event(state, entry);
+}
+
 /// `client::send_pooled`, with a gRPC request converted to JSON (`GrpcForwardTranslator`) re-encoded for the
 /// upstream and its response decoded back.
 async fn send_via(
@@ -1549,6 +1562,18 @@ async fn send_via_reporting(
 ) -> (Result<Upstream, client::Error>, bool) {
     // the property that set the upstream proxy that could not be reached
     let proxy_unreachable: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+    // `MockServerHttpRequestToFullHttpRequest`: a header the HTTP encoder refuses (a CR, LF or NUL in it) fails the
+    // encoding, which logs ERROR `exception encoding request` and sends the request line alone, no header and no body.
+    // Over HTTP/1.1 the header would be an injection; one byte scan of the headers, no allocation when they are clean.
+    let bare;
+    let out = match out.unencodable_header() {
+        Some(_) => {
+            encoding_failed(state, out);
+            bare = out.bare();
+            &bare
+        }
+        None => out,
+    };
     // `NettyHttpClient`: a gRPC call is HTTP/2, the client has no h2c path, so a plaintext upstream is called over HTTP/1.1
     if !secure && crate::grpc_plane::is_grpc_content_type(out.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.as_str())) {
         crate::log::warn_event(state, recorded::LogEntry::new(recorded::Kind::Warn, "HTTP2 requires ALPN but request is not secure (i.e. TLS) so protocol changed to HTTP1"));
