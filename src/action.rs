@@ -809,8 +809,9 @@ pub fn respond(v: &Value) -> Respond {
 }
 
 /// `BodyDecoderEncoder.bodyToBytes`: a string-valued body is encoded in its own media type's charset, else in the
-/// charset of the response's explicit `Content-Type` header, else UTF-8 without one (or a JSON / XML one) and
-/// ISO-8859-1 under any other. A charset Java does not know counts as none.
+/// charset of the response's explicit `Content-Type` header, else UTF-8 without one (or a JSON / XML one, or Server-Sent
+/// Events and NDJSON, which are UTF-8 by definition) and ISO-8859-1 under any other. A charset Java does not know counts
+/// as none.
 fn string_body_charset(body_content_type: Option<&str>, content_type_header: Option<&str>) -> &'static str {
     let known = |ct: Option<&str>| crate::media_type::MediaType::parse(ct).charset().and_then(crate::media_type::canonical_charset);
     if let Some(charset) = known(body_content_type).or_else(|| known(content_type_header)) {
@@ -820,7 +821,7 @@ fn string_body_charset(body_content_type: Option<&str>, content_type_header: Opt
         None => "utf-8",
         Some(h) => {
             let header = crate::media_type::MediaType::parse(Some(h));
-            if header.is_json() || header.is_xml() { "utf-8" } else { "iso-8859-1" }
+            if header.is_json() || header.is_xml() || header.is_utf8_by_definition() { "utf-8" } else { "iso-8859-1" }
         }
     }
 }
@@ -925,5 +926,20 @@ mod sse_comment_tests {
         let e = SseEvent { comment: Some("hb".into()), data: Some("{}".into()), ..SseEvent::default() };
         assert_eq!(e.framed(Format::Ndjson), b"{}\n");
         assert_eq!(e.framed(Format::JsonArray), b"{}");
+    }
+}
+
+#[cfg(test)]
+mod body_charset_tests {
+    use super::response_body;
+
+    /// `MediaType.getCharsetOrDefault`: Server-Sent Events and NDJSON are UTF-8 whatever charset they omit; other text
+    /// without one is ISO-8859-1.
+    #[test]
+    fn a_string_body_under_an_event_stream_without_charset_is_utf8() {
+        let body = serde_json::json!("data: café\n\n");
+        assert_eq!(&response_body(&body, Some("text/event-stream")).0[..], "data: café\n\n".as_bytes());
+        assert_eq!(&response_body(&body, Some("application/x-ndjson")).0[..], "data: café\n\n".as_bytes());
+        assert_eq!(&response_body(&body, Some("text/plain")).0[..], b"data: caf\xe9\n\n");
     }
 }
