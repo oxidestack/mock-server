@@ -1922,7 +1922,6 @@ pub fn serve_tunnel(
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
     // the relay is what a write stall on this connection cuts, whatever it carries (`UpstreamProxyRelayHandler`)
     conn.write_stall.set(crate::write_stall::Protocol::Tunnel);
-    conn.idle.tunnel();
     struct AbortOnDrop(tokio::task::AbortHandle);
     impl Drop for AbortOnDrop {
         fn drop(&mut self) {

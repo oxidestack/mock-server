@@ -45,9 +45,6 @@ struct Inner {
     /// Exchanges and handshakes in progress.
     busy: AtomicUsize,
     long_lived: AtomicBool,
-    /// Served as a CONNECT or SOCKS tunnel: a binary relay inside it stays timed (only upstream's loopback leg is
-    /// exempt), a WebSocket does not.
-    tunnel: AtomicBool,
     /// Off while the SOCKS handlers, which sit in front of the idle handler, read and answer the handshake.
     counting: AtomicBool,
     /// [`Closer`]s alive: transports waiting on the connection that close it themselves when asked.
@@ -72,7 +69,6 @@ impl Activity {
                 last: AtomicU64::new(0),
                 busy: AtomicUsize::new(0),
                 long_lived: AtomicBool::new(false),
-                tunnel: AtomicBool::new(false),
                 counting: AtomicBool::new(true),
                 closers: AtomicUsize::new(0),
                 closing: AtomicBool::new(false),
@@ -123,18 +119,10 @@ impl Activity {
         }
     }
 
-    /// A raw binary relay is long-lived, except inside a tunnel, whose client leg stays timed by the bytes it carries.
+    /// A raw binary relay is long-lived, inside a CONNECT or SOCKS tunnel too (`configureBinaryPassthrough` marks
+    /// the tunnel's client leg): a database or a broker may legitimately stay silent for long periods.
     pub fn binary(&self) {
-        if self.0.as_ref().is_some_and(|inner| !inner.tunnel.load(Ordering::Acquire)) {
-            self.long_lived();
-        }
-    }
-
-    /// The connection now carries a CONNECT or SOCKS tunnel.
-    pub fn tunnel(&self) {
-        if let Some(inner) = &self.0 {
-            inner.tunnel.store(true, Ordering::Release);
-        }
+        self.long_lived();
     }
 
     /// A transport waiting on the connection, which closes it itself when [`Closer::requested`] completes (the idle
