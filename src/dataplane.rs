@@ -168,8 +168,9 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         Arc::make_mut(&mut request).log_correlation_id = crate::request::new_correlation_id();
     }
     // `authenticateAndRemoveCredentials`: the proxy hop's credential is checked and removed before the request is
-    // refused, logged, matched or forwarded; the refusals below never show it
-    let proxy_authenticated = !crate::auth::proxy_credentials_configured(&state.config) || {
+    // refused, logged, matched or forwarded; the refusals below never show it. An early match was checked (and its
+    // credential removed) by `EarlyMatchingHandler`, which serves it past this check.
+    let proxy_authenticated = !crate::auth::proxy_credentials_configured(&state.config) || serving_early_match() || {
         let rejection = crate::auth::proxy_rejection_removing(&state.config, Arc::make_mut(&mut request));
         rejection.is_none()
     };
