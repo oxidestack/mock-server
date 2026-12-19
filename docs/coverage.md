@@ -42,7 +42,7 @@ Failing: `docker_compose_metrics`.
 | Tranche | upstream @Test | classes harvested | cases | matching | listed (to do) | oracle-unstable |
 |---|--:|--:|--:|--:|--:|--:|
 | B1 | 2003 | 174 | 6104 | 6104 | 0 | 0 |
-| B2 | 1133 | 107 | 835 | 820 | 13 | 2 |
+| B2 | 1133 | 107 | 835 | 833 | 0 | 2 |
 | B3 | 853 | 103 | 1224 | 1167 | 2 | 55 |
 | B4 | 3521 | 342 | 5176 | 5108 | 0 | 68 |
 
