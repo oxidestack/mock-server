@@ -212,6 +212,10 @@ it does not carry is not added.
 
 The override is applied first, the modifier after it, so a modifier can edit what the override set.
 
+A header whose name or value holds a carriage return, a line feed or a NUL byte cannot be written to a request, because it would let
+the value start another header. The forward logs an ERROR `exception encoding request` and sends the request line alone, with no
+headers and no body, as MockServer does.
+
 ### Build the answer from the real one
 
 A `responseTemplate` on the override renders the answer with a Velocity or Mustache template that reads both the

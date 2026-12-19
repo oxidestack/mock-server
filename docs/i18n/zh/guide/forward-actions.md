@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/forward-actions.md) · [Русский](../../ru/guide/forward-actions.md) · **中文** · [Español](../../es/guide/forward-actions.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/forward-actions.md: d99ab298f58c -->
+<!-- translation of docs/guide/forward-actions.md: 2373b5509ce0 -->
 
 转发动作把匹配的请求发往另一个服务，并返回该服务的回答。可以用它来模拟某个服务的部分端点而让其余端点访问真实服务，把请求指向另一个环境，或在途中修改请求或回答。本页涵盖原样转发、带修改的转发、通过模板转发，以及服务失败时的后备方案。
 
@@ -193,6 +193,8 @@ curl -i -X PUT http://localhost:1080/mockserver/expectation -d '{
 ```
 
 先应用覆盖，再应用修改器，所以修改器可以编辑覆盖所设置的内容。
+
+名称或值中含有回车、换行或 NUL 字节的请求头无法写入请求，否则该值会开启另一个请求头。转发会记录 ERROR `exception encoding request`，并且只发送请求行，不带任何请求头和请求体，与 MockServer 的做法一致。
 
 ### 根据真实回答构建回答
 

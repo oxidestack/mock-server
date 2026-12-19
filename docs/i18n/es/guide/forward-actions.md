@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/forward-actions.md) · [Русский](../../ru/guide/forward-actions.md) · [中文](../../zh/guide/forward-actions.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/forward-actions.md: d99ab298f58c -->
+<!-- translation of docs/guide/forward-actions.md: 2373b5509ce0 -->
 
 Una acción de reenvío envía una petición coincidente a otro servicio y devuelve la respuesta de ese servicio. Úsala para
 simular algunos endpoints de un servicio mientras el resto llega al real, para apuntar una petición a otro entorno o
@@ -213,6 +213,8 @@ lleva no se añade.
 ```
 
 Primero se aplica la sustitución y después el modificador, así que un modificador puede editar lo que fijó la sustitución.
+
+Una cabecera cuyo nombre o valor contenga un retorno de carro, un salto de línea o un byte NUL no se puede escribir en una petición, porque el valor iniciaría otra cabecera. El reenvío registra un ERROR `exception encoding request` y envía solo la línea de petición, sin cabeceras ni cuerpo, como hace MockServer.
 
 ### Construir la respuesta a partir de la real
 
