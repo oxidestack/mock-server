@@ -1428,7 +1428,7 @@ fn proxy_pass(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'
             let reply = Reply { status: crate::forward_loop::LOOP_DETECTED, reason: Some("Loop Detected".into()), body: body.into(), ..Reply::default() };
             return Outcome::respond(reply.finalize(&request, &state.config));
         }
-        if let Some(reply) = proxy_refused(state, &request, mapping.host(), mapping.secure(), mapping.sent_host_header(state, &request).as_deref()).await {
+        if let Some(reply) = proxy_refused(state, &request, Some(mapping.host()), mapping.secure(), mapping.sent_host_header(state, &request).as_deref()).await {
             return Outcome::respond(reply);
         }
         let started = std::time::Instant::now();
@@ -1513,18 +1513,13 @@ fn proxy_pass(state: &Arc<State>, request: HttpRequest) -> crate::boxed::Boxed<'
 }
 
 /// `refusedByPrivateNetworkBlock`: a request no expectation matched, refused by `InetAddressValidator` for its
-/// destination `host`, is logged (WARN `proxied request blocked by SSRF policy:…`, or `refused` for a malformed one) and answered 502 by
-/// `returnBadGateway` with the refusal as the error. Through `forwardHttpProxy` the `Host` it is sent with (`sent_host`)
-/// is checked too ([`crate::client::host_sent_to_http_proxy`]).
-async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure: bool, sent_host: Option<&str>) -> Option<Reply> {
+/// destination `host` (`None` when its `Host` header names no address), is logged (WARN `proxied request blocked by
+/// SSRF policy:…`, or `refused` for a malformed one) and answered 502 by `returnBadGateway` with the refusal as the
+/// error. Through `forwardHttpProxy` the `Host` it is sent with (`sent_host` when it replaces the request's own, else
+/// each of the request's) is checked too ([`crate::client::host_sent_to_http_proxy`]).
+async fn proxy_refused(state: &State, request: &HttpRequest, host: Option<&str>, secure: bool, sent_host: Option<&str>) -> Option<Reply> {
     use crate::recorded::{Arg, Kind, Level, LogEntry};
-    let reason = match crate::ws_relay::blocked(state, host).await {
-        Some(reason) => reason,
-        None => {
-            let proxied = crate::client::host_sent_to_http_proxy(&state.config, Some(host), secure, sent_host)?;
-            crate::ws_relay::blocked(state, &proxied).await?
-        }
-    };
+    let reason = proxy_refusal(state, request, host, secure, sent_host).await?;
     if !matches!(state.log_level(), "OFF" | "ERROR") {
         let entry = LogEntry::new(Kind::Warn, format!("proxied request {}:{{}}", crate::proxy_target::refusal_wording(&reason))).level(Level::Warn).request(request).args([reason.clone()]);
         crate::log::entry_as(state, Level::Warn, &entry);
@@ -1539,6 +1534,40 @@ async fn proxy_refused(state: &State, request: &HttpRequest, host: &str, secure:
         false => state.log.record(request.clone(), logged, None),
     }
     Some(reply)
+}
+
+/// `InetAddressValidator.validateForwardTarget(configuration, request, remoteAddress, throughHttpProxy)` for
+/// [`proxy_refused`]: why the request is refused, or `None`.
+async fn proxy_refusal(state: &State, request: &HttpRequest, host: Option<&str>, secure: bool, sent_host: Option<&str>) -> Option<String> {
+    // `HttpProxyRequestTarget.of`: a request sent through `forwardHttpProxy` must name exactly one host in its `Host`
+    // headers, whether or not a check is configured, as the proxy reads its destination from them
+    let destination = host.map(std::borrow::Cow::Borrowed).or_else(|| request.first_header("host").map(|h| std::borrow::Cow::Owned(crate::replay::split_host_port(h).0)));
+    let mut proxied = None;
+    if crate::client::host_sent_to_http_proxy(&state.config, destination.as_deref(), secure, sent_host.or_else(|| request.first_header("host"))).is_some() {
+        let sent_hosts: Vec<&str> = match sent_host {
+            Some(sent_host) => vec![sent_host],
+            None => request.headers.get("host").map(|v| v.into_iter().collect()).unwrap_or_default(),
+        };
+        match crate::proxy_target::of(&sent_hosts, None) {
+            Ok(authority) => proxied = authority.map(|a| a.host),
+            Err(refused) => return Some(refused),
+        }
+    }
+    match host {
+        Some(host) => {
+            if let Some(reason) = crate::ws_relay::blocked(state, host).await {
+                return Some(reason);
+            }
+        }
+        // `destinationHost`: a `Host` header that is not one host is refused while a check is configured
+        None if crate::ws_relay::checks_active(state) => {
+            if let Err(reason) = crate::proxy_target::host_header_destination(request.first_header("host")) {
+                return Some(reason);
+            }
+        }
+        None => {}
+    }
+    crate::ws_relay::blocked(state, proxied?).await
 }
 
 /// `potentiallyHttpProxy`: whether an unmatched request is the exploratory HTTP proxy's, which is asked for proxy credentials.
@@ -1579,9 +1608,8 @@ fn unmatched_forward(state: &Arc<State>, request: HttpRequest, proxy_authenticat
         if let Some(reply) = crate::llm::budget::check(state, None, &request) {
             return Outcome::respond(reply.finalize(&request, &state.config));
         }
-        if invalid_target.is_none()
-            && let Some(reply) = proxy_refused(state, &request, &host, request.secure, crate::forward::unmatched_sent_host_header(state, &request, exploratory).as_deref()).await
-        {
+        let replacement = crate::forward::unmatched_host_replacement(state, exploratory);
+        if let Some(reply) = proxy_refused(state, &request, invalid_target.is_none().then_some(host.as_str()), request.secure, replacement.as_deref()).await {
             return Outcome::respond(reply);
         }
         let started = std::time::Instant::now();

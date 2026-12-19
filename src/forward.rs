@@ -1322,7 +1322,7 @@ pub async fn unmatched(state: &State, request: &HttpRequest, host: &str, port: u
 /// `adjustHostHeaderForUnmatchedRequest`: the `Host` an unmatched request is forwarded with in place of its own,
 /// `forwardDefaultHostHeader`, else (not exploratory, a remote socket) a set `proxyRemoteHost`, the port appended unless
 /// it is unset, 80 or 443 (scenario `proxy_remote_host_runtime`); none when it keeps its own.
-fn unmatched_host_replacement(state: &State, exploratory: bool) -> Option<String> {
+pub fn unmatched_host_replacement(state: &State, exploratory: bool) -> Option<String> {
     if let Some(default_host) = state.config.property("forwardDefaultHostHeader").filter(|h| !h.trim().is_empty()) {
         return Some(default_host);
     }
@@ -1334,10 +1334,6 @@ fn unmatched_host_replacement(state: &State, exploratory: bool) -> Option<String
     })
 }
 
-/// The `Host` header [`unmatched`] sends `request` with.
-pub fn unmatched_sent_host_header(state: &State, request: &HttpRequest, exploratory: bool) -> Option<String> {
-    unmatched_host_replacement(state, exploratory).or_else(|| request.first_header("host").map(str::to_string))
-}
 
 /// A `ProxyPassMapping` (`mockserver.proxyPass`, a JSON array): requests under `pathPrefix` are forwarded to
 /// `targetUri` with the prefix replaced by its path.
