@@ -147,7 +147,7 @@ fn usage_and_read_errors_exit_2() {
     assert!(outcome.err.starts_with("cannot read tests/files/migrate/missing"), "{}", outcome.err);
     let help = run(&["--help"]);
     assert_eq!((help.code, help.out.starts_with("Usage: mock-server migrate")), (0, true));
-    assert!(help.out.contains("Reports what a MockServer 9.3.0 deployment relies on"), "{}", help.out);
+    assert!(help.out.contains("Reports what a MockServer 9.4.0 deployment relies on"), "{}", help.out);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn extensions_are_blockers_under_their_own_rule() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("migrate").join("extensions");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("docker-compose.yml"), "services:\n  mockserver:\n    image: mockserver/mockserver:mockserver-9.3.0\n    environment:\n      MOCKSERVER_EXTENSIONS: com.acme.Audit\n    volumes:\n      - ./ext:/extensions\n    command: --extensions com.acme.Audit\n").unwrap();
+    std::fs::write(dir.join("docker-compose.yml"), "services:\n  mockserver:\n    image: mockserver/mockserver:mockserver-9.4.0\n    environment:\n      MOCKSERVER_EXTENSIONS: com.acme.Audit\n    volumes:\n      - ./ext:/extensions\n    command: --extensions com.acme.Audit\n").unwrap();
     std::fs::write(dir.join("Audit.java"), "package com.acme;\nimport org.mockserver.extension.RequestFilter;\npublic class Audit implements RequestFilter {\n}\n").unwrap();
     let outcome = run(&[dir.to_str().unwrap()]);
     assert_eq!(outcome.err, "");

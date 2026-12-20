@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn extensions_mounts_and_variables() {
-        let text = "kind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - image: mockserver/mockserver:mockserver-9.3.0\n          env:\n            - name: MOCKSERVER_EXTENSIONS\n              value: com.acme.Ext\n          volumeMounts:\n            - name: ext\n              mountPath: /extensions\n";
+        let text = "kind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n        - image: mockserver/mockserver:mockserver-9.4.0\n          env:\n            - name: MOCKSERVER_EXTENSIONS\n              value: com.acme.Ext\n          volumeMounts:\n            - name: ext\n              mountPath: /extensions\n";
         let found: Vec<(&str, Severity, usize)> = scan(text, &Context::default()).iter().filter(|f| f.rule == rules::CLASSPATH_EXTENSIONS).map(|f| (f.rule, f.severity, f.line)).collect();
         assert_eq!(found, [(rules::CLASSPATH_EXTENSIONS, Severity::Blocker, 8), (rules::CLASSPATH_EXTENSIONS, Severity::Blocker, 12)]);
     }
