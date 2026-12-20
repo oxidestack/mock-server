@@ -246,9 +246,14 @@ def measure(binary, row, out_dir, tag, warmup, requests):
     try:
         connect(server.port)
         host = {"Host": f"localhost:{server.port}"}
-        conns = [http.client.HTTPConnection("127.0.0.1", server.port, timeout=300) for _ in range(CONNECTIONS)]
-        send(conns[0], "PUT", "/mockserver/expectation", expectations(request, n).encode(),
+        # The expectations go over a connection of their own, opened first: the first connection on a local address
+        # carries it with its host name (`localhost/127.0.0.1:<port>`, server::name_first_local_address), and that
+        # is this one or the server's own startup warm-up, never one of the measured ones.
+        setup = http.client.HTTPConnection("127.0.0.1", server.port, timeout=300)
+        send(setup, "PUT", "/mockserver/expectation", expectations(request, n).encode(),
              {**host, "Content-Type": "application/json"}, 201)
+        setup.close()
+        conns = [http.client.HTTPConnection("127.0.0.1", server.port, timeout=300) for _ in range(CONNECTIONS)]
         method, path, body, headers = the_request(request, n)
         headers = {**host, **headers}
         for i in range(warmup):
