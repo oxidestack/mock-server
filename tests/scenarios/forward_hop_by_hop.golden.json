@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpForward\" : {\n    \"host\" : \"localhost\",\n    \"port\" : <port>,\n    \"scheme\" : \"HTTP\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/target/fwd\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"remainingTimes\" : 1\n  }\n} ]"
     },
@@ -29,7 +29,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/target.*\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 203,\n    \"body\" : \"from target\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/target/ovr\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/ovr/.*\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/target/override\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/override\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/target/legacy\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/legacy\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpForwardTemplate\" : {\n    \"template\" : \"{'path': '/target/template', 'headers': {'Host': ['localhost:<port>'], 'X-From-Template': ['yes']}}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/template\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -115,7 +115,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"headers\" : {\n    \"some-other-header\" : [ \"kept\" ],\n    \"trailer\" : [ \"Expires\" ],\n    \"te\" : [ \"trailers\" ],\n    \"content-length\" : [ \"0\" ],\n    \"keep-alive\" : [ \"timeout=5\" ],\n    \"upgrade\" : [ \"foo/1\" ],\n    \"proxy-connection\" : [ \"keep-alive\" ],\n    \"proxy-authenticate\" : [ \"Basic\" ],\n    \"Host\" : [ \"localhost:<port>\" ],\n    \"proxy-authorization\" : [ \"Basic dXNlcjpwYXNz\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/fwd\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"some-other-header\" : [ \"kept\" ],\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/fwd\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"some-other-header\" : [ \"kept\" ],\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/ovr\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"x-plain\" : [ \"kept\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/ovr\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/ovr\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"some-other-header\" : [ \"kept\" ],\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/override\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"some-other-header\" : [ \"kept\" ],\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/legacy\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"X-From-Template\" : [ \"yes\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"GET\",\n  \"path\" : \"/target/template\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "what the target saw"

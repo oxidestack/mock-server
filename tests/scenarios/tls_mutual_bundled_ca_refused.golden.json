@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 400,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 597",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "tlsMutualAuthenticationRequired is enabled while MockServer's CA certificate is the default CA bundled with MockServer, whose private key is published in the MockServer jar, so anyone could create a client certificate MockServer accepts: configure your own CA with certificateAuthorityCertificate and certificateAuthorityPrivateKey, or set dynamicallyCreateCertificateAuthorityCertificate=true, or set tlsMutualAuthenticationCertificateChain to the CA chain that signs your client certificates; for a throwaway local test only, tlsMutualAuthenticationAllowBundledCa=true restores the old behaviour",
       "note": "upstream #230: data-plane mTLS that would trust the bundled CA (MockServer's CA, no chain) is refused whole"
@@ -30,7 +30,7 @@
         "connection: keep-alive",
         "content-length: 579",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "tlsMutualAuthenticationCertificateChain contains the default CA bundled with MockServer, whose private key is published in the MockServer jar, so anyone could create a client certificate MockServer accepts: remove it from tlsMutualAuthenticationCertificateChain and use the CA chain that signs your client certificates, configure your own CA with certificateAuthorityCertificate and certificateAuthorityPrivateKey, or set dynamicallyCreateCertificateAuthorityCertificate=true; for a throwaway local test only, tlsMutualAuthenticationAllowBundledCa=true restores the old behaviour",
       "note": "a chain holding the bundled CA is refused, mTLS required or not"
@@ -47,7 +47,7 @@
         "connection: keep-alive",
         "content-length: 579",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "tlsMutualAuthenticationCertificateChain contains the default CA bundled with MockServer, whose private key is published in the MockServer jar, so anyone could create a client certificate MockServer accepts: remove it from tlsMutualAuthenticationCertificateChain and use the CA chain that signs your client certificates, configure your own CA with certificateAuthorityCertificate and certificateAuthorityPrivateKey, or set dynamicallyCreateCertificateAuthorityCertificate=true; for a throwaway local test only, tlsMutualAuthenticationAllowBundledCa=true restores the old behaviour",
       "note": "a chain holding another certificate for the bundled CA's key is refused (recognised by key)"
@@ -64,7 +64,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<configuration>",
       "note": "the opt-in is fixed at startup: an update supplying it is warned about and not applied"
@@ -81,7 +81,7 @@
         "connection: keep-alive",
         "content-length: 597",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "tlsMutualAuthenticationRequired is enabled while MockServer's CA certificate is the default CA bundled with MockServer, whose private key is published in the MockServer jar, so anyone could create a client certificate MockServer accepts: configure your own CA with certificateAuthorityCertificate and certificateAuthorityPrivateKey, or set dynamicallyCreateCertificateAuthorityCertificate=true, or set tlsMutualAuthenticationCertificateChain to the CA chain that signs your client certificates; for a throwaway local test only, tlsMutualAuthenticationAllowBundledCa=true restores the old behaviour",
       "note": "so data-plane mTLS on the bundled CA is still refused"
@@ -98,7 +98,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<configuration>",
       "note": "a private chain is accepted: only it is trusted, MockServer's bundled CA is left out"
@@ -125,7 +125,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<configuration>",
       "note": "mTLS off again"
@@ -142,7 +142,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<timestamp> - resetting all expectations and request logs\n------------------------------------\n<timestamp> - tlsMutualAuthenticationAllowBundledCa is fixed at startup and cannot be changed on a running server (it lets mTLS trust client certificates anyone can create, so a request to the control plane cannot enable it) - the supplied value true has been IGNORED and tlsMutualAuthenticationAllowBundledCa remains false; set it before the server starts (system property, environment variable or startup configuration) to change it\n------------------------------------\n<timestamp> - configuration updated via API\n------------------------------------\n<timestamp> - control plane PUT /mockserver/configuration changed TLS-sensitive configuration that lowers or alters security posture: \n\n  tlsMutualAuthenticationCertificateChain repointed (\"\" -> \"{{root}}/tests/files/tls/private-ca/ca-cert.pem\")\n\n — verify this was intended, especially as control plane authentication is disabled by default\n------------------------------------\n<timestamp> - configuration updated via API\n------------------------------------\n<timestamp> - no tls for data plane request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/anything\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n returning response:\n\n  {\n    \"statusCode\" : 426,\n    \"reasonPhrase\" : \"Upgrade Required\",\n    \"headers\" : {\n      \"Upgrade\" : [ \"TLS/1.2, HTTP/1.1\" ],\n      \"Connection\" : [ \"Upgrade\" ]\n    }\n  }\n\n------------------------------------\n<timestamp> - control plane PUT /mockserver/configuration changed TLS-sensitive configuration that lowers or alters security posture: \n\n  tlsMutualAuthenticationRequired true -> false (client certificate no longer required); tlsMutualAuthenticationCertificateChain repointed (\"{{root}}/tests/files/tls/private-ca/ca-cert.pem\" -> \"\")\n\n — verify this was intended, especially as control plane authentication is disabled by default\n------------------------------------\n<timestamp> - configuration updated via API\n",
       "note": "nothing of the refused updates is logged as applied; the opt-in warning"
@@ -159,7 +159,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\"maxExpectations\" : 15000",
       "note": "the refused maxExpectations is not in force"

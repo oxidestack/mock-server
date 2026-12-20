@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 200,
@@ -12,7 +12,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "proxyProtocolTrustedSources lists one address the test peer is not: a connection that starts with a PROXY header is closed, and the header is not applied"
@@ -29,7 +29,7 @@
         "connection: keep-alive",
         "content-length: 290",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/behind-proxy\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "answers a request that comes without a header"
@@ -66,7 +66,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<timestamp> - resetting all expectations and request logs\n------------------------------------\n<timestamp> - creating expectation:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/behind-proxy\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 200,\n      \"body\" : \"answered\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n with id:\n\n  <uuid>\n\n------------------------------------\n<timestamp> - transparent proxy: refused PROXY protocol \n\n  v1\n\n header from \n\n  <peer>\n\n , which is not in proxyProtocolTrustedSources, closing the connection\n------------------------------------\n<timestamp> - received request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n matched expectation:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/behind-proxy\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 200,\n      \"body\" : \"answered\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n------------------------------------\n<timestamp> - returning response:\n\n  {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  }\n\n for request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/behind-proxy\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"example.com\" ],\n      \"Connection\" : [ \"close\" ]\n    },\n    \"keepAlive\" : false,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n for action:\n\n  {\n    \"statusCode\" : 200,\n    \"body\" : \"answered\"\n  }\n\n from expectation:\n\n  <uuid>\n\n",
       "note": "one WARN for the refusals: the others within the minute are logged at DEBUG"

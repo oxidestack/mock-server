@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/stall\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"#foreach($i in [1..300000])aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#end\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -54,7 +54,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<timestamp> - received request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/stall\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n------------------------------------\n<timestamp> - returning response:\n\n  {\n    \"statusCode\" : 200,\n    \"body\" : \"<large body>\"\n  }\n\n for request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/stall\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n for action:\n\n  {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"#foreach($i in [1..300000])aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#end\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  }\n\n from expectation:\n\n  <uuid>\n\n------------------------------------\n<timestamp> - closing connection from:\n\n  /<masked>\n\n because its client took none of the\n\n  <bytes>\n\n bytes waiting for it for:\n\n  1000\n\n ms (responseWriteStallTimeoutMillis), so the response in progress ends incomplete\n",
       "note": "the WARN, with the bytes waiting for the client when it was cut"

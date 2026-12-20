@@ -1,5 +1,5 @@
 //! The admission webhook against upstream's own image: `k8s-webhook/oracle/exchanges.golden.json` holds what the
-//! webhook oracle (`ORACLE_WEBHOOK_IMAGE` of `oracle.env`, `mockserver/mockserver-webhook:9.2.0`)
+//! webhook oracle (`ORACLE_WEBHOOK_IMAGE` of `oracle.env`, `mockserver/mockserver-webhook:9.4.0`)
 //! answered to each request of `k8s-webhook/oracle/cases.json` (recorded by `k8s-webhook/oracle/record.sh`, one
 //! container per environment configuration; a case's body is `body` as UTF-8 or `bodyHex` as raw bytes). Each
 //! request is replayed against
