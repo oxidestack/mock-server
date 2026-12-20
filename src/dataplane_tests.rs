@@ -498,6 +498,20 @@ mod hint_cache {
         Arc::new(crate::request::HttpRequest { remote_address: peer.into(), ..request.clone() })
     }
 
+    /// The first connection on a local address carries it with its host name (`localhost/127.0.0.1:1080`), the
+    /// others without: no matcher reads it, so their requests share the hint.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_same_request_on_a_named_local_address_is_answered_from_the_cache() {
+        forget();
+        let state = state();
+        put(&state, json!({"id": "a", "httpRequest": {"method": "POST", "path": "/a"}, "httpResponse": {}}));
+        let named = Arc::new(crate::request::HttpRequest { local_address: "localhost/127.0.0.1:1080".into(), ..(*request("GET", "/a", &[], "")).clone() });
+        let plain = Arc::new(crate::request::HttpRequest { local_address: "127.0.0.1:1080".into(), ..(*named).clone() });
+        let hint_named = hint(&state, &named).await;
+        let (active, generation) = (state.store.active_candidates(), state.config.runtime_generation());
+        assert_eq!(super::super::HintCache::hit(&active, generation, true, &plain), Some(hint_named));
+    }
+
     /// A client spreads its requests over many connections, each from its own port: while no expectation reads the
     /// peer address, the hint worked out for one connection serves the others.
     #[tokio::test(flavor = "current_thread")]
