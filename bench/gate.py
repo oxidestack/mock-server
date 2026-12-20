@@ -4,7 +4,7 @@
 bench/README.md ("The performance gate") says what it measures and why. In short: each row starts the `alloc-count`
 build of the binary under Valgrind's Callgrind, creates the row's expectations, warms it up, signals it (SIGUSR1:
 Callgrind's counters dumped and zeroed, the allocation counters printed), sends a fixed number of requests one after
-another on one keep-alive connection, and signals it again. The instructions the second dump counts inside the polls of
+another, in turn over CONNECTIONS keep-alive connections, and signals it again. The instructions the second dump counts inside the polls of
 the program's tasks, and the difference of the two allocation lines, divided by the requests, are the row's figures.
 Both are counts, not times: the same binary on the same image gives the same figures on any machine of the
 architecture, so a shared CI runner can hold them to a tolerance a wall clock never could. The runtime's own work
@@ -48,6 +48,10 @@ STATUS = {"matched": 200, "unmatched": 404, "json": 201, "headers": 200}
 # Runs per row for a baseline, and runs again for a row over its tolerance; the lowest figures count.
 RECORD_RUNS = 3
 RETRIES = 2
+# The requests go in turn over this many keep-alive connections, as a client's pool spreads them (bench/run.sh: 64):
+# a request then never follows one from its own connection, so state kept per connection or per peer address (a
+# cache keyed on the client's port) misses as it does under load instead of hitting every time.
+CONNECTIONS = 4
 
 SERVER_ENV = {
     "MOCKSERVER_LOG_LEVEL": "WARN",
@@ -242,19 +246,20 @@ def measure(binary, row, out_dir, tag, warmup, requests):
     try:
         connect(server.port)
         host = {"Host": f"localhost:{server.port}"}
-        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=300)
-        send(conn, "PUT", "/mockserver/expectation", expectations(request, n).encode(),
+        conns = [http.client.HTTPConnection("127.0.0.1", server.port, timeout=300) for _ in range(CONNECTIONS)]
+        send(conns[0], "PUT", "/mockserver/expectation", expectations(request, n).encode(),
              {**host, "Content-Type": "application/json"}, 201)
         method, path, body, headers = the_request(request, n)
         headers = {**host, **headers}
-        for _ in range(warmup):
-            send(conn, method, path, body, headers, STATUS[request])
+        for i in range(warmup):
+            send(conns[i % CONNECTIONS], method, path, body, headers, STATUS[request])
         before = server.counters()
-        for _ in range(requests):
-            send(conn, method, path, body, headers, STATUS[request])
+        for i in range(requests):
+            send(conns[i % CONNECTIONS], method, path, body, headers, STATUS[request])
         after = server.counters()
         instructions, process = server.last_dump_instructions()
-        conn.close()
+        for conn in conns:
+            conn.close()
     finally:
         server.stop()
     return {

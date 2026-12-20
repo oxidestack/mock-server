@@ -204,8 +204,12 @@ cores) and `MOCKSERVER_MAX_LOG_ENTRIES=1000`. It creates the row's expectations 
 sends 1,200 warm-up requests, which fill the event log so that the window runs in the steady state where every
 request evicts the oldest entry, and signals the server (`SIGUSR1`). In the `alloc-count` build that signal dumps
 and zeroes Callgrind's counters (a Valgrind client request, a no-op outside Valgrind) and prints the allocation
-counters. Then 2,000 requests, one after another on one keep-alive connection from a Python
-client outside Valgrind, and a second signal. The instructions inside task polls in the second dump and the difference
+counters. Then 2,000 requests, one after another, in turn over four keep-alive connections (`CONNECTIONS`) from a
+Python client outside Valgrind, and a second signal. Four, not one: under load a client's pool spreads its requests over
+many connections, each from its own port, so a request seldom follows one from its own connection. On one connection a
+cache kept per thread and keyed on the peer address hit on every request; under bench/run.sh's 64 connections it
+missed on nearly every one and cost `unmatched`-1000 3.3 µs a request (19 %) that the gate, counting the hits, showed
+as a gain. Changing `CONNECTIONS` is a new baseline. The instructions inside task polls in the second dump and the difference
 of the two allocation lines, each divided by 2,000, are the row's figures; `results.json` also keeps the whole
 process's count (`process_instructions_per_req`), which is not compared. A row takes 5-50 s (`json`-1000); the job
 about 15 minutes, most of it the release build.
