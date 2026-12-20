@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · [Русский](README.ru.md) · [中文](README.zh-CN.md) · **Español**
 <!-- languages:end -->
-<!-- translation of README.md: 858821869e3d -->
+<!-- translation of README.md: 977007df02ad -->
 
 ![logotipo de mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -20,7 +20,7 @@ estático, sin JVM.
 
 Con la misma carga y los mismos límites de CPU y memoria, atiende más peticiones por segundo que la imagen de
 MockServer en cada caso medido, de [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) a [33×](https://oxidestack.github.io/mock-server/benchmarks/) las de ella, y el pico de memoria de su contenedor es como
-mucho de [151 MiB](https://oxidestack.github.io/mock-server/benchmarks/), donde el de MockServer llega a entre [484 MiB](https://oxidestack.github.io/mock-server/benchmarks/) y [621 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (una ejecución en una
+mucho de [147 MiB](https://oxidestack.github.io/mock-server/benchmarks/), donde el de MockServer llega a entre [471 MiB](https://oxidestack.github.io/mock-server/benchmarks/) y [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (una ejecución en una
 máquina amd64). [Comparación con MockServer](docs/guide/comparison.md) explica qué es igual y dónde la imagen propia
 de MockServer sigue siendo la mejor opción.
 

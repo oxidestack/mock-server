@@ -18,7 +18,7 @@ the image's name changed: one static binary, no JVM.
 
 Under the same load and the same CPU and memory limits, it serves more requests a second than MockServer's image on
 every case measured, from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [33×](https://oxidestack.github.io/mock-server/benchmarks/) as many, and its container peaks at
-[151 MiB](https://oxidestack.github.io/mock-server/benchmarks/) at most where MockServer's reaches [484 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [621 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (one run on one amd64 machine).
+[147 MiB](https://oxidestack.github.io/mock-server/benchmarks/) at most where MockServer's reaches [471 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (one run on one amd64 machine).
 [Compared with MockServer](docs/guide/comparison.md) says what is the same and where MockServer's own image is still
 the better choice.
 

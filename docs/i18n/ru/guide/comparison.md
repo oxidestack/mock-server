@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · **Русский** · [中文](../../zh/guide/comparison.md) · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 25aec9ac65be -->
+<!-- translation of docs/guide/comparison.md: f59f63c8a29f -->
 
 mock-server — это переписанный на Rust MockServer 9.3.0: тот же REST API, тот же JSON ожиданий, та же командная строка
 и конфигурация, с проверкой по ответам собственного образа MockServer 9.3.0. Страница помогает решить, переносить ли
@@ -56,7 +56,7 @@ flowchart TD
 | --- | --- |
 | Запросов в секунду | больше в каждом случае: от [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) до [33×](https://oxidestack.github.io/mock-server/benchmarks/) |
 | Процессорное время на запрос | меньше в каждом случае: от [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) до [34×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| Пиковая память контейнера | не более [151 MiB](https://oxidestack.github.io/mock-server/benchmarks/) в любом случае; у образа MockServer пик между [484 MiB](https://oxidestack.github.io/mock-server/benchmarks/) и [621 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Пиковая память контейнера | не более [147 MiB](https://oxidestack.github.io/mock-server/benchmarks/) в любом случае; у образа MockServer пик между [471 MiB](https://oxidestack.github.io/mock-server/benchmarks/) и [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
 | Задержка p99 | ниже в каждом случае ([таблица](https://oxidestack.github.io/mock-server/benchmarks/)) |
 
 Разрыв меньше всего на простейшем запросе, пустом `GET`, с совпадением или без, и больше всего там, где сопоставление и
