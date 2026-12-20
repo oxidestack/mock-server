@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · [Русский](../../ru/guide/testcontainers.md) · [中文](../../zh/guide/testcontainers.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: 7546680dbc08 -->
+<!-- translation of docs/guide/testcontainers.md: 4033c2235f7a -->
 
 [Testcontainers](https://testcontainers.com) permite que una ejecución de pruebas arranque su propio contenedor de
 mock-server y lo elimine después, de modo que las pruebas no necesitan nada instalado ni en marcha de antemano salvo
@@ -305,12 +305,12 @@ módulo Java se ejecutan contra esta imagen en la CI de este proyecto ([Compatib
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-En Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.2.0'`. El módulo trae Testcontainers y el
+En Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.3.0'`. El módulo trae Testcontainers y el
 cliente Java.
 
 | Método | Qué hace |

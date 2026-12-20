@@ -110,8 +110,8 @@ the release whose API the server answers, so dashboards that read them keep work
 `mock_server_native_build_info` names this executable's own build:
 
 ```text
-mock_server_build_info{artifact_id="mockserver-core",git_hash="789142c1",group_id="org.mock-server",major_minor_version="9.2",version="9.2.0"} 1.0
-mock_server_native_build_info{git_hash="unknown",mockserver_version="9.2.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.2.0"} 1.0
+mock_server_build_info{artifact_id="mockserver-core",git_hash="98be534e",group_id="org.mock-server",major_minor_version="9.3",version="9.3.0"} 1.0
+mock_server_native_build_info{git_hash="unknown",mockserver_version="9.3.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.3.0"} 1.0
 ```
 
 ### Process and runtime

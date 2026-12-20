@@ -101,7 +101,7 @@ Build it from a clone of this repository; `make java-launcher` installs it into 
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -215,7 +215,7 @@ public class InventoryClientTest {
 }
 ```
 
-Its dependency is `org.mock-server:mockserver-junit-rule:9.2.0`, with the exclusion above. The constructors:
+Its dependency is `org.mock-server:mockserver-junit-rule:9.3.0`, with the exclusion above. The constructors:
 
 | Constructor | Server |
 | --- | --- |
@@ -275,7 +275,7 @@ With DNS mocking on, `getDnsPort()` is not available through the launcher: set `
 
 ### Running via a Spring TestExecutionListener
 
-`@MockServerTest`, from `org.mock-server:mockserver-spring-test-listener:9.2.0`, starts one server on a free port for
+`@MockServerTest`, from `org.mock-server:mockserver-spring-test-listener:9.3.0`, starts one server on a free port for
 the test classes that carry it, resets it after each test, and stops it when the JVM exits. It assigns a client to
 every `MockServerClient` field, and makes the port available to your Spring configuration:
 

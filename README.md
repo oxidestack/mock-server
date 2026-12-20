@@ -12,7 +12,7 @@
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/mock-server)](https://artifacthub.io/packages/helm/mock-server/mock-server)
 
 A drop-in for [MockServer](https://www.mock-server.com), written in Rust. It answers MockServer's REST API and takes
-its command line, environment variables and properties as the MockServer 9.2.0 image does, so the clients (Java,
+its command line, environment variables and properties as the MockServer 9.3.0 image does, so the clients (Java,
 Node, Python, Ruby, raw REST), the Testcontainers modules and the Helm chart that drive MockServer drive it with only
 the image's name changed: one static binary, no JVM.
 

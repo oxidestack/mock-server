@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · [Русский](../../ru/guide/mcp-tools.md) · **中文** · [Español](../../es/guide/mcp-tools.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: af11ff476c62 -->
+<!-- translation of docs/guide/mcp-tools.md: b9d319926995 -->
 
 服务器的 MCP 端点 `/mockserver/mcp`（[MCP 设置](mcp-setup.md)）提供 46 个工具、5 个提示词、5 个资源和一个采样方法。本页是它们的参考：每个工具做什么、它的参数，以及一个示例调用和服务器给出的结果。你的助手会从 `tools/list` 读取同样的描述并自行选择工具；你需要本页，是为了知道该请求什么、检查助手做了什么，或从脚本中调用某个工具。
 
@@ -1013,7 +1013,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 {
   "status": "all_passed",
   "protocolVersion": "2025-06-18",
-  "serverInfo": { "name": "MockServer", "version": "9.2.0" },
+  "serverInfo": { "name": "MockServer", "version": "9.3.0" },
   "totalChecks": 5,
   "passed": 5,
   "failed": 0,

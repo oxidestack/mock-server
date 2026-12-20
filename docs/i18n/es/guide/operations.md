@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · [中文](../../zh/guide/operations.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: 1135d30d62a8 -->
+<!-- translation of docs/guide/operations.md: 1bdb7749b03a -->
 
 Lo que conviene saber cuando el servidor funciona para un equipo o en un pipeline y no en un portátil: el contenedor,
 sus sondas, la memoria, los registros, las métricas, los certificados, los plugins, los clústeres y la parada. Cada
@@ -62,10 +62,10 @@ curl -s -X PUT http://localhost:1080/mockserver/status
 ```text
 {
   "artifactId" : "mockserver-core",
-  "gitHash" : "789142c1",
+  "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.2.0"
+  "version" : "9.3.0"
 }
 ```
 

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 5cfeeed4e315 -->
+<!-- translation of docs/guide/configuration.md: 472573a7f310 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -361,7 +361,7 @@ cliente Java más antiguo, como 5.15.0, la fija a la versión del cliente y se e
 Un valor que no sean de dos a cuatro números separados por puntos, con un `-calificador` opcional, se ignora. Se lee al
 arrancar y no se puede cambiar con `PUT /mockserver/configuration`.
 
-- **Tipo** versión, como `5.15.0`, **valor predeterminado** la versión de la imagen, `9.2.0`
+- **Tipo** versión, como `5.15.0`, **valor predeterminado** la versión de la imagen, `9.3.0`
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.reportedVersion`
 - **Variable de entorno:** `MOCKSERVER_REPORTED_VERSION`
 
@@ -3815,10 +3815,10 @@ curl -s http://localhost:1080/health
 ```text
 {
   "artifactId" : "mockserver-core",
-  "gitHash" : "789142c1",
+  "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.2.0"
+  "version" : "9.3.0"
 }
 ```
 

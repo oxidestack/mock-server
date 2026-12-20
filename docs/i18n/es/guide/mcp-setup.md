@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · [Русский](../../ru/guide/mcp-setup.md) · [中文](../../zh/guide/mcp-setup.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: d9fd8993b6db -->
+<!-- translation of docs/guide/mcp-setup.md: 8076047e44ed -->
 
 Cada mock-server en ejecución sirve un endpoint del Model Context Protocol (MCP) en `/mockserver/mcp`, en el mismo puerto
 que las simulaciones. Conecta tu asistente de programación con IA una sola vez y el asistente podrá crear expectativas,
@@ -210,7 +210,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "MockServer",
-    "version": "9.2.0"
+    "version": "9.3.0"
   }
 }
 ```
@@ -244,7 +244,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 | Resultados de herramientas | el resultado como texto JSON en `content`; desde `2025-06-18`, también como `structuredContent` |
 | Sesiones | hasta 100 a la vez (abrir una más expulsa la usada hace más tiempo); una sesión inactiva durante una hora caduca. Un id de sesión ausente se responde con `400`, uno desconocido o caducado con `404`: empieza de nuevo con `initialize` |
 | Lotes | un array JSON de mensajes se responde con un array de respuestas; `initialize` debe enviarse solo |
-| Cómo se llama el servidor a sí mismo | `MockServer`, versión `9.2.0`, en `serverInfo` |
+| Cómo se llama el servidor a sí mismo | `MockServer`, versión `9.3.0`, en `serverInfo` |
 | Registro | los intercambios MCP no se registran como peticiones: nunca aparecen en las peticiones grabadas ni en las verificaciones |
 
 ## Desactívalo o protégelo

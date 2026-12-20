@@ -4,8 +4,8 @@
 **English** · [Русский](../i18n/ru/guide/comparison.md) · [中文](../i18n/zh/guide/comparison.md) · [Español](../i18n/es/guide/comparison.md)
 <!-- languages:end -->
 
-mock-server is a reimplementation of MockServer 9.2.0 in Rust: the same REST API, the same expectation JSON, the same
-command line and configuration, held to the answers of MockServer's own 9.2.0 image. This page is for deciding
+mock-server is a reimplementation of MockServer 9.3.0 in Rust: the same REST API, the same expectation JSON, the same
+command line and configuration, held to the answers of MockServer's own 9.3.0 image. This page is for deciding
 whether to move a test suite or an environment across: what stays the same, what you gain, and when MockServer's
 image remains the better choice. [Moving from MockServer](migrating.md) says how to do the move.
 
@@ -34,12 +34,12 @@ flowchart TD
 
 - **Everything a client sees.** The control plane under `/mockserver/`, the JSON of expectations, verifications and
   retrieved records, the command line, the `MOCKSERVER_*` environment variables, the properties file and the `/config`
-  directory of the image are MockServer 9.2.0's. A client library or Testcontainers module built for 9.2.0 needs no
+  directory of the image are MockServer 9.3.0's. A client library or Testcontainers module built for 9.3.0 needs no
   change; neither do a chart's values, beyond the image's name ([Installation](installation.md)).
 - **What it can mock.** HTTP/1.1, HTTP/2 and HTTP/3, TLS and mutual TLS, gRPC, DNS, AsyncAPI brokers, forwarding and
   proxying, Velocity and Mustache templates, OpenAPI matching, imports, chaos, clustering and the dashboard
   ([API reference](api.md)).
-- **How sameness is held.** Every build replays scenarios recorded against MockServer's 9.2.0 image and compares the
+- **How sameness is held.** Every build replays scenarios recorded against MockServer's 9.3.0 image and compares the
   answers, and CI runs MockServer's own Testcontainers module tests against this image on amd64 and arm64 on every
   push. Each answer that still differs is a row of [`docs/divergences.md`](../divergences.md), with its reason; a
   difference missing from that list is a bug to report.
@@ -98,7 +98,7 @@ measured, which means one published run, quoted only with its conditions. Nothin
 
 | Claim | Status | Proof |
 | --- | --- | --- |
-| A client, a Testcontainers module or a chart that drives MockServer 9.2.0 drives mock-server with only the image's name changed | Proven, on every push | Recorded scenarios replayed by every build; MockServer's own Testcontainers tests against the image on amd64 and arm64; every known difference is a row of [`docs/divergences.md`](../divergences.md) |
+| A client, a Testcontainers module or a chart that drives MockServer 9.3.0 drives mock-server with only the image's name changed | Proven, on every push | Recorded scenarios replayed by every build; MockServer's own Testcontainers tests against the image on amd64 and arm64; every known difference is a row of [`docs/divergences.md`](../divergences.md) |
 | The README's quick start works as written | Proven, on every push | CI replays its commands verbatim against the image it has just built, on amd64 and arm64 |
 | One static executable, no JVM, an image for amd64 and arm64 | Proven, on every release | The `Dockerfile` and the image job |
 | Every release is signed and carries SBOMs and provenance | Proven, on every release | [Verifying an image](installation.md#verifying-an-image) |

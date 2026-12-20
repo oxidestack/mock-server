@@ -3,9 +3,9 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · **中文** · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: db955002dc99 -->
+<!-- translation of docs/guide/migrating.md: 148f8137cd24 -->
 
-本页写给目前运行 MockServer、想用本服务器取而代之的团队。对大多数测试套件，迁移只需改一个镜像名：mock-server 的应答与 MockServer 9.2.0 一致，
+本页写给目前运行 MockServer、想用本服务器取而代之的团队。对大多数测试套件，迁移只需改一个镜像名：mock-server 的应答与 MockServer 9.3.0 一致，
 端口、API、配置和客户端都相同。第一部分说明如何迁移，以及迁移前要检查什么；第二部分列出 MockServer 9 的改动，
 从 MockServer 8 或更早版本迁来的项目，无论迁到哪个服务器，都会遇到这些改动。本服务器自己的改动，逐个版本记录在 [升级](upgrading.md) 中。
 
@@ -81,8 +81,8 @@ docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 在 Testcontainers 中，给模块指定这个镜像，并用 `asCompatibleSubstituteFor("mockserver/mockserver")` 将其声明为替代品
 （[Testcontainers](testcontainers.md)）。用 Helm 时，使用本项目的 chart，或在 MockServer 的 chart 中设置本镜像
 （[Helm 与 Kubernetes](kubernetes.md)）。客户端库无需改动（[客户端](clients.md)），但 Java 客户端有一条规则：**Java 客户端必须与镜像的主版本号和次版本号一致，或者设置 `reportedVersion`。**
-Java 客户端会拒绝报告的主版本号和次版本号与自己不同的服务器，而本镜像与 MockServer 的镜像一样报告 9.2.0。固定了 5.x 或 9.1 客户端的测试套件，
-要么改用 9.2 客户端，要么在镜像上设置 `MOCKSERVER_REPORTED_VERSION=5.15.0`（即其客户端的版本）
+Java 客户端会拒绝报告的主版本号和次版本号与自己不同的服务器，而本镜像与 MockServer 的镜像一样报告 9.3.0。固定了 5.x、9.1 或 9.2 客户端的测试套件，
+要么改用 9.3 客户端，要么在镜像上设置 `MOCKSERVER_REPORTED_VERSION=5.15.0`（即其客户端的版本）
 （[`reportedVersion`](configuration.md#报告的版本)）；其他客户端不检查版本（[客户端兼容性](client-compatibility.md)）。
 
 镜像有两点不同：
@@ -103,9 +103,9 @@ Maven 插件、WAR、`mockserver-node`、Homebrew，以及 Node、Python、Ruby�
 
 ## MockServer 9 改了什么
 
-MockServer 9.0.0 是一次大版本发布，9.1.0 和 9.2.0 又固定了更多启动时的设置。本服务器的行为与 9.2.0 相同，
+MockServer 9.0.0 是一次大版本发布，9.1.0、9.2.0 和 9.3.0 又固定了更多启动时的设置。本服务器的行为与 9.3.0 相同，
 因此从 MockServer 8 或更早版本迁来的项目，无论用哪个服务器，都会遇到下面的每一项改动。
-MockServer [变更日志](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md)中截至 9.2.0 的每一条
+MockServer [变更日志](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md)中截至 9.3.0 的每一条
 `BREAKING` 都在这里，另外还有那些虽非破坏性、却仍会改变未改动配置行为的变化。某一节会注明本服务器在哪里有不同的做法。
 
 它们大多只影响用到所述功能的人。有五项可能影响没有任何特殊配置的普通 HTTP 模拟：
@@ -686,6 +686,6 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
 ## 另请参阅
 
 - MockServer 的 [变更日志](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md)：9.x 的每一项变更，无论是否破坏性
-- [`docs/divergences.md`](../../../divergences.md)：与 MockServer 9.2.0 的每一处已知差异及其原因
+- [`docs/divergences.md`](../../../divergences.md)：与 MockServer 9.3.0 的每一处已知差异及其原因
 - [与 MockServer 的比较](comparison.md)：迁移的收益与代价
 - [升级](upgrading.md)：本服务器自己的版本

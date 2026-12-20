@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · [Русский](../../ru/guide/mcp-tools.md) · [中文](../../zh/guide/mcp-tools.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: af11ff476c62 -->
+<!-- translation of docs/guide/mcp-tools.md: b9d319926995 -->
 
 El endpoint MCP del servidor, `/mockserver/mcp` ([Configuración de MCP](mcp-setup.md)), ofrece 46 herramientas, 5 prompts, 5 recursos y un método de muestreo. Esta página es su referencia: qué hace cada herramienta, sus parámetros y un ejemplo de llamada con el resultado que da el servidor. Su asistente lee las mismas descripciones de `tools/list` y elige las herramientas por sí mismo; usted necesita esta página para saber qué pedir, para comprobar lo que hizo un asistente o para llamar a una herramienta desde un script.
 
@@ -1013,7 +1013,7 @@ Aquí comprueba el propio endpoint del servidor:
 {
   "status": "all_passed",
   "protocolVersion": "2025-06-18",
-  "serverInfo": { "name": "MockServer", "version": "9.2.0" },
+  "serverInfo": { "name": "MockServer", "version": "9.3.0" },
   "totalChecks": 5,
   "passed": 5,
   "failed": 0,

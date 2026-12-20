@@ -366,7 +366,7 @@ Only the version that is reported changes; the server serves the same API. A val
 numbers, with an optional `-qualifier`, is ignored. It is read at start and cannot be changed with
 `PUT /mockserver/configuration`.
 
-- **Type** version, such as `5.15.0`, **default** the image's version, `9.2.0`
+- **Type** version, such as `5.15.0`, **default** the image's version, `9.3.0`
 - **System property and properties-file key:** `mockserver.reportedVersion`
 - **Environment variable:** `MOCKSERVER_REPORTED_VERSION`
 
@@ -3751,10 +3751,10 @@ curl -s http://localhost:1080/health
 ```text
 {
   "artifactId" : "mockserver-core",
-  "gitHash" : "789142c1",
+  "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.2.0"
+  "version" : "9.3.0"
 }
 ```
 

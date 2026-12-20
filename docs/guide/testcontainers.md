@@ -303,12 +303,12 @@ run against this image in this project's CI ([Client compatibility](client-compa
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-In Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.2.0'`. The module brings Testcontainers
+In Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.3.0'`. The module brings Testcontainers
 and the Java client.
 
 | Method | What it does |

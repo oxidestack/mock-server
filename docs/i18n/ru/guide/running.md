@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/running.md) · **Русский** · [中文](../../zh/guide/running.md) · [Español](../../es/guide/running.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/running.md: 5727817d320e -->
+<!-- translation of docs/guide/running.md: ee0b65c0b043 -->
 
 mock-server — один исполняемый файл, который обслуживает всё на одном порту, `1080`, если вы не выберете другой: и
 запросы, которые он мокает или проксирует, и REST API под `/mockserver/`, которым тесты им управляют. Эта страница
@@ -101,7 +101,7 @@ Spring Boot) запускают свой сервер через артефак�
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.2.0</version>
+    <version>9.3.0</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -215,7 +215,7 @@ public class InventoryClientTest {
 }
 ```
 
-Его зависимость — `org.mock-server:mockserver-junit-rule:9.2.0` с исключением, показанным выше. Конструкторы:
+Его зависимость — `org.mock-server:mockserver-junit-rule:9.3.0` с исключением, показанным выше. Конструкторы:
 
 | Конструктор | Сервер |
 | --- | --- |
@@ -276,7 +276,7 @@ class InventoryClientTest {
 
 ### Запуск через Spring TestExecutionListener
 
-`@MockServerTest` из `org.mock-server:mockserver-spring-test-listener:9.2.0` запускает один сервер на свободном порту
+`@MockServerTest` из `org.mock-server:mockserver-spring-test-listener:9.3.0` запускает один сервер на свободном порту
 для тестовых классов, которые его несут, сбрасывает его после каждого теста и останавливает, когда JVM завершается. Он
 присваивает клиент каждому полю `MockServerClient` и делает порт доступным вашей конфигурации Spring:
 

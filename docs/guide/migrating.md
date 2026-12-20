@@ -5,7 +5,7 @@
 <!-- languages:end -->
 
 This page is for a team that runs MockServer today and wants this server in its place. For most suites the move is
-one changed image name: mock-server answers as MockServer 9.2.0 does, on the same port, with the same API,
+one changed image name: mock-server answers as MockServer 9.3.0 does, on the same port, with the same API,
 configuration and clients. The first part says how to move and what to check before you do; the second lists what
 MockServer 9 changed, which you meet when you come from MockServer 8 or earlier, whichever of the two servers you
 move to. This server's own changes, release by release, are on [Upgrading](upgrading.md).
@@ -87,8 +87,8 @@ In Testcontainers, give the module this image and declare it a substitute with
 project's chart or set this image in MockServer's ([Helm and Kubernetes](kubernetes.md)). The client libraries need no
 change ([Clients](clients.md)), with one rule for the Java client: **the Java client must match the image's major and
 minor version, or set `reportedVersion`.** The Java client refuses a server that reports another major and minor
-version than its own, and this image reports 9.2.0 as MockServer's does. A suite pinned to a 5.x or 9.1 client either
-moves to the 9.2 client or sets `MOCKSERVER_REPORTED_VERSION=5.15.0` (its own version) on the image
+version than its own, and this image reports 9.3.0 as MockServer's does. A suite pinned to a 5.x, 9.1 or 9.2 client either
+moves to the 9.3 client or sets `MOCKSERVER_REPORTED_VERSION=5.15.0` (its own version) on the image
 ([`reportedVersion`](configuration.md#reported-version)); the other clients do not check the version
 ([Client compatibility](client-compatibility.md)).
 
@@ -116,10 +116,10 @@ for each.
 
 ## What MockServer 9 changed
 
-MockServer 9.0.0 was a major release, and 9.1.0 and 9.2.0 fixed more settings at start-up. This server behaves as
-9.2.0 does, so a project that comes from MockServer 8 or earlier meets each change below on either server. Every
+MockServer 9.0.0 was a major release, and 9.1.0, 9.2.0 and 9.3.0 fixed more settings at start-up. This server behaves as
+9.3.0 does, so a project that comes from MockServer 8 or earlier meets each change below on either server. Every
 `BREAKING` entry of MockServer's
-[changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) up to 9.2.0 is here, with
+[changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) up to 9.3.0 is here, with
 the non-breaking changes that still alter what an unchanged setup does. A section says where this server does
 something else.
 
@@ -801,6 +801,6 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
 
 - MockServer's [changelog](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md): every 9.x
   change, breaking or not
-- [`docs/divergences.md`](../divergences.md): every known difference from MockServer 9.2.0, with its reason
+- [`docs/divergences.md`](../divergences.md): every known difference from MockServer 9.3.0, with its reason
 - [Compared with MockServer](comparison.md): what the move gains and costs
 - [Upgrading](upgrading.md): this server's own releases

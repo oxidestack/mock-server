@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · **Русский** · [中文](../../zh/guide/mcp-setup.md) · [Español](../../es/guide/mcp-setup.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: d9fd8993b6db -->
+<!-- translation of docs/guide/mcp-setup.md: 8076047e44ed -->
 
 Каждый работающий mock-server обслуживает endpoint Model Context Protocol (MCP) по адресу `/mockserver/mcp`, на том же порту,
 что и моки. Подключите к нему своего ИИ-ассистента для программирования один раз, и по вашей просьбе ассистент сможет создавать
@@ -208,7 +208,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "MockServer",
-    "version": "9.2.0"
+    "version": "9.3.0"
   }
 }
 ```
@@ -242,7 +242,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 | Результаты инструментов | результат в виде JSON-текста в `content`; начиная с `2025-06-18` ещё и как `structuredContent` |
 | Сессии | до 100 одновременно (открытие ещё одной вытесняет наименее недавно использованную); сессия, простоявшая час, истекает. Отсутствующий идентификатор сессии получает ответ `400`, неизвестный или истёкший — `404`: начните заново с `initialize` |
 | Пакеты | JSON-массив сообщений получает массив ответов; `initialize` должен отправляться отдельно |
-| Как сервер себя называет | `MockServer`, версия `9.2.0`, в `serverInfo` |
+| Как сервер себя называет | `MockServer`, версия `9.3.0`, в `serverInfo` |
 | Журналирование | обмен по MCP не записывается как запросы: он никогда не попадает ни в записанные запросы, ни в проверки |
 
 ## Как отключить или защитить

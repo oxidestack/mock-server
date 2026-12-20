@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · **Русский** · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: 764a6f422a63 -->
+<!-- translation of README.md: 858821869e3d -->
 
 ![логотип mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -14,7 +14,7 @@
 
 Замена [MockServer](https://www.mock-server.com) без изменений в клиентах (drop-in), написанная на Rust. Она отвечает
 на REST API MockServer и принимает его командную строку, переменные окружения и свойства так же, как образ
-MockServer 9.2.0, поэтому клиенты (Java, Node, Python, Ruby, чистый REST), модули Testcontainers и Helm-чарт, которые
+MockServer 9.3.0, поэтому клиенты (Java, Node, Python, Ruby, чистый REST), модули Testcontainers и Helm-чарт, которые
 управляют MockServer, управляют и ею — меняется только имя образа. Один статический исполняемый файл, без JVM.
 
 При той же нагрузке и тех же ограничениях CPU и памяти она обслуживает больше запросов в секунду, чем образ MockServer,
