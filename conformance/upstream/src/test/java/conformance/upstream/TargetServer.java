@@ -12,8 +12,8 @@ import java.util.Map;
 /**
  * The server under test, chosen by {@code -Dtarget}:
  * <ul>
- *   <li>{@code oracle-jvm}: MockServer 9.3.0 in the test JVM, exactly as upstream's own concrete tests start it;</li>
- *   <li>{@code oracle-process}: MockServer 9.3.0's runnable jar as a separate process;</li>
+ *   <li>{@code oracle-jvm}: MockServer 9.4.0 in the test JVM, exactly as upstream's own concrete tests start it;</li>
+ *   <li>{@code oracle-process}: MockServer 9.4.0's runnable jar as a separate process;</li>
  *   <li>{@code rs-process}: the mock-server binary as a separate process.</li>
  * </ul>
  * Processes run on the host on a free port, so the suites' loopback echo servers and {@code Host: localhost:port}

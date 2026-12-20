@@ -3,7 +3,7 @@ package conformance;
 import org.junit.jupiter.api.BeforeAll;
 import org.testcontainers.mockserver.MockServerContainer;
 
-/** The suite against real MockServer 9.3.0: proves the tests encode MockServer's behaviour. */
+/** The suite against real MockServer 9.4.0: proves the tests encode MockServer's behaviour. */
 class OracleTest extends MockingSuite {
     @BeforeAll
     static void startOracle() {
