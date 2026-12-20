@@ -12,6 +12,79 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
+## [9.3.0] - 2026-12-20
+
+Catches up with MockServer 9.3.0: the server reports 9.3.0, so a 9.3.0 Java client accepts it, and its behaviour
+follows that release. Proxy credentials now cover SOCKS and HTTP/3, a few settings become start-up only, CONNECT
+tunnels carry any TCP protocol, streamed forwards record more of what they relay, and a WebSocket MQTT stack
+overflow is fixed. The upgrade guide lists what a deployment has to change.
+
+### Action required
+
+- With proxy credentials set, a SOCKS5 client must authenticate, a SOCKS4 client is refused and an HTTP/3 CONNECT-UDP needs Proxy-Authorization. See the upgrade guide.
+- velocityDisallowClassLoading, javascriptAllowedClasses, javascriptDisallowedClasses and the AsyncAPI Kafka and MQTT TLS stores are start-up only; a configuration update that changes them is ignored with a warning. See the upgrade guide.
+- A proxied request to another host whose path is one of the server's API routes is now matched and forwarded, not served by the control plane. See the upgrade guide.
+- The http1PipeliningInOrder property is removed: pipelined requests are always answered in order.
+
+### Security
+
+- With proxy credentials set, a proxy request for another host needs them before any expectation is matched, the Basic scheme is accepted in any case, and Proxy-Authorization is never logged, recorded or forwarded. (9611959)
+- A forward destination that an upstream proxy could read differently from the forward-target checks is now refused: a Host header that is not one host, a non-canonical numeric IPv4 host, and IPv6 addresses carrying a blocked IPv4 address. 0.0.0.0/8 is blocked by forwardProxyBlockPrivateNetworks. (forward, acbaa1c)
+- A forwarded request with a header name or value holding CR, LF or NUL is no longer sent as it is: the forward logs ERROR "exception encoding request" and sends the request line alone, like MockServer. (forward, bbf59b7)
+- Update ws_stream_tungstenite to 0.15.1, which fixes a remote stack overflow over WebSocket MQTT connections (RUSTSEC-2026-0694). (deps, d98a627)
+
+### Features
+
+- AsyncAPI Kafka and MQTT TLS key and trust stores are now set only at start-up through the asyncKafkaSsl* and asyncMqttSsl* properties; requests that name a store are refused, and a configuration update that supplies a startup-only secret is ignored with a warning. (asyncapi, efe9e0a)
+- An SSE event of an httpSseResponse accepts a comment, sent as SSE comment lines before the event's fields. (dataplane, d07f61c)
+- The dashboard's SSE editor has a comment per event, a tab shows the held breakpoint items of another server, a ?host= link opens in its own workspace, and the Verify caption states what the response matcher covers. (dashboard, f2dbf0b)
+- New opt-in property recordOpenStreamsOnStop: a streamed forward still open when the server stops is ended and recorded as complete, marked x-mockserver-stream-closed-by-mockserver-stop, before the process exits. (config, 7c5c2d1)
+- velocityDisallowClassLoading, javascriptAllowedClasses and javascriptDisallowedClasses can no longer be changed by a configuration update; set them at start-up. An update that supplies a different value is ignored with a warning. (config, 76016cf)
+- A CONNECT or SOCKS tunnel now carries any TCP protocol, such as PostgreSQL, MySQL, Redis or SMTP: bytes that are not TLS or HTTP are relayed to the tunnel's destination as a binary connection, matched against binary expectations and logged. It is never relayed back into the server's own ports. (dataplane, f3222cb)
+- New opt-in property recordClientClosedStreamsComplete: a streamed forward the client closes part way is recorded complete, with its chunk delays and x-mockserver-stream-closed-by-client; closes MockServer makes stay truncated. (config, e84877f)
+- New startup-only property proxyProtocolTrustedSources limits which connection sources may send a PROXY protocol header with transparentProxyEnabled; a header from any other source closes the connection. A PROXY v1 destination that is not an IP address of the declared family is now ignored as malformed. (7581669)
+- An httpSseResponse accepts closeDelay, the time the stream stays open after its last event, and record_llm_fixtures sets it on a complete recorded stream. (dataplane, 066093f)
+- keepStreamOpen on httpSseResponse keeps the stream open until the client leaves or the server stops. (dataplane, 51fdc03)
+- Added forwardCredentialHeadersByHost, a startup-only setting that adds a header with a value from an environment variable to requests forwarded or proxied to a named host, without the value reaching any log, recording or configuration read. (forward, f1e0979)
+- A CONNECT sent inside an HTTP/2 stream is now answered 200 and served as a tunnel, with the same proxy authentication as an HTTP/1.1 CONNECT, instead of 404. (h2, 3c1e478)
+- New opt-in property recordTruncatedStreamTiming: a truncated streamed forward keeps the chunk delays captured before the cut, and record_llm_fixtures replays a truncated event stream as timed SSE. (config, f87c8c0)
+
+### Bug fixes
+
+- A callback WebSocket client is registered before its upgrade is acknowledged, so a callback expectation created right after registering is never answered 404, and a failed reconnect keeps the previous connection. (callbacks, a2f3a72)
+- With proxy credentials set, SOCKS5 requires username/password authentication, SOCKS4 is refused and HTTP/3 CONNECT-UDP needs a Proxy-Authorization header. Startup warns when transparentProxyEnabled leaves connections unchallenged. (781211c)
+- With persistence enabled, SIGTERM and SIGINT now drain requests in progress (up to stopDrainMillis) and finish writing the files before the process exits. (state, 7636d6b)
+- A gRPC call forwarded or proxied with descriptors loaded is recorded and replayed as it was: a response with no message is recorded as [] and replays as a stream with no message and the real status, the server's trailing metadata (including -bin keys) is relayed, recorded and replayed as trailers, and grpc-timeout and grpc-previous-rpc-attempts no longer make a recorded expectation mismatch a call with another deadline. A sensitive trailer such as x-api-key is masked by the redaction settings. (grpc, 04ffd9b)
+- A request that fails a JSON Schema body, query or header matcher is explained with the 9.3.0 wording: plain count limits and divisors, null listed in an enumeration, numbers compared by value inside constants, enumerations and unique items, and a stricter date-time format. (matcher, 4bc0ef6)
+- A forward through an upstream proxy whose name does not resolve fails with the resolver's reason, as in MockServer 9.3.0. (50df501)
+- HTTP/1.1 requests pipelined on one connection are always answered in the order they arrived. The http1PipeliningInOrder property is removed; a configuration that still sets it is ignored with a warning at start. (http1, 3e45279)
+- record_llm_fixtures redacts body fields in SSE event data, replays each event on its own recorded delay, takes keepSseComments, and leaves the x-mockserver recording headers out of every fixture. (mcp, e5516c1)
+- A CORS preflight to a control-plane route is no longer recorded as a received request, and trafficValidate while the server is stopping no longer logs an error. (dataplane, c9d0e1d)
+- A forwarded gRPC call without descriptors reaches an HTTP/2-only server and relays its status in trailers, and a grpcStreamResponse sent to a gRPC-Web client is answered as gRPC-Web. (grpc, 2cdcc70)
+- WebSocket frames are limited by maxRequestBodySize (from the client) and maxResponseBodySize (from a relayed upstream), as in MockServer 9.3.0: a longer frame or message closes the connection with 1009 and the same reason text, and a frame the client did not mask with 1002. A relayed close frame is answered with the same status and reason, all Sec-WebSocket-Protocol lines reach the upstream, and hop-by-hop headers are no longer relayed in the upstream handshake. (dataplane, 751c1c1)
+- A NUL or DEL byte in an HTTP/1.1 request target is refused with 400, as MockServer 9.3.0 does. (http1, afc4ca5)
+- A proxied request to another host is matched and forwarded even when its path is one of the server's API routes, and no control plane serves a request another MockServer forwarded as a proxy. See the upgrade guide. (dataplane, ee5952e)
+- A forwarded or proxied gRPC client stream that sends no messages now reaches the upstream with no messages, instead of one empty message. (grpc, b003c9f)
+- With proxy authentication configured, the Proxy-Authorization header of a gRPC bidi stream is no longer recorded or logged. (grpc, e0ab74d)
+- A streamed forward records the byte size of each chunk and relays and records the trailers that end the stream; SSE fixtures replay each event when the chunk that completed it arrived, and a stream without a charset is read as UTF-8. (forward, d450915)
+- The Java launcher's MockServer keeps a proxy remote host given as a name unresolved in getRemoteAddress(), as MockServer 9.3.0 does. (java-launcher, 8f69340)
+- Stopping the Java launcher's MockServer no longer empties the persisted recorded expectations file the server wrote. (java-launcher, 44336c8)
+- The Java launcher now starts a server whose localBoundIP is ::1 or another address of the host, instead of timing out waiting for it. (java-launcher, 8490a23)
+- A proxied request that would go through forwardHttpProxy with two Host headers, or with a Host that is not one host, is now refused with 502 and logged as "proxied request refused" instead of being sent on. (dataplane, 80a9d6d)
+- With proxy authentication configured, a proxy request with the right credentials that matches a respondBeforeBody expectation is served instead of answered 407. (dataplane, ad9bd24)
+- The WebSocket proxy refuses an upstream that selects a subprotocol the client did not offer, and closes a side that sends a frame with the wrong mask bit with 1002 instead of relaying it. (dataplane, 3ee44e7)
+- A binary connection relayed through a CONNECT or SOCKS tunnel is no longer closed by inboundConnectionIdleTimeoutMillis while it is silent. (dataplane, 24a12d4)
+- A response body served as text/event-stream or application/x-ndjson without a charset is now sent as UTF-8, so a replayed recording of a stream keeps its non-ASCII text. (dataplane, 3227d4d)
+- A proxied request that the server forwards back to itself through an address it cannot recognise is answered 404 instead of looping. (dataplane, 13735e3)
+- With recordClientClosedStreamsComplete on, a stream whose HTTP/3 client closes the connection with a transport-level NO_ERROR close is recorded closed by the client instead of truncated. (http3, 5e50d17)
+
+### Performance
+
+- A matched request at INFO costs about 11% fewer instructions, and a logged request about 1% fewer at any level. (dataplane, d228fe4)
+- A matched request at INFO costs about 5% fewer instructions. (dataplane, ffdabbb)
+
+[9.3.0]: https://github.com/oxidestack/mock-server/compare/v9.2.2...v9.3.0
+
 ## [9.2.2] - 2026-12-17
 
 A patch release: less memory and CPU for many and large expectations, binary messages split across reads answered whole,

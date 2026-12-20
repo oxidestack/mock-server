@@ -36,7 +36,7 @@ sequenceDiagram
 Запустите образ. Сервер слушает порт `1080` — и для запросов, которые он мокирует, и для запросов, которые им управляют:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Нет Docker? Соберите бинарный файл из этого репозитория ([Установка](installation.md)) и запустите его:

@@ -31,7 +31,7 @@ código bajo prueba a la dirección que da el módulo.
 
 ## Arrancar un contenedor en tus pruebas
 
-Dale al módulo esta imagen, `quay.io/oxidestack/mock-server:9.2.2`. Con sus valores por defecto, los módulos arrancan
+Dale al módulo esta imagen, `quay.io/oxidestack/mock-server:9.3.0`. Con sus valores por defecto, los módulos arrancan
 otra imagen.
 
 <!-- tabs -->
@@ -52,7 +52,7 @@ class InventoryClientTest {
     @Test
     void readsTheStockLevel() {
         try (MockServerContainer mockServer = new MockServerContainer(
-                DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+                DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
                     .asCompatibleSubstituteFor("mockserver/mockserver"))) {
             mockServer.start();
 
@@ -76,7 +76,7 @@ niega a arrancar.
 import { MockServerContainer } from '@mockserver/testcontainers';
 
 const container = await MockServerContainer.start({
-  image: 'quay.io/oxidestack/mock-server:9.2.2',
+  image: 'quay.io/oxidestack/mock-server:9.3.0',
 });
 
 const mockServer = container.getClient();
@@ -96,7 +96,7 @@ await container.stop();
 from mockserver import HttpRequest, HttpResponse
 from testcontainers_mockserver import MockServerContainer
 
-with MockServerContainer(image="quay.io/oxidestack/mock-server:9.2.2") as container:
+with MockServerContainer(image="quay.io/oxidestack/mock-server:9.3.0") as container:
     mock_server = container.get_client()
     mock_server.when(
         HttpRequest.request("/inventory/42")
@@ -114,7 +114,7 @@ El contenedor se detiene cuando termina el bloque `with`.
 ```ruby
 require 'testcontainers/mockserver'
 
-container = Testcontainers::MockServerContainer.new('quay.io/oxidestack/mock-server:9.2.2').start
+container = Testcontainers::MockServerContainer.new('quay.io/oxidestack/mock-server:9.3.0').start
 
 container.client
   .when(MockServer::HttpRequest.request(path: '/inventory/42'))
@@ -141,7 +141,7 @@ import (
 func TestReadsTheStockLevel(t *testing.T) {
     ctx := context.Background()
 
-    ctr, err := mockserver.Run(ctx, "quay.io/oxidestack/mock-server:9.2.2")
+    ctr, err := mockserver.Run(ctx, "quay.io/oxidestack/mock-server:9.3.0")
     if err != nil {
         t.Fatal(err)
     }
@@ -167,7 +167,7 @@ using MockServer.Client.Models;
 using Testcontainers.MockServer;
 
 await using var container = new MockServerBuilder()
-    .WithImage("quay.io/oxidestack/mock-server:9.2.2")
+    .WithImage("quay.io/oxidestack/mock-server:9.3.0")
     .Build();
 await container.StartAsync();
 
@@ -192,7 +192,7 @@ use testcontainers_mockserver::MockServer;
 fn reads_the_stock_level() {
     let container = MockServer::default()
         .with_name("quay.io/oxidestack/mock-server")
-        .with_tag("9.2.2")
+        .with_tag("9.3.0")
         .start()
         .unwrap();
 
@@ -216,7 +216,7 @@ use MockServer\HttpRequest;
 use MockServer\HttpResponse;
 use MockServer\Testcontainers\MockServerContainer;
 
-$container = (new MockServerContainer('quay.io/oxidestack/mock-server:9.2.2'))->start();
+$container = (new MockServerContainer('quay.io/oxidestack/mock-server:9.3.0'))->start();
 
 $container->getMockServerClient()
     ->when(HttpRequest::request()->path('/inventory/42'))
@@ -252,7 +252,7 @@ añade la reutilización del contenedor entre ejecuciones y los límites de memo
 Un módulo con su valor por defecto elige una etiqueta a partir de la versión de la biblioteca cliente con la que se
 construyó, para que servidor y cliente coincidan. Con esta imagen, indica tú la etiqueta:
 
-- `quay.io/oxidestack/mock-server:9.2.2`, la versión candidata que documentan estas páginas;
+- `quay.io/oxidestack/mock-server:9.3.0`, la versión candidata que documentan estas páginas;
 - `quay.io/oxidestack/mock-server:mockserver-<version>` para una versión publicada: cada versión lleva también la
   etiqueta `mockserver-<version>` que derivan los módulos, de modo que la versión de tu cliente nombra la imagen
   correspondiente ([Instalación](installation.md)).
@@ -275,7 +275,7 @@ señales:
 Busca `started on port`, sin los dos puntos, para que la espera siga funcionando cuando se añada un segundo puerto:
 
 ```java
-new GenericContainer<>("quay.io/oxidestack/mock-server:9.2.2")
+new GenericContainer<>("quay.io/oxidestack/mock-server:9.3.0")
     .withExposedPorts(1080)
     .waitingFor(Wait.forLogMessage(".*started on port.*", 1));
 ```
@@ -336,7 +336,7 @@ conformidad Java de este proyecto lo ejecuta contra esta imagen, con el mismo no
 
 ```java
 MockServerContainer container = new MockServerContainer(
-    DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+    DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
         .asCompatibleSubstituteFor("mockserver/mockserver"));
 container.start();
 MockServerClient client = new MockServerClient(container.getHost(), container.getServerPort());

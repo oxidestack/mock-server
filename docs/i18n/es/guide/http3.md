@@ -27,7 +27,7 @@ Los ejemplos de esta página simulan un servicio de precios que un cliente lee p
 Establece `http3Port` con un puerto UDP. Con la imagen, publica ese puerto como UDP junto al puerto TCP:
 
 ```sh
-docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Con el binario, establece la misma variable de entorno o pasa la propiedad en la línea de comandos; desde Java, establece `http3Port` en la `Configuration` con la que el [lanzador de Java](../../../java-launcher.md) arranca el servidor ([Configuración](configuration.md) enumera todas las maneras de establecer una propiedad):

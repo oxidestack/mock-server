@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · [Русский](README.ru.md) · [中文](README.zh-CN.md) · **Español**
 <!-- languages:end -->
-<!-- translation of README.md: 977007df02ad -->
+<!-- translation of README.md: bbb5d6ebe6bf -->
 
 ![logotipo de mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -29,7 +29,7 @@ de MockServer sigue siendo la mejor opción.
 ## Inicio rápido
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 En otra terminal, una vez arrancado:

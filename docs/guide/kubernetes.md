@@ -26,7 +26,7 @@ The chart is published with each release, at the release's version, as an OCI ar
 no login and no `helm repo add` is needed:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -56,17 +56,17 @@ helm uninstall -n mock-server mock-server
 
 | From | Command |
 | --- | --- |
-| the ghcr.io mirror (same digest and signature) | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.2.2` |
-| the package on the [GitHub release](https://github.com/oxidestack/mock-server/releases), `mock-server-<version>.tgz`, with its signature and provenance | `helm upgrade --install mock-server ./mock-server-9.2.2.tgz` |
+| the ghcr.io mirror (same digest and signature) | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.3.0` |
+| the package on the [GitHub release](https://github.com/oxidestack/mock-server/releases), `mock-server-<version>.tgz`, with its signature and provenance | `helm upgrade --install mock-server ./mock-server-9.3.0.tgz` |
 | a clone of this repository | `helm upgrade --install mock-server charts/mock-server` |
 
-`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.2.2` shows a version's metadata, and
+`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.3.0` shows a version's metadata, and
 [quay.io](https://quay.io/repository/oxidestack/charts/mock-server) lists every version. To keep a copy in a private
 registry (Harbor, Artifactory, ECR, GAR, ACR):
 
 ```sh
-helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.2.2
-helm push mock-server-9.2.2.tgz oci://<your registry>/<namespace>
+helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.3.0
+helm push mock-server-9.3.0.tgz oci://<your registry>/<namespace>
 ```
 
 There is no HTTP chart repository of this chart.
@@ -77,8 +77,8 @@ The chart is signed with [cosign](https://docs.sigstore.dev/cosign/overview/), k
 image is ([Installation](installation.md#verifying-an-image)):
 
 ```sh
-cosign verify quay.io/oxidestack/charts/mock-server:9.2.2 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.2 \
+cosign verify quay.io/oxidestack/charts/mock-server:9.3.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.3.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -90,7 +90,7 @@ Set values with `--set`, or in a values file with `-f`. To make the server a pro
 request to a payment provider's sandbox:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.proxyRemoteHost=sandbox.example.com --set app.proxyRemotePort=443
 ```
 
@@ -149,7 +149,7 @@ app:
 ```
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server -f values.yaml
 ```
 
@@ -204,7 +204,7 @@ The server holds expectations in memory, so they are gone when a pod restarts. W
 them to a volume and loads them at start-up:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.persistence.enabled=true
 ```
 
@@ -265,7 +265,7 @@ own certificate, as PEM values (`--set-file`) or a Secret of your own (`app.tls.
 read-only at `/tls`, and the server no longer creates a CA of its own.
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.tls.enabled=true \
   --set-file app.tls.certificateAuthorityCertificate=ca.pem \
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · **Русский** · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: 977007df02ad -->
+<!-- translation of README.md: bbb5d6ebe6bf -->
 
 ![логотип mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -28,7 +28,7 @@ MockServer всё ещё лучший выбор.
 ## Быстрый старт
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 В другом терминале, когда он запустится:

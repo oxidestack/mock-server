@@ -53,7 +53,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-api.yaml
 启动服务器：
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 然后依次发送第一个测试会用到的请求；这里用 `curl` 表示，在现成的集合中它们分别是 **expectation → create expectation**、**verify → verify a request has been received**、**control → retrieve recorded requests** 和 **control → clears all expectations and recorded requests**：

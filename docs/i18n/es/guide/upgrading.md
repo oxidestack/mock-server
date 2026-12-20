@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · [中文](../../zh/guide/upgrading.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: 53af99e011b7 -->
+<!-- translation of docs/guide/upgrading.md: e7a087829985 -->
 
 Esta página lleva un despliegue de mock-server de la versión que ejecuta a una más reciente. Tiene una sección por
 versión, la más nueva primero, que dice qué le pide esa versión; los pasos que son iguales en toda actualización van
@@ -75,13 +75,24 @@ Ejecute su conjunto de pruebas contra la nueva versión antes de que atienda a n
   expectativas grabadas
   ([Depurar el tráfico con proxy](debugging-proxied-traffic.md#llamadas-que-parecen-la-api-del-propio-servidor)).
 
+- **Las credenciales del proxy cubren todos sus protocolos.** Con `proxyAuthenticationUsername` y
+  `proxyAuthenticationPassword` definidos, un cliente SOCKS5 debe autenticarse con ese usuario y esa contraseña, un
+  cliente SOCKS4 se rechaza (SOCKS4 no tiene contraseña) y un `CONNECT-UDP` de HTTP/3 necesita la cabecera
+  `Proxy-Authorization`. Configure el cliente con las credenciales, o no las defina para un proxy abierto.
+- **Ajustes que ahora solo se leen al arrancar.** `velocityDisallowClassLoading`, `javascriptAllowedClasses`,
+  `javascriptDisallowedClasses` y los almacenes TLS de AsyncAPI para Kafka y MQTT (`asyncKafkaSsl*`,
+  `asyncMqttSsl*`) solo se leen al arrancar. Un `PUT /mockserver/configuration` con otro valor se ignora con un
+  aviso, y una petición AsyncAPI que nombra un almacén de claves o de confianza se rechaza. Defínalos como propiedades
+  o variables de entorno al arrancar el servidor.
+
 ### Deprecated
 
 Nothing.
 
 ### Removed
 
-Nothing.
+- `http1PipeliningInOrder`: las peticiones HTTP/1.1 en pipeline ahora siempre se responden en el orden de llegada.
+  Una configuración que aún la define arranca, con un aviso.
 
 ## Actualizar a 9.2.0
 

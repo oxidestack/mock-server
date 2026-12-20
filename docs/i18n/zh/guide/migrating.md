@@ -75,7 +75,7 @@ summary: 2 rewrite, 0 warn, 0 action, 0 blocker  (run with --write to apply the 
 # 之前
 docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
 # 之后
-docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 在 Testcontainers 中，给模块指定这个镜像，并用 `asCompatibleSubstituteFor("mockserver/mockserver")` 将其声明为替代品

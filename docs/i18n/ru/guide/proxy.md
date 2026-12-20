@@ -33,7 +33,7 @@ sequenceDiagram
 Запустите сервер, как в [Начале работы](getting-started.md):
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Один порт, `1080`, принимает всё: запросы для мокирования, запросы для проксирования и запросы control plane под
@@ -44,7 +44,7 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 товар 42:
 
 ```sh
-docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.3.0
 curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
   "httpRequest": { "method": "GET", "path": "/inventory/42" },
   "httpResponse": {

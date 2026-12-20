@@ -11,7 +11,7 @@ sección enlaza con los ajustes que usa en [Configuración](configuration.md).
 
 ## El contenedor
 
-La imagen `quay.io/oxidestack/mock-server:9.2.2` ([Instalación](installation.md)) se construye `FROM scratch`: un único
+La imagen `quay.io/oxidestack/mock-server:9.3.0` ([Instalación](installation.md)) se construye `FROM scratch`: un único
 binario estático, sin shell ni gestor de paquetes. `docker exec <name> sh` no funciona, y
 `docker exec <name> /mock-server healthcheck` sí. Se ejecuta como el usuario `65532:65532`, escucha en el puerto 1080
 (`SERVER_PORT=1080`) y lee `mockserver.properties` de `/config`, un directorio en el que ese usuario puede escribir.
@@ -22,7 +22,7 @@ Monte la configuración y las expectativas en solo lectura e indique al servidor
 docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
   -v "$PWD/mocks:/mocks:ro" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 ## Salud y disponibilidad

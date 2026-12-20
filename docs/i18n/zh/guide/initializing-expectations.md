@@ -46,7 +46,7 @@ flowchart TD
 docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 使用二进制文件时，把它作为属性传入：
@@ -120,7 +120,7 @@ docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH='/config/**/*.json' \
   -e MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 - 仍在文件中的期望，按其 `id` 匹配，就地更新。

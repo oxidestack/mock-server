@@ -35,7 +35,7 @@ docker run --rm -p 1080:1080 \
   -e MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 \
   -e MOCKSERVER_METRICS_ENABLED=true \
   -e MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 要用 [代理入门](proxy.md) 中的替身重现慢服务，给它的应答加 600 ms 延迟，然后经代理发一个请求（示例检查在 8081 端口上没有服务，

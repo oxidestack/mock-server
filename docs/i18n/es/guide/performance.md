@@ -84,7 +84,7 @@ el mock de inventario compartido en un contenedor de 512 MiB:
 docker run -d -p 1080:1080 --memory 512m \
   -e MOCKSERVER_MAX_LOG_ENTRIES=40000 \
   -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Qué más reduce la memoria:

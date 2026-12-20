@@ -24,7 +24,7 @@ sequenceDiagram
 
 ## 启动的是什么
 
-镜像 `quay.io/oxidestack/mock-server:9.2.2` 在空（`scratch`）基础镜像上只包含一个静态链接的二进制文件 `/mock-server`，同一标签同时提供
+镜像 `quay.io/oxidestack/mock-server:9.3.0` 在空（`scratch`）基础镜像上只包含一个静态链接的二进制文件 `/mock-server`，同一标签同时提供
 `linux/amd64` 和 `linux/arm64`。该二进制文件就是入口点：不会先启动任何运行时，启动时不加载也不编译任何东西，并且只有一个镜像，没有针对启动时间调优的变体。
 镜像的健康检查每 5 秒运行一次 `mock-server healthcheck`。
 
@@ -76,7 +76,7 @@ until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sl
 
 ```bash nocheck
 start=$(date +%s%N)
-docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2 > /dev/null
+docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0 > /dev/null
 until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.002; done
 echo "ready after $(( ($(date +%s%N) - start) / 1000000 )) ms"
 docker rm -f startup-probe > /dev/null

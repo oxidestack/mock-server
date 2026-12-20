@@ -48,7 +48,7 @@ docker run --rm -p 1080:1080 \
   -e 'MOCKSERVER_CONTROL_PLANE_BASIC_AUTHENTICATION_CREDENTIALS=ci:$2y$12$BKffwgR45ahn5240a85xx.U0vhYHStyqM0aqHU/tw9APDEPiYnqdi:qa-team;viewer:$2y$12$q/UamLssYdskF8iEtBdOTuzbt01h9Ss35yuAncGbBbMko10bvHb42:viewers' \
   -e MOCKSERVER_CONTROL_PLANE_AUTHORIZATION_ENABLED=true \
   -e MOCKSERVER_CONTROL_PLANE_SCOPE_MAPPING=qa-team=mutate,viewers=read \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 服务器只通过 HTTPS 接受 Basic 凭据，HTTPS 与 HTTP 在同一个端口上提供。以 `ci` 的身份创建一个期望；`-k` 表示接受服务器自己的证书（如何改为信任它，见 [HTTPS 和 TLS](tls.md)）：
@@ -189,7 +189,7 @@ docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_ISSUER=https://login.example.com \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_AUDIENCE=mock-server \
   -e MOCKSERVER_CONTROL_PLANE_OIDC_REQUIRED_SCOPES=mocks \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 之后调用方发送 `Authorization: Bearer <token>`。服务器检查令牌的签名、签发方、受众、过期时间和作用域，并在审计日志中把它的主体（`sub`）记为调用方。服务器对这一设置要求满足以下规则，只要有一条被破坏，它就对每个控制面请求返回 `401`：

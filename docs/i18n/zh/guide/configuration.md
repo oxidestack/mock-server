@@ -34,7 +34,7 @@ mock-server run -p 1080 -Dmockserver.logLevel=DEBUG -Dmockserver.metricsEnabled=
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 ### 在属性文件中
@@ -766,7 +766,7 @@ JUnit 4 规则（`MockServerRule`）和 JUnit 5 扩展（`MockServerExtension`�
 docker run -d --rm -p 1080:1080 --memory=512m \
   -e MOCKSERVER_MAX_EXPECTATIONS=1000 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=5000 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 ### 日志级别会改变什么
@@ -783,7 +783,7 @@ docker run -d --rm -p 1080:1080 --memory=512m \
 请求速率高、任意请求体大小：
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.2.2
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 响应超过约 100 KB：
@@ -791,7 +791,7 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxide
 ```bash nocheck
 docker run -d --rm -p 1080:1080 --memory=1g \
   -e MOCKSERVER_MAX_LOG_ENTRIES=1000 -e MOCKSERVER_MAX_EXPECTATIONS=100 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 以最少的内存获得最大的吞吐量，只验证最近的请求：
@@ -799,7 +799,7 @@ docker run -d --rm -p 1080:1080 --memory=1g \
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=100 -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 如果有许多正则表达式匹配器，且模式和输入都可信，`-e MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS=0` 还会让每个正则直接内联运行，不带防止失控回溯的保护
@@ -814,7 +814,7 @@ docker run -d --rm -p 1080:1080 \
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OUTPUT_MEMORY_USAGE_CSV=true -e MOCKSERVER_MEMORY_USAGE_CSV_DIRECTORY=/config \
-  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.2.2
+  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.3.0
 ```
 
 超出限制的容器会被内核从外部杀死，服务器的日志中没有任何记录：它以 `137` 退出，`docker inspect --format '{{json .State}}' <container>` 显示 `"OOMKilled": true`。

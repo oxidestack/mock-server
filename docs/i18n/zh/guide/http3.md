@@ -28,7 +28,7 @@ flowchart TD
 把 `http3Port` 设为一个 UDP 端口。使用镜像时，把该端口作为 UDP 与 TCP 端口一起发布：
 
 ```sh
-docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 使用二进制文件时，设置同样的环境变量，或在命令行传入该属性；在 Java 中，在启动服务器的 [Java 启动器](../../../java-launcher.md)所用的 `Configuration` 上设置

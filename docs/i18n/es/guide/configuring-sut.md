@@ -49,7 +49,7 @@ iniciar el servidor ([Configuración](configuration.md)):
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_REMOTE_HOST=host.docker.internal -e MOCKSERVER_PROXY_REMOTE_PORT=8081 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Después haz que el código llame a `http://localhost:1080` donde llamaba a `http://localhost:8081`: cambia la URL base en su

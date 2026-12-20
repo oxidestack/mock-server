@@ -73,13 +73,24 @@ Run your test suite against the new release before it serves anyone else's.
   on a control-plane path. The `x-forwarded-by` header no longer appears in recorded expectations
   ([Debugging proxied traffic](debugging-proxied-traffic.md#calls-that-look-like-the-servers-own-api)).
 
+- **Proxy credentials cover every proxy protocol.** With `proxyAuthenticationUsername` and
+  `proxyAuthenticationPassword` set, a SOCKS5 client must authenticate with that username and password, a SOCKS4
+  client is refused (SOCKS4 has no password), and an HTTP/3 `CONNECT-UDP` needs a `Proxy-Authorization` header.
+  Configure the client with the credentials, or leave them unset for an open proxy.
+- **Settings that are now start-up only.** `velocityDisallowClassLoading`, `javascriptAllowedClasses`,
+  `javascriptDisallowedClasses` and the AsyncAPI Kafka and MQTT TLS stores (`asyncKafkaSsl*`, `asyncMqttSsl*`) are
+  read at start-up only. A `PUT /mockserver/configuration` that supplies another value is ignored with a warning,
+  and an AsyncAPI request that names a key or trust store is refused. Set them as properties or environment
+  variables when the server starts.
+
 ### Deprecated
 
 Nothing.
 
 ### Removed
 
-Nothing.
+- `http1PipeliningInOrder`: pipelined HTTP/1.1 requests are now always answered in the order they arrived. A
+  configuration that still sets it starts, with a warning.
 
 ## Upgrading to 9.2.0
 

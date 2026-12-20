@@ -28,7 +28,7 @@ sequenceDiagram
 Sirve cualquier forma de ejecutar el servidor ([Ejecutar el servidor](running.md)); el endpoint está activado por defecto:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 La dirección que debes darle a tu asistente es la del servidor seguida de `/mockserver/mcp`:

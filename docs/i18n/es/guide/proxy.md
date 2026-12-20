@@ -33,7 +33,7 @@ de inventario cuántas unidades de un artículo hay en stock (`GET /inventory/42
 Arranca el servidor como en [Primeros pasos](getting-started.md):
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Un solo puerto, `1080`, lo recibe todo: las peticiones que hay que simular, las que hay que pasar por el proxy y las del plano
@@ -44,7 +44,7 @@ Para seguir los ejemplos sin un servicio de inventario real, arranca un segundo 
 y dale el artículo 42:
 
 ```sh
-docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -d --rm --name inventory -p 8081:1080 quay.io/oxidestack/mock-server:9.3.0
 curl -s -X PUT http://localhost:8081/mockserver/expectation -d '{
   "httpRequest": { "method": "GET", "path": "/inventory/42" },
   "httpResponse": {

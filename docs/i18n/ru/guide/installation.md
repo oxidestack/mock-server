@@ -27,7 +27,7 @@ mock-server — это один статический исполняемый ф
 Если установлен [Docker](https://docs.docker.com/get-docker/), сервер запускается одной командой:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 В образе только исполняемый файл и ничего больше. Он слушает один порт, `1080`, для моков, прокси и control plane —
@@ -35,7 +35,7 @@ docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
 используйте `-P` и узнайте порт из `docker ps`:
 
 ```sh
-docker run -d --rm -P quay.io/oxidestack/mock-server:9.2.2
+docker run -d --rm -P quay.io/oxidestack/mock-server:9.3.0
 docker ps
 ```
 
@@ -44,19 +44,19 @@ docker ps
 `docker run` загружает образ, которого у вас нет; выполните pull, чтобы убедиться, что у вас актуальный образ тега:
 
 ```sh
-docker pull quay.io/oxidestack/mock-server:9.2.2
+docker pull quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Тот же образ с тем же дайджестом, подписью и аттестациями зеркалируется в GitHub Container Registry:
 
 ```sh
-docker pull ghcr.io/oxidestack/mock-server:9.2.2
+docker pull ghcr.io/oxidestack/mock-server:9.3.0
 ```
 
 | Тег | На что указывает |
 | --- | --- |
-| `9.2.0` | выпуск; его номер — версия API, которую реализует сервер, та, на которой говорят клиенты 9.2.0 |
-| `mockserver-9.2.0` | тот же выпуск под тегом, который носят другие образы этого API |
+| `9.3.0` | выпуск; его номер — версия API, которую реализует сервер, та, на которой говорят клиенты 9.3.0 |
+| `mockserver-9.3.0` | тот же выпуск под тегом, который носят другие образы этого API |
 | `latest` | новейший выпуск |
 | `9.2.0-rc.1` | релиз-кандидат, помеченный только своей версией |
 
@@ -71,10 +71,10 @@ docker pull ghcr.io/oxidestack/mock-server:9.2.2
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.2.2 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.2 \
+cosign verify quay.io/oxidestack/mock-server:9.3.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.3.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.2 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.3.0 --repo oxidestack/mock-server
 ```
 
 Выводится корректная подпись, а `cosign` завершается с кодом `0`. Те же команды проверяют копию в ghcr.io. На странице
@@ -87,7 +87,7 @@ gh attestation verify oci://quay.io/oxidestack/mock-server:9.2.2 --repo oxidesta
 
 ```sh
 docker run -d --rm -p 1090:1090 -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_SERVER_PORT=1090 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Если их больше нескольких, напишите файл свойств. Образ читает `/config/mockserver.properties`, если он существует;
@@ -95,7 +95,7 @@ docker run -d --rm -p 1090:1090 -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_SERV
 ключ), в `/config`:
 
 ```sh
-docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Сервер работает от пользователя `65532:65532`, а не от root, поэтому смонтированные файлы должны читаться им
@@ -107,7 +107,7 @@ HTTP/3 работает по UDP на отдельном порту. Задай�
 
 ```sh
 docker run -d --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Сервер, который не может открыть свой порт HTTP/3, не запускается: он завершается с указанием причины
@@ -123,7 +123,7 @@ JVM нет: не нужно подбирать кучу и выбирать сб
 
 ```sh
 docker run -d --rm -p 1080:1080 --memory=512m -e MOCKSERVER_MAX_LOG_ENTRIES=50000 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 `JAVA_TOOL_OPTIONS` и другие параметры JVM настраивать нечего. Контейнер, запущенный с ними, выводит одно
@@ -145,7 +145,7 @@ CMD []
 Аргументы после имени образа — это командная строка сервера:
 
 ```sh
-docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.2.2 \
+docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.3.0 \
   -logLevel INFO -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
 ```
 
@@ -159,7 +159,7 @@ docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.2.2 \
 (`MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`). Смонтируйте папку с ними только для чтения:
 
 ```sh
-docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Каждый плагин называется в консоли при загрузке; плагин, который не загрузился, сообщается и пропускается
@@ -193,7 +193,7 @@ HEALTHCHECK --interval=5s --timeout=3s CMD ["/mock-server", "healthcheck"]
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.2
+    image: quay.io/oxidestack/mock-server:9.3.0
     ports:
       - "1080:1080"
   app:
@@ -210,7 +210,7 @@ services:
 ```yaml
 containers:
   - name: mock-server
-    image: quay.io/oxidestack/mock-server:9.2.2
+    image: quay.io/oxidestack/mock-server:9.3.0
     ports:
       - containerPort: 1080
     env:
@@ -231,7 +231,7 @@ containers:
 {
   "containerDefinitions": [{
     "name": "mock-server",
-    "image": "quay.io/oxidestack/mock-server:9.2.2",
+    "image": "quay.io/oxidestack/mock-server:9.3.0",
     "healthCheck": {
       "command": ["CMD", "/mock-server", "healthcheck"],
       "interval": 10,
@@ -249,7 +249,7 @@ containers:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.2
+    image: quay.io/oxidestack/mock-server:9.3.0
     ports:
       - "1080:1080"
     environment:
@@ -266,7 +266,7 @@ services:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.2.2
+    image: quay.io/oxidestack/mock-server:9.3.0
     command: -logLevel DEBUG -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
     ports:
       - "1080:1090"
@@ -280,7 +280,7 @@ services:
 Чарт устанавливает сервер в любой кластер:
 
 ```sh
-helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -305,7 +305,7 @@ helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9
 (`.spdx.json`, `.cdx.json`, названные по архиву без `.tar.gz`). Скачайте архив, его сумму и подпись:
 
 ```sh nocheck
-VERSION=9.2.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
+VERSION=9.3.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
 BASE=https://github.com/oxidestack/mock-server/releases/download/v$VERSION
 curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz"
 curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
@@ -358,7 +358,7 @@ cargo build --release
 Исполняемый файл образа статический, поэтому он запускается на любом хосте Linux своей архитектуры без Docker:
 
 ```sh
-docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.2.2
+docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.3.0
 docker cp mock-server-copy:/mock-server ./mock-server
 docker rm mock-server-copy
 ./mock-server run -p 1080
@@ -391,7 +391,7 @@ docker run --rm -p 1080:1080 mock-server:latest
 Два способа, ни один не меняет код тестов:
 
 - **Testcontainers.** Используйте `MockServerContainer` с этим образом, объявленным заменой того, который он ожидает:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
   Все языки описаны на странице [Testcontainers](testcontainers.md).
 - **Внутри JVM.** Модуль `java-launcher/` заменяет `org.mock-server:mockserver-netty`: `ClientAndServer`,
   правило JUnit 4, расширение JUnit 5 и слушатель Spring запускают бинарный файл как процесс за тем же API.

@@ -38,7 +38,7 @@ escuchar. Con la imagen, publica ese puerto como UDP:
 ```sh
 docker run --rm -p 1080:1080 -p 5053:5053/udp \
   -e MOCKSERVER_DNS_ENABLED=true -e MOCKSERVER_DNS_PORT=5053 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Desde pruebas Java, configura ambos en el `Configuration` con el que el [lanzador Java](../../../java-launcher.md)

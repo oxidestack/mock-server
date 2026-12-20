@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Что запускается
 
-Образ `quay.io/oxidestack/mock-server:9.2.2` содержит один статически скомпонованный бинарный файл `/mock-server` на
+Образ `quay.io/oxidestack/mock-server:9.3.0` содержит один статически скомпонованный бинарный файл `/mock-server` на
 пустой (`scratch`) основе, для `linux/amd64` и `linux/arm64` под одним тегом. Бинарный файл — это точка входа: никакая
 среда выполнения не запускается первой, при старте ничего не загружается и не компилируется, а образ один, без варианта,
 настроенного на время запуска. Проверка работоспособности образа каждые 5 секунд выполняет `mock-server healthcheck`.
@@ -88,7 +88,7 @@ until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sl
 
 ```bash nocheck
 start=$(date +%s%N)
-docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2 > /dev/null
+docker run -d --rm --name startup-probe -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0 > /dev/null
 until curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/status; do sleep 0.002; done
 echo "ready after $(( ($(date +%s%N) - start) / 1000000 )) ms"
 docker rm -f startup-probe > /dev/null

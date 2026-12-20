@@ -27,7 +27,7 @@ the better choice.
 ## Quick start
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
 ```
 
 In another terminal, once it has started:

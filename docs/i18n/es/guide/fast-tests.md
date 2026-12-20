@@ -53,7 +53,7 @@ class InventoryClientTest {
     // static: un contenedor para todas las pruebas de la clase
     @Container
     static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"));
 
     static MockServerClient mockServer;
@@ -162,13 +162,13 @@ con la reutilización, la primera prueba de la ejecución es la que lo borra.
 ```java
 @Container
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withReuse(true);
 ```
 
 Para JavaScript, Python y cualquier otro lenguaje, lo mismo vale para un servidor que arrancas tú y dejas en marcha:
-`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2`, una vez, y un restablecimiento antes de cada prueba.
+`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0`, una vez, y un restablecimiento antes de cada prueba.
 
 ## Ejecutarlo sin contenedor desde Java
 
@@ -243,7 +243,7 @@ expectativas. Por eso un límite de memoria en el contenedor también reduce las
 
 ```java
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withCreateContainerCmdModifier(cmd ->
         cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));

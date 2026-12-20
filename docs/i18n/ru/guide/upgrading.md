@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · **Русский** · [中文](../../zh/guide/upgrading.md) · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: 53af99e011b7 -->
+<!-- translation of docs/guide/upgrading.md: e7a087829985 -->
 
 Эта страница переводит развёртывание mock-server с выпуска, который он запускает, на более новый. В ней по одному
 разделу на выпуск, новейшие первыми, и в каждом сказано, что этот выпуск требует от вас; шаги, одинаковые для любого
@@ -75,13 +75,24 @@ flowchart TD
   пути control plane он получает `404`. Заголовок `x-forwarded-by` больше не попадает в записанные ожидания
   ([Отладка проксируемого трафика](debugging-proxied-traffic.md#вызовы-похожие-на-собственный-api-сервера)).
 
+- **Учётные данные прокси действуют для всех протоколов прокси.** Если заданы `proxyAuthenticationUsername` и
+  `proxyAuthenticationPassword`, клиент SOCKS5 должен пройти аутентификацию с этими именем и паролем, клиенту SOCKS4
+  отказывают (в SOCKS4 нет пароля), а HTTP/3 `CONNECT-UDP` требует заголовка `Proxy-Authorization`. Передайте
+  клиенту учётные данные или не задавайте их, если прокси должен быть открытым.
+- **Настройки, которые теперь читаются только при запуске.** `velocityDisallowClassLoading`,
+  `javascriptAllowedClasses`, `javascriptDisallowedClasses` и TLS-хранилища AsyncAPI для Kafka и MQTT
+  (`asyncKafkaSsl*`, `asyncMqttSsl*`) читаются только при запуске. Другое значение в `PUT /mockserver/configuration`
+  игнорируется с предупреждением, а запрос AsyncAPI, в котором указано хранилище ключей или доверенных сертификатов,
+  отклоняется. Задавайте их свойствами или переменными окружения при запуске сервера.
+
 ### Deprecated
 
 Nothing.
 
 ### Removed
 
-Nothing.
+- `http1PipeliningInOrder`: конвейерные запросы HTTP/1.1 теперь всегда получают ответы в порядке поступления.
+  Конфигурация, в которой она ещё задана, запускается с предупреждением.
 
 ## Обновление до 9.2.0
 

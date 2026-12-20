@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · **中文** · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: 53af99e011b7 -->
+<!-- translation of docs/guide/upgrading.md: e7a087829985 -->
 
 本页带你把 mock-server 的部署从当前运行的版本升级到更新的版本。每个版本一节，最新的在前，说明该版本对你有什么要求；
 对每次升级都相同的步骤放在最前面。把项目从 Java 服务器切换到本服务器见[从 MockServer 迁移](migrating.md)。
@@ -62,13 +62,21 @@ flowchart TD
   `x-forwarded-by` 头不再出现在已记录的期望中
   （[调试被代理的流量](debugging-proxied-traffic.md#看起来像服务器自身-api-的调用)）。
 
+- **代理凭据覆盖所有代理协议。** 设置了 `proxyAuthenticationUsername` 和 `proxyAuthenticationPassword` 时，SOCKS5
+  客户端必须用该用户名和密码认证，SOCKS4 客户端会被拒绝（SOCKS4 没有密码），HTTP/3 `CONNECT-UDP` 需要
+  `Proxy-Authorization` 头。请为客户端配置凭据；若要开放代理，则不要设置凭据。
+- **现在只在启动时读取的设置。** `velocityDisallowClassLoading`、`javascriptAllowedClasses`、
+  `javascriptDisallowedClasses` 以及 AsyncAPI Kafka 和 MQTT 的 TLS 存储（`asyncKafkaSsl*`、`asyncMqttSsl*`）只在启动时读取。
+  `PUT /mockserver/configuration` 中提供的其他值会被忽略并给出警告，指定密钥库或信任库的 AsyncAPI 请求会被拒绝。
+  请在服务器启动时通过属性或环境变量设置它们。
+
 ### Deprecated
 
 Nothing.
 
 ### Removed
 
-Nothing.
+- `http1PipeliningInOrder`：流水线化的 HTTP/1.1 请求现在总是按到达顺序应答。仍设置它的配置可以启动，但会给出警告。
 
 ## 升级到 9.2.0
 

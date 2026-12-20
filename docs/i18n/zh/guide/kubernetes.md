@@ -25,7 +25,7 @@ flowchart TD
 Chart 随每个版本发布，版本号与发行版一致，作为 OCI 制品放在 quay.io 上。它是公开的，因此无需登录，也无需 `helm repo add`：
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -53,16 +53,16 @@ helm uninstall -n mock-server mock-server
 
 | 来源 | 命令 |
 | --- | --- |
-| ghcr.io 镜像（摘要和签名相同） | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.2.2` |
-| [GitHub 发行版](https://github.com/oxidestack/mock-server/releases)上的软件包 `mock-server-<version>.tgz`，附带签名和来源证明（provenance） | `helm upgrade --install mock-server ./mock-server-9.2.2.tgz` |
+| ghcr.io 镜像（摘要和签名相同） | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.3.0` |
+| [GitHub 发行版](https://github.com/oxidestack/mock-server/releases)上的软件包 `mock-server-<version>.tgz`，附带签名和来源证明（provenance） | `helm upgrade --install mock-server ./mock-server-9.3.0.tgz` |
 | 本仓库的克隆 | `helm upgrade --install mock-server charts/mock-server` |
 
-`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.2.2` 显示某个版本的元数据，
+`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.3.0` 显示某个版本的元数据，
 [quay.io](https://quay.io/repository/oxidestack/charts/mock-server) 列出所有版本。若要在私有仓库（Harbor、Artifactory、ECR、GAR、ACR）中保留一份副本：
 
 ```sh
-helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.2.2
-helm push mock-server-9.2.2.tgz oci://<your registry>/<namespace>
+helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.3.0
+helm push mock-server-9.3.0.tgz oci://<your registry>/<namespace>
 ```
 
 此 chart 没有 HTTP chart 仓库。
@@ -72,8 +72,8 @@ helm push mock-server-9.2.2.tgz oci://<your registry>/<namespace>
 发布工作流用 [cosign](https://docs.sigstore.dev/cosign/overview/) 以无密钥（keyless）方式对 chart 签名，与镜像相同（[安装](installation.md)）：
 
 ```sh
-cosign verify quay.io/oxidestack/charts/mock-server:9.2.2 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.2.2 \
+cosign verify quay.io/oxidestack/charts/mock-server:9.3.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.3.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -84,7 +84,7 @@ cosign verify quay.io/oxidestack/charts/mock-server:9.2.2 \
 用 `--set` 设置值，或通过 `-f` 使用值文件。若要让服务器成为代理，把所有未匹配的请求转发到支付服务商的沙箱：
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.proxyRemoteHost=sandbox.example.com --set app.proxyRemotePort=443
 ```
 
@@ -137,7 +137,7 @@ app:
 ```
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server -f values.yaml
 ```
 
@@ -185,7 +185,7 @@ extensions:
 服务器把期望保存在内存中，因此 Pod 重启后它们就消失了。开启持久化存储后，它会把期望保存到卷上，并在启动时加载：
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.persistence.enabled=true
 ```
 
@@ -242,7 +242,7 @@ app:
 它们以只读方式挂载到 `/tls`，服务器不再创建自己的 CA。
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --namespace mock-server --set app.tls.enabled=true \
   --set-file app.tls.certificateAuthorityCertificate=ca.pem \
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem

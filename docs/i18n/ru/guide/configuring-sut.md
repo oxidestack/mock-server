@@ -49,7 +49,7 @@ mock-server proxy -p 1080 --to localhost:8081
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_REMOTE_HOST=host.docker.internal -e MOCKSERVER_PROXY_REMOTE_PORT=8081 \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 Затем сделайте так, чтобы код обращался к `http://localhost:1080` там, где обращался к `http://localhost:8081`: измените

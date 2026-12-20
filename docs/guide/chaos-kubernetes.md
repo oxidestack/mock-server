@@ -62,7 +62,7 @@ spec:
     spec:
       containers:
         - name: mock-server
-          image: quay.io/oxidestack/mock-server:9.2.2
+          image: quay.io/oxidestack/mock-server:9.3.0
           ports:
             - containerPort: 1080
 ---
@@ -318,7 +318,7 @@ spec:
             - name: INVENTORY_SERVICE_URL
               value: "http://localhost:1080"
         - name: mock-server
-          image: quay.io/oxidestack/mock-server:9.2.2
+          image: quay.io/oxidestack/mock-server:9.3.0
           ports:
             - containerPort: 1080
           env:
@@ -405,7 +405,7 @@ This project's chart deploys mock-server as its own Deployment and Service, whic
 settings as the text of a `mockserver.properties` file:
 
 ```sh
-helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.2.2 \
+helm upgrade --install inventory-chaos oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
   --set app.proxyRemoteHost=inventory-service.production.svc.cluster.local \
   --set-string app.proxyRemotePort=8080 \
   --set service.type=ClusterIP

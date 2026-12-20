@@ -110,7 +110,7 @@ El servidor responde `201` con `{"status":"loaded"}`, o `400` si el cuerpo está
   docker run --rm -p 1080:1080 \
     -v "$(pwd)/descriptors:/descriptors" \
     -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
-    quay.io/oxidestack/mock-server:9.2.2
+    quay.io/oxidestack/mock-server:9.3.0
   ```
 
 - **Compilar archivos proto al arrancar**: `grpcProtoDirectory` nombra un directorio de archivos `.proto` que el servidor compila con `protoc` al arrancar. `protoc` debe estar en el `PATH` o indicarse con

@@ -46,7 +46,7 @@ docker run --rm -p 1080:1080 -v "$PWD/mocks:/mocks" \
   -e MOCKSERVER_PERSIST_EXPECTATIONS=true \
   -e MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/mocks/expectations.json \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/expectations.json \
-  quay.io/oxidestack/mock-server:9.2.2
+  quay.io/oxidestack/mock-server:9.3.0
 ```
 
 `--persist` por sí solo escribe el archivo pero no lo vuelve a leer: sin `--init` con el mismo archivo, el siguiente arranque

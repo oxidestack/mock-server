@@ -47,7 +47,7 @@ class InventoryClientTest {
     // static: 该类的所有测试共用一个容器
     @Container
     static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"));
 
     static MockServerClient mockServer;
@@ -149,12 +149,12 @@ curl -i http://localhost:1080/inventory/42
 ```java
 @Container
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withReuse(true);
 ```
 
-对于 JavaScript、Python 和其他所有语言，你自己启动并一直运行的服务器也是如此：只执行一次 `docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.2.2`，并在每个测试之前重置。
+对于 JavaScript、Python 和其他所有语言，你自己启动并一直运行的服务器也是如此：只执行一次 `docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0`，并在每个测试之前重置。
 
 ## 在 Java 中不用容器运行
 
@@ -219,7 +219,7 @@ JUnit 5 扩展（来自 `mockserver-junit-jupiter` 的 `@MockServerSettings`，�
 
 ```java
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.2.2")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withCreateContainerCmdModifier(cmd ->
         cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));
