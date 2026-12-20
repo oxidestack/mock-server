@@ -596,6 +596,11 @@ impl RequestMatcher {
         self.body.as_ref().is_some_and(BodyMatcher::reads_module) || self.alternatives().is_some_and(|a| a.iter().any(RequestMatcher::reads_server_state))
     }
 
+    /// Whether this matcher reads the request's peer address (`clientIp`), here or in an OpenAPI operation's matcher.
+    pub fn reads_peer_address(&self) -> bool {
+        self.rare().client_ip.is_some() || self.alternatives().is_some_and(|a| a.iter().any(RequestMatcher::reads_peer_address))
+    }
+
     pub(crate) fn alternatives(&self) -> Option<&[RequestMatcher]> {
         match self.rare().openapi.as_ref() {
             Some(Ok(a)) => Some(a),

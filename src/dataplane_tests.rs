@@ -494,6 +494,44 @@ mod hint_cache {
         assert!(!cached(), "a scan that logs is never kept");
     }
 
+    fn from_peer(request: &crate::request::HttpRequest, peer: &str) -> Arc<crate::request::HttpRequest> {
+        Arc::new(crate::request::HttpRequest { remote_address: peer.into(), ..request.clone() })
+    }
+
+    /// A client spreads its requests over many connections, each from its own port: while no expectation reads the
+    /// peer address, the hint worked out for one connection serves the others.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_same_request_from_another_connection_is_answered_from_the_cache() {
+        forget();
+        let state = state();
+        for i in 0..20 {
+            put(&state, json!({"id": format!("e{i}"), "httpRequest": {"method": "GET", "path": format!("/e{i}")}, "httpResponse": {}}));
+        }
+        let first = from_peer(&request("GET", "/none", &[], ""), "127.0.0.1:50001");
+        let hint_first = hint(&state, &first).await;
+        let second = from_peer(&first, "127.0.0.1:50002");
+        let (active, generation) = (state.store.active_candidates(), state.config.runtime_generation());
+        assert_eq!(super::super::HintCache::hit(&active, generation, true, &second), Some(hint_first.clone()));
+        assert_eq!(hint(&state, &second).await, hint_first);
+    }
+
+    /// A `clientIp` matcher reads the peer address, and its difference names it with its port: each connection has
+    /// its own hint.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_ip_matcher_keys_the_hint_by_the_peer_address() {
+        forget();
+        let state = state();
+        put(&state, json!({"id": "ip", "httpRequest": {"path": "/ip", "clientIp": "10.0.0.0/8"}, "httpResponse": {}}));
+        let first = from_peer(&request("GET", "/ip", &[], ""), "127.0.0.1:50001");
+        let second = from_peer(&first, "127.0.0.1:50002");
+        let hint_first = hint(&state, &first).await.expect("a hint");
+        let (active, generation) = (state.store.active_candidates(), state.config.runtime_generation());
+        assert!(super::super::HintCache::hit(&active, generation, true, &first).is_some());
+        assert!(super::super::HintCache::hit(&active, generation, true, &second).is_none());
+        let hint_second = hint(&state, &second).await.expect("a hint");
+        assert!(hint_first.contains("50001") && hint_second.contains("50002"), "{hint_first} / {hint_second}");
+    }
+
     /// A scan that met a regex timeout logs it each time, so it is run again each time.
     #[tokio::test(flavor = "current_thread")]
     async fn a_scan_that_met_a_regex_timeout_is_not_kept() {

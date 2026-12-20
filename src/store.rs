@@ -910,6 +910,18 @@ impl Candidates {
         (Candidates { list: self.list.clone(), index: self.index.clone(), positions }, self.len() > n)
     }
 
+    /// Whether a verdict of one of these can change while the expectations stay the same (a `WASM` body), known
+    /// without reading each: told of the whole list they were taken from, so it may say so of one left out.
+    pub fn read_server_state(&self) -> bool {
+        self.index.reads_server_state
+    }
+
+    /// Whether one of these reads the request's peer address (`clientIp`), known without reading each: told of the
+    /// whole list they were taken from, so it may say so of one left out.
+    pub fn read_peer_address(&self) -> bool {
+        self.index.reads_peer_address
+    }
+
     /// Whether `other` goes through the same expectations in the same order.
     pub fn same(&self, other: &Candidates) -> bool {
         if self.len() != other.len() {
@@ -988,6 +1000,12 @@ struct PathIndex {
     /// is ahead, every expectation is alive without looking at each.
     any_mortal: bool,
     earliest_deadline: i64,
+    /// Whether any expectation's verdict can change while it stays the same
+    /// ([`crate::matcher::RequestMatcher::reads_server_state`]).
+    reads_server_state: bool,
+    /// Whether any expectation reads the request's peer address
+    /// ([`crate::matcher::RequestMatcher::reads_peer_address`]).
+    reads_peer_address: bool,
 }
 
 /// [`PathIndex::deadlines`] of an expectation whose uses are counted or that has a namespace: read from it.
@@ -1172,6 +1190,8 @@ impl PathIndex {
             if index.classes.last() == Some(&NO_CLASS) {
                 index.unclassed.push(i as u32);
             }
+            index.reads_server_state |= e.matcher.reads_server_state();
+            index.reads_peer_address |= e.matcher.reads_peer_address();
         }
         index
     }

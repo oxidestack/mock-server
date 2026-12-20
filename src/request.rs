@@ -210,8 +210,10 @@ pub struct HttpRequest {
 
 impl HttpRequest {
     /// Whether `other` is the same request for any matcher: every field a matcher can read is equal. Only the
-    /// correlation id, which no matcher reads, may differ. Used to trust an answer worked out for `other`.
-    pub fn same_for_matching(&self, other: &HttpRequest) -> bool {
+    /// correlation id, which no matcher reads, may differ, and the peer address (host and port, which differs from
+    /// connection to connection) unless `peer`: the matchers asked read it (`clientIp`). Used to trust an answer
+    /// worked out for `other`.
+    pub fn same_for_matching(&self, other: &HttpRequest, peer: bool) -> bool {
         use std::sync::Arc;
         self.method == other.method
             && self.path == other.path
@@ -233,7 +235,7 @@ impl HttpRequest {
             && self.remote_target == other.remote_target
             && self.socket_address == other.socket_address
             && (Arc::ptr_eq(&self.local_address, &other.local_address) || self.local_address == other.local_address)
-            && (Arc::ptr_eq(&self.remote_address, &other.remote_address) || self.remote_address == other.remote_address)
+            && (!peer || Arc::ptr_eq(&self.remote_address, &other.remote_address) || self.remote_address == other.remote_address)
             && (Arc::ptr_eq(&self.client_certificates, &other.client_certificates) || (self.client_certificates.is_empty() && other.client_certificates.is_empty()))
     }
 }

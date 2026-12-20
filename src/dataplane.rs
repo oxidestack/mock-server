@@ -4170,7 +4170,8 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
 /// The last closest-match hint a thread worked out, and what it depends on: the expectations scanned (the same
 /// snapshot, so any change to them, their liveness included, is a miss), the configuration's runtime generation
 /// (any `PUT /mockserver/configuration` is a miss), `detailedMatchFailures` and the request, field for field
-/// ([`HttpRequest::same_for_matching`]). Held per thread, so a hit writes nothing another core reads. Never kept for a
+/// ([`HttpRequest::same_for_matching`]; its peer address only when an expectation reads it, so a client's
+/// connections share the hint). Held per thread, so a hit writes nothing another core reads. Never kept for a
 /// scan that includes a matcher the server's own state decides (a `WASM` module), for a large request, or for one
 /// that met a regex timeout.
 struct HintCache {
@@ -4194,12 +4195,12 @@ impl HintCache {
         HINT_CACHE.with(|cache| {
             let cache = cache.borrow();
             let kept = cache.as_deref()?;
-            (kept.generation == generation && kept.detailed == detailed && kept.candidates.same(active) && kept.request.same_for_matching(request)).then(|| kept.hint.clone())
+            (kept.generation == generation && kept.detailed == detailed && kept.candidates.same(active) && kept.request.same_for_matching(request, active.read_peer_address())).then(|| kept.hint.clone())
         })
     }
 
     fn keep(active: crate::store::Candidates, generation: u64, detailed: bool, request: &HttpRequest, hint: Option<String>) {
-        let keepable = request.body.len() <= HINT_CACHE_MAX_BODY && request.original_body.as_ref().is_none_or(|b| b.len() <= HINT_CACHE_MAX_BODY) && !active.iter().any(|e| e.matcher.reads_server_state());
+        let keepable = request.body.len() <= HINT_CACHE_MAX_BODY && request.original_body.as_ref().is_none_or(|b| b.len() <= HINT_CACHE_MAX_BODY) && !active.read_server_state();
         let entry = keepable.then(|| Box::new(HintCache { candidates: active, generation, detailed, request: request.clone(), hint }));
         // the previous entry is dropped by this thread, which made it
         HINT_CACHE.with(|cache| *cache.borrow_mut() = entry);
