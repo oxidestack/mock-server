@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 901",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/rpc\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"id=[$!request.jsonRpcId] idIsNull=#if($request.jsonRpcId)false#{else}true#end method=[$!request.jsonRpcMethod] methodIsNull=#if($request.jsonRpcMethod)false#{else}true#end\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/rpc-mustache\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"id=[{{request.jsonRpcId}}] method=[{{request.jsonRpcMethod}}]\\\"}\",\n    \"templateType\" : \"MUSTACHE\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "JSON-RPC templates (HttpRequestTemplateObjectJsonRpcTest)"
@@ -227,7 +227,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "reset"
@@ -244,7 +244,7 @@
         "connection: keep-alive",
         "content-length: 891",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"lower=$!request.headers.host[0] upper=$!request.headers.HOST[0] exact=$!request.headers.Host[0] get=$!request.headers.get('hOsT') absent=[$!request.headers.get('hos')] containsLower=$request.headers.containsKey('host') containsAbsent=$request.headers.containsKey('not-a-header') getOrDefault=$request.headers.getOrDefault('x-custom', ['fallback']) getOrDefaultAbsent=$request.headers.getOrDefault('not-a-header', ['fallback']) dup=$!request.headers.get('x-dup') DUP=$!request.headers.get('X-DUP') keys=$request.headers.keySet() size=$request.headers.size()\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map reads (CaseInsensitiveHeaderMapTest)"
@@ -270,7 +270,7 @@
         "connection: keep-alive",
         "content-length: 828",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers-mutated\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"removed=$request.headers.remove('X-CUSTOM') afterRemove=$request.headers.containsKey('x-custom') removedAgain=[$!request.headers.remove('x-custom')] #set($ignored = $request.headers.putIfAbsent('Added', ['v1']))added=$!request.headers.get('ADDED') #set($ignored = $request.headers.put('Added', ['v2']))replaced=$!request.headers.get('added') keys=$request.headers.keySet() #set($ignored = $request.headers.clear())cleared=$request.headers.isEmpty() host=[$!request.headers.get('host')]\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map mutations from a template"
@@ -296,7 +296,7 @@
         "connection: keep-alive",
         "content-length: 548",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers-put-other-casing\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"#set($ignored = $request.headers.put('Added', ['v1']))#set($previous = $request.headers.put('added', ['v2']))previous=$previous merged=$!request.headers.get('Added') keys=$request.headers.keySet()\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map put with a second casing"
@@ -322,7 +322,7 @@
         "connection: keep-alive",
         "content-length: 991",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers-exact-key-first\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"#set($h = $request.headers)#set($ignored = $h.clear())#set($ignored = $h.put('Added', ['v1']))pia=[$!h.putIfAbsent('added', ['v2'])] keys=$h.keySet() exact=$h.get('added') other=$h.get('ADDED') contains=$h.containsKey('aDDed') #set($ignored = $h.remove('added'))afterExactRemove=$h.keySet() #set($ignored = $h.putAll({'ADDED': ['p']}))afterPutAll=$h.keySet() removedOther=$h.remove('added') left=$h.keySet() #set($h.Foo = ['s1'])#set($h.foo = ['s2'])#set($h['Bar'] = ['i1'])#set($h['BAR'] = ['i2'])foo=$h.get('FOO') bar=$h.bar values=#foreach($v in $h)$v;#end map=$h default=$h.getOrDefault('nope', ['d']) size=$h.size() class=$h.class.name\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map: bulk and default methods use the exact key; lookups try the exact key first"
@@ -348,7 +348,7 @@
         "connection: keep-alive",
         "content-length: 408",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers-put-not-a-list\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"before #set($x = $request.headers.put('S', 'str'))after=$x\\\"}\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map put with a value that is not a list"
@@ -376,7 +376,7 @@
         "connection: keep-alive",
         "content-length: 439",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/headers-mustache\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{\\\"statusCode\\\": 200, \\\"body\\\": \\\"lower={{request.headers.host.0}} upper={{request.headers.HOST.0}} dup={{request.headers.x-dup}}\\\"}\",\n    \"templateType\" : \"MUSTACHE\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "header map reads in Mustache"
@@ -401,7 +401,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "reset"
@@ -418,7 +418,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/upstream\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"reasonPhrase\" : \"OK\",\n    \"headers\" : {\n      \"Content-Type\" : [ \"application/json\" ],\n      \"Accept\" : [ \"text/html\", \"application/xml\" ]\n    },\n    \"cookies\" : {\n      \"session\" : \"abc123\"\n    },\n    \"body\" : \"some_body\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/upstream\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    },\n    \"responseTemplate\" : {\n      \"template\" : \"{\\\"statusCode\\\": 201, \\\"body\\\": \\\"status=$response.statusCode reason=$response.reasonPhrase contentType=$response.headers.get('Content-Type') accept=$response.headers.get('Accept') session=$response.cookies.session body=$response.body\\\"}\",\n      \"templateType\" : \"VELOCITY\"\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/front\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/upstream\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    },\n    \"responseTemplate\" : {\n      \"template\" : \"{\\\"statusCode\\\": 201, \\\"body\\\": \\\"status={{response.statusCode}} reason={{response.reasonPhrase}} session={{response.cookies.session}} body={{response.body}}\\\"}\",\n      \"templateType\" : \"MUSTACHE\"\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/front-mustache\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "response template object (HttpResponseTemplateObjectTest)"

@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "unstable": [],
   "results": [
     {
@@ -13,7 +13,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeArrayOfObjectsAsJava (code): reset"
@@ -30,9 +30,9 @@
         "connection: keep-alive",
         "content-length: 616",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
-      "body": "incorrect expectation json format for:\n\n  {\n    \"httpRequest\" : [\n      {\n        \"method\" : \"GET\",\n        \"path\" : \"somePathOne\",\n        \"body\" : \"responseBodyOne\"\n      },\n      {\n        \"method\" : \"GET\",\n        \"path\" : \"somePathTwo\",\n        \"body\" : \"responseBodyTwo\"\n      }\n    ],\n    \"httpResponse\" : {\n      \"statusCode\" : 200\n    }\n  }\n\n schema validation errors:\n\n  1 error:\n   - $.httpRequest: array found, object expected\n  \n  OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.3.x\n  Documentation: https://mock-server.com/mock_server/creating_expectations.html",
+      "body": "incorrect expectation json format for:\n\n  {\n    \"httpRequest\" : [\n      {\n        \"method\" : \"GET\",\n        \"path\" : \"somePathOne\",\n        \"body\" : \"responseBodyOne\"\n      },\n      {\n        \"method\" : \"GET\",\n        \"path\" : \"somePathTwo\",\n        \"body\" : \"responseBodyTwo\"\n      }\n    ],\n    \"httpResponse\" : {\n      \"statusCode\" : 200\n    }\n  }\n\n schema validation errors:\n\n  1 error:\n   - $.httpRequest: array found, object expected\n  \n  OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.4.x\n  Documentation: https://mock-server.com/mock_server/creating_expectations.html",
       "note": "shouldSerializeArrayOfObjectsAsJava (code): fragment"
     },
     {
@@ -47,7 +47,7 @@
         "connection: keep-alive",
         "content-length: 0",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeArrayOfObjectsAsJava (code): code"
@@ -63,7 +63,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeFullObjectAsJava (code): reset"
@@ -80,7 +80,7 @@
         "connection: keep-alive",
         "content-length: 1058",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0",
+        "version: 9.4.0",
         "x-mockserver-lint-warnings: 1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"somePath\",\n    \"queryStringParameters\" : {\n      \"requestQueryStringParameterNameTwo\" : [ \"requestQueryStringParameterValueTwo\" ],\n      \"requestQueryStringParameterNameOne\" : [ \"requestQueryStringParameterValueOneOne\", \"requestQueryStringParameterValueOneTwo\" ]\n    },\n    \"headers\" : {\n      \"requestHeaderNameTwo\" : [ \"requestHeaderValueTwo\" ],\n      \"requestHeaderNameOne\" : [ \"requestHeaderValueOneOne\", \"requestHeaderValueOneTwo\" ]\n    },\n    \"cookies\" : {\n      \"requestCookieNameOne\" : \"requestCookieValueOne\",\n      \"requestCookieNameTwo\" : \"requestCookieValueTwo\"\n    },\n    \"keepAlive\" : false,\n    \"secure\" : true,\n    \"socketAddress\" : {\n      \"host\" : \"someHost\",\n      \"port\" : 1234,\n      \"scheme\" : \"HTTPS\"\n    },\n    \"protocol\" : \"HTTP_2\",\n    \"body\" : \"responseBody\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
@@ -98,7 +98,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withMethod(\"GET\")\n                .withPath(\"somePath\")\n                .withHeaders(\n                        new Header(\"requestHeaderNameTwo\", \"requestHeaderValueTwo\"),\n                        new Header(\"requestHeaderNameOne\", \"requestHeaderValueOneOne\", \"requestHeaderValueOneTwo\")\n                )\n                .withCookies(\n                        new Cookie(\"requestCookieNameOne\", \"requestCookieValueOne\"),\n                        new Cookie(\"requestCookieNameTwo\", \"requestCookieValueTwo\")\n                )\n                .withQueryStringParameters(\n                        new Parameter(\"requestQueryStringParameterNameTwo\", \"requestQueryStringParameterValueTwo\"),\n                        new Parameter(\"requestQueryStringParameterNameOne\", \"requestQueryStringParameterValueOneOne\", \"requestQueryStringParameterValueOneTwo\")\n                )\n                .withSecure(true)\n                .withKeepAlive(false)\n                .withProtocol(Protocol.HTTP_2)\n                .withSocketAddress(\n                        new SocketAddress()\n                                .withHost(\"someHost\")\n                                .withPort(1234)\n                                .withScheme(SocketAddress.Scheme.HTTPS)\n                )\n                .withBody(new StringBody(\"responseBody\")),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldSerializeFullObjectAsJava (code): code"
@@ -114,7 +114,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldEscapeJsonSchemaBodies (code): reset"
@@ -131,7 +131,7 @@
         "connection: keep-alive",
         "content-length: 1173",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0",
+        "version: 9.4.0",
         "x-mockserver-lint-warnings: 1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"somePath\",\n    \"body\" : {\n      \"type\" : \"JSON_SCHEMA\",\n      \"jsonSchema\" : {\n        \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n        \"title\" : \"Product\",\n        \"description\" : \"A product from Acme's catalog\",\n        \"type\" : \"object\",\n        \"properties\" : {\n          \"id\" : {\n            \"description\" : \"The unique identifier for a product\",\n            \"type\" : \"integer\"\n          },\n          \"name\" : {\n            \"description\" : \"Name of the product\",\n            \"type\" : \"string\"\n          },\n          \"price\" : {\n            \"type\" : \"number\",\n            \"minimum\" : 0,\n            \"exclusiveMinimum\" : true\n          },\n          \"tags\" : {\n            \"type\" : \"array\",\n            \"items\" : {\n              \"type\" : \"string\"\n            },\n            \"minItems\" : 1,\n            \"uniqueItems\" : true\n          }\n        },\n        \"required\" : [ \"id\", \"name\", \"price\" ]\n      }\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
@@ -149,7 +149,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"somePath\")\n                .withBody(new JsonSchemaBody(\"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"Product\\\",\\n  \\\"description\\\" : \\\"A product from Acme's catalog\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"properties\\\" : {\\n    \\\"id\\\" : {\\n      \\\"description\\\" : \\\"The unique identifier for a product\\\",\\n      \\\"type\\\" : \\\"integer\\\"\\n    },\\n    \\\"name\\\" : {\\n      \\\"description\\\" : \\\"Name of the product\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    },\\n    \\\"price\\\" : {\\n      \\\"type\\\" : \\\"number\\\",\\n      \\\"minimum\\\" : 0,\\n      \\\"exclusiveMinimum\\\" : true\\n    },\\n    \\\"tags\\\" : {\\n      \\\"type\\\" : \\\"array\\\",\\n      \\\"items\\\" : {\\n        \\\"type\\\" : \\\"string\\\"\\n      },\\n      \\\"minItems\\\" : 1,\\n      \\\"uniqueItems\\\" : true\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"id\\\", \\\"name\\\", \\\"price\\\" ]\\n}\")),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldEscapeJsonSchemaBodies (code): code"
@@ -165,7 +165,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeFullObjectWithFuzzyBodyRequestAsJava (code): reset"
@@ -182,7 +182,7 @@
         "connection: keep-alive",
         "content-length: 341",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"body\" : {\n      \"type\" : \"FUZZY\",\n      \"fuzzy\" : \"some fuzzy value\",\n      \"threshold\" : 0.8\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "shouldSerializeFullObjectWithFuzzyBodyRequestAsJava (code): fragment"
@@ -199,7 +199,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withBody(new FuzzyBody(\"some fuzzy value\", 0.8d, false)),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldSerializeFullObjectWithFuzzyBodyRequestAsJava (code): code"
@@ -215,7 +215,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldEscapeXmlSchemaBodies (code): reset"
@@ -232,7 +232,7 @@
         "connection: keep-alive",
         "content-length: 116",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "unexpected error processing request, see the MockServer log for correlation id: <uuid>",
       "note": "shouldEscapeXmlSchemaBodies (code): fragment"
@@ -249,7 +249,7 @@
         "connection: keep-alive",
         "content-length: 0",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldEscapeXmlSchemaBodies (code): code"
@@ -265,7 +265,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeFullObjectWithParameterBodyRequestAsJava (code): reset"
@@ -282,7 +282,7 @@
         "connection: keep-alive",
         "content-length: 506",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"body\" : {\n      \"type\" : \"PARAMETERS\",\n      \"parameters\" : {\n        \"requestBodyParameterNameTwo\" : [ \"requestBodyParameterValueTwo\" ],\n        \"requestBodyParameterNameOne\" : [ \"requestBodyParameterValueOneOne\", \"requestBodyParameterValueOneTwo\" ]\n      }\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "shouldSerializeFullObjectWithParameterBodyRequestAsJava (code): fragment"
@@ -299,7 +299,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withBody(\n                        new ParameterBody(\n                                new Parameter(\"requestBodyParameterNameTwo\", \"requestBodyParameterValueTwo\"),\n                                new Parameter(\"requestBodyParameterNameOne\", \"requestBodyParameterValueOneOne\", \"requestBodyParameterValueOneTwo\")\n                        )\n                ),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldSerializeFullObjectWithParameterBodyRequestAsJava (code): code"
@@ -315,7 +315,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldEscapeJsonBodies (code): reset"
@@ -332,7 +332,7 @@
         "connection: keep-alive",
         "content-length: 892",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0",
+        "version: 9.4.0",
         "x-mockserver-lint-warnings: 1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"somePath\",\n    \"body\" : [ {\n      \"id\" : \"1\",\n      \"title\" : \"Xenophon's imperial fiction : on the education of Cyrus\",\n      \"author\" : \"James Tatum\",\n      \"isbn\" : \"0691067570\",\n      \"publicationDate\" : \"1989\"\n    }, {\n      \"id\" : \"2\",\n      \"title\" : \"You are here : personal geographies and other maps of the imagination\",\n      \"author\" : \"Katharine A. Harmon\",\n      \"isbn\" : \"1568984308\",\n      \"publicationDate\" : \"2004\"\n    }, {\n      \"id\" : \"3\",\n      \"title\" : \"You just don't understand : women and men in conversation\",\n      \"author\" : \"Deborah Tannen\",\n      \"isbn\" : \"0345372050\",\n      \"publicationDate\" : \"1990\"\n    } ]\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
@@ -350,7 +350,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"somePath\")\n                .withBody(new JsonBody(\"[ {\\n  \\\"id\\\" : \\\"1\\\",\\n  \\\"title\\\" : \\\"Xenophon's imperial fiction : on the education of Cyrus\\\",\\n  \\\"author\\\" : \\\"James Tatum\\\",\\n  \\\"isbn\\\" : \\\"0691067570\\\",\\n  \\\"publicationDate\\\" : \\\"1989\\\"\\n}, {\\n  \\\"id\\\" : \\\"2\\\",\\n  \\\"title\\\" : \\\"You are here : personal geographies and other maps of the imagination\\\",\\n  \\\"author\\\" : \\\"Katharine A. Harmon\\\",\\n  \\\"isbn\\\" : \\\"1568984308\\\",\\n  \\\"publicationDate\\\" : \\\"2004\\\"\\n}, {\\n  \\\"id\\\" : \\\"3\\\",\\n  \\\"title\\\" : \\\"You just don't understand : women and men in conversation\\\",\\n  \\\"author\\\" : \\\"Deborah Tannen\\\",\\n  \\\"isbn\\\" : \\\"0345372050\\\",\\n  \\\"publicationDate\\\" : \\\"1990\\\"\\n} ]\", JsonBodyMatchType.ONLY_MATCHING_FIELDS)),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldEscapeJsonBodies (code): code"
@@ -366,7 +366,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeFullObjectWithBinaryBodyRequestAsJava (code): reset"
@@ -383,7 +383,7 @@
         "connection: keep-alive",
         "content-length: 323",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"body\" : {\n      \"type\" : \"BINARY\",\n      \"base64Bytes\" : \"cmVzcG9uc2VCb2R5\"\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "shouldSerializeFullObjectWithBinaryBodyRequestAsJava (code): fragment"
@@ -400,7 +400,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withBody(new Base64Converter().base64StringToBytes(\"cmVzcG9uc2VCb2R5\")),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldSerializeFullObjectWithBinaryBodyRequestAsJava (code): code"
@@ -416,7 +416,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldEscapeSpecialCharactersInMethodAndPathAsJava (code): reset"
@@ -433,7 +433,7 @@
         "connection: keep-alive",
         "content-length: 307",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"GET\\\"\\\\$`\",\n    \"path\" : \"/some\\\"path\\\\with$specials`\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "shouldEscapeSpecialCharactersInMethodAndPathAsJava (code): fragment"
@@ -450,7 +450,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withMethod(\"GET\\\"\\\\$`\")\n                .withPath(\"/some\\\"path\\\\with$specials`\"),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldEscapeSpecialCharactersInMethodAndPathAsJava (code): code"
@@ -466,7 +466,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "shouldSerializeMinimalObjectAsJava (code): reset"
@@ -483,7 +483,7 @@
         "connection: keep-alive",
         "content-length: 289",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0",
+        "version: 9.4.0",
         "x-mockserver-lint-warnings: 1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"somePath\",\n    \"body\" : \"responseBody\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
@@ -501,7 +501,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"somePath\")\n                .withBody(new StringBody(\"responseBody\")),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"<uuid>\")\n.respond(\n        response()\n                .withStatusCode(200)\n);\n\n",
       "note": "shouldSerializeMinimalObjectAsJava (code): code"

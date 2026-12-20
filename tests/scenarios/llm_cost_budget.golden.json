@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 200,
@@ -28,7 +28,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpLlmResponse\" : {\n    \"provider\" : \"OPENAI\",\n    \"model\" : \"gpt-4o\",\n    \"completion\" : {\n      \"text\" : \"hi\",\n      \"usage\" : {\n        \"inputTokens\" : 1000,\n        \"outputTokens\" : 1000\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/v1/chat/completions\"\n  },\n  \"id\" : \"llm\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/v1/chat/completions\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/v1/proxy-llm\"\n  },\n  \"id\" : \"proxy-llm\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/respond\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/plain\"\n  },\n  \"id\" : \"plain\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/respond\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"ok\"\n  },\n  \"id\" : \"respond\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -73,7 +73,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear the log so the entries below are the blocked forward's alone"
@@ -134,7 +134,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<timestamp> - cleared logs that match:\n\n  { }\n\n------------------------------------\n<timestamp> - received request:\n\n  {\n    \"method\" : \"POST\",\n    \"path\" : \"/v1/proxy-llm\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/json\" ],\n      \"content-length\" : [ \"32\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : {\n      \"model\" : \"gpt-4o\",\n      \"messages\" : [ ]\n    }\n  }\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"POST\",\n    \"path\" : \"/v1/proxy-llm\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/json\" ],\n      \"content-length\" : [ \"32\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : {\n      \"model\" : \"gpt-4o\",\n      \"messages\" : [ ]\n    }\n  }\n\n didn't match expectation \"llm\":\n\n  {\n    \"httpLlmResponse\" : {\n      \"completion\" : {\n        \"text\" : \"hi\",\n        \"usage\" : {\n          \"inputTokens\" : 1000,\n          \"outputTokens\" : 1000\n        }\n      },\n      \"model\" : \"gpt-4o\",\n      \"provider\" : \"OPENAI\"\n    },\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/v1/chat/completions\"\n    },\n    \"id\" : \"llm\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n because:\n\n  method matched\n  path didn't match: \n  \n    string or regex match failed expected:\n  \n      /v1/chat/completions\n  \n     found:\n  \n      /v1/proxy-llm\n\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"POST\",\n    \"path\" : \"/v1/proxy-llm\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/json\" ],\n      \"content-length\" : [ \"32\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : {\n      \"model\" : \"gpt-4o\",\n      \"messages\" : [ ]\n    }\n  }\n\n matched expectation:\n\n  {\n    \"httpOverrideForwardedRequest\" : {\n      \"requestOverride\" : {\n        \"path\" : \"/v1/chat/completions\",\n        \"headers\" : {\n          \"Host\" : [ \"localhost:<port>\" ]\n        }\n      }\n    },\n    \"httpRequest\" : {\n      \"path\" : \"/v1/proxy-llm\"\n    },\n    \"id\" : \"proxy-llm\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n",
       "note": "what the blocked forward logged: its receipt and match only"
@@ -151,7 +151,7 @@
         "connection: keep-alive",
         "content-length: 2",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[]",
       "note": "request-responses of the blocked forward: none, it was answered without an exchange"
@@ -167,7 +167,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": ""
     },
@@ -183,7 +183,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpLlmResponse\" : {\n    \"provider\" : \"OPENAI\",\n    \"model\" : \"gpt-4o\",\n    \"completion\" : {\n      \"text\" : \"hi\",\n      \"usage\" : {\n        \"inputTokens\" : 1000,\n        \"outputTokens\" : 1000\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/v1/chat/completions\"\n  },\n  \"id\" : \"llm\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/v1/chat/completions\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/v1/proxy-llm\"\n  },\n  \"id\" : \"proxy-llm\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/respond\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/plain\"\n  },\n  \"id\" : \"plain\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/respond\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"ok\"\n  },\n  \"id\" : \"respond\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },

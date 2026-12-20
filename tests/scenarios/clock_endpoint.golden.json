@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 200,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"reset\",\n  <masked>,\n  <masked>\n}",
       "note": "start from the real clock: reset does not touch it, so an earlier scenario may have left it frozen"
@@ -30,7 +30,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  <masked>,\n  <masked>,\n  \"frozen\" : false\n}",
       "note": "real time, not frozen"
@@ -47,7 +47,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000\n}"
     },
@@ -63,7 +63,7 @@
         "connection: keep-alive",
         "content-length: 106",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000,\n  \"frozen\" : true\n}"
     },
@@ -79,7 +79,7 @@
         "connection: keep-alive",
         "content-length: 1146",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/clock/velocity\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{ \\\"statusCode\\\": 200, \\\"body\\\": \\\"$now|$now_epoch|$now_iso_8601|$now_rfc_1123|$dates|$dates.plusSeconds(5)|$dates.plusMinutes(5)|$dates.plusHours(5)|$dates.plusDays(1)|$dates.minusSeconds(5)|$dates.minusMinutes(5)|$dates.minusHours(5)|$dates.minusDays(1)|$dates.epochSeconds()|$dates.epochMillis()|$dates.epochSecondsPlus(60)|$dates.epochSecondsMinus(60)|$dates.format('yyyy-MM-dd HH:mm:ss.SSS')\\\" }\",\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/clock/mustache\"\n  },\n  \"httpResponseTemplate\" : {\n    \"template\" : \"{ \\\"statusCode\\\": 200, \\\"body\\\": \\\"{{ now }}|{{ now_epoch }}|{{ now_iso_8601 }}|{{ now_rfc_1123 }}|{{ dates }}|{{ dates.epochMillis }}\\\" }\",\n    \"templateType\" : \"MUSTACHE\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "templates under the frozen clock"
@@ -112,7 +112,7 @@
         "connection: keep-alive",
         "content-length: 115",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"2024-01-01T00:00:59.999Z\",\n  \"currentEpochMillis\" : 1704067259999\n}"
     },
@@ -143,7 +143,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "reset leaves the clock frozen; the time-to-live expectations below stand alone, so an expired one never competes for the closest-match hint (upstream removes it on another thread)"
@@ -160,7 +160,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2024-01-01T00:00:59.999Z\",\n  \"currentEpochMillis\" : 1704067259999,\n  \"frozen\" : true\n}"
     },
@@ -176,7 +176,7 @@
         "connection: keep-alive",
         "content-length: 311",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/clock/ttl\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"alive\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"timeUnit\" : \"SECONDS\",\n    \"timeToLive\" : 60\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "a 60 s time to live under the frozen clock"
@@ -201,7 +201,7 @@
         "connection: keep-alive",
         "content-length: 115",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"2024-01-01T00:01:59.998Z\",\n  \"currentEpochMillis\" : 1704067319998\n}",
       "note": "one millisecond before the time to live ends"
@@ -226,7 +226,7 @@
         "connection: keep-alive",
         "content-length: 115",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"2024-01-01T00:01:59.999Z\",\n  \"currentEpochMillis\" : 1704067319999\n}",
       "note": "the end date is no longer after now: expired"
@@ -251,7 +251,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2024-01-01T00:01:59.999Z\",\n  \"currentEpochMillis\" : 1704067319999,\n  \"frozen\" : true\n}"
     },
@@ -267,7 +267,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"reset\",\n  <masked>,\n  <masked>\n}"
     },
@@ -283,7 +283,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  <masked>,\n  <masked>,\n  \"frozen\" : false\n}"
     },
@@ -299,7 +299,7 @@
         "connection: keep-alive",
         "content-length: 313",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/clock/ttl-real\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"alive\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"timeUnit\" : \"HOURS\",\n    \"timeToLive\" : 1\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "a time to live started on the real clock"
@@ -316,7 +316,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2020-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1577836800000\n}",
       "note": "frozen in the past: the expectation lives"
@@ -341,7 +341,7 @@
         "connection: keep-alive",
         "content-length: 114",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"+10000-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 253402300800000\n}",
       "note": "frozen far ahead: it has expired"
@@ -366,7 +366,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2020-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1577836800000\n}",
       "note": "an expired expectation stays expired once removed"
@@ -391,7 +391,7 @@
         "connection: keep-alive",
         "content-length: 62",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"request body is required with 'action' field\"\n}",
       "note": "no body"
@@ -408,7 +408,7 @@
         "connection: keep-alive",
         "content-length: 62",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"request body is required with 'action' field\"\n}",
       "note": "blank body"
@@ -425,7 +425,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}",
       "note": "no action"
@@ -442,7 +442,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -458,7 +458,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -474,7 +474,7 @@
         "connection: keep-alive",
         "content-length: 79",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"unknown action 'null', must be one of: freeze, advance, reset\"\n}"
     },
@@ -490,7 +490,7 @@
         "connection: keep-alive",
         "content-length: 76",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"unknown action '5', must be one of: freeze, advance, reset\"\n}"
     },
@@ -506,7 +506,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -522,7 +522,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -538,7 +538,7 @@
         "connection: keep-alive",
         "content-length: 79",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"unknown action 'jump', must be one of: freeze, advance, reset\"\n}"
     },
@@ -554,7 +554,7 @@
         "connection: keep-alive",
         "content-length: 81",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"unknown action ' reset', must be one of: freeze, advance, reset\"\n}"
     },
@@ -570,7 +570,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -586,7 +586,7 @@
         "connection: keep-alive",
         "content-length: 84",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'action' field is required, must be one of: freeze, advance, reset\"\n}"
     },
@@ -602,7 +602,7 @@
         "connection: keep-alive",
         "content-length: 289",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"failed to process clock request: Unrecognized token 'not': was expecting (JSON String, Number (or 'NaN'/'+INF'/'-INF'), Array, Object or token 'null', 'true' or 'false')\\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 1]\"\n}"
     },
@@ -618,7 +618,7 @@
         "connection: keep-alive",
         "content-length: 207",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"failed to process clock request: Unexpected end-of-input within/between Object entries\\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 11]\"\n}"
     },
@@ -634,7 +634,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -650,7 +650,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -666,7 +666,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -682,7 +682,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -698,7 +698,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -714,7 +714,7 @@
         "connection: keep-alive",
         "content-length: 94",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"invalid 'instant' value, must be ISO-8601 format (e.g. 2024-01-01T00:00:00Z)\"\n}"
     },
@@ -730,7 +730,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -746,7 +746,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -762,7 +762,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -778,7 +778,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -794,7 +794,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -810,7 +810,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -826,7 +826,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -842,7 +842,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -858,7 +858,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -874,7 +874,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -890,7 +890,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -906,7 +906,7 @@
         "connection: keep-alive",
         "content-length: 60",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be a positive number\"\n}"
     },
@@ -922,7 +922,7 @@
         "connection: keep-alive",
         "content-length: 106",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2020-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1577836800000,\n  \"frozen\" : true\n}",
       "note": "none of the rejected requests moved the clock"
@@ -939,7 +939,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000\n}"
     },
@@ -955,7 +955,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2023-12-31T23:00:00Z\",\n  \"currentEpochMillis\" : 1704063600000\n}"
     },
@@ -971,7 +971,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2023-12-31T23:00:00Z\",\n  \"currentEpochMillis\" : 1704063600000\n}"
     },
@@ -987,7 +987,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T05:00:00Z\",\n  \"currentEpochMillis\" : 1704085200000\n}"
     },
@@ -1003,7 +1003,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T23:59:59Z\",\n  \"currentEpochMillis\" : 1704153599000\n}"
     },
@@ -1019,7 +1019,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-02T00:00:00Z\",\n  \"currentEpochMillis\" : 1704153600000\n}"
     },
@@ -1035,7 +1035,7 @@
         "connection: keep-alive",
         "content-length: 114",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00.500Z\",\n  \"currentEpochMillis\" : 1704067200500\n}"
     },
@@ -1051,7 +1051,7 @@
         "connection: keep-alive",
         "content-length: 114",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00.120Z\",\n  \"currentEpochMillis\" : 1704067200120\n}"
     },
@@ -1067,7 +1067,7 @@
         "connection: keep-alive",
         "content-length: 117",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00.000100Z\",\n  \"currentEpochMillis\" : 1704067200000\n}"
     },
@@ -1083,7 +1083,7 @@
         "connection: keep-alive",
         "content-length: 120",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00.123456789Z\",\n  \"currentEpochMillis\" : 1704067200123\n}"
     },
@@ -1099,7 +1099,7 @@
         "connection: keep-alive",
         "content-length: 113",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"-0001-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : -62198755200000\n}"
     },
@@ -1115,7 +1115,7 @@
         "connection: keep-alive",
         "content-length: 103",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"1969-12-31T23:59:59.999Z\",\n  \"currentEpochMillis\" : -1\n}"
     },
@@ -1131,7 +1131,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1147,7 +1147,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1163,7 +1163,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1179,7 +1179,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1195,7 +1195,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1211,7 +1211,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1227,7 +1227,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1243,7 +1243,7 @@
         "connection: keep-alive",
         "content-length: 129",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"'durationMillis' must be at most -9223372036854775808, or the clock would pass the latest time it can represent\"\n}"
     },
@@ -1259,7 +1259,7 @@
         "connection: keep-alive",
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-06-01T12:00:00Z\",\n  \"currentEpochMillis\" : 1717243200000\n}",
       "note": "the mapper's single quotes and trailing comma; the action's case is ignored and lower-cased in the answer"
@@ -1276,7 +1276,7 @@
         "connection: keep-alive",
         "content-length: 111",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"2024-06-01T12:00:01Z\",\n  \"currentEpochMillis\" : 1717243201000\n}",
       "note": "readTree stops after the first value"
@@ -1293,7 +1293,7 @@
         "connection: keep-alive",
         "content-length: 127",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"+246105628-10-29T21:37:22.919Z\",\n  \"currentEpochMillis\" : 7766281348695442919\n}",
       "note": "a BigInteger's low 64 bits"
@@ -1310,7 +1310,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  <masked>,\n  <masked>\n}",
       "note": "no instant: the real time"
@@ -1327,7 +1327,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  <masked>,\n  <masked>,\n  \"frozen\" : true\n}"
     },
@@ -1343,7 +1343,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  <masked>,\n  <masked>\n}"
     },
@@ -1360,7 +1360,7 @@
         "content-length: 110",
         "content-type: application/json; charset=utf-8",
         "deprecated: \"/clock\" is deprecated use \"/mockserver/clock\" instead",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"freeze\",\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000\n}",
       "note": "bare alias"
@@ -1378,7 +1378,7 @@
         "content-length: 106",
         "content-type: application/json; charset=utf-8",
         "deprecated: \"/clock\" is deprecated use \"/mockserver/clock\" instead",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000,\n  \"frozen\" : true\n}"
     },
@@ -1393,7 +1393,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "reset clears the log, not the clock"
@@ -1410,7 +1410,7 @@
         "connection: keep-alive",
         "content-length: 106",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"currentInstant\" : \"2024-01-01T00:00:00Z\",\n  \"currentEpochMillis\" : 1704067200000,\n  \"frozen\" : true\n}"
     },
@@ -1426,7 +1426,7 @@
         "connection: keep-alive",
         "content-length: 115",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"advance\",\n  \"currentInstant\" : \"2024-01-01T00:00:00.250Z\",\n  \"currentEpochMillis\" : 1704067200250\n}"
     },
@@ -1442,7 +1442,7 @@
         "connection: keep-alive",
         "content-length: 79",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"error\" : \"unknown action 'jump', must be one of: freeze, advance, reset\"\n}"
     },
@@ -1458,7 +1458,7 @@
         "connection: keep-alive",
         "content-length: 194",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "<timestamp> - resetting all expectations and request logs\n------------------------------------\n<timestamp> - clock advance, current instant:\n\n  2024-01-01T00:00:00.250Z\n\n",
       "note": "the INFO events: one per accepted change"
@@ -1475,7 +1475,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  \"status\" : \"reset\",\n  <masked>,\n  <masked>\n}",
       "note": "leave the clock running"
@@ -1492,7 +1492,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\n  <masked>,\n  <masked>,\n  \"frozen\" : false\n}"
     }

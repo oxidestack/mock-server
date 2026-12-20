@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:6cc3ca2bef67e04e618fc2732e6c9569b39651ce2a194fce4f239b398c232437",
+  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 19",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "{\"status\":\"loaded\"}",
       "note": "upload greeting descriptor"
@@ -29,7 +29,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -46,7 +46,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : {\n      \"greeting\" : \"from upstream\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream unary answer"
@@ -63,7 +63,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -93,7 +93,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\",\n  \"headers\" : {\n    \"te\" : [ \"trailers\" ],\n    \"transfer-encoding\" : [ \"chunked\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_2\",\n  \"secure\" : false\n}, {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\",\n  \"headers\" : {\n    \"te\" : [ \"trailers\" ],\n    \"content-length\" : [ \"12\" ],\n    \"x-hop\" : [ \"upstream\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "what the upstream received (protobuf, te: trailers, no x-grpc-* headers)"
@@ -110,7 +110,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n      \"x-hop\" : [ \"upstream\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ],\n      \"content-length\" : [ \"12\" ],\n      \"connection\" : [ \"keep-alive\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : {\n      \"greeting\" : \"from upstream\"\n    }\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"transfer-encoding\" : [ \"chunked\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"reasonPhrase\" : \"OK\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"grpc-status\" : [ \"0\" ],\n      \"grpc-accept-encoding\" : [ \"identity, gzip\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"body\" : \"{\\n  \\\"greeting\\\": \\\"from upstream\\\"\\n}\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]",
       "note": "the recorded exchange (JSON body, stamped service and method)"
@@ -126,7 +126,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -143,7 +143,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/CollectGreetings\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : {\n      \"greeting\" : \"collected\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream client-streaming answer"
@@ -160,7 +160,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/CollectGreetings\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/CollectGreetings to itself with a marker"
@@ -190,7 +190,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"body\" : \"[{\\n  \\\"name\\\": \\\"Alice\\\"\\n},{\\n  \\\"name\\\": \\\"Bob\\\"\\n},{\\n  \\\"name\\\": \\\"Charlie\\\"\\n}]\",\n  \"headers\" : {\n    \"te\" : [ \"trailers\" ],\n    \"transfer-encoding\" : [ \"chunked\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"CollectGreetings\" ],\n    \"x-grpc-client-streaming\" : [ \"true\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/CollectGreetings\",\n  \"protocol\" : \"HTTP_2\",\n  \"secure\" : false\n}, {\n  \"body\" : \"[{\\n  \\\"name\\\": \\\"Alice\\\"\\n},{\\n  \\\"name\\\": \\\"Bob\\\"\\n},{\\n  \\\"name\\\": \\\"Charlie\\\"\\n}]\",\n  \"headers\" : {\n    \"te\" : [ \"trailers\" ],\n    \"content-length\" : [ \"36\" ],\n    \"x-hop\" : [ \"upstream\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"CollectGreetings\" ],\n    \"x-grpc-client-streaming\" : [ \"true\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/CollectGreetings\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "the upstream's request carries the three messages"
@@ -206,7 +206,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -223,7 +223,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"grpcStreamResponse\" : {\n    \"messages\" : [ {\n      \"json\" : \"{\\\"greeting\\\": \\\"one\\\"}\"\n    }, {\n      \"json\" : \"{\\\"greeting\\\": \\\"two\\\"}\"\n    } ],\n    \"statusName\" : \"OK\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/ListGreetings\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream server-streaming answer"
@@ -240,7 +240,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/ListGreetings\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/ListGreetings to itself with a marker"
@@ -270,7 +270,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/ListGreetings\",\n    \"headers\" : {\n      \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n      \"x-hop\" : [ \"upstream\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"ListGreetings\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ],\n      \"content-length\" : [ \"12\" ],\n      \"connection\" : [ \"keep-alive\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/ListGreetings\",\n    \"headers\" : {\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"ListGreetings\" ],\n      \"transfer-encoding\" : [ \"chunked\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"reasonPhrase\" : \"OK\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-method\" : [ \"ListGreetings\" ],\n      \"grpc-status\" : [ \"0\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"body\" : \"[{\\n  \\\"greeting\\\": \\\"one\\\"\\n},{\\n  \\\"greeting\\\": \\\"two\\\"\\n}]\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]",
       "note": "the recorded exchange has a JSON array body"
@@ -286,7 +286,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -303,7 +303,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"grpc-status-name\" : [ \"NOT_FOUND\" ],\n      \"grpc-message\" : [ \"paiement refusé\" ]\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream NOT_FOUND"
@@ -320,7 +320,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -350,7 +350,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n      \"x-hop\" : [ \"upstream\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ],\n      \"content-length\" : [ \"12\" ],\n      \"connection\" : [ \"keep-alive\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"grpc-status-name\" : [ \"NOT_FOUND\" ],\n      \"grpc-message\" : [ \"paiement refusé\" ]\n    }\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"transfer-encoding\" : [ \"chunked\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"reasonPhrase\" : \"OK\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"grpc-status\" : [ \"5\" ],\n      \"grpc-message\" : [ \"paiement refusé\" ],\n      \"grpc-accept-encoding\" : [ \"identity, gzip\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    }\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]",
       "note": "the recorded response has the numeric status and the decoded message"
@@ -366,7 +366,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -383,7 +383,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"grpc-status-name\" : [ \"INTERNAL\" ],\n      \"grpc-message\" : [ \"line one\\r\\nline two\\u0000 end\" ]\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream CRLF message"
@@ -400,7 +400,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -430,7 +430,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n      \"x-hop\" : [ \"upstream\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ],\n      \"content-length\" : [ \"12\" ],\n      \"connection\" : [ \"keep-alive\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"grpc-status-name\" : [ \"INTERNAL\" ],\n      \"grpc-message\" : [ \"line one\\r\\nline two\\u0000 end\" ]\n    }\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-original-content-type\" : [ \"application/grpc\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"transfer-encoding\" : [ \"chunked\" ],\n      \"te\" : [ \"trailers\" ],\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_2\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : \"{\\n  \\\"name\\\": \\\"Alice\\\"\\n}\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"reasonPhrase\" : \"OK\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ],\n      \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n      \"x-grpc-method\" : [ \"Greeting\" ],\n      \"grpc-status\" : [ \"13\" ],\n      \"grpc-message\" : [ \"line oneline two end\" ],\n      \"grpc-accept-encoding\" : [ \"identity, gzip\" ],\n      \"content-type\" : [ \"application/grpc\" ]\n    }\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]",
       "note": "the recorded message"
@@ -446,7 +446,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -463,7 +463,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"grpc-status\" : [ \"42\" ]\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream numeric status 42"
@@ -480,7 +480,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -508,7 +508,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -525,7 +525,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : {\n      \"greeting\" : \"from upstream\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream unary answer"
@@ -542,7 +542,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -583,7 +583,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Web\\\"\\n}\",\n  \"headers\" : {\n    \"x-grpc-web-content-type\" : [ \"application/grpc-web\" ],\n    \"content-length\" : [ \"10\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Web\\\"\\n}\",\n  \"headers\" : {\n    \"x-grpc-web-content-type\" : [ \"application/grpc-web\" ],\n    \"te\" : [ \"trailers\" ],\n    \"content-length\" : [ \"10\" ],\n    \"x-hop\" : [ \"upstream\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Text\\\"\\n}\",\n  \"headers\" : {\n    \"x-grpc-web-content-type\" : [ \"application/grpc-web-text\" ],\n    \"content-length\" : [ \"16\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"body\" : \"{\\n  \\\"name\\\": \\\"Text\\\"\\n}\",\n  \"headers\" : {\n    \"x-grpc-web-content-type\" : [ \"application/grpc-web-text\" ],\n    \"te\" : [ \"trailers\" ],\n    \"content-length\" : [ \"11\" ],\n    \"x-hop\" : [ \"upstream\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/grpc\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-grpc-service\" : [ \"com.example.grpc.GreetingService\" ],\n    \"x-grpc-method\" : [ \"Greeting\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ],\n    \"x-grpc-original-content-type\" : [ \"application/grpc\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "what the upstream received from the gRPC-Web calls"
@@ -599,7 +599,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -616,7 +616,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"headers\" : {\n      \"content-type\" : [ \"text/plain\" ]\n    },\n    \"body\" : \"not protobuf\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream plain text body"
@@ -633,7 +633,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/com.example.grpc.GreetingService/Greeting\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /com.example.grpc.GreetingService/Greeting to itself with a marker"
@@ -662,7 +662,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear expectations and logs"
@@ -679,7 +679,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/plain\",\n    \"headers\" : {\n      \"x-hop\" : [ \"upstream\" ]\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"plain upstream\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 10,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: upstream plain http"
@@ -696,7 +696,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"headers\" : {\n        \"x-hop\" : [ \"upstream\" ],\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/plain\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "expectation: forward /plain to itself with a marker"
@@ -722,7 +722,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "[ {\n  \"body\" : {\n    \"contentType\" : \"application/json\",\n    \"type\" : \"JSON\",\n    \"json\" : {\n      \"name\" : \"Alice\"\n    },\n    \"rawBytes\" : \"eyJuYW1lIjogIkFsaWNlIn0=\"\n  },\n  \"headers\" : {\n    \"content-length\" : [ \"17\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/json\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/plain\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"body\" : {\n    \"contentType\" : \"application/json\",\n    \"type\" : \"JSON\",\n    \"json\" : {\n      \"name\" : \"Alice\"\n    },\n    \"rawBytes\" : \"eyJuYW1lIjogIkFsaWNlIn0=\"\n  },\n  \"headers\" : {\n    \"content-length\" : [ \"17\" ],\n    \"x-hop\" : [ \"upstream\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"content-type\" : [ \"application/json\" ],\n    \"connection\" : [ \"keep-alive\" ],\n    \"x-mockserver-forwarded-by\" : [ \"MockServer_<instance id>\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/plain\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "the plain request upstream"
@@ -738,7 +738,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.3.0"
+        "version: 9.4.0"
       ],
       "body": "",
       "note": "clear descriptors"
