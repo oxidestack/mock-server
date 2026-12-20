@@ -1348,7 +1348,14 @@ async fn replay_binding_ports<F: Future<Output = Vec<Value>>>(scenario: &Value, 
 /// Whether `s` holds a port [`bind_port`] handed out (its normalised length then differs from the wire's).
 /// The ports are copied out first: holding `BIND_PORTS` while a multi-megabyte body was scanned parked
 /// every other worker in `normalise` on the lock, which stalled the replay runtime, timers included, for seconds.
+///
+/// A `remoteAddress` / `localAddress` value is not looked at: [`normalise`] masks it, and its client port is whatever
+/// ephemeral port the OS gave the connection, which now and then equals a port another scenario's `{{bindport:N}}`
+/// was handed. Counting it made a log's `content-length` read `<varies>` in that replay only (a log of several
+/// requests carries one per entry).
 fn holds_bind_port(s: &str) -> bool {
+    let masked = mask_addresses(s);
+    let s = masked.as_str();
     let ports: Vec<u16> = BIND_PORTS.lock().unwrap().iter().map(|(_, actual)| *actual).collect();
     off_worker_when_large(s.len(), || ports.iter().any(|actual| cached_regex(&format!(r"\b{actual}\b")).unwrap().is_match(s)))
 }
@@ -2509,6 +2516,14 @@ fn mask_addresses(s: &str) -> String {
     forms.iter().fold(s.to_string(), |acc, (re, token)| {
         re.replace_all(&acc, format!("${{1}}${{2}}Address${{1}}${{3}}${{1}}{token}${{1}}").as_str()).into_owned()
     })
+}
+
+#[test]
+fn a_bind_port_equal_to_a_clients_ephemeral_port_is_not_a_bound_port() {
+    let port = bind_port(4242);
+    let log = format!("{{\n  \"path\" : \"/x\",\n  \"remoteAddress\" : \"127.0.0.1:{port}\"\n}}");
+    assert!(!holds_bind_port(&log));
+    assert!(holds_bind_port(&format!("{{\"ports\" : [ {port} ]}}")));
 }
 
 /// The OpenAPI id hashes (`openapi_expectations::spec_key`: SHA-256 of the location, first 8 bytes) of every file under
