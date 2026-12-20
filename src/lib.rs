@@ -52,6 +52,8 @@ mod http1;
 mod http3;
 mod import;
 mod inet_address;
+#[doc(hidden)]
+pub use inet_address::set_test_host;
 mod init;
 mod java_text;
 mod java_uri;

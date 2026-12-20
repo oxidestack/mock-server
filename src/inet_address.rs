@@ -51,10 +51,40 @@ fn literal(host: &str, port: u16) -> Option<Vec<SocketAddr>> {
     host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().ok().map(|ip| vec![SocketAddr::new(ip, port)])
 }
 
+/// Set once a test registers a host: only then is [`HOSTS`] read, so a lookup costs one relaxed load more.
+static HOSTS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Names a test has pinned, as the JVM's `jdk.net.hosts.file` does for the upstream tests: the address a name
+/// resolves to, or `None` for a name that does not resolve. Neither answer touches the negative cache (the
+/// upstream tests turn the JVM's lookup caches off), and a name not listed is looked up as usual.
+static HOSTS: LazyLock<parking_lot::RwLock<HashMap<String, Option<std::net::IpAddr>>>> = LazyLock::new(Default::default);
+
+/// Test seam: from now on `host` resolves to `address`, or, with `None`, to nothing, until it is set again.
+#[doc(hidden)]
+pub fn set_test_host(host: &str, address: Option<std::net::IpAddr>) {
+    HOSTS.write().insert(host.to_string(), address);
+    HOSTS_ACTIVE.store(true, std::sync::atomic::Ordering::Release);
+}
+
+/// The pinned answer for `host`, if a test pinned one.
+fn pinned(host: &str, port: u16) -> Option<Result<Vec<SocketAddr>, std::io::Error>> {
+    if !HOSTS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let answer = *HOSTS.read().get(host)?;
+    Some(match answer {
+        Some(ip) => Ok(vec![SocketAddr::new(ip, port)]),
+        None => Err(std::io::Error::other("failed to lookup address information: Name or service not known")),
+    })
+}
+
 /// Resolves `host` through the negative cache, remembering a failure.
 pub async fn lookup(host: &str, port: u16) -> Result<Vec<SocketAddr>, std::io::Error> {
     if let Some(addresses) = literal(host, port) {
         return Ok(addresses);
+    }
+    if let Some(answer) = pinned(host, port) {
+        return answer;
     }
     if let Some(cached) = cached_lookup_failure(host, Instant::now()) {
         return Err(cached);
@@ -77,6 +107,9 @@ pub async fn lookup(host: &str, port: u16) -> Result<Vec<SocketAddr>, std::io::E
 pub fn lookup_blocking(host: &str, port: u16) -> Result<Vec<SocketAddr>, std::io::Error> {
     if let Some(addresses) = literal(host, port) {
         return Ok(addresses);
+    }
+    if let Some(answer) = pinned(host, port) {
+        return answer;
     }
     if let Some(cached) = cached_lookup_failure(host, Instant::now()) {
         return Err(cached);

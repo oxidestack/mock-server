@@ -1,0 +1,7 @@
+# Cannot run unmodified against mock-server (skipped on rs-process only); each line names the Rust port that checks the same behaviour.
+# The class starts a child JVM that resolves names from a JVM hosts file (jdk.net.hosts.file), which a server process cannot read; the ports pin the names with a test resolver seam instead.
+# The binary relay opens its proxy connection through the same lookup as a forward (client::connect_forward), so the binary methods name the port of the HTTP forward through the same kind of proxy.
+shouldReachProxyWhoseNameResolvesOnlyAfterStartup  # tests/upstream/upstream_proxy_per_connection.rs::http_proxy_name_is_looked_up_per_connection — also the CONNECT and SOCKS5 ports there
+shouldFollowProxyToItsNewAddress  # tests/upstream/upstream_proxy_per_connection.rs::socks5_proxy_name_is_looked_up_per_connection — also the HTTP and CONNECT ports there
+shouldTunnelBinaryConnectionThroughProxyWhoseNameResolvesOnlyAfterStartup  # tests/upstream/upstream_proxy_per_connection.rs::connect_proxy_name_is_looked_up_per_connection — the binary relay shares the proxy connection's lookup
+shouldFollowBinaryConnectionsProxyToItsNewAddress  # tests/upstream/upstream_proxy_per_connection.rs::socks5_proxy_name_is_looked_up_per_connection — the binary relay shares the proxy connection's lookup

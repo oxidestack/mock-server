@@ -52,6 +52,7 @@ mod configuration_runtime;
 mod connect_loopback_streaming;
 mod connect_tunnel_protocols;
 mod tunnel_client_address;
+mod upstream_proxy_per_connection;
 mod control_plane_oidc;
 mod connection_chaos;
 mod reset_connection;
