@@ -20,7 +20,7 @@ pub fn pairs() -> &'static [(String, String)] {
         let findings = format!("{SITE}ai-optimisation/#the-findings");
         let mut pairs: Vec<(String, String)> = [
             ("https://mock-server.com/mock_server/HTTPS_TLS.html", format!("{SITE}tls/")),
-            ("https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.3.x", format!("{SITE}api/")),
+            ("https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.4.x", format!("{SITE}api/")),
             ("https://mock-server.com/mock_server/creating_expectations.html", format!("{SITE}creating-expectations/")),
             ("https://www.mock-server.com/mock_server/mocking_scim.html", format!("{SITE}scim/")),
             ("https://www.mock-server.com/mock_server/mock_openid_connect_provider.html", format!("{SITE}oidc-provider/")),

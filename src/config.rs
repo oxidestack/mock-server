@@ -3277,7 +3277,7 @@ mod tests {
     fn reported_version_is_the_image_unless_a_valid_setting_names_another() {
         let config = super::Config::default();
         assert_eq!(config.reported_version(), crate::MOCKSERVER_VERSION);
-        assert_eq!(config.reported_major_minor(), "9.3");
+        assert_eq!(config.reported_major_minor(), "9.4");
         let set = super::Config::default().with_property("reportedVersion", " 5.15.0 ");
         assert_eq!((set.reported_version(), set.reported_major_minor()), ("5.15.0", "5.15"));
         assert_eq!(super::Config::default().with_env("MOCKSERVER_REPORTED_VERSION", "9.1.0").reported_version(), "9.1.0");

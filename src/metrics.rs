@@ -2038,7 +2038,7 @@ mod tests {
     fn scrape_carries_both_build_infos() {
         let state = enabled_state(&[]);
         let text = super::exposition(&state).unwrap();
-        let upstream = r#"mock_server_build_info{artifact_id="mockserver-core",git_hash="98be534e",group_id="org.mock-server",major_minor_version="9.3",version="9.3.0"} 1.0"#;
+        let upstream = r#"mock_server_build_info{artifact_id="mockserver-core",git_hash="985e344c",group_id="org.mock-server",major_minor_version="9.4",version="9.4.0"} 1.0"#;
         assert!(text.contains(upstream), "{text}");
         let labels = super::rs_build_info();
         let keys: Vec<&str> = labels.iter().map(|(k, _)| k.as_str()).collect();

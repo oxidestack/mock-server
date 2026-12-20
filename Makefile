@@ -189,7 +189,7 @@ record:
 # DOCKER_HOST defaults to the active docker context (a Docker VM, OrbStack, Docker Desktop), for Testcontainers.
 DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
 # Upstream's MockServerContainerIntegrationTest (run here unmodified) starts TestcontainersImages.PINNED_MOCKSERVER_IMAGE
-# (mockserver/mockserver:mockserver-9.2.0 at 9.3.0; read from the submodule): that tag names our image while
+# (mockserver/mockserver:mockserver-9.3.0 at 9.4.0; read from the submodule): that tag names our image while
 # the suite runs, and afterwards whatever it named before (scripts/with-image-tags.sh).
 UPSTREAM_PINNED_IMAGE = $(shell sed -n 's/.*PINNED_MOCKSERVER_IMAGE = "\([^"]*\)".*/\1/p' upstream/mockserver/mockserver/mockserver-testcontainers/src/test/java/org/mockserver/testcontainers/TestcontainersImages.java)
 conformance: image

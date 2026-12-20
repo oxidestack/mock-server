@@ -52,7 +52,7 @@ assert points("mock_server_load_response_bytes", "sum")[0].as_int == 6
 assert points("mock_server_llm_cache_hit_ratio", "gauge")[0].WhichOneof("value") == "as_double"
 assert resource["service.version"], resource
 build = points("mock_server_native_build_info", "gauge")
-assert build[0].as_int == 1 and attrs(build[0])["mockserver_version"] == "9.3.0", build
+assert build[0].as_int == 1 and attrs(build[0])["mockserver_version"] == "9.4.0", build
 assert set(attrs(build[0])) == {"git_hash", "mockserver_version", "rustc", "target", "version"}, build
 # The process set under the OTel process semconv names and units.
 cpu = metrics["process.cpu.time"]
