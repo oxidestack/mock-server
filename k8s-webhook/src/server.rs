@@ -280,9 +280,9 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S, handler: &
         let _exchange = in_flight.enter();
 
         let path = request_path(&head.target);
-        let context = if path.starts_with("/inject") {
+        let context = if in_context(&path, "/inject") {
             Context::Inject
-        } else if path.starts_with("/healthz") {
+        } else if in_context(&path, "/healthz") {
             Context::Healthz
         } else {
             let _ = write(&mut stream, &reject(404, "Not Found", "No context found for request")).await;
@@ -314,6 +314,12 @@ enum Context {
 }
 
 /// `URI.getPath()` of the request target: origin form up to `?`/`#`, the path of an absolute form, percent-decoded.
+/// Whether `path` belongs to the context `prefix`: the context itself or anything below `prefix/`. The JDK's
+/// `HttpServer` (27) matches a context on a path boundary, so `/injector` has no context.
+fn in_context(path: &str, prefix: &str) -> bool {
+    path.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 fn request_path(target: &str) -> String {
     let after_authority = match target.find("://") {
         Some(scheme_end) if !target.starts_with('/') => {
