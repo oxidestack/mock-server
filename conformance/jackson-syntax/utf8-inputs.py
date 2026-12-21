@@ -63,6 +63,7 @@ extra = [
  ("z_name_esc_valid", b'{"\\u00e9":1}'), ("z_name_esc_pair", b'{"\\ud83d\\ude00":1}'), ("z_name_esc_lone_hi", b'{"\\ud83d":1}'), ("z_name_esc_lone_lo", b'{"\\ude00":1}'),
  ("z_name_esc_hi_ascii", b'{"\\ud83d\\u0041":1}'), ("z_name_esc_n_then_raw_bad", b'{"a\\nb\xc3(":1}'), ("z_name_esc_bad_escape", b'{"\\q":1}'), ("z_name_ctrl", b'{"a\x01":1}'),
  ("z_val_esc_pair_ok", b'{"a":"\\ud83d\\ude00"}'), ("z_name_esc_eacute_dup", b'{"\xc3\xa9":1,"\\u00e9":2}'),
+ ("y_root_num_eacute", b'1\xc3\xa9'), ("y_root_num_c3_paren", b'1\xc3('), ("y_root_num_ascii", b'1x'),
  ("x_name_two_bad", b'{"\xc3(\xc3(":1}'), ("x_name_dup_valid_then_overlong", b'{"\xc3\xa9":1,"\xc3\xa9":2,"\xc1\xa9":3}'),
 ]
 with open(sys.argv[1], "w") as f:
