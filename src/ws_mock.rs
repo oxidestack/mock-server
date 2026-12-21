@@ -74,26 +74,20 @@ impl WriteFailure {
 /// inbound handler once the handshake is done) logs as an SSL or decoder fault, then closes the channel.
 #[derive(Clone, Copy)]
 enum TlsFault {
-    /// A record that did not decrypt (rustls `DecryptError`): `SslHandler` fails with the JDK engine's `bad_record_mac`,
-    /// and when the channel goes inactive `ByteToMessageDecoder.channelInputClosed` decodes the record it kept once more,
-    /// a second fault (`NotSslRecordException`), so the entry is written twice (recorded from the oracle).
+    /// A record that did not decrypt (rustls `DecryptError`): `SslHandler` fails with the JDK engine's `bad_record_mac`.
+    /// The 9.4.0 oracle (Temurin 27) writes the entry once; the 9.3.0 one wrote it twice, the second for the record
+    /// `ByteToMessageDecoder.channelInputClosed` decoded again (`NotSslRecordException`).
     BadRecordMac,
 }
 
-/// The WARN entries of a [`TlsFault`]: `web socket server caught SSL or decoder fault` with `sniDescription`.
+/// The WARN entry of a [`TlsFault`]: `web socket server caught SSL or decoder fault` with `sniDescription`.
 fn log_tls_fault(state: &State, sni: Option<&str>, fault: TlsFault) {
     use crate::recorded::{Level, LogEntry};
     let message = format!("web socket server caught SSL or decoder fault{}", sni.map(|name| format!(" (SNI: {name})")).unwrap_or_default());
-    let throwables: [&str; 2] = match fault {
-        TlsFault::BadRecordMac => [
-            "shaded_package.io.netty.handler.codec.DecoderException: javax.net.ssl.SSLException: (bad_record_mac) Tag mismatch",
-            // Netty's message counts the record's bytes, which rustls does not report
-            "shaded_package.io.netty.handler.codec.DecoderException: shaded_package.io.netty.handler.ssl.NotSslRecordException: not an SSL/TLS record",
-        ],
+    let throwable = match fault {
+        TlsFault::BadRecordMac => "shaded_package.io.netty.handler.codec.DecoderException: javax.net.ssl.SSLException: (bad_record_mac) Tag mismatch",
     };
-    for throwable in throwables {
-        crate::log::warn_event(state, LogEntry::at(Level::Warn, message.clone()).throwable(throwable));
-    }
+    crate::log::warn_event(state, LogEntry::at(Level::Warn, message).throwable(throwable));
 }
 
 /// `normalClosure()`: Netty's `NORMAL_CLOSURE` carries the reason `Bye`.
