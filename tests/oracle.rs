@@ -3025,6 +3025,12 @@ fn scenario_files() -> Vec<PathBuf> {
     files
 }
 
+/// Whether a file registers load scenarios (`/mockserver/loadScenario`), which survive `reset`: on a server another file
+/// is replayed on afterwards they would show in that file's list, so it replays on a server of its own.
+fn registers_load_scenarios(scenario: &Value) -> bool {
+    scenario.to_string().to_ascii_lowercase().contains("loadscenario")
+}
+
 fn is_isolated(scenario: &Value) -> bool {
     scenario.get("isolated").and_then(Value::as_bool).unwrap_or(false) || properties(scenario).is_some() || callback_classes(scenario)
 }
@@ -3921,6 +3927,26 @@ async fn replay_rebinds_a_bindport_port_another_process_took() {
     drop(taken);
 }
 
+/// A load scenario a file registers survives `reset`, so a file replayed after it on the same worker's server would
+/// list it: `load_scenarios`' list showed `feeder-json`, which `load_feeder_json_errors` leaves behind, whenever one
+/// worker replayed the two in that order.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_load_scenario_one_file_registers_is_not_listed_by_the_next_file_replayed() {
+    let register = json!({"steps": [{"method": "PUT", "path": "/mockserver/loadScenario",
+        "body": {"name": "left-behind", "steps": [{"request": {"path": "/x"}}], "profile": {"stages": [{"vus": 1, "durationMillis": 10}]}}}]});
+    let list = json!({"steps": [{"method": "GET", "path": "/mockserver/loadScenario"}]});
+    // one worker's server, the files in the order that leaks
+    let server = std::sync::Arc::new(start_replay_server(mock_server::Config::for_tests()).await);
+    let t = Target::replayed(&server);
+    let registered = replay_scenario(&t, &register).await;
+    assert_eq!(registered[0].1[0]["status"], json!(200), "{registered:?}");
+    let listed = replay_scenario(&t, &list).await;
+    drop(t);
+    std::sync::Arc::into_inner(server).expect("the replay server is held only here").shutdown().await;
+    let body = listed[0].1[0]["body"].as_str().unwrap();
+    assert!(!body.contains("left-behind"), "{body}");
+}
+
 /// The two replay tests run at the same time, and the top-level scenarios replay over a pool of servers
 /// ([`replay_workers`]) as the harvested files already did. They coordinate only where a scenario reaches state that
 /// is not per server: such a scenario holds this lock exclusively while it replays (one at a time, nothing else
@@ -4177,7 +4203,7 @@ async fn replay_scenario(t: &Target, scenario: &Value) -> Vec<(&'static str, Vec
         // A lost `{{bindport:N}}` port replays the scenario again, on a fresh server when it is isolated.
         let plugin = &plugin;
         let actual = replay_binding_ports(scenario, move || async move {
-            if is_isolated(scenario) {
+            if is_isolated(scenario) || registers_load_scenarios(scenario) {
                 let peer = if has_peer(scenario) { Some(start_replay_server(replay_config(&peer_properties(scenario), &json!({}))).await) } else { None };
                 // `"peerNetwork": "shared"`: the peer by a host name, as the recording's first node reaches it.
                 let peer_host = if shared_peer_network(scenario) { "localhost" } else { "127.0.0.1" };
@@ -4362,8 +4388,7 @@ async fn replay_on_image(scenario: &Value, upstream: bool) -> Option<Vec<Value>>
     // The load scenarios a file registers (`/mockserver/loadScenario`) survive `reset`, which a shared server would hand
     // to the files after it; in-process the replays of such files hold each other off instead (the harvested files' scenario
     // states), here a server of its own is cheaper than a lock across containers.
-    let registers_load_scenarios = scenario.to_string().to_ascii_lowercase().contains("loadscenario");
-    let own = registers_load_scenarios
+    let own = registers_load_scenarios(scenario)
         || if upstream { upstream_own_server(scenario) } else { is_isolated(scenario) || records_on_own_oracle(scenario).is_some() };
     if own {
         let properties = properties(scenario).unwrap_or_default();
