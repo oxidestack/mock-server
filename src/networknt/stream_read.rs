@@ -286,7 +286,10 @@ impl Parser<'_> {
     /// The root value, then `FAIL_ON_TRAILING_TOKENS`; `false` for a document with no value.
     fn document(&mut self) -> Step<bool> {
         let Some(b) = self.skip_ws_or_end()? else { return Ok(false) };
-        self.value(b)?;
+        let root = self.scalar_or_start(b)?;
+        if matches!(root, Token::Int | Token::Float) {
+            self.verify_root_space()?;
+        }
         self.rest()?;
         let Some(b) = self.skip_ws_or_end()? else { return Ok(true) };
         let start = self.i;
@@ -306,6 +309,19 @@ impl Parser<'_> {
             ),
             start,
         )
+    }
+
+    /// `_verifyRootSpace`: a root-level number ends at the end of the input or at white space; any other byte is
+    /// decoded for the message, as `_reportUnexpectedChar` shows it.
+    fn verify_root_space(&mut self) -> Step<()> {
+        match self.peek() {
+            None | Some(b' ' | b'\t' | b'\r' | b'\n') => Ok(()),
+            Some(b) => {
+                self.i += 1;
+                let c = self.decode_char(b)?;
+                fail(STREAM, format!("Unexpected character ({}): Expected space separating root-level values", char_desc(c)), self.i - 1)
+            }
+        }
     }
 
     /// Reads one value starting at `b`; containers are only opened, [`Parser::rest`] reads what follows.

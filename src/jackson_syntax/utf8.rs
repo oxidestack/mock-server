@@ -959,7 +959,16 @@ impl Parser<'_> {
             }
             match c {
                 b'\\' => out.push(self.decode_escaped()? as u16),
-                // `ALLOW_UNQUOTED_CONTROL_CHARS`
+                // `ALLOW_UNQUOTED_CONTROL_CHARS`; jackson-core 2.23 counts a raw line break in a string as a line
+                b'\r' => {
+                    self.skip_cr();
+                    out.push(u16::from(c));
+                }
+                b'\n' => {
+                    self.row += 1;
+                    self.row_start = self.ptr;
+                    out.push(u16::from(c));
+                }
                 0..=0x1f => out.push(u16::from(c)),
                 0x80..=0xff => {
                     let code = utf8_code(c);
