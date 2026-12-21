@@ -1508,15 +1508,13 @@ pub fn open_bidi(state: &Arc<State>, head: &HttpRequest, body: BidiBody, transpo
     }
     request.headers.push((SERVICE.into(), vec![service.clone()]));
     request.headers.push((METHOD.into(), vec![method_name.clone()]));
-    // `peekFirstMatchingExpectation`: each expectation is matched in order up to the first that matches, and logged
-    // as it is (without a `MatchDifference` context), whatever its action; then the consuming match logs its own.
+    // `peekFirstMatchingExpectation`: each expectation is matched in order up to the first that matches, whatever its
+    // action, and nothing is logged; the consuming match below logs its own, within `maxLoggedMatchFailures`.
     let mut peek = state.store.evaluate_all(&request);
     if let Some(at) = peek.iter().position(|e| e.matched) {
         peek.truncate(at + 1);
     }
-    if state.info_enabled() {
-        crate::dataplane::log_evaluations(state, &request, &peek, None, false);
-    }
+    crate::dataplane::log_scan_diagnostics(state, &request, &peek);
     let peeked = peek.into_iter().find(|e| e.matched).map(|e| e.expectation);
     if !peeked.is_some_and(|e| matches!(e.action, crate::action::Action::GrpcBidi(_))) {
         return Err(body);
