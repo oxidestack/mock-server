@@ -1,0 +1,133 @@
+{
+ "source": "With detailedMatchFailures off the replayed early candidates log did-not-match entries without differences, as the serving scan does",
+ "properties": {
+  "detailedMatchFailures": "false"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "early-a",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "a"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 201
+     }
+    },
+    {
+     "id": "early-b",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "b"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 202
+     }
+    },
+    {
+     "id": "early-c",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "c"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 203
+     }
+    },
+    {
+     "id": "early-d",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "d"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 204
+     }
+    },
+    {
+     "id": "early-served",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "e"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 210
+     }
+    }
+   ]
+  },
+  {
+   "note": "early served",
+   "tcp": [
+    {
+     "text": "POST /cap HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: e\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/cap"
+   },
+   "note": "early served, no differences"
+  },
+  {
+   "note": "early not served",
+   "tcp": [
+    {
+     "text": "POST /cap HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: z\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/cap"
+   },
+   "note": "early not served, no differences"
+  }
+ ]
+}

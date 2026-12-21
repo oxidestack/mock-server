@@ -306,9 +306,9 @@ where
                 {
                     (None, Vec::new())
                 } else {
-                    state.store.first_early_match(&early, crate::namespace::of_request(&state, &early).as_deref())
+                    state.store.first_early_match(&early, crate::namespace::of_request(&state, &early).as_deref(), state.info_enabled())
                 };
-                crate::dataplane::log_early_evaluations(&state, &early, &evaluated);
+                crate::dataplane::log_early_evaluations(&state, &early, &evaluated, found.is_some());
                 if let Some(found) = found {
                     let head_only = early.method.eq_ignore_ascii_case("HEAD");
                     let mut observed = handler::observe(&state, &early);

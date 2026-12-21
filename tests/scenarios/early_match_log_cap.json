@@ -1,0 +1,133 @@
+{
+ "source": "The early scan of a request with respondBeforeBody expectations logs the candidates before a served one within maxLoggedMatchFailures, and a request it does not serve is logged once by the serving scan (the 9.4.0 fix for the uncapped, doubled early logs)",
+ "properties": {
+  "maxLoggedMatchFailures": "2"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "early-a",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "a"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 201
+     }
+    },
+    {
+     "id": "early-b",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "b"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 202
+     }
+    },
+    {
+     "id": "early-c",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "c"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 203
+     }
+    },
+    {
+     "id": "early-d",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "d"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 204
+     }
+    },
+    {
+     "id": "early-served",
+     "httpRequest": {
+      "path": "/cap",
+      "headers": {
+       "x-pick": [
+        "e"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 210
+     }
+    }
+   ]
+  },
+  {
+   "note": "served by the fifth early candidate: four earlier did-not-match entries, two within the cap, then the matched entry",
+   "tcp": [
+    {
+     "text": "POST /cap HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: e\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/cap"
+   },
+   "note": "early served, cap smaller than the candidates"
+  },
+  {
+   "note": "served by none: the serving scan alone logs the request within the cap",
+   "tcp": [
+    {
+     "text": "POST /cap HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: z\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/cap"
+   },
+   "note": "early not served, cap smaller than the candidates"
+  }
+ ]
+}

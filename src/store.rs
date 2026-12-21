@@ -2008,10 +2008,10 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
 
     /// `firstMatchingEarlyExpectation`: the first `respondBeforeBody` expectation (without a body matcher) matching
     /// the request's head, committed as [`Store::first_match_traced`] commits one, so the request is answered before
-    /// its body is read; with every such expectation evaluated on the way (upstream logs each, the others are
-    /// skipped unevaluated). Control-plane requests never are (the caller's check). A used-up or expired one met is evaluated as not
+    /// its body is read; with every such expectation evaluated on the way when `record` is set (the caller logs them for
+    /// a request served, the others are skipped unevaluated). Control-plane requests never are (the caller's check). A used-up or expired one met is evaluated as not
     /// matching but not dropped: the early scan schedules no lazy removal.
-    pub fn first_early_match(&self, request: &HttpRequest, namespace: Option<&str>) -> (Option<Found>, Vec<Evaluated>) {
+    pub fn first_early_match(&self, request: &HttpRequest, namespace: Option<&str>, record: bool) -> (Option<Found>, Vec<Evaluated>) {
         let mut evaluated = Vec::new();
         let now = self.clock.now_millis();
         let early = |e: &&Arc<Expectation>| {
@@ -2019,7 +2019,12 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         };
         // As `first_match_traced`: over a snapshot, no lock of this store held while matching.
         let snapshot = self.view().shared();
-        let (found, _) = self.scan(admissible(snapshot.candidates(&request.path), namespace).filter(early), request, now, Some(&mut evaluated));
+        let (found, _) = self.scan(admissible(snapshot.candidates(&request.path), namespace).filter(early), request, now, record.then_some(&mut evaluated));
+        // The served expectation's matched entry is written once its use is taken (`logMatched`), so it shows the
+        // remaining count after it.
+        if let (Some(found), Some(last)) = (&found, evaluated.last_mut()) {
+            last.remaining = Some(found.expectation.remaining_now());
+        }
         (found, evaluated)
     }
 
