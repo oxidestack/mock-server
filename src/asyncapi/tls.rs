@@ -359,7 +359,7 @@ fn pkcs12_wrong_password(data: &[u8]) -> Error {
     }
 }
 
-/// The JDK default trust (`cacerts` of the oracle image's Temurin 25): what a Java client uses without a trust store.
+/// The JDK default trust (`cacerts` of the oracle image's Debian trust store, a link under Temurin 27): what a Java client uses without a trust store.
 pub fn jdk_roots() -> rustls::RootCertStore {
     let mut roots = rustls::RootCertStore::empty();
     roots.add_parsable_certificates(crate::tls::client_cert::pem_chain(crate::client::JDK_CACERTS).into_iter().map(CertificateDer::from));
@@ -1115,7 +1115,7 @@ mod jdk_trust_tests {
     #[test]
     fn default_trust_is_the_jdk_cacerts_not_webpki_roots() {
         let jdk = jdk_roots();
-        assert_eq!(jdk.roots.len(), 118);
+        assert_eq!(jdk.roots.len(), 148);
         let jdk_subjects: Vec<&[u8]> = jdk.roots.iter().map(|a| a.subject.as_ref()).collect();
         let mozilla_subjects: Vec<&[u8]> = webpki_roots::TLS_SERVER_ROOTS.iter().map(|a| a.subject.as_ref()).collect();
         assert!(jdk_subjects.iter().any(|s| !mozilla_subjects.contains(s)), "no anchor only the JDK trusts");

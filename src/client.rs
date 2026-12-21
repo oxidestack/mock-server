@@ -3297,8 +3297,8 @@ pub(crate) fn jdk_sni(host: &str) -> bool {
     host.find('.').is_some_and(|dot| dot > 0) && !host.ends_with('.') && host.parse::<std::net::IpAddr>().is_err()
 }
 
-/// The `JVM` trust manager's roots: `lib/security/cacerts` of the oracle image's JDK
-/// (`/usr/lib/jvm/temurin25-trimmed`), exported with `keytool -list -rfc`.
+/// The `JVM` trust manager's roots: `lib/security/cacerts` of the oracle image's JDK, a link to Debian's `/etc/ssl/certs/java/cacerts`
+/// (`/usr/lib/jvm/temurin-trimmed`), exported with `keytool -list -rfc`.
 pub(crate) const JDK_CACERTS: &str = include_str!("tls/jdk-cacerts.pem");
 
 /// The TLS configuration of a plain `java.net.HttpURLConnection` (`Route::Direct`): the JDK's default trust manager,
@@ -3440,7 +3440,7 @@ fn tls_config_alpn(config: Option<&Config>, identity: Option<ForwardIdentity>, h
         Trust::Validating { roots, jvm, exact } => {
             let mut store = rustls::RootCertStore::empty();
             if jvm {
-                // The oracle's JVM roots: the `cacerts` of its Temurin 25 image (118 certificates).
+                // The oracle's JVM roots: the `cacerts` of its Debian trust store (148 certificates).
                 store.add_parsable_certificates(crate::tls::client_cert::pem_chain(JDK_CACERTS).into_iter().map(CertificateDer::from));
             }
             store.add_parsable_certificates(roots);
@@ -4375,15 +4375,15 @@ pub(crate) mod decoding {
 mod jdk_roots_tests {
     use super::*;
 
-    /// The embedded `JVM` roots are the oracle image's `cacerts` (118 entries, `keytool -list`): every one parses as a
+    /// The embedded `JVM` roots are the oracle image's `cacerts` (148 entries, `keytool -list`): every one parses as a
     /// trust anchor.
     #[test]
     fn jdk_cacerts_are_all_usable_trust_anchors() {
         let certificates = crate::tls::client_cert::pem_chain(JDK_CACERTS);
-        assert_eq!(certificates.len(), 118);
+        assert_eq!(certificates.len(), 148);
         let mut store = rustls::RootCertStore::empty();
         let (added, ignored) = store.add_parsable_certificates(certificates.into_iter().map(CertificateDer::from));
-        assert_eq!((added, ignored), (118, 0));
+        assert_eq!((added, ignored), (148, 0));
     }
 }
 

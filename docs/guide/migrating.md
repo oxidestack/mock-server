@@ -747,7 +747,9 @@ None of these is marked `BREAKING`, but each changes what an unchanged set-up do
   in the same container.
 - **ZGC.** MockServer's images moved from G1 to ZGC through `JAVA_TOOL_OPTIONS` (Helm `app.jvmOptions`). This server
   has no JVM or garbage collector; a collector flag there is reported at start and does nothing
-  ([Configuration](configuration.md#settings-that-are-rust-native)).
+  ([Configuration](configuration.md#settings-that-are-rust-native)). The standard images run
+  Java 26 or later, where `-XX:+ZGenerational` is an unknown option and stops the JVM from starting: drop it from
+  `app.jvmOptions` (this server ignores it with the same notice as any other JVM flag).
 
 ### Network behaviour
 

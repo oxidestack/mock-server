@@ -1,4 +1,4 @@
-//! `X509Certificate.toString` as the oracle's JDK (Temurin 26.0.2, SUN provider) prints it: `X509CertImpl` over
+//! `X509Certificate.toString` as the oracle's JDK (Temurin 27, SUN provider) prints it: `X509CertImpl` over
 //! `X509CertInfo`, with Sun's key classes, `X500Name`, `Date.toString` in the image's GMT and the extension classes
 //! `OIDMap` names. MockServer's DEBUG `loaded CA X509 from path{}containing PEM{}as{}` carries it.
 //!

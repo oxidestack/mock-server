@@ -1001,7 +1001,7 @@ impl Tls {
                     if !chain_accepted || !offer.signature_schemes.iter().any(|s| matches!(*s, ED25519 | ED448)) {
                         handshake_failure("No available authentication scheme")
                     } else if !signs {
-                        internal_error("No supported CertificateVerify signature algorithm for EdDSA  key")
+                        internal_error("No supported CertificateVerify signature algorithm for EdDSA key")
                     } else {
                         None
                     }

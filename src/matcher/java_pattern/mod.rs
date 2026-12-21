@@ -1,4 +1,4 @@
-//! `java.util.regex.Pattern`'s syntax, as the oracle's JDK 26 (Temurin 26.0.2) parses it.
+//! `java.util.regex.Pattern`'s syntax, as the oracle's JDK 26 (Temurin 27) parses it.
 //!
 //! [`compile`] ports `Pattern.compile`'s recursive-descent parser (`expr`, `sequence`, `atom`, `escape`, `clazz`,
 //! `range`, `family`, `group0`, `closure`, with `RemoveQEQuoting` and the `COMMENTS` cursor helpers) so a pattern

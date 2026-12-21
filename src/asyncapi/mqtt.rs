@@ -557,7 +557,7 @@ fn connect_exception(failure: Failure, tls: bool, host: &str, version: Version) 
         };
     }
     match failure.io {
-        Some((std::io::ErrorKind::ConnectionRefused, _)) => mqtt_exception(32103, Some(Error::new("Connection refused"))),
+        Some((std::io::ErrorKind::ConnectionRefused, _)) => mqtt_exception(32103, Some(Error::new("Connection refused (connect failed)"))),
         Some((kind, text)) => mqtt_exception(0, Some(connect_cause(&super::broker::io_message(&std::io::Error::new(kind, text), host), tls))),
         None if failure.message == CONNACK_TIMEOUT => mqtt_exception(32000, None),
         None => {

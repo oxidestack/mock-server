@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · **中文** · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 148f8137cd24 -->
+<!-- translation of docs/guide/migrating.md: 6277a44fe1a9 -->
 
 本页写给目前运行 MockServer、想用本服务器取而代之的团队。对大多数测试套件，迁移只需改一个镜像名：mock-server 的应答与 MockServer 9.3.0 一致，
 端口、API、配置和客户端都相同。第一部分说明如何迁移，以及迁移前要检查什么；第二部分列出 MockServer 9 的改动，
@@ -644,7 +644,7 @@ MockServer 的 WAR（`mockserver-war`、`mockserver-proxy-war`）过去忽略 `t
 - **事件日志也按大小限制。** `maxEventLogSizeInBytes` 默认为堆预算的二十分之一（`DEBUG` 和 `TRACE` 下为十二分之一）；`0` 表示只按条数限制。
   你之前设置的值现在会被强制执行，可能保留更少的条目。本服务器像其他基于堆的默认值一样，根据 MockServer 镜像在同一容器中会得到的堆来推算它。
 - **ZGC。** MockServer 的镜像通过 `JAVA_TOOL_OPTIONS`（Helm 的 `app.jvmOptions`）从 G1 改用 ZGC。本服务器没有 JVM 或垃圾回收器；
-  那里的回收器标志会在启动时被报告，且不起任何作用（[配置](configuration.md)）。
+  那里的回收器标志会在启动时被报告，且不起任何作用（[配置](configuration.md)）。标准镜像运行 Java 26 或更高版本，其中 `-XX:+ZGenerational` 是未知选项，会使 JVM 无法启动：请将它从 `app.jvmOptions` 中去掉（本服务器会像对待其他 JVM 标志一样忽略它并给出同样的提示）。
 
 ### 网络行为
 

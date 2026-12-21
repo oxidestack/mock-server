@@ -1,4 +1,4 @@
-//! `sun.security.util.KnownOIDs` of the oracle's JDK (Temurin 26.0.2): each OID and its standard name, which
+//! `sun.security.util.KnownOIDs` of the oracle's JDK (Temurin 27): each OID and its standard name, which
 //! `AlgorithmId.getName` returns (the same for every entry with BouncyCastle registered). Generated from the JDK by
 //! `KnownOIDs.values()`.
 

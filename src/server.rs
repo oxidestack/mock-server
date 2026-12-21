@@ -394,7 +394,7 @@ async fn startup_warmup(state: Arc<State>, port: u16) {
     let timeout = std::time::Duration::from_secs(2);
     let exchange = async {
         let mut stream = tokio::time::timeout(timeout, TcpStream::connect(("127.0.0.1", port))).await.map_err(|_| "connect timed out".to_string())?.map_err(|e| e.to_string())?;
-        let user_agent = "Java/26.0.2.1";
+        let user_agent = "Java/27.0.1.0.2";
         let request = format!("PUT /mockserver/status HTTP/1.1\r\nUser-Agent: {user_agent}\r\nHost: 127.0.0.1:{port}\r\nConnection: keep-alive\r\nAccept: */*\r\n\r\n");
         stream.write_all(request.as_bytes()).await.map_err(|e| e.to_string())?;
         let mut answer = Vec::new();

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · **Русский** · [中文](../../zh/guide/migrating.md) · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 148f8137cd24 -->
+<!-- translation of docs/guide/migrating.md: 6277a44fe1a9 -->
 
 Эта страница для команды, которая сегодня запускает MockServer и хочет заменить его этим сервером. Для большинства
 наборов тестов переход сводится к одному изменённому имени образа: mock-server отвечает так же, как MockServer 9.3.0, на
@@ -750,7 +750,7 @@ WAR-архивы MockServer (`mockserver-war`, `mockserver-proxy-war`) игно�
   куче, из кучи, которая была бы у образа MockServer в том же контейнере.
 - **ZGC.** Образы MockServer перешли с G1 на ZGC через `JAVA_TOOL_OPTIONS` (Helm `app.jvmOptions`). В этом сервере нет
   ни JVM, ни сборщика мусора; флаг сборщика там сообщается при запуске и ничего не делает
-  ([Конфигурация](configuration.md)).
+  ([Конфигурация](configuration.md)). Стандартные образы работают на Java 26 и новее, где `-XX:+ZGenerational` — неизвестная опция, и JVM не запускается: уберите её из `app.jvmOptions` (этот сервер игнорирует её с тем же уведомлением, что и любой другой флаг JVM).
 
 ### Сетевое поведение
 

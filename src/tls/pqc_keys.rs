@@ -653,7 +653,7 @@ fn hss_key(bits: &[u8]) -> &[u8] {
 }
 
 /// `HSS$HSSPublicKey.toString`, or the `InvalidKeyException` message its parsing fails with (`LMSPublicKey`: the JDK
-/// knows LMS_SHA256_M32_H5 to H25 and LMOTS_SHA256_N32_W1 to W8 only, and the key's exact length).
+/// knows LMS_SHA256_M32_H5 to H25, LMS_SHA256_M24_H5 to H25 and LMOTS_SHA256_N32_W1 to W8, N24_W1 to W8 only, and the key's exact length).
 fn hss_public(bits: &[u8]) -> Result<String, String> {
     let key = hss_key(bits);
     if key.len() < 12 {
@@ -663,13 +663,16 @@ fn hss_public(bits: &[u8]) -> Result<String, String> {
     let (layers, lms, ots) = (word(0), word(4), word(8));
     let lms_name = match lms {
         5..=9 => ["LMS_SHA256_M32_H5", "LMS_SHA256_M32_H10", "LMS_SHA256_M32_H15", "LMS_SHA256_M32_H20", "LMS_SHA256_M32_H25"][lms as usize - 5],
+        // JDK 27 reads the 24-byte (SP 800-208) types too
+        10..=14 => ["LMS_SHA256_M24_H5", "LMS_SHA256_M24_H10", "LMS_SHA256_M24_H15", "LMS_SHA256_M24_H20", "LMS_SHA256_M24_H25"][lms as usize - 10],
         _ => return Err("Unsupported or bad LMS type".into()),
     };
     let ots_name = match ots {
         1..=4 => ["LMOTS_SHA256_N32_W1", "LMOTS_SHA256_N32_W2", "LMOTS_SHA256_N32_W4", "LMOTS_SHA256_N32_W8"][ots as usize - 1],
+        5..=8 => ["LMOTS_SHA256_N24_W1", "LMOTS_SHA256_N24_W2", "LMOTS_SHA256_N24_W4", "LMOTS_SHA256_N24_W8"][ots as usize - 5],
         _ => return Err("Unsupported or bad OTS Algorithm Identifier.".into()),
     };
-    if key.len() - 4 != 24 + 32 {
+    if key.len() - 4 != 24 + if lms >= 10 { 24 } else { 32 } {
         return Err("Wrong LMS public key length".into());
     }
     Ok(format!(

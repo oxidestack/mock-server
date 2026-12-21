@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn rounds_as_fdlibm() {
-        // `StrictMath.log` on Temurin 25.
+        // `StrictMath.log` on Temurin 27.
         assert_eq!(log(3.0).to_bits(), 1.0986122886681096f64.to_bits());
         assert_eq!((3.0f64).ln().to_bits(), 1.0986122886681098f64.to_bits());
         assert_eq!(log(1.0), 0.0);
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(log(f64::INFINITY), f64::INFINITY);
     }
 
-    /// `Math.log` on Temurin 25 (aarch64, equal to `StrictMath.log` on every vector): 1..1000, uniform [0, 4) and
+    /// `Math.log` on Temurin 27 (aarch64, equal to `StrictMath.log` on every vector): 1..1000, uniform [0, 4) and
     /// random positive bit patterns, as `<x bits> <log bits>` in hex.
     #[test]
     fn matches_the_jdk_vectors() {
