@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 472573a7f310 -->
+<!-- translation of docs/guide/configuration.md: 2a720250c387 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -1629,7 +1629,7 @@ cookie и параметры запроса всегда совпадают не
 
 Имя класса поставщика пользовательских матчеров JsonUnit (для плейсхолдеров `${json-unit.matches:name}` в JSON-теле).
 Сервер не загружает Java-классы, поэтому настройка принимается и ничего не делает: JSON-тела используют встроенные
-плейсхолдеры JsonUnit.
+плейсхолдеры JsonUnit. Задаётся только при запуске: `PUT /mockserver/configuration` и `updateConfiguration` клиента оставляют значение без изменений и пишут предупреждение; значение по-прежнему видно в `GET /mockserver/configuration`.
 
 - **Тип** строка (имя класса), **по умолчанию** пусто
 - **Системное свойство и ключ файла свойств:** `mockserver.customJsonUnitMatchersClass`

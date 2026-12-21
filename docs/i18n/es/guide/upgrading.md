@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · [中文](../../zh/guide/upgrading.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: e7a087829985 -->
+<!-- translation of docs/guide/upgrading.md: f05e2aa417b1 -->
 
 Esta página lleva un despliegue de mock-server de la versión que ejecuta a una más reciente. Tiene una sección por
 versión, la más nueva primero, que dice qué le pide esa versión; los pasos que son iguales en toda actualización van
@@ -60,6 +60,22 @@ archivos inicializadores se leen como los lee 9.2.0.
    recoge, las métricas en `/mockserver/metrics`. Para revertir, repita el paso 2 con la versión anterior.
 
 Ejecute su conjunto de pruebas contra la nueva versión antes de que atienda a nadie más.
+
+## Actualizar a 9.4.0
+
+### Action required
+
+- **`customJsonUnitMatchersClass` ahora se define solo al arrancar.** Un `PUT /mockserver/configuration` que aporte otro
+  valor se ignora con un aviso, y `GET /mockserver/configuration` devuelve el valor en vigor. Defínalo como propiedad o
+  variable de entorno al arrancar el servidor. El servidor no carga clases Java, así que el ajuste sigue sin hacer nada.
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
 
 ## Actualizar a 9.3.0
 
