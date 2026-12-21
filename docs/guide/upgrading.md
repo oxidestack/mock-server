@@ -60,6 +60,23 @@ start-up, from an initializer file or from your tests, are gone after the restar
 
 Run your test suite against the new release before it serves anyone else's.
 
+## Upgrading to 9.4.0
+
+### Action required
+
+- **`customJsonUnitMatchersClass` is now start-up only.** A `PUT /mockserver/configuration` that supplies another
+  value is ignored with a warning, and `GET /mockserver/configuration` reports the value in force. Set it as a
+  property or environment variable when the server starts. The server loads no Java classes, so the setting still
+  does nothing.
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## Upgrading to 9.3.0
 
 ### Action required

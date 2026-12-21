@@ -1611,7 +1611,8 @@ counts as not matching and a `WARN` is logged. `0` or less turns the guard off.
 
 The class name of a provider of custom JsonUnit matchers (for `${json-unit.matches:name}` placeholders in a JSON body).
 The server loads no Java classes, so the setting is accepted and does nothing: JSON bodies use JsonUnit's built-in
-placeholders.
+placeholders. Set at start-up only: `PUT /mockserver/configuration` and a client's `updateConfiguration` leave it
+unchanged and log a warning; the value stays readable in `GET /mockserver/configuration`.
 
 - **Type** string (class name), **default** empty
 - **System property and properties-file key:** `mockserver.customJsonUnitMatchersClass`

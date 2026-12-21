@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · **中文** · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: e7a087829985 -->
+<!-- translation of docs/guide/upgrading.md: f05e2aa417b1 -->
 
 本页带你把 mock-server 的部署从当前运行的版本升级到更新的版本。每个版本一节，最新的在前，说明该版本对你有什么要求；
 对每次升级都相同的步骤放在最前面。把项目从 Java 服务器切换到本服务器见[从 MockServer 迁移](migrating.md)。
@@ -50,6 +50,20 @@ flowchart TD
 3. 观察最初几分钟：健康检查、最初几个请求的状态码，以及（如果你在抓取）`/mockserver/metrics` 上的指标。要回滚，用之前的版本重复第 2 步。
 
 在新版本为其他人提供服务之前，先用它运行你的测试套件。
+
+## 升级到 9.4.0
+
+### Action required
+
+- **`customJsonUnitMatchersClass` 现在仅在启动时设置。** 提供其他值的 `PUT /mockserver/configuration` 会被忽略并给出警告，`GET /mockserver/configuration` 返回当前生效的值。请在服务器启动时通过属性或环境变量设置。服务器不加载 Java 类，因此该设置仍然没有任何作用。
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
 
 ## 升级到 9.3.0
 

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 472573a7f310 -->
+<!-- translation of docs/guide/configuration.md: 2a720250c387 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -1652,7 +1652,7 @@ comparador cuenta como no coincidente y se registra un `WARN`. `0` o menos desac
 
 El nombre de clase de un proveedor de comparadores JsonUnit personalizados (para los marcadores `${json-unit.matches:name}`
 en un cuerpo JSON). El servidor no carga clases Java, así que el ajuste se acepta y no hace nada: los cuerpos JSON usan
-los marcadores integrados de JsonUnit.
+los marcadores integrados de JsonUnit. Se define solo al arrancar: `PUT /mockserver/configuration` y `updateConfiguration` del cliente lo dejan sin cambios y registran un aviso; el valor sigue legible en `GET /mockserver/configuration`.
 
 - **Tipo** cadena (nombre de clase), **valor predeterminado** vacío
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.customJsonUnitMatchersClass`

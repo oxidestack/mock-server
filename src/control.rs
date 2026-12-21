@@ -1116,6 +1116,7 @@ const STARTUP_ONLY_AFTER_LLM: &[(&str, Shown, &str)] = &[
     ("javascriptAllowedClasses", Shown::Quoted, TEMPLATE_CLASSES),
     ("javascriptDisallowedClasses", Shown::Quoted, TEMPLATE_CLASSES),
     ("velocityDisallowClassLoading", Shown::Plain, TEMPLATE_CLASSES),
+    ("customJsonUnitMatchersClass", Shown::Quoted, "it names a class the server loads and constructs, so a request to the control plane cannot change it"),
     ("templateSystemValueAllowList", Shown::Quoted, "it decides which environment variables and system properties templates can read, so a request to the control plane cannot widen it"),
     ("extensions", Shown::Quoted, "extensions are trusted code loaded when the server starts, so a request to the control plane cannot add, remove or replace them"),
     ("extensionScanning", Shown::Plain, "extensions are trusted code loaded when the server starts, so a request to the control plane cannot load more"),

@@ -1,0 +1,91 @@
+{
+ "source": "upstream 87b2c5cab (9.4.0). customJsonUnitMatchersClass is startup-only: PUT /mockserver/configuration leaves it alone, logs the init-only WARN between the velocityDisallowClassLoading and templateSystemValueAllowList ones, and GET reports the value in force; supplying the value in force logs nothing.",
+ "properties": {
+  "customJsonUnitMatchersClass": "org.example.StartupMatchers"
+ },
+ "isolated": true,
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the startup value",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"customJsonUnitMatchersClass\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the one setting: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "noProxyHosts": "a.example",
+    "customJsonUnitMatchersClass": "x.Y",
+    "templateSystemValueAllowList": "HOME"
+   },
+   "note": "a different value, among other startup-only ones: not applied, the startup value shown",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"customJsonUnitMatchersClass\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the one setting: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the value in force reads back after the rejected PUT",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"customJsonUnitMatchersClass\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the one setting: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the log: the init-only warning in its place among the others",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "customJsonUnitMatchersClass": "org.example.StartupMatchers"
+   },
+   "note": "the value in force supplied again: nothing logged",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"customJsonUnitMatchersClass\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the one setting: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "no init-only warning",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+"
+   ]
+  }
+ ]
+}

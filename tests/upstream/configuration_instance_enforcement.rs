@@ -58,7 +58,9 @@
 //! - **Out of port scope, not a gap**: `customJsonUnitMatchersClass` (`CustomJsonUnitMatcherLoader.load`) loads a
 //!   user-supplied Java class by name off the classpath via reflection. This is exactly the class of feature
 //!   the project's scope excludes ("JVM-only features (classpath/jar/JDBC/URL loaders, class
-//!   loaders) stay unported"). Documented as a divergence rather than tested.
+//!   loaders) stay unported"). Documented as a divergence rather than tested. The startup-only half (a `PUT`
+//!   leaves the value alone, logs the warning and reports the value in force) is matched, and covered by the
+//!   `configuration_custom_json_unit_matchers_startup_only` scenario.
 
 use std::time::{Duration, Instant};
 
