@@ -1,0 +1,109 @@
+{
+ "source": "A request served early by an expectation that used its last Times still logs its matched entry",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "early-miss",
+     "httpRequest": {
+      "path": "/once",
+      "headers": {
+       "x-pick": [
+        "m"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 201
+     }
+    },
+    {
+     "id": "early-once",
+     "httpRequest": {
+      "path": "/once",
+      "headers": {
+       "x-pick": [
+        "o"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 202
+     },
+     "times": {
+      "remainingTimes": 1,
+      "unlimited": false
+     }
+    },
+    {
+     "id": "early-again",
+     "httpRequest": {
+      "path": "/once",
+      "headers": {
+       "x-pick": [
+        "o"
+       ]
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "statusCode": 203
+     }
+    }
+   ]
+  },
+  {
+   "note": "served by the expectation whose only use it takes: its matched entry is still logged",
+   "tcp": [
+    {
+     "text": "POST /once HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: o\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/once"
+   },
+   "note": "early served, last Times used"
+  },
+  {
+   "note": "the used-up expectation is gone, the next candidate serves",
+   "tcp": [
+    {
+     "text": "POST /once HTTP/1.1\r\nHost: {{host}}\r\nX-Pick: o\r\nContent-Length: 5\r\nConnection: close\r\n\r\n"
+    },
+    {
+     "text": "hello"
+    }
+   ],
+   "chunkMillis": 20
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "body": {
+    "path": "/once"
+   },
+   "note": "after the last Times"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "note": "the used-up expectation is removed"
+  }
+ ]
+}

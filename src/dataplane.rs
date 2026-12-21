@@ -32,11 +32,20 @@ pub fn serving_early_match() -> bool {
     EARLY_MATCH.try_with(|m| m.borrow().is_some()).unwrap_or(false)
 }
 
-/// `firstMatchingEarlyExpectation`'s log: each `respondBeforeBody` expectation it tried against the request's head,
-/// matched or not, the mismatches without differences (it matches with no `MatchDifference` context).
-pub fn log_early_evaluations(state: &State, head: &HttpRequest, evaluated: &[crate::store::Evaluated]) {
-    if state.info_enabled() {
-        log_evaluations(state, head, evaluated, None, false);
+/// What `firstMatchingEarlyExpectation` writes for a request its headers-only scan serves: that scan matches with a
+/// context that writes no match entries, and a request it does not serve is logged once by the serving scan, so
+/// nothing is written for one. A served one gets the candidates before it logged as the serving scan logs them
+/// (within `maxLoggedMatchFailures`, with differences when `detailedMatchFailures` is on), then the served
+/// expectation's matched entry, which is the last of `evaluated` (taken before its last `Times` was used).
+/// `logEarlyMatchResults` logs a failure instead of throwing it: the expectation is consumed already.
+pub fn log_early_evaluations(state: &State, head: &HttpRequest, evaluated: &[crate::store::Evaluated], served: bool) {
+    if !served || !state.info_enabled() {
+        return;
+    }
+    let logged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| log_evaluations(state, head, evaluated, None, true)));
+    if logged.is_err() {
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception logging match results for request served before its body");
+        crate::log::warn_event_about(state, entry, head);
     }
 }
 
