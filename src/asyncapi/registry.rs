@@ -14,7 +14,7 @@ use super::broker::Error;
 /// `TIMEOUT`: connect and request.
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// The JDK `HttpClient` the oracle image runs.
-const USER_AGENT: &str = "Java-http-client/26.0.2";
+const USER_AGENT: &str = "Java-http-client/27.0.1";
 const HTTP2_SETTINGS: &str = "AAEAAEAAAAIAAAAAAAMAAAAAAAQBAAAAAAUAAEAAAAYABgAA";
 
 pub struct SchemaRegistryClient {
@@ -140,7 +140,7 @@ impl SchemaRegistryClient {
             // `java.net.http.HttpClient` names every host but an IP literal in SNI, `localhost` too.
             let stream = super::tls::dial_alertless(&host, port, TIMEOUT, tls).await.map_err(|e| match e {
                 super::tls::DialError::Timeout => Failure::Io("HTTP connect timed out".into()),
-                super::tls::DialError::Connect(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => Failure::Io("Connection refused".into()),
+                super::tls::DialError::Connect(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => Failure::Io("Connection refused (connect failed)".into()),
                 super::tls::DialError::Handshake(e) => Failure::Io(jsse_handshake_message(&e)),
                 // `UnresolvedAddressException` has no message.
                 super::tls::DialError::Lookup(_) | super::tls::DialError::Connect(_) => Failure::Io("null".into()),

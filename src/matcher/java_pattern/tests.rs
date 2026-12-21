@@ -189,7 +189,7 @@ fn flags_and_whole_input_matching() {
     assert_eq!((&*caps.name("word").unwrap().as_str(), &*caps.get(2).unwrap().as_str()), ("ab", "1"));
 }
 
-/// The oracle runs Temurin 26.0.2, whose `Pattern` folds `ß` with `ẞ` and closes class ranges over
+/// The oracle runs Temurin 27, whose `Pattern` folds `ß` with `ẞ` and closes class ranges over
 /// `CaseFolding` (observed on 8.0.0 through body `REGEX` matchers).
 #[test]
 fn jdk26_case_folding() {

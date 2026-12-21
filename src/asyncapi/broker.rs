@@ -123,7 +123,7 @@ impl std::error::Error for Error {}
 pub fn io_message(e: &std::io::Error, host: &str) -> String {
     use std::io::ErrorKind as K;
     match e.kind() {
-        K::ConnectionRefused => "Connection refused".into(),
+        K::ConnectionRefused => "Connection refused (connect failed)".into(),
         K::TimedOut => "Connect timed out".into(),
         K::ConnectionReset => "Connection reset".into(),
         K::NotFound => host.to_string(),

@@ -1507,7 +1507,7 @@ mod constant_time_tests {
     }
 }
 
-/// Differential vectors from the oracle's JDK (Temurin 26.0.2's `sun.security` sources, run as openjdk 26.0.2 with
+/// Differential vectors from the oracle's JDK (Temurin 27's `sun.security` sources, run as openjdk 26.0.2 with
 /// nimbus-jose-jwt 10.9.1 and BouncyCastle registered last, as MockServer does): `tests/files/x509/Gen.java` mutates
 /// the base certificates' DER trees and records what `CertificateFactory.generateCertificates` (a CA chain file) and
 /// `JWKSet.parse` (the certificate as `x5c[0]` of the base's own key) answer, in `vectors.tsv`. The mutations are

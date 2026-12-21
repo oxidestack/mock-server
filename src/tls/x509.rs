@@ -1,5 +1,5 @@
 //! The JDK's X.509 certificate reading (`sun.security.provider.X509Factory` over `sun.security.x509` and
-//! `sun.security.util.DerValue`, as in the oracle's Temurin 26.0.2), as far as a CA chain file or a JWK `x5c` entry
+//! `sun.security.util.DerValue`, as in the oracle's Temurin 27), as far as a CA chain file or a JWK `x5c` entry
 //! can make it fail: [`generate_certificates`] is `CertificateFactory.generateCertificates` (a PEM or DER block
 //! sequence, or one PKCS#7 bundle) and [`generate_certificate`] is `generateCertificate` (one block). Each failure is
 //! the [`Throwable`] the JDK throws, with its causes, so a caller can print the chain as the console does.
@@ -2787,7 +2787,8 @@ mod pem {
             Err(Failure::Io(m)) => return Err(Throwable::new(IO, m)),
             Err(Failure::Thrown(t)) => return Err(t),
         };
-        java_base64_decode(text.as_bytes()).map(Some).map_err(|m| {
+        // JDK 27: `Base64.getMimeDecoder().decode(rec.content())`, which skips every byte outside the alphabet
+        decode_base64(text.as_bytes(), true).map(Some).map_err(|m| {
             let iae = Throwable::new("java.lang.IllegalArgumentException", m);
             Throwable::caused(IO, iae.line(), iae)
         })
@@ -2836,19 +2837,22 @@ mod pem {
         }
         let mut body = String::new();
         let mut eol = 0;
-        match read() {
-            0x20 => {}
-            0x0d => {
-                let c = read();
-                if c == 0x0a {
-                    eol = 0x0a;
-                } else {
-                    eol = 0x0d;
-                    body.push(ch(c));
+        // JDK 27 skips spaces and tabs up to the line break (26 took one space and went on without one)
+        while eol == 0 {
+            match read() {
+                0x20 | 0x09 => {}
+                0x0d => {
+                    let c = read();
+                    if c == 0x0a {
+                        eol = 0x0a;
+                    } else {
+                        eol = 0x0d;
+                        body.push(ch(c));
+                    }
                 }
+                0x0a => eol = 0x0a,
+                _ => return io("No EOL character found".into()),
             }
-            0x0a => eol = 0x0a,
-            _ => return io("No EOL character found".into()),
         }
         hyphen = 0;
         while hyphen == 0 {
@@ -2884,7 +2888,7 @@ mod pem {
         }
         loop {
             let c = read();
-            if c == eol || c == -1 || c == 0x20 {
+            if c == eol || c == -1 || c == 0x20 || c == 0x09 {
                 break;
             }
             if c == 0x0d {
@@ -2911,10 +2915,18 @@ mod pem {
 
     /// `java.util.Base64.getDecoder().decode(byte[])`, with its `IllegalArgumentException` messages.
     pub(crate) fn java_base64_decode(src: &[u8]) -> Result<Vec<u8>, String> {
+        decode_base64(src, false)
+    }
+
+    /// `Base64.Decoder.decode(byte[])`; `mime` is `getMimeDecoder()`, which skips what is not in the alphabet.
+    fn decode_base64(src: &[u8], mime: bool) -> Result<Vec<u8>, String> {
         if src.is_empty() {
             return Ok(Vec::new());
         }
         if src.len() < 2 {
+            if mime {
+                return Ok(Vec::new());
+            }
             return Err("Input byte[] should at least have 2 bytes for base64 bytes".into());
         }
         let digit = |c: u8| match c {
@@ -2942,6 +2954,9 @@ mod pem {
                     }
                     break;
                 }
+                if mime {
+                    continue;
+                }
                 // `Integer.toString(byte, 16)` of a signed byte
                 let signed = c as i8;
                 let hex = if signed < 0 { format!("-{:x}", -i32::from(signed)) } else { format!("{signed:x}") };
@@ -2961,8 +2976,14 @@ mod pem {
             12 => return Err("Last unit does not have enough valid bits".into()),
             _ => {}
         }
-        if sp < src.len() {
-            return Err(format!("Input byte array has incorrect ending byte at {sp}"));
+        while sp < src.len() {
+            // the MIME decoder ignores a trailing non-alphabet byte (`=` included)
+            if mime && digit(src[sp]).is_none() {
+                sp += 1;
+                continue;
+            }
+            // `sp++` ran in the MIME test only
+            return Err(format!("Input byte array has incorrect ending byte at {}", if mime { sp + 1 } else { sp }));
         }
         Ok(out)
     }

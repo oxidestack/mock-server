@@ -190,7 +190,7 @@ fn target(url: &str) -> Result<Target, String> {
 /// The `java.net` message of an I/O error.
 fn java_message(e: &std::io::Error, connecting: bool) -> String {
     match e.kind() {
-        std::io::ErrorKind::ConnectionRefused => "Connection refused".into(),
+        std::io::ErrorKind::ConnectionRefused => "Connection refused (connect failed)".into(),
         std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => if connecting { "Connect timed out" } else { "Read timed out" }.into(),
         std::io::ErrorKind::ConnectionReset => "Connection reset".into(),
         _ if crate::asyncapi::tls::is_tls_failure(e) => crate::asyncapi::tls::jsse_message(e),

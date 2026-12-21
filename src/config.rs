@@ -1259,9 +1259,6 @@ const DEFAULT_MAX_HEAP_SIZE: u64 = 96 * 1024 * 1024 * 13 / 10;
 /// HotSpot's default `MaxRAM` on a 64-bit VM: the most memory the ceiling is sized from unless `-XX:MaxRAM` says otherwise.
 const DEFAULT_MAX_RAM: u64 = 128 << 30;
 
-/// `os::is_server_class_machine`: at least this much memory (2 GiB less 256 MiB) and 2 processors, else the JVM is not
-/// server class and picks the Serial collector in place of G1.
-const SERVER_CLASS_MEMORY: u64 = 1792 << 20;
 
 /// ZGC's heap alignment (`ZGranuleSize`), and the floor of every other collector's: their card table's alignment
 /// constraint, 512-byte cards times the VM's 4 KiB pages (`GCArguments::initialize_heap_flags_and_sizes`).
@@ -1282,7 +1279,7 @@ enum Collector {
     /// G1, named or chosen on a server-class machine.
     G1,
     /// HotSpot's choice when no collector is named, until the memory and processors are known ([`JvmHeapOptions::resolved`]):
-    /// G1 on a server-class machine, else Serial.
+    /// G1 (JDK 27 has no server-class test).
     Ergonomic,
     /// Serial: the 2 MiB floor only, and `Runtime.maxMemory()` is 64 KiB under the heap (the survivor space it leaves out).
     Serial,
@@ -1301,8 +1298,6 @@ enum Collector {
 struct JvmHeapOptions {
     max_heap_bytes: Option<u64>,
     collector: Collector,
-    /// `-XX:MaxRAM`: replaces the memory the percentage is taken of, whatever the machine has.
-    max_ram: Option<u64>,
     max_ram_percentage: f64,
     min_ram_percentage: f64,
     /// `-XX:ActiveProcessorCount`.
@@ -1314,7 +1309,6 @@ impl JvmHeapOptions {
     const IMAGE: JvmHeapOptions = JvmHeapOptions {
         max_heap_bytes: None,
         collector: Collector::Z,
-        max_ram: None,
         max_ram_percentage: MAX_RAM_PERCENTAGE,
         min_ram_percentage: MIN_RAM_PERCENTAGE,
         active_processors: None,
@@ -1336,10 +1330,6 @@ impl JvmHeapOptions {
                 if let Some(size) = token.strip_prefix("-Xmx").or_else(|| token.strip_prefix("-XX:MaxHeapSize=")) {
                     if let Some(bytes) = jvm_memory_size(size) {
                         options.max_heap_bytes = Some(bytes);
-                    }
-                } else if let Some(size) = token.strip_prefix("-XX:MaxRAM=") {
-                    if let Some(bytes) = jvm_memory_size(size).filter(|bytes| *bytes > 0) {
-                        options.max_ram = Some(bytes);
                     }
                 } else if let Some(percentage) = token.strip_prefix("-XX:MaxRAMPercentage=") {
                     if let Some(value) = jvm_percentage(percentage) {
@@ -1369,24 +1359,21 @@ impl JvmHeapOptions {
         options
     }
 
-    /// The collector HotSpot ends up with: a named one, else G1 on a server-class machine (2 processors and
-    /// [`SERVER_CLASS_MEMORY`] of the physical memory, `MaxRAM` aside) and Serial on any other. An unknown
-    /// memory is not held against the machine.
-    fn resolved(&self, memory: Option<u64>, processors: usize) -> JvmHeapOptions {
-        let server_class = processors >= 2 && memory.is_none_or(|memory| memory >= SERVER_CLASS_MEMORY);
+    /// The collector HotSpot ends up with: a named one, else G1 on every machine (JDK 27 dropped the server-class
+    /// machine test that picked Serial below 2 processors or 1792 MiB), whatever the memory and processors.
+    fn resolved(&self, _memory: Option<u64>, _processors: usize) -> JvmHeapOptions {
         let collector = match self.collector {
-            Collector::Ergonomic if server_class => Collector::G1,
-            Collector::Ergonomic => Collector::Serial,
+            Collector::Ergonomic => Collector::G1,
             named => named,
         };
         JvmHeapOptions { collector, ..*self }
     }
 
-    /// HotSpot's `MaxHeapSize` when no heap flag sets it (`Arguments::set_heap_size`): the memory (`MaxRAM` when given, else
-    /// the physical memory up to the default `MaxRAM`) times `MaxRAMPercentage`, or `MinRAMPercentage` of it when that
+    /// HotSpot's `MaxHeapSize` when no heap flag sets it (`Arguments::set_heap_size`): the physical memory (up to the
+    /// default `MaxRAM`; JDK 27 removed the `-XX:MaxRAM` flag, which it now ignores) times `MaxRAMPercentage`, or `MinRAMPercentage` of it when that
     /// is under the default `MaxHeapSize`, and never less than the default `MaxHeapSize` otherwise. `None` without a memory.
     fn ergonomic_ceiling(&self, memory: Option<u64>) -> Option<u64> {
-        let memory = self.max_ram.or_else(|| memory.map(|memory| memory.min(DEFAULT_MAX_RAM)))?;
+        let memory = memory.map(|memory| memory.min(DEFAULT_MAX_RAM))?;
         let reasonable_max = (memory as f64 * self.max_ram_percentage / 100.0) as u64;
         let reasonable_min = (memory as f64 * self.min_ram_percentage / 100.0) as u64;
         Some(if reasonable_min < DEFAULT_MAX_HEAP_SIZE { reasonable_min } else { reasonable_max.max(DEFAULT_MAX_HEAP_SIZE) })
@@ -3362,7 +3349,7 @@ mod tests {
 
     /// `-XX:MaxRAM`, `-XX:MaxRAMPercentage` and `-XX:MinRAMPercentage`, the collector the JVM picks when none is
     /// named, and the Shenandoah and Epsilon alignments; every expected ceiling is a `MaxHeapSize` the oracle image's JVM
-    /// (`java -XX:+PrintFlagsFinal`, Temurin 25) printed for the same flags and memory.
+    /// (`java -XX:+PrintFlagsFinal`, Temurin 27) printed for the same flags and memory.
     #[test]
     fn jvm_ram_flags_size_the_ceiling_as_hotspot_does() {
         const GIB: u64 = 1 << 30;
@@ -3382,21 +3369,22 @@ mod tests {
         assert_eq!(after("-XX:MaxRAMPercentage=25"), Some(3_128_950_784));
         assert_eq!(after("-XX:MaxRAMPercentage=25 -XX:MaxRAMPercentage=30"), Some(3_755_999_232), "the last wins");
         assert_eq!(after("-XX:MaxRAMPercentage=150"), Some(5_632_950_272), "out of range, refused by the JVM, ignored here");
-        assert_eq!(after("-XX:MaxRAM=4g -XX:MaxRAMPercentage=25"), Some(GIB), "MaxRAM replaces the memory");
-        assert_eq!(after("-XX:MaxRAM=64g -XX:MaxRAMPercentage=25"), Some(16 * GIB), "even above the machine's");
-        assert_eq!(after("-XX:MaxRAM=1g -XX:MaxRAMPercentage=80"), Some(859_832_320));
-        assert_eq!(after("-XX:MaxRAMPercentage=33.3 -XX:MaxRAM=7g"), Some(2_503_999_488));
-        assert_eq!(after("-XX:MaxRAM=300m -XX:MaxRAMPercentage=20"), Some(132_120_576), "the default MaxHeapSize is the floor");
-        assert_eq!(after("-XX:MaxRAM=100m -XX:MaxRAMPercentage=20"), Some(52_428_800), "half of a small memory, below that floor");
-        assert_eq!(after("-XX:MaxRAM=100m -XX:MinRAMPercentage=80"), Some(83_886_080));
+        // JDK 27 removed `-XX:MaxRAM` ("Ignoring option MaxRAM; support was removed in 27.0"): the machine's memory is used
+        assert_eq!(after("-XX:MaxRAM=4g -XX:MaxRAMPercentage=25"), Some(3_128_950_784), "MaxRAM is ignored");
+        assert_eq!(after("-XX:MaxRAM=64g -XX:MaxRAMPercentage=25"), Some(3_128_950_784));
+        assert_eq!(after("-XX:MaxRAM=1g -XX:MaxRAMPercentage=80"), Some(10_013_900_800));
+        assert_eq!(after("-XX:MaxRAMPercentage=33.3 -XX:MaxRAM=7g"), Some(4_169_138_176));
+        assert_eq!(after("-XX:MaxRAM=300m -XX:MaxRAMPercentage=20"), Some(2_503_999_488));
+        assert_eq!(after("-XX:MaxRAM=100m -XX:MaxRAMPercentage=20"), Some(2_503_999_488));
+        assert_eq!(after("-XX:MaxRAM=100m -XX:MinRAMPercentage=80"), Some(5_632_950_272), "the minimum percentage applies below the default heap only");
         assert_eq!(ceiling("", 64 << 20, 6), Some(33_554_432));
         assert_eq!(ceiling("", 256 << 20, 6), Some(132_120_576));
         assert_eq!(super::heap_ceiling_with(None, &super::JvmHeapOptions::IMAGE), None, "no memory, no ceiling");
         assert_eq!(super::heap_ceiling_with(Some(1000 * GIB), &super::JvmHeapOptions::IMAGE), super::heap_ceiling_with(Some(128 * GIB), &super::JvmHeapOptions::IMAGE), "the default MaxRAM caps the memory");
     }
 
-    /// A JVM that names no collector picks G1 only on a server-class machine, Serial otherwise (2 processors,
-    /// 1792 MiB), which aligns a large `-Xmx` to 2 MiB in place of G1's region; Shenandoah's region has no 2 MiB floor and
+    /// A JVM that names no collector picks G1 on every machine (JDK 26 picked Serial below 2 processors or 1792 MiB, which
+    /// aligned a large `-Xmx` to 2 MiB in place of G1's region); Shenandoah's region has no 2 MiB floor and
     /// Epsilon aligns to a page. The ceilings are the image JVM's `MaxHeapSize` for `-Xmx5000001k` and `-Xmx20000001k`.
     #[test]
     fn jvm_collector_ergonomics_and_alignment() {
@@ -3416,11 +3404,10 @@ mod tests {
             assert_eq!(parallel.reported(ceiling_kb * 1024), (ceiling_kb - reduction_kb) * 1024, "Parallel's maxMemory at {ceiling_kb} KB");
         }
         let ergonomic = super::JvmHeapOptions::from_env(&[("JAVA_TOOL_OPTIONS".to_string(), String::new())].into()).resolved(Some(1 << 30), 6);
-        assert_eq!(super::heap_ceiling_with(Some(32 << 30), &ergonomic).map(|ceiling| ceiling % (2 << 20)), Some((2 << 20) - 65_536), "no flags, not server class: Serial, 64 KiB under a 2 MiB multiple");
-        assert_eq!(kb("-Xmx20000001k", big, 6), 20_484_980_736, "server class: G1, 8 MiB region");
-        assert_eq!(kb("-Xmx20000001k", big, 1), 20_480_786_432, "one processor: Serial, 2 MiB");
-        assert_eq!(kb("-Xmx20000001k", 1 << 30, 6), kb("-Xmx20000001k", big, 1), "under 1792 MiB: Serial");
-        assert_eq!(kb("-Xmx20000001k", 1792 << 20, 2), 20_484_980_736, "1792 MiB and 2 processors are server class");
+        assert_eq!(ergonomic.collector, super::Collector::G1, "no flags on a small machine: G1 (Serial on JDK 26)");
+        assert_eq!(kb("-Xmx20000001k", big, 6), 20_484_980_736, "G1, 8 MiB region");
+        assert_eq!(kb("-Xmx20000001k", big, 1), 20_484_980_736, "one processor: G1 as well");
+        assert_eq!(kb("-Xmx20000001k", 1 << 30, 6), 20_484_980_736, "under 1792 MiB: G1 as well");
         assert_eq!(kb("-XX:+UseG1GC -Xmx20000001k", 1 << 30, 1), 20_484_980_736, "a named collector is not ergonomic");
         assert_eq!(kb("-XX:+UseShenandoahGC -Xmx5001m", big, 6), 5_244_977_152);
         assert_eq!(kb("-XX:+UseShenandoahGC -Xmx20000001k", big, 6), 20_484_980_736);

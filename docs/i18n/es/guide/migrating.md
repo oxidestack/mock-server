@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · [中文](../../zh/guide/migrating.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: 148f8137cd24 -->
+<!-- translation of docs/guide/migrating.md: 6277a44fe1a9 -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
 las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.3.0, en el mismo puerto,
@@ -768,7 +768,7 @@ Ninguno está marcado como `BREAKING`, pero cada uno cambia lo que hace una inst
   omisión basados en el heap, del heap que tendría la imagen de MockServer en el mismo contenedor.
 - **ZGC.** Las imágenes de MockServer pasaron de G1 a ZGC mediante `JAVA_TOOL_OPTIONS` (`app.jvmOptions` en Helm). Este
   servidor no tiene JVM ni recolector de basura; una opción de recolector ahí se informa al arrancar y no hace nada
-  ([Configuración](configuration.md)).
+  ([Configuración](configuration.md)). Las imágenes estándar usan Java 26 o posterior, donde `-XX:+ZGenerational` es una opción desconocida y la JVM no arranca: quítala de `app.jvmOptions` (este servidor la ignora con el mismo aviso que cualquier otra opción de JVM).
 
 ### Comportamiento de red
 
