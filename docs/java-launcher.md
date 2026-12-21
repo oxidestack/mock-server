@@ -53,9 +53,10 @@ Why the drop-in wins over a separate artifact with an adapter:
 
 Limits of the drop-in:
 
-- The shaded `*-no-dependencies` jars (`mockserver-netty-no-dependencies`,
-  `mockserver-junit-jupiter-no-dependencies`, …) bundle upstream's `ClientAndServer`, and an exclusion cannot remove
-  that. Their users switch to the unshaded module plus the exclusion.
+- The shaded `*-no-dependencies` jars bundle upstream's `ClientAndServer`, and an exclusion cannot remove that:
+  `mockserver-netty-no-dependencies` has it in its own jar, and since 9.4.0 the `mockserver-junit-jupiter-no-dependencies`,
+  `mockserver-junit-rule-no-dependencies` and `mockserver-spring-test-listener-no-dependencies` jars depend on it.
+  Their users switch to the unshaded module plus the exclusion.
 - Methods that read an in-JVM server's internals throw `UnsupportedOperationException` ("in-JVM: …"):
   `registerListener`, `ClientAndServer.setLogEventListener`, `getScheduler`, `getDnsPort`,
   `getRequestsInFlight`, `requestProcessingStarted`/`Complete`. Code that needs them needs the in-JVM server.
