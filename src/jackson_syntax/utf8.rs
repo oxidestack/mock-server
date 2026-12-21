@@ -1,5 +1,5 @@
 //! `ObjectMapper.readValue(InputStream, Map.class)` with `ObjectMapperFactory`'s parser features, as far as a syntax
-//! error goes: a port of the paths of jackson-core 2.22.3's `UTF8StreamJsonParser` that `MapDeserializer` and
+//! error goes: a port of the paths of jackson-core 2.23.0's `UTF8StreamJsonParser` that `MapDeserializer` and
 //! `UntypedObjectDeserializer` drive, with each exception's class, message and location.
 //!
 //! The parser reads bytes, so columns count bytes, and it decodes UTF-8 only where it has to: string values are
@@ -94,14 +94,26 @@ impl Ctx {
     }
 }
 
-/// `CharTypes.getInputCodeUtf8JsNames()`: 0 for a byte an unquoted name may hold. Its high half is the Latin-1 table's
-/// (the `Arrays.fill(table, 128, 128, 0)` meant to open it is empty), so a high byte counts as the Latin-1 character.
+/// `CharTypes.getInputCodeUtf8JsNames()`: 0 for a byte an unquoted name may hold. Its high half is open (2.23 fixed
+/// the `Arrays.fill(table, 128, 128, 0)` that was meant to open it): the name is decoded, then every character
+/// above 0x7F must be a Java identifier part (`_verifyUnquotedName`).
 fn js_name_byte(c: u8) -> bool {
-    (c >= 33 && is_java_identifier_part(u16::from(c))) || matches!(c, b'@' | b'#' | b'*' | b'-' | b'+')
+    c >= 0x80 || (c >= 33 && is_java_identifier_part(u16::from(c))) || matches!(c, b'@' | b'#' | b'*' | b'-' | b'+')
 }
 
-/// `CharTypes.getInputCodeUtf8()` for a byte at or above 0x80: the length of the sequence it starts, or -1.
+/// `CharTypes.getInputCodeUtf8()` for a byte at or above 0x80: the length of the sequence it starts, or -1. 2.23 marks
+/// 0xC0, 0xC1 (overlong 2-byte) and 0xF5 and up (beyond U+10FFFF) invalid.
 fn utf8_code(c: u8) -> i32 {
+    match c {
+        0..0xC2 | 0xF5.. => -1,
+        0xC2..0xE0 => 2,
+        0xE0..0xF0 => 3,
+        _ => 4,
+    }
+}
+
+/// The classification `_decodeCharForError` still does by mask (a lead byte of any `110xxxxx`, `1110xxxx`, `11110xxx`).
+fn utf8_mask_code(c: u8) -> i32 {
     if c & 0xE0 == 0xC0 {
         2
     } else if c & 0xF0 == 0xE0 {
@@ -115,6 +127,13 @@ fn utf8_code(c: u8) -> i32 {
 
 /// `ParserMinimalBase._getCharDesc`.
 fn char_desc(ch: i32) -> String {
+    if ch > 0xFFFF {
+        let code = format!("(code {ch} / 0x{:x})", ch as u32);
+        return match char::from_u32(ch as u32) {
+            Some(c) => format!("'{c}' {code}"),
+            None => code,
+        };
+    }
     let unit = (ch as u32) & 0xffff;
     if unit <= 0x1f || (0x7f..=0x9f).contains(&unit) {
         return format!("(CTRL-CHAR, code {ch})");
@@ -216,6 +235,45 @@ impl Parser<'_> {
 
     fn invalid_other<T>(&self, mask: u32) -> R<T> {
         self.error(format!("Invalid UTF-8 middle byte 0x{mask:x}"))
+    }
+
+    /// `_reportInvalidUTF8Overlong`.
+    fn overlong<T>(&self, bytes: u32, cp: u32) -> R<T> {
+        self.error(format!("Invalid UTF-8: overlong {bytes}-byte encoding of 0x{cp:x}"))
+    }
+
+    /// `_verifyUTF8CodePoint3`: the code point a 3-byte sequence decoded to.
+    fn verify_cp3(&self, cp: u32) -> R<()> {
+        if cp < 0x800 {
+            return self.overlong(3, cp);
+        }
+        if cp & 0xF800 == 0xD800 {
+            return self.error(format!("Invalid UTF-8: Illegal surrogate character 0x{cp:x}"));
+        }
+        Ok(())
+    }
+
+    /// `_verifyUTF8CodePoint4`: the code point (not yet offset by 0x10000) a 4-byte sequence decoded to.
+    fn verify_cp4(&self, cp: u32) -> R<()> {
+        if cp < 0x10000 {
+            return self.overlong(4, cp);
+        }
+        if cp > 0x10FFFF {
+            return self.error(format!("Invalid UTF-8: code point 0x{cp:x} beyond U+10FFFF"));
+        }
+        Ok(())
+    }
+
+    /// `_verifyUTF8SecondByte`: the lead and first continuation byte of a 3- or 4-byte sequence that is skipped.
+    fn verify_second_byte(&self, lead: u8, second: u8) -> R<()> {
+        let why = match lead {
+            0xE0 if second < 0xA0 => "overlong encoding",
+            0xF0 if second < 0x90 => "overlong encoding",
+            0xED if second >= 0xA0 => "surrogate",
+            0xF4 if second >= 0x90 => "code point beyond U+10FFFF",
+            _ => return Ok(()),
+        };
+        self.error(format!("Invalid UTF-8: {why} (lead byte 0x{lead:x}, second byte 0x{second:x})"))
     }
 
     /// `_reportInvalidChar`.
@@ -362,10 +420,14 @@ impl Parser<'_> {
             if code < 0 {
                 return self.invalid_char(i);
             }
-            for _ in 1..code {
+            // `_skipUtf8_2/3/4`: the first continuation byte of a longer sequence also fixes its range
+            for k in 1..code {
                 let d = self.next_byte()?;
                 if d & 0xC0 != 0x80 {
                     return self.invalid_other(u32::from(d));
+                }
+                if k == 1 && code > 2 {
+                    self.verify_second_byte(i, d)?;
                 }
             }
         } else if i < b' ' && i != b'\t' {
@@ -592,7 +654,7 @@ impl Parser<'_> {
     fn decode_char_for_error(&mut self, first: u8) -> R<i32> {
         let mut c = u32::from(first);
         if c > 0x7f {
-            let needed = match utf8_code(first) {
+            let needed = match utf8_mask_code(first) {
                 2 => {
                     c &= 0x1f;
                     1
@@ -817,8 +879,8 @@ impl Parser<'_> {
             b'r' => return Ok(0x0d),
             b'"' | b'/' | b'\\' => return Ok(u32::from(c)),
             b'u' => {}
-            // `ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER`
-            _ => return Ok(self.decode_char_for_error(c)? as u32 & 0xffff),
+            // `ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER`: `_decodeEscapedRawChar`
+            _ => return self.escaped_raw_char(c),
         }
         let mut value = 0;
         for _ in 0..4 {
@@ -827,11 +889,62 @@ impl Parser<'_> {
             }
             let ch = self.byte();
             let Some(digit) = (ch as char).to_digit(16) else {
-                return self.unexpected_char(i32::from(ch), "expected a hex-digit for character escape sequence");
+                let shown = self.utf8_for_error(self.ptr - 1);
+                return self.unexpected_char(shown, "expected a hex-digit for character escape sequence");
             };
             value = (value << 4) | digit;
         }
         Ok(value)
+    }
+
+    /// `_decodeEscapedRawChar`: the character a backslash and the raw byte `lead` stand for.
+    fn escaped_raw_char(&mut self, lead: u8) -> R<u32> {
+        if lead < 0x80 {
+            return Ok(u32::from(lead));
+        }
+        let needed = match lead {
+            0xC2..0xE0 => 1,
+            0xE0..0xF0 => 2,
+            0xF0..0xF5 => 3,
+            _ => return self.invalid_initial(u32::from(lead)),
+        };
+        let mut cp = u32::from(lead) & (0x3F >> needed);
+        for k in 0..needed {
+            let d = self.next_byte()?;
+            if d & 0xC0 != 0x80 {
+                return self.invalid_other(u32::from(d));
+            }
+            if k == 0 && matches!((lead, d), (0xE0, ..0xA0) | (0xF0, ..0x90)) {
+                return self.error(format!("Invalid UTF-8: overlong encoding (lead byte 0x{lead:x}, second byte 0x{d:x})"));
+            }
+            cp = (cp << 6) | u32::from(d & 0x3f);
+        }
+        // `_handleEscapedUTF8Char`: a supplementary character or a surrogate is no `char`
+        if cp > 0xFFFF || (0xD800..=0xDFFF).contains(&cp) {
+            return self.fail(JSON_PARSE, format!("Unrecognized character escape {}", char_desc(cp as i32)), self.minus_one());
+        }
+        Ok(cp)
+    }
+
+    /// `_decodeUTF8ForError`: the character the bytes at `at` encode, or the lead byte when they encode none.
+    fn utf8_for_error(&self, at: usize) -> i32 {
+        let lead = self.s[at];
+        let needed = match lead {
+            0xC2..0xE0 => 1,
+            0xE0..0xF0 => 2,
+            0xF0..0xF5 => 3,
+            _ => return i32::from(lead),
+        };
+        let Some(rest) = self.s.get(at + 1..=at + needed) else { return i32::from(lead) };
+        let mut cp = u32::from(lead) & (0x3F >> needed);
+        for &d in rest {
+            if d & 0xC0 != 0x80 {
+                return i32::from(lead);
+            }
+            cp = (cp << 6) | u32::from(d & 0x3f);
+        }
+        let min = [0x80, 0x800, 0x10000][needed - 1];
+        if cp < min || cp > 0x10FFFF || (0xD800..=0xDFFF).contains(&cp) { i32::from(lead) } else { cp as i32 }
     }
 
     /// A string value after its opening `quote` (`_finishString`, or `_handleApos` for a single-quoted one), its text
@@ -861,10 +974,11 @@ impl Parser<'_> {
                         }
                         cp = (cp << 6) | u32::from(d & 0x3f);
                     }
-                    if code == 3 && (0xD800..=0xDFFF).contains(&cp) {
-                        return self.error(format!("Invalid UTF-8: Illegal surrogate character 0x{cp:x}"));
+                    if code == 3 {
+                        self.verify_cp3(cp)?;
                     }
                     if code == 4 {
+                        self.verify_cp4(cp)?;
                         let v = cp.wrapping_sub(0x10000);
                         out.push((0xD800 | ((v >> 10) & 0x3ff)) as u16);
                         out.push((0xDC00 | (v & 0x3ff)) as u16);
@@ -880,6 +994,7 @@ impl Parser<'_> {
     // ---- names
 
     fn parse_name(&mut self, i: u8) -> R<()> {
+        let mut unquoted = false;
         let bytes = match i {
             b'"' => self.quoted_name(b'"', ": was expecting closing '\"' for name")?,
             b'\'' => self.quoted_name(b'\'', ": was expecting closing ''' for field name")?,
@@ -888,6 +1003,7 @@ impl Parser<'_> {
                 if !js_name_byte(i) {
                     return self.unexpected_char(i32::from(i), "was expecting either valid name character (for unquoted name) or double-quote (for quoted) to start field name");
                 }
+                unquoted = true;
                 let mut bytes = vec![i];
                 loop {
                     if self.at_end() {
@@ -903,8 +1019,9 @@ impl Parser<'_> {
                 bytes
             }
         };
-        if self.names.insert(bytes.clone()) {
-            self.add_name(&bytes)?;
+        // a name found in the symbol table is not decoded again, but an unquoted one is checked each time
+        if self.names.insert(bytes.clone()) || unquoted {
+            self.add_name(&bytes, unquoted)?;
         }
         Ok(())
     }
@@ -949,52 +1066,25 @@ impl Parser<'_> {
         Ok(bytes)
     }
 
-    /// `addName`: decodes the name's UTF-8, reading continuation bytes out of the name's quads (so a bad one is shown
-    /// with the bytes before it in its quad).
-    fn add_name(&self, bytes: &[u8]) -> R<()> {
-        let quad = |ix: usize| -> i32 {
-            let k = ix >> 2;
-            let mut q = [0u8; 4];
-            for (j, b) in bytes.iter().skip(4 * k).take(4).enumerate() {
-                q[j] = *b;
-            }
-            i32::from_be_bytes(q)
-        };
-        let at = |ix: usize| -> i32 { quad(ix) >> ((3 - (ix & 3)) << 3) };
-        let mut ix = 0;
-        while ix < bytes.len() {
-            let mut ch = (at(ix) & 0xff) as u32;
-            ix += 1;
-            if ch > 127 {
-                let needed = match utf8_code(ch as u8) {
-                    2 => {
-                        ch &= 0x1f;
-                        1
-                    }
-                    3 => {
-                        ch &= 0x0f;
-                        2
-                    }
-                    4 => {
-                        ch &= 0x07;
-                        3
-                    }
-                    _ => return self.invalid_initial(ch),
+    /// `_decodeAndAddUTF8Name` / `_findOrAddUnquotedUTF8Name`: decodes the name's UTF-8, and checks an unquoted name's
+    /// non-ASCII characters.
+    fn add_name(&self, bytes: &[u8], unquoted: bool) -> R<()> {
+        if let Err(fault) = super::check_name_utf8(bytes) {
+            return self.error(fault.message("field name"));
+        }
+        if !unquoted || bytes.is_ascii() {
+            return Ok(());
+        }
+        // `_verifyUnquotedName`: the bytes are valid UTF-8 now
+        let name = std::str::from_utf8(bytes).expect("a name that decoded is UTF-8");
+        for (i, unit) in name.encode_utf16().enumerate() {
+            if unit > 0x7F && !is_java_identifier_part(unit) {
+                let at = if i == 0 {
+                    "was expecting either valid name character (for unquoted name) or double-quote (for quoted) to start field name"
+                } else {
+                    "was expecting a colon to separate field name and value"
                 };
-                if ix + needed > bytes.len() {
-                    return self.eof(" in field name");
-                }
-                for k in 0..needed {
-                    let ch2 = at(ix);
-                    ix += 1;
-                    if ch2 & 0xC0 != 0x80 {
-                        return self.invalid_other(if k == 2 { (ch2 & 0xff) as u32 } else { ch2 as u32 });
-                    }
-                    ch = (ch << 6) | (ch2 & 0x3f) as u32;
-                }
-                if needed == 2 && (0xD800..=0xDFFF).contains(&ch) {
-                    return self.error(format!("Invalid UTF-8: Illegal surrogate character 0x{ch:x}"));
-                }
+                return self.unexpected_char(i32::from(unit), at);
             }
         }
         Ok(())
