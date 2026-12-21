@@ -1,5 +1,5 @@
 {
-  "note": "a PEM block with a character outside Base64 fails the decoder",
+  "note": "a PEM block with characters outside Base64 is read by the MIME decoder, which skips them, and the DER that is left is too short",
   "target": "both",
   "args": [
     "-serverPort",
@@ -50,9 +50,8 @@
     "stdoutInOrder": [
       "control plane authentication is enabled but the authentication handler could not be created - denying all control plane requests until the configuration is corrected\njava.lang.RuntimeException: Exception reading X509 from PEM file {{scratch}}/ca.pem\n",
       "Caused by: java.lang.RuntimeException: Exception creating X509 from PEM\n",
-      "Caused by: java.security.cert.CertificateException: java.io.IOException: java.lang.IllegalArgumentException: Illegal base64 character 21\n",
-      "Caused by: java.io.IOException: java.lang.IllegalArgumentException: Illegal base64 character 21\n",
-      "Caused by: java.lang.IllegalArgumentException: Illegal base64 character 21\n"
+      "Caused by: java.security.cert.CertificateException: Unable to initialize, java.io.IOException: Too short\n",
+      "Caused by: java.io.IOException: Too short\n"
     ],
     "stdoutOccurrences": {
       "exception building JWT validator for:": 0,
