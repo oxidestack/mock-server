@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · **中文** · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: f6607d494a5d -->
+<!-- translation of docs/guide/client-compatibility.md: 52664e42b7ef -->
 
 mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移时测试套件可以保留原有的客户端。本页说明本项目的 CI
 用哪些客户端和版本对这台服务器运行测试，API 本身如何与 MockServer 对齐，以及如何把客户端接入各语言的测试框架，使每个
@@ -15,49 +15,49 @@ mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移�
 
 | 客户端 | 版本 | 运行内容 | 针对 |
 | --- | --- | --- | --- |
-| MockServer 的 Java 客户端，`org.mock-server:mockserver-client-java` | 9.3.0 | 本项目的 Java 一致性测试套件（期望、匹配、动作、验证、清除、初始化），每条断言也在 MockServer 9.3.0 的镜像上执行，通过 Testcontainers 模块 `org.testcontainers:testcontainers-mockserver` 2.0.5 | 镜像，在 amd64 和 arm64 上 |
-| MockServer 的 Testcontainers 模块，`org.mock-server:mockserver-testcontainers` | 9.3.0 | 该模块自带的集成测试，不作修改，用本镜像代替 MockServer 的镜像 | 镜像，在 amd64 和 arm64 上 |
-| MockServer 的 Java 客户端，通过 MockServer 自带的测试套件 | 9.3.0 | MockServer 9.3.0 的黑盒集成测试，不作修改 | 二进制文件 |
-| MockServer 的 JUnit 4 规则、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.3.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](running.md#java-启动器)代替 `mockserver-netty` | 二进制文件 |
+| MockServer 的 Java 客户端，`org.mock-server:mockserver-client-java` | 9.4.0 | 本项目的 Java 一致性测试套件（期望、匹配、动作、验证、清除、初始化），每条断言也在 MockServer 9.4.0 的镜像上执行，通过 Testcontainers 模块 `org.testcontainers:testcontainers-mockserver` 2.0.5 | 镜像，在 amd64 和 arm64 上 |
+| MockServer 的 Testcontainers 模块，`org.mock-server:mockserver-testcontainers` | 9.4.0 | 该模块自带的集成测试，不作修改，用本镜像代替 MockServer 的镜像 | 镜像，在 amd64 和 arm64 上 |
+| MockServer 的 Java 客户端，通过 MockServer 自带的测试套件 | 9.4.0 | MockServer 9.4.0 的黑盒集成测试，不作修改 | 二进制文件 |
+| MockServer 的 JUnit 4 规则、JUnit 5 扩展、Spring 测试监听器和 Spring Boot starter | 9.4.0 | 这些模块自带的测试，不作修改，用 [Java 启动器](running.md#java-启动器)代替 `mockserver-netty` | 二进制文件 |
 
-客户端之下的 API 直接与 MockServer 对齐：每次构建都会重放在 MockServer 9.3.0 镜像（按摘要固定）上录制的场景，并把本服务器的
+客户端之下的 API 直接与 MockServer 对齐：每次构建都会重放在 MockServer 9.4.0 镜像（按摘要固定）上录制的场景，并把本服务器的
 响应与录制的响应比较。任何语言的客户端发出这些请求，都会得到这些响应。
 
 ### 客户端版本
 
 第二组运行让每个客户端库和每个 Testcontainers 模块，在若干版本下，执行同一个小场景：重置服务器、创建期望、用该语言自带的
-HTTP 客户端发送匹配的请求、验证、清除期望、再次重置。场景针对本项目的镜像运行，并以 MockServer 9.3.0 的镜像作为对照，
+HTTP 客户端发送匹配的请求、验证、清除期望、再次重置。场景针对本项目的镜像运行，并以 MockServer 9.4.0 的镜像作为对照，
 每次都在全新的容器中，运行于 GitHub 托管的 amd64 运行器上
 （[`tools/clients/`](../../../../tools/clients/README.md)；工作流为 `.github/workflows/clients.yml`，手动触发并每周运行）。
 每个单元格为 `本镜像 / MockServer 的镜像`：`pass` 表示场景完成，`fail` 表示未完成，破折号表示该客户端没有这条版本线的发布。
 
-| 客户端 | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.1 |
-| --- | --- | --- | --- | --- | --- |
-| Java 客户端，`mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | pass / pass | fail / fail |
-| 设置了 [`reportedVersion`](configuration.md#报告的版本) 的 Java 客户端，`MOCKSERVER_REPORTED_VERSION` 等于客户端版本 | 5.15.0: pass / fail | pass / fail | — | — | pass / fail |
-| `mockserver-testcontainers` | — | fail / fail | fail / fail | pass / pass | fail / fail |
-| Testcontainers 1.x 模块，`org.testcontainers:mockserver` 1.21.4 | — | — | — | pass / pass | — |
-| Testcontainers 2.x 模块，`org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | pass / pass | — |
-| JavaScript / Node，`mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Python，`mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Ruby，`mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Go | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| 客户端 | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.0 | 9.4.1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Java 客户端，`mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | fail / fail | pass / pass | pass / pass |
+| 设置了 [`reportedVersion`](configuration.md#报告的版本) 的 Java 客户端，`MOCKSERVER_REPORTED_VERSION` 等于客户端版本 | 5.15.0: pass / fail | pass / fail | pass / fail | pass / fail | — | pass / pass |
+| `mockserver-testcontainers` | — | fail / fail | fail / fail | fail / fail | pass / pass | pass / pass |
+| Testcontainers 1.x 模块，`org.testcontainers:mockserver` 1.21.4 | — | — | — | — | pass / pass | — |
+| Testcontainers 2.x 模块，`org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | — | pass / pass | — |
+| JavaScript / Node，`mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Python，`mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby，`mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
 
-Testcontainers 自身的两个 Testcontainers 模块负责启动容器，在这里由 9.3.0 的 Java 客户端驱动。测量于 2026 年 12 月 18 日，
-通过一次 `Clients` 工作流运行 50232397290 覆盖所有单元格。
+Testcontainers 自身的两个 Testcontainers 模块负责启动容器，在这里由 9.4.0 的 Java 客户端驱动。测量于 2026 年 12 月 21 日，
+通过一次 `Clients` 工作流运行 50854542893 覆盖所有单元格。
 
 带 `reportedVersion` 的一行让同样的 Java 客户端在本镜像上运行，该设置等于客户端自己的版本：每个都通过（`pass`），而没有此设置的
-MockServer 镜像会拒绝它们（`fail`）。
+MockServer 镜像会拒绝它们（`fail`）。例外是 9.4.1 客户端：它的主版本号和次版本号与 9.4.0 服务器一致。
 
 凡是 MockServer 的镜像通过的单元格，本镜像也通过。每一个 `fail` 对照组也是 `fail`，因此没有一个是两台服务器之间的差异：
 
-- **Java 客户端会检查服务器的版本。** 客户端 5.15.0、9.1.0、9.2.0 和 9.4.1，以及同样这些版本的 `mockserver-testcontainers` 模块，会拒绝主版本号和
+- **Java 客户端会检查服务器的版本。** 客户端 5.15.0、9.1.0、9.2.0 和 9.3.0，以及同样这些版本的 `mockserver-testcontainers` 模块，会拒绝主版本号和
   次版本号不同的服务器，并返回
-  `Client version "…" major and minor versions do not match server version "9.3.0"`。MockServer 9.3.0 自己的镜像给出同样的回答，
-  本镜像也一样：它报告 9.3.0，与它所替代的镜像相同。固定了其他客户端版本（例如 5.15.0）的测试套件，需要对应的 9.3.0 客户端，
+  `Client version "…" major and minor versions do not match server version "9.4.0"`。MockServer 9.4.0 自己的镜像给出同样的回答，
+  本镜像也一样：它报告 9.4.0，与它所替代的镜像相同。固定了其他客户端版本（例如 5.15.0）的测试套件，需要对应的 9.4.0 客户端，
   或者在本镜像上设置 [`reportedVersion`](configuration.md#报告的版本)（`MOCKSERVER_REPORTED_VERSION=5.15.0`），
   而 MockServer 的镜像做不到这一点（[从 MockServer 迁移](migrating.md#替换镜像)）。
 
@@ -68,18 +68,18 @@ MockServer 镜像会拒绝它们（`fail`）。
 ```mermaid
 flowchart TD
     accTitle: CI 的各项检查分别针对 mock-server 的什么运行
-    J[Java 客户端 9.3.0] --> C[一致性测试套件]
-    T[mockserver-testcontainers 9.3.0] --> I[其自带的集成测试]
+    J[Java 客户端 9.4.0] --> C[一致性测试套件]
+    T[mockserver-testcontainers 9.4.0] --> I[其自带的集成测试]
     C --> IMG[镜像，amd64 和 arm64]
     I --> IMG
-    U[MockServer 9.3.0 集成测试] --> BIN[二进制文件]
-    L[Java 启动器上的 JUnit 和 Spring 模块 9.3.0] --> BIN
-    S[来自 MockServer 9.3.0 镜像的录制场景] --> BIN
+    U[MockServer 9.4.0 集成测试] --> BIN[二进制文件]
+    L[Java 启动器上的 JUnit 和 Spring 模块 9.4.0] --> BIN
+    S[来自 MockServer 9.4.0 镜像的录制场景] --> BIN
 ```
 
 ## 版本
 
-9.3.0 版本的客户端与服务器匹配：这就是本服务器版本号所指的发行版。Java 客户端拒绝任何其他主版本号和次版本号
+9.4.0 版本的客户端与服务器匹配：这就是本服务器版本号所指的发行版。Java 客户端拒绝任何其他主版本号和次版本号
 （[客户端版本](#客户端版本)）；其他客户端不检查。Java 测试集成需要 Java 17 和 `jakarta` 命名空间，也就是 Spring Boot 3
 或更高版本（[Spring Boot 版本](running.md#spring-boot-版本)）。各客户端从哪里获取，见[客户端](clients.md)。
 
