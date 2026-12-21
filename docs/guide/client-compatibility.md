@@ -15,13 +15,13 @@ These run on every change to this repository, against the server built from that
 
 | Client | Version | What runs | Against |
 | --- | --- | --- | --- |
-| MockServer's Java client, `org.mock-server:mockserver-client-java` | 9.3.0 | this project's Java conformance suite (expectations, matching, actions, verification, clearing, initialization), each assertion also made against MockServer 9.3.0's image, through Testcontainers' module `org.testcontainers:testcontainers-mockserver` 2.0.5 | the image, on amd64 and on arm64 |
-| MockServer's Testcontainers module, `org.mock-server:mockserver-testcontainers` | 9.3.0 | the module's own integration tests, unmodified, with this image in place of MockServer's | the image, on amd64 and on arm64 |
-| MockServer's Java client, through MockServer's own test suites | 9.3.0 | MockServer 9.3.0's black-box integration tests, unmodified | the binary |
-| MockServer's JUnit 4 rule, JUnit 5 extension, Spring test listener and Spring Boot starter | 9.3.0 | those modules' own tests, unmodified, with the [Java launcher](running.md#the-java-launcher) in place of `mockserver-netty` | the binary |
+| MockServer's Java client, `org.mock-server:mockserver-client-java` | 9.4.0 | this project's Java conformance suite (expectations, matching, actions, verification, clearing, initialization), each assertion also made against MockServer 9.4.0's image, through Testcontainers' module `org.testcontainers:testcontainers-mockserver` 2.0.5 | the image, on amd64 and on arm64 |
+| MockServer's Testcontainers module, `org.mock-server:mockserver-testcontainers` | 9.4.0 | the module's own integration tests, unmodified, with this image in place of MockServer's | the image, on amd64 and on arm64 |
+| MockServer's Java client, through MockServer's own test suites | 9.4.0 | MockServer 9.4.0's black-box integration tests, unmodified | the binary |
+| MockServer's JUnit 4 rule, JUnit 5 extension, Spring test listener and Spring Boot starter | 9.4.0 | those modules' own tests, unmodified, with the [Java launcher](running.md#the-java-launcher) in place of `mockserver-netty` | the binary |
 
 The API under the clients is held to MockServer's directly: every build replays scenarios recorded against
-MockServer's 9.3.0 image, pinned by digest, and compares this server's answers with the recorded ones. A client in
+MockServer's 9.4.0 image, pinned by digest, and compares this server's answers with the recorded ones. A client in
 any language that sends those requests gets those answers.
 
 ### The client versions
@@ -29,40 +29,40 @@ any language that sends those requests gets those answers.
 A second set of runs takes each client library and each Testcontainers module, at several versions, through one
 small scenario: reset the server, create an expectation, send a matching request with the language's own HTTP
 client, verify it, clear it, reset. The scenario runs against this project's image and, as a control, against
-MockServer 9.3.0's image, each on a fresh container, on a GitHub-hosted amd64 runner
+MockServer 9.4.0's image, each on a fresh container, on a GitHub-hosted amd64 runner
 ([`tools/clients/`](../../tools/clients/README.md); the workflow is `.github/workflows/clients.yml`, started by hand
 and weekly). Each cell reads `this image / MockServer's image`; `pass` means the scenario completed, `fail` that it
 did not, and a dash that the client has no release of that line.
 
-| Client | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.1 |
-| --- | --- | --- | --- | --- | --- |
-| Java client, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | pass / pass | fail / fail |
-| Java client with [`reportedVersion`](configuration.md#reported-version) set, `MOCKSERVER_REPORTED_VERSION` = the client's version | 5.15.0: pass / fail | pass / fail | — | — | pass / fail |
-| `mockserver-testcontainers` | — | fail / fail | fail / fail | pass / pass | fail / fail |
-| Testcontainers 1.x module, `org.testcontainers:mockserver` 1.21.4 | — | — | — | pass / pass | — |
-| Testcontainers 2.x module, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | pass / pass | — |
-| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
-| Go | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass |
-| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass |
+| Client | 5.x | 9.1.0 | 9.2.0 | 9.3.0 | 9.4.0 | 9.4.1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Java client, `mockserver-client-java` | 5.15.0: fail / fail | fail / fail | fail / fail | fail / fail | pass / pass | pass / pass |
+| Java client with [`reportedVersion`](configuration.md#reported-version) set, `MOCKSERVER_REPORTED_VERSION` = the client's version | 5.15.0: pass / fail | pass / fail | pass / fail | pass / fail | — | pass / pass |
+| `mockserver-testcontainers` | — | fail / fail | fail / fail | fail / fail | pass / pass | pass / pass |
+| Testcontainers 1.x module, `org.testcontainers:mockserver` 1.21.4 | — | — | — | — | pass / pass | — |
+| Testcontainers 2.x module, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | — | pass / pass | — |
+| JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Go | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| .NET | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| PHP | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
+| Rust | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
 
-The two Testcontainers modules of Testcontainers itself start the container and are driven here by the 9.3.0 Java
-client. Measured on 2026-12-18 by one run of the `Clients` workflow, 50232397290, for every cell.
+The two Testcontainers modules of Testcontainers itself start the container and are driven here by the 9.4.0 Java
+client. Measured on 2026-12-21 by one run of the `Clients` workflow, 50854542893, for every cell.
 
 The row with `reportedVersion` runs the same Java clients against this image with the setting equal to the client's own
-version: each passes (`pass`), where MockServer's image, which has no such setting, refuses them (`fail`).
+version: each passes (`pass`), where MockServer's image, which has no such setting, refuses them (`fail`), except client 9.4.1, whose major and minor versions match the 9.4.0 server's.
 
 Every cell where MockServer's image passes, this image passes. Every `fail` is a `fail` of the control too, so none
 is a difference between the two servers:
 
-- **The Java client checks the server's version.** Client 5.15.0, 9.1.0, 9.2.0 and 9.4.1, and the
+- **The Java client checks the server's version.** Client 5.15.0, 9.1.0, 9.2.0 and 9.3.0, and the
   `mockserver-testcontainers` module of the same versions, refuse a server of another major and minor version with
-  `Client version "…" major and minor versions do not match server version "9.3.0"`. MockServer 9.3.0's own image
-  answers the same, and so does this one: it reports 9.3.0, as the image it replaces does. A suite that pins another
-  client version, such as 5.15.0, needs the matching 9.3.0 client, or sets
+  `Client version "…" major and minor versions do not match server version "9.4.0"`. MockServer 9.4.0's own image
+  answers the same, and so does this one: it reports 9.4.0, as the image it replaces does. A suite that pins another
+  client version, such as 5.15.0, needs the matching 9.4.0 client, or sets
   [`reportedVersion`](configuration.md#reported-version) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) on this image, which
   MockServer's image cannot do ([Moving from MockServer](migrating.md#swap-the-image)).
 
@@ -74,18 +74,18 @@ and the recorded scenarios cover the API wider.
 ```mermaid
 flowchart TD
     accTitle: What each check of CI runs against mock-server
-    J[Java client 9.3.0] --> C[Conformance suite]
-    T[mockserver-testcontainers 9.3.0] --> I[Its own integration tests]
+    J[Java client 9.4.0] --> C[Conformance suite]
+    T[mockserver-testcontainers 9.4.0] --> I[Its own integration tests]
     C --> IMG[The image, amd64 and arm64]
     I --> IMG
-    U[MockServer 9.3.0 integration tests] --> BIN[The binary]
-    L[JUnit and Spring modules 9.3.0 on the Java launcher] --> BIN
-    S[Recorded scenarios from MockServer's 9.3.0 image] --> BIN
+    U[MockServer 9.4.0 integration tests] --> BIN[The binary]
+    L[JUnit and Spring modules 9.4.0 on the Java launcher] --> BIN
+    S[Recorded scenarios from MockServer's 9.4.0 image] --> BIN
 ```
 
 ## Versions
 
-A client of version 9.3.0 matches the server: the release this server's version names. The Java client refuses any other
+A client of version 9.4.0 matches the server: the release this server's version names. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
 ([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).
