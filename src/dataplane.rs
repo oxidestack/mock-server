@@ -2425,7 +2425,7 @@ fn drift_request<'a>(forward: &crate::forward::Forward, received: &'a HttpReques
 }
 
 /// `analyseDrift` after a forward (`driftDetectionEnabled`, sampled at `driftSampleRate`): every live expectation
-/// is matched against the request again, each evaluation is logged, and the response stubs among the matches are
+/// is matched against the request again, without logging the evaluations, and the response stubs among the matches are
 /// compared with the upstream's response (`DriftAnalyzer`). The forward's continuation first waits for an action
 /// scheduler thread (`Scheduler.submit(future, …)`), which semantic drift analyses can all be holding.
 async fn drift_pass(state: &Arc<State>, request: &HttpRequest, upstream: &crate::drift::Observed) {
@@ -2440,10 +2440,10 @@ async fn drift_pass(state: &Arc<State>, request: &HttpRequest, upstream: &crate:
     let (evaluating, request) = (state.clone(), request.clone());
     let matching = move || {
         // `retrieveExpectationsMatchingRequest`: every expectation, whatever its namespace.
+        // Writes no matched / did-not-match entries: the serving scan logged this request's, within
+        // `maxLoggedMatchFailures`. Its context still records differences, which write TRACE entries.
         let evaluated = evaluating.store.evaluate_all(&request);
-        if evaluating.info_enabled() {
-            log_evaluations(&evaluating, &request, &evaluated, None, false);
-        }
+        log_scan_diagnostics(&evaluating, &request, &evaluated);
         evaluated.into_iter().filter(|e| e.matched).map(|e| e.expectation).collect()
     };
     // `writeForwardActionResponse` times the wait for a response that has already arrived (the task runs once the
@@ -2550,6 +2550,33 @@ fn log_namespace_silence(state: &State, request: &HttpRequest, namespace: Option
 /// matched, the closest one among those the request's `namespace` admits (`RequestMatchers.firstMatchingExpectation`).
 pub(crate) fn log_evaluated(state: &State, request: &HttpRequest, evaluated: &[crate::store::Evaluated], namespace: Option<Option<&str>>) {
     log_evaluations(state, request, evaluated, namespace, true);
+}
+
+/// What a scan that matches with a `MatchDifference` whose match-result logging is suppressed (the drift pass, the
+/// gRPC bidi routing peek) still writes: the DEBUG notes and the TRACE entries of the differences its context records,
+/// but no `EXPECTATION_MATCHED` / `EXPECTATION_NOT_MATCHED` entry. Nothing is done below DEBUG.
+pub(crate) fn log_scan_diagnostics(state: &State, request: &HttpRequest, evaluated: &[crate::store::Evaluated]) {
+    if !crate::log::debug_enabled(state) {
+        return;
+    }
+    let trace = trace_enabled(state);
+    let millis = regex_timeout_millis(state);
+    let reasons = crate::matcher::Reasons::Full;
+    for e in evaluated.iter().filter(|e| e.active && !skipped_unsupported(&e.expectation)) {
+        let ((logs, notes), timeouts) = crate::matcher::regex_timeouts(millis, || {
+            match e.expectation.matcher.match_logs(request, reasons, true, trace, &mut || false) {
+                Some(logs) => (Some(logs), Vec::new()),
+                None => (None, e.expectation.matcher.match_notes(request, true, trace)),
+            }
+        });
+        log_regex_timeouts(state, timeouts);
+        for mut entry in logs.into_iter().flatten() {
+            if let crate::matcher::Logged::Branch { notes, .. } = &mut entry {
+                log_match_notes(state, std::mem::take(notes), request);
+            }
+        }
+        log_match_notes(state, notes, request);
+    }
 }
 
 /// `detailed`: the mismatch reasons carry their differences (a `MatchDifference` context was given). `unmatched`:
