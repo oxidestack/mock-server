@@ -19,15 +19,16 @@
 
 name: CI
 
-# Every push to every branch and every pull request once the repository is public, and a manual run (`gh workflow
-# run ci.yml`, or Actions → CI → Run workflow) at any time.
+# Every push to `main` and every pull request once the repository is public, and a manual run (`gh workflow run
+# ci.yml`, or Actions → CI → Run workflow) at any time. A change reaches `main` through a pull request, whose run is
+# the gate; a push to another branch starts nothing, so a branch with a pull request is not built twice.
 #
 # While the repository is private, a push or a pull request starts no job: every job carries the same `if:`, so such
 # a run is all skipped and bills no minute, and a manual run is the whole CI. Publishing the repository turns the
 # automatic runs on with no edit here.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
