@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * A server under test running as a separate host process: MockServer 9.4.0's runnable jar ({@code oracle-process})
+ * A server under test running as a separate host process: MockServer 9.4.1's runnable jar ({@code oracle-process})
  * or the mock-server binary ({@code rs-process}), on free ports, with {@code -Dmockserver.<name>=<value>}
  * properties. Every live process is tracked so {@link UpstreamRunner} can stop what a test class left running,
  * including the ones upstream's {@code new MockServer(...)} starts: the launcher's process-backed MockServer
