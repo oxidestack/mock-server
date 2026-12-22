@@ -1197,8 +1197,8 @@ mod tests {
         assert_eq!(run(&["--help"]).out, TOP_USAGE);
         assert_eq!(run(&["help", "run"]).out, RUN_USAGE);
         assert_eq!(run(&["run", "-hV"]).out, RUN_USAGE);
-        assert_eq!(run(&["-V"]).out, "MockServer 9.4.0\n");
-        assert_eq!(run(&["version"]).out, "MockServer 9.4.0\n");
+        assert_eq!(run(&["-V"]).out, "MockServer 9.4.1\n");
+        assert_eq!(run(&["version"]).out, "MockServer 9.4.1\n");
         assert_eq!(run(&["ui", "--version"]).out, "");
         let bogus = run(&["help", "bogus"]);
         assert_eq!((code(&bogus), bogus.err.as_str(), bogus.out.as_str()), (2, "ERROR: Unknown subcommand 'bogus'.\n", TOP_USAGE));
