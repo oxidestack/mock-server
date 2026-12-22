@@ -1,0 +1,21 @@
+--- a/org/mockserver/netty/integration/Http2TestClient.java
++++ b/org/mockserver/netty/integration/Http2TestClient.java
+@@ -228,6 +228,18 @@
+     }
+ 
+     private void addHttp2Handlers() {
++        // One task on the channel's event loop, so no read runs between the handlers: a codec added from the test
++        // thread has sent its preface before the handler that takes the server's SETTINGS is in place, and the
++        // SETTINGS the server answers with in that gap would be dropped at the pipeline's tail, never seen by
++        // serverSettings().
++        if (connection.eventLoop().inEventLoop()) {
++            installHttp2Handlers();
++        } else {
++            connection.eventLoop().submit(this::installHttp2Handlers).syncUninterruptibly();
++        }
++    }
++
++    private void installHttp2Handlers() {
+         connection.pipeline().addLast(Http2FrameCodecBuilder.forClient()
+             // or the encoder would apply the server's limit itself, and an over-limit request would never be sent
+             .encoderIgnoreMaxHeaderListSize(true)
