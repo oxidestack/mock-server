@@ -28,7 +28,7 @@ sequenceDiagram
 Подойдёт любой способ запуска сервера ([Запуск сервера](running.md)); endpoint включён по умолчанию:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Ассистенту нужно дать адрес сервера, за которым следует `/mockserver/mcp`:

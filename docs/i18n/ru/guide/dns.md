@@ -37,7 +37,7 @@ DNS-слушатель по умолчанию выключен. Задайте 
 ```sh
 docker run --rm -p 1080:1080 -p 5053:5053/udp \
   -e MOCKSERVER_DNS_ENABLED=true -e MOCKSERVER_DNS_PORT=5053 \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Из Java-тестов задайте оба параметра в `Configuration`, с которой [Java-лончер](../../../java-launcher.md) запускает

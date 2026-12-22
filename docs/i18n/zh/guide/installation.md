@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/installation.md) · [Русский](../../ru/guide/installation.md) · **中文** · [Español](../../es/guide/installation.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/installation.md: 0053c6d7973c -->
+<!-- translation of docs/guide/installation.md: 50d00cc666a2 -->
 
 mock-server 是一个静态可执行文件，名为 `mock-server`。你可以把它作为容器镜像运行，用 Helm chart 安装到 Kubernetes，
 从发布版本下载，或者从本仓库构建。本页逐一介绍这些方式，说明如何配置镜像并检查其健康状况，以及 Java 测试套件如何连到服务器。
@@ -24,14 +24,14 @@ jar 启动的是另一个 Java 服务器。客户端库照常使用（[客户端
 安装了 [Docker](https://docs.docker.com/get-docker/) 后，一条命令即可启动服务器：
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 镜像中只有可执行文件，别无其他。它在一个端口 `1080` 上监听，同时提供模拟、代理和控制面，HTTP、HTTPS 和 SOCKS 一视同仁；
 `-p` 把它映射到你机器的端口。要让 Docker 选一个空闲端口，使用 `-P`，并从 `docker ps` 读取端口：
 
 ```sh
-docker run -d --rm -P quay.io/oxidestack/mock-server:9.3.0
+docker run -d --rm -P quay.io/oxidestack/mock-server:9.4.0
 docker ps
 ```
 
@@ -40,19 +40,19 @@ docker ps
 `docker run` 会拉取本地没有的镜像；要确保拥有该标签的最新镜像，请显式拉取：
 
 ```sh
-docker pull quay.io/oxidestack/mock-server:9.3.0
+docker pull quay.io/oxidestack/mock-server:9.4.0
 ```
 
 同一个镜像，连同相同的摘要、签名和证明，也同步到了 GitHub Container Registry：
 
 ```sh
-docker pull ghcr.io/oxidestack/mock-server:9.3.0
+docker pull ghcr.io/oxidestack/mock-server:9.4.0
 ```
 
 | 标签 | 指向 |
 | --- | --- |
-| `9.3.0` | 该发布版本；它的编号就是服务器所实现的 API 版本，即 9.3.0 客户端所使用的版本 |
-| `mockserver-9.3.0` | 同一发布版本，使用该 API 的其他镜像所用的标签 |
+| `9.4.0` | 该发布版本；它的编号就是服务器所实现的 API 版本，即 9.4.0 客户端所使用的版本 |
+| `mockserver-9.4.0` | 同一发布版本，使用该 API 的其他镜像所用的标签 |
 | `latest` | 最新的发布版本 |
 | `9.2.0-rc.1` | 候选版本，仅以其版本号作标签 |
 
@@ -65,10 +65,10 @@ docker pull ghcr.io/oxidestack/mock-server:9.3.0
 使用 cosign 和 [GitHub CLI](https://cli.github.com/)：
 
 ```sh
-cosign verify quay.io/oxidestack/mock-server:9.3.0 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.3.0 \
+cosign verify quay.io/oxidestack/mock-server:9.4.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.4.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://quay.io/oxidestack/mock-server:9.3.0 --repo oxidestack/mock-server
+gh attestation verify oci://quay.io/oxidestack/mock-server:9.4.0 --repo oxidestack/mock-server
 ```
 
 会打印有效的签名，`cosign` 以 `0` 退出。同样的命令也可检查 ghcr.io 上的副本。每个发布版本的 GitHub 页面都提供对应版本的命令，
@@ -80,14 +80,14 @@ gh attestation verify oci://quay.io/oxidestack/mock-server:9.3.0 --repo oxidesta
 
 ```sh
 docker run -d --rm -p 1090:1090 -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_SERVER_PORT=1090 \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 超过几项时，请写一个属性文件。镜像在 `/config/mockserver.properties` 存在时读取它；把它以及它所指向的文件（期望初始化器、你自己的 CA、
 证书和密钥）挂载到 `/config`：
 
 ```sh
-docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -v "$(pwd):/config" -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 服务器以用户 `65532:65532` 运行，而不是 root，所以挂载的文件必须对它可读（`chmod o+r mockserver.properties`）。
@@ -98,7 +98,7 @@ HTTP/3 运行在 UDP 上，使用单独的端口。设置 `MOCKSERVER_HTTP3_PORT
 
 ```sh
 docker run -d --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 无法打开其 HTTP/3 端口的服务器不会启动：它会连同原因一起退出（[HTTP/3](http3.md)）。
@@ -111,7 +111,7 @@ docker run -d --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 \
 
 ```sh
 docker run -d --rm -p 1080:1080 --memory=512m -e MOCKSERVER_MAX_LOG_ENTRIES=50000 \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 `JAVA_TOOL_OPTIONS` 和其他 JVM 选项没有可配置的对象。带着它们启动的容器会打印一条警告
@@ -131,7 +131,7 @@ CMD []
 镜像名称之后的参数就是服务器的命令行：
 
 ```sh
-docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.3.0 \
+docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.4.0 \
   -logLevel INFO -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
 ```
 
@@ -145,7 +145,7 @@ docker run --rm -p 1080:1090 quay.io/oxidestack/mock-server:9.3.0 \
 （`MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`）。以只读方式挂载一个存放它们的文件夹：
 
 ```sh
-docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -v "$(pwd)/plugins:/extensions:ro" -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 每个插件在加载时会在控制台中列出名称；加载失败的插件会被报告并跳过（[运维](operations.md)）。服务器不加载 Java 类：任一文件夹中的 jar
@@ -174,7 +174,7 @@ HEALTHCHECK --interval=5s --timeout=3s CMD ["/mock-server", "healthcheck"]
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     ports:
       - "1080:1080"
   app:
@@ -190,7 +190,7 @@ services:
 ```yaml
 containers:
   - name: mock-server
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     ports:
       - containerPort: 1080
     env:
@@ -211,7 +211,7 @@ containers:
 {
   "containerDefinitions": [{
     "name": "mock-server",
-    "image": "quay.io/oxidestack/mock-server:9.3.0",
+    "image": "quay.io/oxidestack/mock-server:9.4.0",
     "healthCheck": {
       "command": ["CMD", "/mock-server", "healthcheck"],
       "interval": 10,
@@ -229,7 +229,7 @@ containers:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     ports:
       - "1080:1080"
     environment:
@@ -246,7 +246,7 @@ services:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     command: -logLevel DEBUG -serverPort 1090 -proxyRemoteHost example.com -proxyRemotePort 443
     ports:
       - "1080:1090"
@@ -259,7 +259,7 @@ services:
 chart 可把服务器安装到任何集群：
 
 ```sh
-helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -282,7 +282,7 @@ helm install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9
 下载压缩包、它的校验和和签名：
 
 ```sh nocheck
-VERSION=9.3.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
+VERSION=9.4.0 TARGET=linux-amd64   # or linux-arm64, macos-arm64, macos-x86_64
 BASE=https://github.com/oxidestack/mock-server/releases/download/v$VERSION
 curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz"
 curl -fsSLO "$BASE/mock-server-$VERSION-$TARGET.tar.gz.sha256"
@@ -331,7 +331,7 @@ cargo build --release
 镜像中的可执行文件是静态的，所以它可以在同一架构的任何 Linux 主机上不借助 Docker 运行：
 
 ```sh
-docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.3.0
+docker create --name mock-server-copy quay.io/oxidestack/mock-server:9.4.0
 docker cp mock-server-copy:/mock-server ./mock-server
 docker rm mock-server-copy
 ./mock-server run -p 1080
@@ -364,7 +364,7 @@ docker run --rm -p 1080:1080 mock-server:latest
 有两种方式，都不需要修改测试代码：
 
 - **Testcontainers。** 对本镜像使用 `MockServerContainer`，并声明它是其所期望镜像的替代品：
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0").asCompatibleSubstituteFor("mockserver/mockserver")`。
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0").asCompatibleSubstituteFor("mockserver/mockserver")`。
   各语言的用法见 [Testcontainers](testcontainers.md)。
 - **在 JVM 内。** `java-launcher/` 模块替代 `org.mock-server:mockserver-netty`：`ClientAndServer`、JUnit 4 规则、JUnit 5 扩展和
   Spring 监听器通过同一 API 把二进制文件作为进程启动。排除 `mockserver-netty` 并添加 launcher；它依次通过系统属性 `mockServer.binary`、

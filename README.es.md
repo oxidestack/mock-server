@@ -29,7 +29,7 @@ de MockServer sigue siendo la mejor opción.
 ## Inicio rápido
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 En otra terminal, una vez arrancado:

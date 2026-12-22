@@ -66,7 +66,7 @@ curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration -d '{
 若想从一开始就生效，在服务器启动时设置它，可以用镜像的环境变量，也可以用二进制文件的 `-D` 选项：
 
 ```sh nocheck
-docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.4.0
 ```
 
 ```sh nocheck
@@ -227,7 +227,7 @@ Forbidden for control plane - this browser origin is not allowed (see controlPla
 ```sh nocheck
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_CORS_ALLOW_ORIGIN="https://admin.example.com, http://localhost:5173" \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 它只能在启动时设置：`PUT /mockserver/configuration` 会忽略它并记录一条警告，因此发给服务器的请求无法放宽谁可以向它发送请求。`*` 会让每个网站通过其访客的浏览器读取并更改服务器；

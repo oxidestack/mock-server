@@ -27,7 +27,7 @@ flowchart TD
 реестр, ни `helm repo add` не нужны:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server --create-namespace
 ```
 
@@ -58,17 +58,17 @@ helm uninstall -n mock-server mock-server
 
 | Откуда | Команда |
 | --- | --- |
-| зеркало на ghcr.io (тот же дайджест и подпись) | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.3.0` |
-| пакет на [релизе GitHub](https://github.com/oxidestack/mock-server/releases), `mock-server-<version>.tgz`, с подписью и происхождением (provenance) | `helm upgrade --install mock-server ./mock-server-9.3.0.tgz` |
+| зеркало на ghcr.io (тот же дайджест и подпись) | `helm upgrade --install mock-server oci://ghcr.io/oxidestack/charts/mock-server --version 9.4.0` |
+| пакет на [релизе GitHub](https://github.com/oxidestack/mock-server/releases), `mock-server-<version>.tgz`, с подписью и происхождением (provenance) | `helm upgrade --install mock-server ./mock-server-9.4.0.tgz` |
 | клон этого репозитория | `helm upgrade --install mock-server charts/mock-server` |
 
-`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.3.0` показывает метаданные версии, а
+`helm show chart oci://quay.io/oxidestack/charts/mock-server --version 9.4.0` показывает метаданные версии, а
 [quay.io](https://quay.io/repository/oxidestack/charts/mock-server) перечисляет все версии. Чтобы держать копию в
 частном реестре (Harbor, Artifactory, ECR, GAR, ACR):
 
 ```sh
-helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.3.0
-helm push mock-server-9.3.0.tgz oci://<your registry>/<namespace>
+helm pull oci://quay.io/oxidestack/charts/mock-server --version 9.4.0
+helm push mock-server-9.4.0.tgz oci://<your registry>/<namespace>
 ```
 
 HTTP-репозитория этого чарта нет.
@@ -79,8 +79,8 @@ HTTP-репозитория этого чарта нет.
 релиза, как и образ ([Установка](installation.md)):
 
 ```sh
-cosign verify quay.io/oxidestack/charts/mock-server:9.3.0 \
-  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.3.0 \
+cosign verify quay.io/oxidestack/charts/mock-server:9.4.0 \
+  --certificate-identity https://github.com/oxidestack/mock-server/.github/workflows/release.yml@refs/tags/v9.4.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -92,7 +92,7 @@ cosign verify quay.io/oxidestack/charts/mock-server:9.3.0 \
 запрос без совпадения в песочницу платёжного провайдера:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server --set app.proxyRemoteHost=sandbox.example.com --set app.proxyRemotePort=443
 ```
 
@@ -150,7 +150,7 @@ app:
 ```
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server -f values.yaml
 ```
 
@@ -205,7 +205,7 @@ extensions:
 сохраняет их на том и загружает при запуске:
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server --set app.persistence.enabled=true
 ```
 
@@ -267,7 +267,7 @@ app:
 (`app.tls.existingSecretName`). Они монтируются только для чтения в `/tls`, и сервер больше не создаёт собственный CA.
 
 ```sh
-helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.3.0 \
+helm upgrade --install mock-server oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
   --namespace mock-server --set app.tls.enabled=true \
   --set-file app.tls.certificateAuthorityCertificate=ca.pem \
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem

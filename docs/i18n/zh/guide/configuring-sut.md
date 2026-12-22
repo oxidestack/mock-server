@@ -44,7 +44,7 @@ mock-server proxy -p 1080 --to localhost:8081
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_PROXY_REMOTE_HOST=host.docker.internal -e MOCKSERVER_PROXY_REMOTE_PORT=8081 \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 然后让代码在原来访问 `http://localhost:8081` 的地方访问 `http://localhost:1080`：修改其配置中的基础 URL；或者在地址固定时，在 `/etc/hosts` 中添加一行，

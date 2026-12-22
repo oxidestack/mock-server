@@ -85,7 +85,7 @@ spec:
     - name: checkout
       image: checkout:1.4.0
     - name: mock-server
-      image: quay.io/oxidestack/mock-server:9.3.0
+      image: quay.io/oxidestack/mock-server:9.4.0
       env:
         - name: MOCKSERVER_TRANSPARENT_PROXY_ENABLED
           value: "true"
@@ -137,7 +137,7 @@ Se configura mediante su entorno:
 
 | Variable | Valor por defecto | Qué establece |
 | --- | --- | --- |
-| `MOCKSERVER_IMAGE` | ninguno útil: defínela siempre | la imagen del sidecar, `quay.io/oxidestack/mock-server:9.3.0` |
+| `MOCKSERVER_IMAGE` | ninguno útil: defínela siempre | la imagen del sidecar, `quay.io/oxidestack/mock-server:9.4.0` |
 | `IPTABLES_IMAGE` | `alpine:3.19` | la imagen del contenedor de inicialización |
 | `MOCKSERVER_PORT` | `1080` | el puerto del sidecar y el destino de la redirección |
 | `REDIRECT_PORTS` | `80,443` | los puertos que se redirigen al sidecar |

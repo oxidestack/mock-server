@@ -32,7 +32,7 @@ sequenceDiagram
 运行镜像。服务器监听 `1080` 端口，既处理它所模拟的请求，也处理控制它的请求：
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 没有 Docker？请从本仓库构建二进制文件（[安装](installation.md)）并运行它：

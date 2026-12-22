@@ -46,7 +46,7 @@ Nómbralo en `initializationJsonPath` cuando el servidor arranque. Con la imagen
 docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Con el binario, pásalo como propiedad:
@@ -120,7 +120,7 @@ docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH='/config/**/*.json' \
   -e MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 - Una expectativa que sigue en el archivo, encontrada por su `id`, se actualiza en el sitio.

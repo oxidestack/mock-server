@@ -83,7 +83,7 @@ curl -s http://localhost:1080/mockserver/configuration | jq '{maxLogEntries, max
 docker run -d -p 1080:1080 --memory 512m \
   -e MOCKSERVER_MAX_LOG_ENTRIES=40000 \
   -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Что ещё снижает память:
