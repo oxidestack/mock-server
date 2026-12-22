@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-openapi.md) · [Русский](../../ru/guide/ai-openapi.md) · **中文** · [Español](../../es/guide/ai-openapi.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-openapi.md: 6741784d1ae7 -->
+<!-- translation of docs/guide/ai-openapi.md: fbad0b50a98e -->
 
 并非所有 AI 工具都支持 MCP。对于不支持的工具，例如自定义 GPT 或不支持工具调用的聊天助手，服务器用一份 OpenAPI 3 文档描述自己的 REST API：把这份文档交给工具，它就能写出正确的控制面调用。本页讲的是服务器自身的 API；若要对照*你的*服务的 OpenAPI 契约检查*该服务*，请参阅[用 AI 做契约验证](ai-verification.md)。
 
@@ -22,7 +22,7 @@ servers:
   - url: 'https://localhost:1080/'
 info:
   title: MockServer API
-  version: 9.3.0
+  version: 9.4.0
 ```
 
 它描述了 `/mockserver/` 下的 84 个路径：期望、验证、检索、清除，以及控制面的其余部分（[API 参考](api.md)列出了它们）。同一个文件也在本仓库中，位于 [`spec/mockserver/mockserver-openapi.yaml`](../../../../spec/mockserver/mockserver-openapi.yaml)，因此无需运行服务器也能把它交给工具。请先保存下来，供后面的步骤使用：

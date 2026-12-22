@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · [Русский](../../ru/guide/mcp-setup.md) · **中文** · [Español](../../es/guide/mcp-setup.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: 8076047e44ed -->
+<!-- translation of docs/guide/mcp-setup.md: 3ccbdf896f4f -->
 
 每个运行中的 mock-server 都在 `/mockserver/mcp` 提供 Model Context Protocol（MCP）端点，与模拟服务使用同一个端口。把你的 AI 编程助手连接到它一次，
 之后只要你提出要求，助手就可以借助服务器自带的工具创建期望、验证请求并解释失败原因。本页将连接助手并检查它是否正常工作。
@@ -199,7 +199,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "MockServer",
-    "version": "9.3.0"
+    "version": "9.4.0"
   }
 }
 ```
@@ -233,7 +233,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 | 工具结果 | 以 JSON 文本放在 `content` 中；从 `2025-06-18` 起，同时放在 `structuredContent` 中 |
 | 会话 | 同时最多 100 个（再打开一个会淘汰最久未使用的）；空闲一小时的会话会过期。缺少会话 id 返回 `400`，未知或已过期的返回 `404`：请重新用 `initialize` 开始 |
 | 批处理 | JSON 消息数组以应答数组回应；`initialize` 必须单独发送 |
-| 服务器如何自称 | `serverInfo` 中为 `MockServer`，版本 `9.3.0` |
+| 服务器如何自称 | `serverInfo` 中为 `MockServer`，版本 `9.4.0` |
 | 日志 | MCP 交互不会被记录为请求：它们绝不会出现在录制的请求或验证中 |
 
 ## 关闭或保护它

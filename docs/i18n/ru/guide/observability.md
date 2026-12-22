@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/observability.md) · **Русский** · [中文](../../zh/guide/observability.md) · [Español](../../es/guide/observability.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/observability.md: 66b6c361b4fd -->
+<!-- translation of docs/guide/observability.md: d9669dbdb652 -->
 
 <!-- example-env: MOCKSERVER_METRICS_ENABLED=true -->
 
@@ -108,8 +108,8 @@ histogram_quantile(0.95, sum by (le) (rate(mock_server_request_duration_seconds_
 `mock_server_native_build_info` называет собственную сборку этого исполняемого файла:
 
 ```text
-mock_server_build_info{artifact_id="mockserver-core",git_hash="98be534e",group_id="org.mock-server",major_minor_version="9.3",version="9.3.0"} 1.0
-mock_server_native_build_info{git_hash="unknown",mockserver_version="9.3.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.3.0"} 1.0
+mock_server_build_info{artifact_id="mockserver-core",git_hash="985e344c",group_id="org.mock-server",major_minor_version="9.4",version="9.4.0"} 1.0
+mock_server_native_build_info{git_hash="unknown",mockserver_version="9.4.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.4.0"} 1.0
 ```
 
 ### Процесс и среда выполнения

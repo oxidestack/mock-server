@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · **Русский** · [中文](../../zh/guide/operations.md) · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: 1bdb7749b03a -->
+<!-- translation of docs/guide/operations.md: dfa621844dae -->
 
 Что нужно знать, когда сервер работает не на ноутбуке, а для команды или в конвейере: контейнер, его проверки,
 память, журналы, метрики, сертификаты, плагины, кластеры и остановка. Каждый раздел ссылается на настройки, которые
@@ -66,7 +66,7 @@ curl -s -X PUT http://localhost:1080/mockserver/status
   "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.3.0"
+  "version" : "9.4.0"
 }
 ```
 

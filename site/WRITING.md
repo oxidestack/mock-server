@@ -80,7 +80,7 @@ Every field or option, with its default, in a table.
 - **No marketing**: no "powerful", "simply", "just", "seamless", no counts of features.
 - **The versions are the pinned ones.** The image is written as [Installation](../docs/guide/installation.md) writes
   it (`quay.io/oxidestack/mock-server:<tag>`); a client's artifact carries the release `oracle.env` pins
-  (`ORACLE_VERSION`, `9.3.0`).
+  (`ORACLE_VERSION`, `9.4.0`).
 - **No internal references**: no ticket, decision record or worklog number, internal host or local path. The
   repository is public, and `make public-check` fails on them.
 - **Links** are relative between files (`[Verification](verification.md#verifying-sequences)`,

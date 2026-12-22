@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · **Русский** · [中文](../../zh/guide/testcontainers.md) · [Español](../../es/guide/testcontainers.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: 4033c2235f7a -->
+<!-- translation of docs/guide/testcontainers.md: ebf08b34f3b7 -->
 
 [Testcontainers](https://testcontainers.com) позволяет прогону тестов запустить собственный контейнер mock-server и
 удалить его после, так что для тестов заранее не нужно ничего установленного и запущенного, кроме Docker. Модули есть для
@@ -304,12 +304,12 @@ new GenericContainer<>("quay.io/oxidestack/mock-server:9.3.0")
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.3.0</version>
+    <version>9.4.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-В Gradle: `testImplementation 'org.mock-server:mockserver-testcontainers:9.3.0'`. Модуль приносит Testcontainers и клиент
+В Gradle: `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.0'`. Модуль приносит Testcontainers и клиент
 Java.
 
 | Метод | Что делает |

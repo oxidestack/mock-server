@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: 2a720250c387 -->
+<!-- translation of docs/guide/configuration.md: c915509aa5b7 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -363,7 +363,7 @@ Class-колбэки, классы-инициализаторы и подобн�
 Значение, которое не является набором из двух-четырёх чисел через точку с необязательным `-квалификатором`, игнорируется.
 Оно читается при запуске и не меняется через `PUT /mockserver/configuration`.
 
-- **Тип** версия, например `5.15.0`, **по умолчанию** версия образа, `9.3.0`
+- **Тип** версия, например `5.15.0`, **по умолчанию** версия образа, `9.4.0`
 - **Системное свойство и ключ файла свойств:** `mockserver.reportedVersion`
 - **Переменная окружения:** `MOCKSERVER_REPORTED_VERSION`
 
@@ -3790,7 +3790,7 @@ curl -s http://localhost:1080/health
   "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.3.0"
+  "version" : "9.4.0"
 }
 ```
 

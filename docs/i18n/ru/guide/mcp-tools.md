@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-tools.md) · **Русский** · [中文](../../zh/guide/mcp-tools.md) · [Español](../../es/guide/mcp-tools.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-tools.md: b9d319926995 -->
+<!-- translation of docs/guide/mcp-tools.md: 57721deb1d14 -->
 
 Конечная точка MCP сервера, `/mockserver/mcp` ([Настройка MCP](mcp-setup.md)), предлагает 46 инструментов, 5 промптов,
 5 ресурсов и один метод сэмплинга. Эта страница — их справочник: что делает каждый инструмент, его параметры и пример
@@ -1093,7 +1093,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
 {
   "status": "all_passed",
   "protocolVersion": "2025-06-18",
-  "serverInfo": { "name": "MockServer", "version": "9.3.0" },
+  "serverInfo": { "name": "MockServer", "version": "9.4.0" },
   "totalChecks": 5,
   "passed": 5,
   "failed": 0,

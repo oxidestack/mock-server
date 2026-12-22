@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · [Русский](README.ru.md) · **中文** · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: bb482d0bb252 -->
+<!-- translation of README.md: 5aecd0257fff -->
 
 ![mock-server 标志](site/src/assets/mock-server-mark.svg)
 
@@ -12,7 +12,7 @@
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/oxidestack/mock-server/blob/main/LICENSE)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/mock-server)](https://artifacthub.io/packages/helm/mock-server/mock-server)
 
-[MockServer](https://www.mock-server.com) 的直接替代品（drop-in），用 Rust 编写。它像 MockServer 9.3.0 镜像一样响应
+[MockServer](https://www.mock-server.com) 的直接替代品（drop-in），用 Rust 编写。它像 MockServer 9.4.0 镜像一样响应
 MockServer 的 REST API，并接受其命令行、环境变量和属性，因此驱动 MockServer 的客户端（Java、Node、Python、Ruby、
 原生 REST）、Testcontainers 模块和 Helm chart 只需改动镜像名称即可驱动它：单个静态二进制文件，没有 JVM。
 

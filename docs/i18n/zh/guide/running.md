@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/running.md) · [Русский](../../ru/guide/running.md) · **中文** · [Español](../../es/guide/running.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/running.md: ee0b65c0b043 -->
+<!-- translation of docs/guide/running.md: c73be9101383 -->
 
 mock-server 是一个可执行文件，在一个端口上提供所有服务，默认是 `1080`，你也可以选择别的端口：既包括它模拟或代理的请求，也包括测试用来控制它的 `/mockserver/` 下的 REST API。
 本页介绍启动它的各种方式，从你笔记本上的容器，到 Java 测试自己启动的服务器，最后给出完整的命令行。
@@ -91,7 +91,7 @@ Java 测试集成（`ClientAndServer`、JUnit 4 规则、JUnit 5 扩展、Spring
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.3.0</version>
+    <version>9.4.0</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -194,7 +194,7 @@ public class InventoryClientTest {
 }
 ```
 
-它的依赖是 `org.mock-server:mockserver-junit-rule:9.3.0`，并带上面的排除。构造函数：
+它的依赖是 `org.mock-server:mockserver-junit-rule:9.4.0`，并带上面的排除。构造函数：
 
 | 构造函数 | 服务器 |
 | --- | --- |
@@ -251,7 +251,7 @@ class InventoryClientTest {
 
 ### 通过 Spring TestExecutionListener 运行
 
-来自 `org.mock-server:mockserver-spring-test-listener:9.3.0` 的 `@MockServerTest`，为带有它的测试类在一个空闲端口上启动一个服务器，每个测试之后重置它，并在 JVM 退出时停止它。它为每个 `MockServerClient` 字段赋一个客户端，并让你的 Spring 配置可以使用该端口：
+来自 `org.mock-server:mockserver-spring-test-listener:9.4.0` 的 `@MockServerTest`，为带有它的测试类在一个空闲端口上启动一个服务器，每个测试之后重置它，并在 JVM 退出时停止它。它为每个 `MockServerClient` 字段赋一个客户端，并让你的 Spring 配置可以使用该端口：
 
 ```java
 @RunWith(SpringRunner.class)
