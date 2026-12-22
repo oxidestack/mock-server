@@ -1,0 +1,95 @@
+{
+ "source": "upstream 34aa8c115 (9.4.1). initializationJsonPath and initializationOpenAPIPath are startup-only: PUT /mockserver/configuration leaves them alone, logs the init-only WARN after customJsonUnitMatchersClass and before templateSystemValueAllowList, and GET reports the value in force; supplying the value in force logs nothing; initializationClass stays changeable.",
+ "properties": {
+  "initializationJsonPath": "{{files}}/init/loader/glob_main.json",
+  "initializationOpenAPIPath": "{{files}}/harvest/org/mockserver/openapi/openapi_petstore_example.yaml"
+ },
+ "isolated": true,
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the startup values",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"initializationJsonPath\" : \"[^\"]*\",\\s*\"initializationOpenAPIPath\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the two settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "initializationJsonPath": "/other/a.json",
+    "initializationOpenAPIPath": "/other/b.yaml",
+    "initializationClass": "org.example.Init",
+    "templateSystemValueAllowList": "HOME"
+   },
+   "note": "different values among other startup-only ones: not applied, the startup values shown",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"initializationJsonPath\" : \"[^\"]*\",\\s*\"initializationOpenAPIPath\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the two settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/configuration",
+   "note": "the values in force read back after the rejected PUT",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"initializationJsonPath\" : \"[^\"]*\",\\s*\"initializationOpenAPIPath\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the two settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the log: one init-only warning per path in its place",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "initializationJsonPath": "{{files}}/init/loader/glob_main.json",
+    "initializationOpenAPIPath": "{{files}}/harvest/org/mockserver/openapi/openapi_petstore_example.yaml"
+   },
+   "note": "the values in force supplied again: nothing logged",
+   "mask": [
+    {
+     "regex": "(?s)^.*?(\"initializationJsonPath\" : \"[^\"]*\",\\s*\"initializationOpenAPIPath\" : \"[^\"]*\",).*$",
+     "replace": "$1",
+     "reason": "only the two settings: the rest of the configuration surface is not compared here"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "no init-only warning",
+   "mask": [
+    "(?s)\"stackTrace\" : \\[.*?\\]",
+    "\"epochTime\" : \\d+",
+    {"regex": "\"content-length\" : \\[\\s*\"\\d+\"\\s*\\]", "reason": "the logged request's length varies with the checkout path"}
+   ]
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "source": "upstream 34aa8c115 (9.4.1). A PUT of another initializationJsonPath is ignored: the watcher keeps reloading the file the server started with and never reads the new one.",
+ "properties": {
+  "initializationJsonPath": "{{scratch}}/init_paths_startup_only_watch_a.json",
+  "watchInitializationJson": "true",
+  "watchInitializationJsonPollPeriodMillis": "500"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "writeFile": {
+    "path": "{{scratch}}/init_paths_startup_only_watch_a.json",
+    "content": "[]"
+   },
+   "note": "a known starting content"
+  },
+  {
+   "sleepMillis": 2500
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "initializationJsonPath": "{{scratch}}/init_paths_startup_only_watch_b.json"
+   },
+   "note": "re-pointing is ignored",
+   "mask": [
+    {
+     "regex": "(?s)^.*$",
+     "replace": "",
+     "reason": "only the effect on the loader is compared here"
+    }
+   ]
+  },
+  {
+   "writeFile": {
+    "path": "{{scratch}}/init_paths_startup_only_watch_b.json",
+    "content": "[\n  {\n    \"id\": \"fromB\",\n    \"httpRequest\": {\n      \"path\": \"/b\"\n    },\n    \"httpResponse\": {\n      \"body\": \"fromB\"\n    }\n  }\n]"
+   },
+   "note": "the file the PUT named: never read"
+  },
+  {
+   "writeFile": {
+    "path": "{{scratch}}/init_paths_startup_only_watch_a.json",
+    "content": "[\n  {\n    \"id\": \"fromA\",\n    \"httpRequest\": {\n      \"path\": \"/a\"\n    },\n    \"httpResponse\": {\n      \"body\": \"fromA\"\n    }\n  }\n]"
+   },
+   "note": "the file the server started with: still watched"
+  },
+  {
+   "sleepMillis": 2500
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "note": "only the expectation of A"
+  }
+ ]
+}
