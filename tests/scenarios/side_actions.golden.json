@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
+  "recordedFrom": "mockserver/mockserver@sha256:26fbb78c1b86815981867bcf202f5c9d35ab4b6aa8102e7a786f8ba21b6799f2",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/hook/.*\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 202,\n    \"body\" : \"hooked\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"afterActions\" : [ {\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/hook/after/{$request.body#/id}\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      },\n      \"body\" : \"order {$request.body#/id} via {$request.method} {$request.query.q} {$request.header.X-Trace} {$url} {$response.x}\"\n    }\n  } ],\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/orders\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 201,\n    \"body\" : \"created\"\n  },\n  \"id\" : \"after\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"beforeActions\" : [ {\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/hook/before\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      },\n      \"body\" : \"blocking\"\n    }\n  }, {\n    \"blocking\" : false,\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/hook/before-async\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  } ],\n  \"httpRequest\" : {\n    \"path\" : \"/before\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"after the webhook\"\n  },\n  \"id\" : \"before\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"beforeActions\" : [ {\n    \"failurePolicy\" : \"FAIL_FAST\",\n    \"httpRequest\" : {\n      \"method\" : \"GET\",\n      \"path\" : \"/x\",\n      \"headers\" : {\n        \"Host\" : [ \"<deadhost>\" ]\n      }\n    }\n  } ],\n  \"httpRequest\" : {\n    \"path\" : \"/before-fail\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"never\"\n  },\n  \"id\" : \"before-fail\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"beforeActions\" : [ {\n    \"httpRequest\" : {\n      \"method\" : \"GET\",\n      \"path\" : \"/x\",\n      \"headers\" : {\n        \"Host\" : [ \"<deadhost>\" ]\n      }\n    }\n  } ],\n  \"httpRequest\" : {\n    \"path\" : \"/before-best\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"served anyway\"\n  },\n  \"id\" : \"before-best\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/steps\"\n  },\n  \"id\" : \"steps\",\n  \"priority\" : 0,\n  \"steps\" : [ {\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/hook/step1\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  }, {\n    \"httpResponse\" : {\n      \"body\" : \"from the responder\"\n    },\n    \"responder\" : true\n  }, {\n    \"httpRequest\" : {\n      \"method\" : \"POST\",\n      \"path\" : \"/hook/step3\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  } ],\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -37,7 +37,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "",
       "note": "the after action has arrived before the next request (an after action is asynchronous)"
@@ -62,7 +62,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "",
       "note": "the non-blocking before action has arrived before the next request"
@@ -106,7 +106,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"body\" : \"order 42 via POST search t1 http://localhost:<port>/orders \",\n  \"headers\" : {\n    \"content-length\" : [ \"<varies with the port>\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/hook/after/42\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"body\" : \"blocking\",\n  \"headers\" : {\n    \"content-length\" : [ \"8\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/hook/before\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/hook/before-async\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/hook/step1\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n}, {\n  \"headers\" : {\n    \"content-length\" : [ \"0\" ],\n    \"host\" : [ \"localhost:<port>\" ],\n    \"connection\" : [ \"keep-alive\" ]\n  },\n  \"keepAlive\" : true,\n  \"method\" : \"POST\",\n  \"path\" : \"/hook/step3\",\n  \"protocol\" : \"HTTP_1_1\",\n  \"secure\" : false\n} ]",
       "note": "webhook traffic"
@@ -123,7 +123,7 @@
         "connection: keep-alive",
         "content-length: 98",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: steps must contain exactly one step with responder=true, but none found",
       "note": "no responder"
@@ -140,7 +140,7 @@
         "connection: keep-alive",
         "content-length: 95",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: steps must contain exactly one step with responder=true, but found 2",
       "note": "two responders"
@@ -157,7 +157,7 @@
         "connection: keep-alive",
         "content-length: 124",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: steps cannot be combined with a top-level response action - the responder step defines the action",
       "note": "steps with a top-level action"
@@ -174,7 +174,7 @@
         "connection: keep-alive",
         "content-length: 149",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: step[0] is marked as responder but uses httpRequest (webhook); webhooks are side-effect-only and cannot produce a response",
       "note": "webhook responder"
@@ -191,7 +191,7 @@
         "connection: keep-alive",
         "content-length: 901",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "incorrect expectation json format for:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/bad\"\n    },\n    \"steps\" : [\n      {\n        \"responder\" : true\n      }\n    ]\n  }\n\n schema validation errors:\n\n  8 errors:\n   - $.steps[0].httpClassCallback: is missing but it is required\n   - $.steps[0].httpError: is missing but it is required\n   - $.steps[0].httpForward: is missing but it is required\n   - $.steps[0].httpObjectCallback: is missing but it is required\n   - $.steps[0].httpOverrideForwardedRequest: is missing but it is required\n   - $.steps[0].httpRequest: is missing but it is required\n   - $.steps[0].httpResponse: is missing but it is required\n   - $.steps[0]: should be valid to one and only one schema, but 0 are valid\n  \n  OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.4.x\n  Documentation: https://mock-server.com/mock_server/creating_expectations.html",
       "note": "step without target"
@@ -208,7 +208,7 @@
         "connection: keep-alive",
         "content-length: 112",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: steps cannot be combined with beforeActions - use steps for the full ordered pipeline",
       "note": "steps with before actions"
@@ -225,7 +225,7 @@
         "connection: keep-alive",
         "content-length: 98",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "invalid expectation steps: httpError cannot be combined with other steps; it must be the only step",
       "note": "error with other steps"

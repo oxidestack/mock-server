@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
+  "recordedFrom": "mockserver/mockserver@sha256:26fbb78c1b86815981867bcf202f5c9d35ab4b6aa8102e7a786f8ba21b6799f2",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/up503\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 503,\n    \"body\" : \"down\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/ok\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 200,\n    \"body\" : \"fine\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/up503\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/ovr\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/ok\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/ovrok\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpOverrideForwardedRequest\" : {\n    \"requestOverride\" : {\n      \"path\" : \"/ok\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    },\n    \"responseOverride\" : {\n      \"headers\" : {\n        \"x-patched\" : [ \"yes\" ]\n      }\n    }\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/ovrpatched\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpForward\" : {\n    \"host\" : \"localhost\",\n    \"port\" : <deadport>,\n    \"scheme\" : \"HTTP\"\n  },\n  \"httpRequest\" : {\n    \"path\" : \"/dead\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -83,7 +83,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": ""
     },
@@ -125,7 +125,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "",
       "note": "the open breaker sent nothing to /ok since the log was cleared"
@@ -142,7 +142,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "<timestamp> - cleared logs that match:\n\n  {}\n\n------------------------------------\n<timestamp> - received request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n didn't match expectation \"<uuid>\":\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/up503\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 503,\n      \"body\" : \"down\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n because:\n\n  method matched\n  path didn't match: \n  \n    string or regex match failed expected:\n  \n      /up503\n  \n     found:\n  \n      /ovrok\n\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n didn't match expectation \"<uuid>\":\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/ok\"\n    },\n    \"httpResponse\" : {\n      \"statusCode\" : 200,\n      \"body\" : \"fine\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n because:\n\n  method matched\n  path didn't match: \n  \n    string or regex match failed expected:\n  \n      /ok\n  \n     found:\n  \n      /ovrok\n\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n didn't match expectation \"<uuid>\":\n\n  {\n    \"httpOverrideForwardedRequest\" : {\n      \"requestOverride\" : {\n        \"path\" : \"/up503\",\n        \"headers\" : {\n          \"Host\" : [ \"localhost:<port>\" ]\n        }\n      }\n    },\n    \"httpRequest\" : {\n      \"path\" : \"/ovr\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n because:\n\n  method matched\n  path didn't match: \n  \n    string or regex match failed expected:\n  \n      /ovr\n  \n     found:\n  \n      /ovrok\n\n\n------------------------------------\n<timestamp> - request:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n matched expectation:\n\n  {\n    \"httpOverrideForwardedRequest\" : {\n      \"requestOverride\" : {\n        \"path\" : \"/ok\",\n        \"headers\" : {\n          \"Host\" : [ \"localhost:<port>\" ]\n        }\n      }\n    },\n    \"httpRequest\" : {\n      \"path\" : \"/ovrok\"\n    },\n    \"id\" : \"<uuid>\",\n    \"priority\" : 0,\n    \"timeToLive\" : {\n      \"unlimited\" : true\n    },\n    \"times\" : {\n      \"unlimited\" : true\n    }\n  }\n\n------------------------------------\n<timestamp> - returning response:\n\n  {\n    \"statusCode\" : 503,\n    \"reasonPhrase\" : \"Service Unavailable\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ]\n    },\n    \"body\" : \"upstream circuit breaker open for localhost:<port>\"\n  }\n\n for forwarded request\n\n in json:\n\n  {\n    \"method\" : \"GET\",\n    \"path\" : \"/ok\",\n    \"headers\" : {\n      \"content-length\" : [ \"0\" ],\n      \"Host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  }\n\n \n\n in curl:\n\n  curl -v 'http://localhost:<port>/ok' -H 'content-length: 0' -H 'Host: localhost:<port>'\n\n for action:\n\n  {\n    \"requestOverride\" : {\n      \"path\" : \"/ok\",\n      \"headers\" : {\n        \"Host\" : [ \"localhost:<port>\" ]\n      }\n    }\n  }\n\n from expectation:\n\n  <uuid>\n\n",
       "note": "drift analysis (scheduled) and the forward's own log line race in the oracle when the forward's result is already complete; polled until every scheduled drift evaluation is logged"
@@ -159,7 +159,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 503,\n    \"reasonPhrase\" : \"Service Unavailable\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ]\n    },\n    \"body\" : \"upstream circuit breaker open for localhost:<port>\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]"
     },
@@ -175,7 +175,7 @@
         "connection: keep-alive",
         "content-length: <masked>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrok\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 503,\n    \"reasonPhrase\" : \"Service Unavailable\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ]\n    },\n    \"body\" : {\n      \"type\" : \"STRING\",\n      \"string\" : \"upstream circuit breaker open for localhost:<port>\",\n      \"rawBytes\" : \"<base64 of a text naming the port>\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"remainingTimes\" : 1\n  }\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"POST\",\n    \"path\" : \"/ovr\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\",\n    \"body\" : {\n      \"type\" : \"STRING\",\n      \"string\" : \"payload\",\n      \"rawBytes\" : \"<base64 of a text naming the port>\"\n    }\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 503,\n    \"reasonPhrase\" : \"Service Unavailable\",\n    \"headers\" : {\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ]\n    },\n    \"body\" : {\n      \"type\" : \"STRING\",\n      \"string\" : \"upstream circuit breaker open for localhost:<port>\",\n      \"rawBytes\" : \"<base64 of a text naming the port>\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"remainingTimes\" : 1\n  }\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/ovrpatched\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"httpResponse\" : {\n    \"statusCode\" : 503,\n    \"reasonPhrase\" : \"Service Unavailable\",\n    \"headers\" : {\n      \"x-patched\" : [ \"yes\" ],\n      \"x-mockserver-response-time-ms\" : [ \"<ms>\" ]\n    },\n    \"body\" : {\n      \"type\" : \"STRING\",\n      \"string\" : \"upstream circuit breaker open for localhost:<port>\",\n      \"rawBytes\" : \"<base64 of a text naming the port>\"\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"remainingTimes\" : 1\n  }\n} ]"
     },
@@ -299,7 +299,7 @@
         "access-control-max-age: 0",
         "connection: keep-alive",
         "content-length: 0",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "",
       "note": "reset clears every breaker"
