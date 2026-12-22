@@ -168,22 +168,10 @@ mod vectors {
         assert!(wrong.is_empty(), "{} of the vectors differ:\n{}", wrong.len(), wrong.join("\n"));
     }
 
-    /// Vectors the `jackson` crate (jackson-rs 0.1.0, which words `mockserver import` text) still words differently from
-    /// jackson-core 2.23: it counts no line break inside a string and reads a broken surrogate pair in a name. The fix
-    /// belongs to that crate; drop a name from here when the crate follows.
-    const IMPORT_READER_BEHIND: [&str; 5] = [
-        "a48_obj_string_newline",
-        "b15_obj_dq_newline_value_eof",
-        "d01_name_escape_surrogate_broken",
-        "d02_name_escape_low_surrogate",
-        "d03_name_escape_pair_bad_low",
-    ];
-
     #[test]
     fn an_import_file_fails_as_the_oracle_words_it() {
         let wrong: Vec<String> = vectors()
             .into_iter()
-            .filter(|(name, ..)| !IMPORT_READER_BEHIND.contains(&name.as_str()))
             .filter_map(|(name, bytes, _, tree)| {
                 let ours = crate::cli::import_syntax_error(&String::from_utf8_lossy(&bytes));
                 (ours != tree).then(|| format!("{name}:\n  oracle: {tree:?}\n  ours:   {ours:?}"))
