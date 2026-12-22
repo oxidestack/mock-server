@@ -77,7 +77,7 @@ done
 отличается:
 
 ```sh nocheck
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0 --proxy-setup
 curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
 HTTPS_PROXY=http://localhost:1080 NODE_EXTRA_CA_CERTS=$PWD/mock-server-ca.pem \
   ANTHROPIC_API_KEY=... opencode run "Which files in this repository define HTTP handlers?"

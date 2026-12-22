@@ -248,7 +248,7 @@ MockServer did not forward this request because it has already forwarded it 10 t
 - **`UnsupportedOperationException: in-JVM: ...`** Метод читает внутренности сервера в той же JVM
   (`registerListener`, `setLogEventListener`, `getScheduler`, …), которых у процесса нет.
 - **Testcontainers отклоняет образ.** Объявите его заменой:
-  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
+  `DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0").asCompatibleSubstituteFor("mockserver/mockserver")`.
 
 ## Всё ещё не получается
 

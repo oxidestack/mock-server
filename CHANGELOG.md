@@ -12,6 +12,28 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
+## [9.4.0] - 2026-12-22
+
+Catches up with MockServer 9.4.0: the server reports 9.4.0, so a 9.4.0 Java client accepts it, and its behaviour
+follows that release. One setting becomes start-up only, JSON error texts follow the 9.4.0 image's newer JSON parser,
+the reported JVM facts follow its Temurin 27 runtime, and two request log entries are no longer written once per
+expectation. The upgrade guide lists what a deployment has to change.
+
+### Action required
+
+- customJsonUnitMatchersClass is start-up only; a configuration update that changes it is ignored with a warning. The server loads no Java classes, so the setting still does nothing. See the upgrade guide.
+
+### Bug fixes
+
+- The admission webhook answers 404 to a path that only starts with the `/inject` or `/healthz` context, such as `/injector`, as the 9.4.0 image does.
+- A JSON property file or a remote JSON Schema that holds invalid UTF-8 is reported with the 9.4.0 image's error text: overlong encodings, surrogates and code points above U+10FFFF are refused, and a bad continuation byte shows only itself.
+- A JSON property file with a line break inside a string reports the 9.4.0 image's line in its error, and a remote JSON Schema with trailing characters after a root number is reported as the image does.
+- The reported JVM properties, trust roots and connection-refused texts follow the 9.4.0 image's Temurin 27 and Debian trust store.
+- Drift detection and the gRPC bidirectional-streaming routing peek no longer write a matched / did-not-match log entry per expectation; the request's own match entries are the only ones, within maxLoggedMatchFailures.
+- A request answered before its body is read no longer writes an uncapped, duplicated did-not-match entry for each respondBeforeBody expectation; it is logged within maxLoggedMatchFailures.
+
+[9.4.0]: https://github.com/oxidestack/mock-server/compare/v9.3.0...v9.4.0
+
 ## [9.3.0] - 2026-12-20
 
 Catches up with MockServer 9.3.0: the server reports 9.3.0, so a 9.3.0 Java client accepts it, and its behaviour

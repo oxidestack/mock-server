@@ -154,7 +154,7 @@ chromium --proxy-server="http://localhost:1080"
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     ports:
       - 1080:1080
 
@@ -332,7 +332,7 @@ spec:
 ```yaml
 services:
   mock-server:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     environment:
       MOCKSERVER_TRANSPARENT_PROXY_ENABLED: "true"
     networks:

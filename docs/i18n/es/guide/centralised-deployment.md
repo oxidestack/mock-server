@@ -27,7 +27,7 @@ flowchart LR
 ```
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Con el chart de Helm ([Kubernetes](kubernetes.md)):
@@ -41,7 +41,7 @@ app:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.3.0 \
+  --version 9.4.0 \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -143,7 +143,7 @@ Una pila TCP con una lista fija de miembros, `jgroups-tcp.xml`:
 
 ```yaml
 x-cluster: &cluster
-  image: quay.io/oxidestack/mock-server:9.3.0
+  image: quay.io/oxidestack/mock-server:9.4.0
   environment:
     MOCKSERVER_STATE_BACKEND: infinispan
     MOCKSERVER_CLUSTER_ENABLED: "true"
@@ -177,7 +177,7 @@ clustering:
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.3.0 -f cluster-values.yaml \
+  --version 9.4.0 -f cluster-values.yaml \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -221,7 +221,7 @@ En Kubernetes, pon la CA en un Secret (nunca en un ConfigMap: contiene una clave
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.3.0 -f cluster-values.yaml \
+  --version 9.4.0 -f cluster-values.yaml \
   --set app.tls.enabled=true \
   --set-file app.tls.certificateAuthorityCertificate=ca.pem \
   --set-file app.tls.certificateAuthorityPrivateKey=ca-key.pem \
@@ -284,7 +284,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_PERSIST_EXPECTATIONS=true \
   -e MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/persistence/persistedExpectations.json \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/persistence/persistedExpectations.json \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 La imagen se ejecuta como el usuario 65532: el directorio del host debe poder escribirlo. Con el chart,
@@ -292,7 +292,7 @@ La imagen se ejecuta como el usuario 65532: el directorio del host debe poder es
 
 ```bash nocheck
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.3.0 --set app.persistence.enabled=true \
+  --version 9.4.0 --set app.persistence.enabled=true \
   mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
@@ -328,7 +328,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_BLOB_STORE_BUCKET=inventory-fixtures \
   -e MOCKSERVER_BLOB_STORE_REGION=eu-west-1 \
   -e MOCKSERVER_BLOB_STORE_KEY_PREFIX=ci-shared/ \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 ## Elegir un despliegue

@@ -81,7 +81,7 @@ argumentos de la línea de comandos y el directorio `/config` son los mismos.
 # antes
 docker run -d -p 1080:1080 mockserver/mockserver:9.2.0
 # después
-docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 En Testcontainers, dale al módulo esta imagen y decláralo sustituto con

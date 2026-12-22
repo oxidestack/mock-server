@@ -66,7 +66,7 @@ Cada solicitud recibe la respuesta de este servidor, que describe la página de 
 Inicie el servidor:
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Después envíe, en orden, las solicitudes que hace una primera prueba; aquí están con `curl`, y en las colecciones ya

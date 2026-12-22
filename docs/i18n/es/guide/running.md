@@ -32,7 +32,7 @@ Los ejemplos de esta página arrancan un servidor para las pruebas de un servici
 La imagen contiene el ejecutable y nada más. Ejecútala publicando el puerto `1080`:
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 El servidor está listo cuando su endpoint de estado responde `200`, con su versión y los puertos en los que escucha:
@@ -80,7 +80,7 @@ Java:
 
 ```java
 MockServerContainer mockServer = new MockServerContainer(
-    DockerImageName.parse("quay.io/oxidestack/mock-server:9.3.0")
+    DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0")
         .asCompatibleSubstituteFor("mockserver/mockserver"));
 mockServer.start();
 ```
@@ -392,7 +392,7 @@ inventario desde un archivo montado en `/config`:
 ```yaml
 services:
   inventory:
-    image: quay.io/oxidestack/mock-server:9.3.0
+    image: quay.io/oxidestack/mock-server:9.4.0
     ports:
       - "1080:1080"
     environment:
@@ -420,7 +420,7 @@ El chart de Helm ejecuta el servidor como un Deployment con un Service:
 
 ```sh
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.3.0 mock-server oci://quay.io/oxidestack/charts/mock-server
+  --version 9.4.0 mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
 [Helm y Kubernetes](kubernetes.md) cubre la verificación del chart, sus values, la persistencia, TLS, el clustering y
@@ -445,7 +445,7 @@ Con la imagen, monta los archivos y nómbralos:
 docker run --rm -p 1080:1080 \
     -v "$(pwd)/mocks:/config" \
     -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-    quay.io/oxidestack/mock-server:9.3.0
+    quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Un servidor en marcha también acepta expectativas en bloque desde archivos de otras herramientas: un archivo HAR guardado desde la pestaña de red de un

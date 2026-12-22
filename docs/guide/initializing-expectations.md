@@ -50,7 +50,7 @@ environment variable:
 docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 With the binary, pass it as a property:
@@ -143,7 +143,7 @@ docker run --rm -p 1080:1080 \
   -v "$PWD/expectations:/config" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH='/config/**/*.json' \
   -e MOCKSERVER_WATCH_INITIALIZATION_JSON=true \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 - An expectation still in the file, matched by its `id`, is updated in place.

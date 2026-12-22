@@ -116,7 +116,7 @@ curl -i -X PUT http://localhost:1080/mockserver/grpc/descriptors --data-binary @
   docker run --rm -p 1080:1080 \
     -v "$(pwd)/descriptors:/descriptors" \
     -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
-    quay.io/oxidestack/mock-server:9.3.0
+    quay.io/oxidestack/mock-server:9.4.0
   ```
 
 - **Скомпилировать proto-файлы при запуске**: `grpcProtoDirectory` задаёт каталог с файлами `.proto`, которые сервер

@@ -73,7 +73,7 @@ spec:
     - name: checkout
       image: checkout:1.4.0
     - name: mock-server
-      image: quay.io/oxidestack/mock-server:9.3.0
+      image: quay.io/oxidestack/mock-server:9.4.0
       env:
         - name: MOCKSERVER_TRANSPARENT_PROXY_ENABLED
           value: "true"
@@ -118,7 +118,7 @@ spec:
 
 | 变量 | 默认值 | 设置的内容 |
 | --- | --- | --- |
-| `MOCKSERVER_IMAGE` | 没有可用的默认值：务必设置 | sidecar 的镜像，`quay.io/oxidestack/mock-server:9.3.0` |
+| `MOCKSERVER_IMAGE` | 没有可用的默认值：务必设置 | sidecar 的镜像，`quay.io/oxidestack/mock-server:9.4.0` |
 | `IPTABLES_IMAGE` | `alpine:3.19` | init 容器的镜像 |
 | `MOCKSERVER_PORT` | `1080` | sidecar 的端口，也是重定向的目标 |
 | `REDIRECT_PORTS` | `80,443` | 被重定向到 sidecar 的端口 |

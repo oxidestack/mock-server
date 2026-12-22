@@ -165,7 +165,7 @@ new MockServerClient("localhost", 1080)
 客户端库来自仓库 `mock-server/mockserver-monorepo`，其 [`examples/`](https://github.com/mock-server/mockserver-monorepo/tree/master/examples) 目录收有可运行的程序，每个客户端或接口一个文件夹，每个文件夹都带有 `README.md`，说明它演示什么、需要什么以及预期的输出。它们与 `localhost:1080` 上的服务器通信：请先在那里启动本服务器。
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 `curl/`、`json/` 和 `chaos/` 中的脚本从 `MOCKSERVER_URL` 读取服务器地址；把它设为 `http://localhost:1080`。

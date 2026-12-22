@@ -29,7 +29,7 @@ sequenceDiagram
 任何服务器都可以作为代理，与它的模拟共用同一个端口。使用 `--proxy-setup` 启动它，这样它会为本机生成一个专属的 CA：
 
 ```sh
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0 --proxy-setup
 ```
 
 或者使用由本仓库构建的二进制文件（[安装](installation.md)）：

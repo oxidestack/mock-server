@@ -177,7 +177,7 @@ new MockServerClient("localhost", 1080)
 ей нужно и какой вывод ожидать. Они обращаются к серверу на `localhost:1080`: сначала запустите этот сервер именно там.
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.3.0
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Скрипты из `curl/`, `json/` и `chaos/` читают адрес сервера из `MOCKSERVER_URL`; задайте

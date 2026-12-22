@@ -37,7 +37,7 @@ docker run --rm -p 1080:1080 \
   -e MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 \
   -e MOCKSERVER_METRICS_ENABLED=true \
   -e MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true \
-  quay.io/oxidestack/mock-server:9.3.0
+  quay.io/oxidestack/mock-server:9.4.0
 ```
 
 Чтобы воспроизвести медленный сервис с помощью заглушки из [Начала работы с прокси](proxy.md), задайте её ответу задержку
