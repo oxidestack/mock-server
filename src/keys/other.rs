@@ -57,7 +57,7 @@ pub(super) fn private_key(dotted: &str, info: &bc::PrivateKeyInfo) -> Option<Res
             } else if let Some((name, n)) = slh_dsa(dotted) {
                 slh_dsa_key(info, n).map(|()| Some(key(&format!("SLH-DSA-{}", name.to_uppercase()), "jcajce.provider.asymmetric.slhdsa.BCSLHDSAPrivateKey"))).map_err(slh)
             } else if dotted == "1.2.840.113549.1.9.16.3.17" {
-                lms_key(info).map(|read| read.then(|| key("LMS", "pqc.jcajce.provider.lms.BCLMSPrivateKey"))).map_err(|e| {
+                lms_key(info).map(|read| read.then(|| key("LMS", "jcajce.provider.asymmetric.lms.BCLMSPrivateKey"))).map_err(|e| {
                     unable(throwable(INVALID_KEY_SPEC, Some(java_string(&e)), Some(e)))
                 })
             } else if let Some(name) = falcon(dotted) {
@@ -248,15 +248,21 @@ fn dh(info: &bc::PrivateKeyInfo, x942: bool) -> Result<(), Failure> {
             }
             integer(&validation[1])?;
         }
+        if rest.next().is_some() {
+            return Err(iae(format!("Bad sequence size: {}", items.len())));
+        }
         (p, 0)
     } else {
         let Some(items) = items else {
             return Err(npe("Cannot invoke \"shaded_package.org.bouncycastle.asn1.pkcs.DHParameter.getL()\" because \"<local5>\" is null"));
         };
-        let mut elements = items.iter();
-        let p = integer(elements.next().ok_or_else(bc::no_such_element)?)?;
-        integer(elements.next().ok_or_else(bc::no_such_element)?)?;
-        let l = cast_integer(elements.next())?.map_or(0, |l| int_value(&l));
+        // `DHParameter(ASN1Sequence)` (BouncyCastle 1.87): two or three INTEGERs
+        if items.len() < 2 || items.len() > 3 {
+            return Err(iae(format!("Bad sequence size: {}", items.len())));
+        }
+        let p = integer(&items[0])?;
+        integer(&items[1])?;
+        let l = items.get(2).map(integer).transpose()?.map_or(0, |l| int_value(&l));
         (p, l)
     };
     // `DHParameters(p, g, q, getDefaultMParam(l), l, ...)`
@@ -482,7 +488,7 @@ fn x962_key(
             Some(key) => SunEc::Nist(Box::new(key)),
             None => SunEc::Encoding,
         },
-        (Curve::Named(_), None) => SunEc::Unsupported(super::identity("shaded_package.org.bouncycastle.jce.spec.ECNamedCurveSpec")),
+        (Curve::Named(oid), None) => SunEc::Unsupported(super::jca::named_spec_text(oid)),
         (Curve::Explicit(_), None) => SunEc::Unsupported(super::identity("java.security.spec.ECParameterSpec")),
     };
     let Some(d) = d.to_biguint().map(|d| d.to_bytes_be()) else { return Ok(Some((None, sun_ec))) };
@@ -543,9 +549,9 @@ fn x9_parameters(items: &[Asn1]) -> Result<Option<()>, Failure> {
         domain[3] = Asn1::OctetString("DEROctetString", Vec::new());
     }
     let Some((mut key, base, h)) = super::ecdsa::EcDomainKey::read_curve(&domain).map_err(iae)? else { return Ok(None) };
-    // `X9Curve`'s seed, then `X9ECParameters`' base point
-    if let Asn1::Sequence(curve, _) = &items[2] && let Some(seed) = curve.get(2).filter(|_| curve.len() == 3) && !matches!(seed, Asn1::BitString("DERBitString", ..)) {
-        return Err(bc::cast(seed, "DERBitString"));
+    // `X9Curve`'s seed (`ASN1BitString.getInstance`), then `X9ECParameters`' base point
+    if let Asn1::Sequence(curve, _) = &items[2] && let Some(seed) = curve.get(2).filter(|_| curve.len() == 3) && !matches!(seed, Asn1::BitString(..)) {
+        return Err(illegal(seed));
     }
     if !matches!(items[3], Asn1::OctetString(..)) {
         return Err(bc::cast(&items[3], "ASN1OctetString"));
@@ -579,13 +585,20 @@ fn x9_shape(items: &[Asn1]) -> Result<(), Failure> {
     const PENTANOMIAL: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x01, 0x02, 0x03, 0x03];
     let oob = |index: usize, length: usize| super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", index, length);
     let field = bc::sequence_of(&items[1])?;
-    let id = match field.first() {
-        None => return Err(oob(0, 0)),
-        Some(Asn1::Oid(id)) => id,
-        Some(other) => return Err(illegal(other)),
+    // `X9FieldID(ASN1Sequence)`: BouncyCastle 1.87 requires exactly two elements
+    if field.len() != 2 {
+        return Err(iae(format!("Bad sequence size: {}", field.len())));
+    }
+    let id = match &field[0] {
+        Asn1::Oid(id) => id,
+        other => return Err(illegal(other)),
     };
     let Some(parameters) = field.get(1) else { return Err(oob(1, field.len())) };
     let curve = bc::sequence_of(&items[2])?;
+    // `X9Curve`: BouncyCastle 1.87 checks the element count before reading any
+    if !(2..=3).contains(&curve.len()) {
+        return Err(iae(format!("Bad sequence size: {}", curve.len())));
+    }
     // `ASN1OctetString.getInstance(seq.getObjectAt(i))`
     let octets = |i: usize| match curve.get(i) {
         None => Err(oob(i, curve.len())),
@@ -651,22 +664,18 @@ const NIST_DOMAINS: [&str; 3] = [
     "308201c3020101304d06072a8648ce3d0101024201ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff30819f044201fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc04420051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00031500d09e8800291cb85396cc6717393284aaa0da64ba0481850400c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650024201fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409020101",
 ];
 
-/// `GOST3410PublicKeyAlgParameters(ASN1Sequence)`: the public key parameter set's OID (dotted).
+/// `GOST3410PublicKeyAlgParameters(ASN1Sequence)` (BouncyCastle 1.87): one to three OIDs, each read with
+/// `ASN1ObjectIdentifier.getInstance`; the first is the public key parameter set's OID (dotted).
 fn gost_parameters(items: &[Asn1]) -> Result<String, Failure> {
-    let first = items.first().ok_or_else(|| super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", 0, 0))?;
-    let Asn1::Oid(set) = first else { return Err(illegal(first)) };
-    let set = super::dotted(set);
-    let absent_digest = ["1.2.643.7.1.2.1.1.2", "1.2.643.7.1.2.1.1.3", "1.2.643.7.1.2.1.1.4"];
-    if items.len() > 1 {
-        if absent_digest.contains(&set.as_str()) {
-            return Err(iae("digestParamSet expected to be absent"));
-        }
-        if !matches!(items[1], Asn1::Oid(_)) {
-            return Err(illegal(&items[1]));
-        }
+    if !(1..=3).contains(&items.len()) {
+        return Err(iae(format!("Bad sequence size: {}", items.len())));
     }
-    if items.len() > 2 && !matches!(items[2], Asn1::Oid(_)) {
-        return Err(bc::cast(&items[2], "ASN1ObjectIdentifier"));
+    let mut set = String::new();
+    for (i, item) in items.iter().enumerate() {
+        let Asn1::Oid(oid) = item else { return Err(illegal(item)) };
+        if i == 0 {
+            set = super::dotted(oid);
+        }
     }
     Ok(set)
 }
@@ -738,7 +747,11 @@ fn dstu(info: &bc::PrivateKeyInfo) -> Result<Option<CurveKey>, Failure> {
     };
     match parameters {
         Asn1::Sequence(items, _) if !matches!(items.first(), Some(Asn1::Integer(_))) => {
-            let first = items.first().ok_or_else(|| super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", 0, 0))?;
+            // `DSTU4145Params.getInstance` (BouncyCastle 1.87): one or two elements
+            if items.is_empty() || items.len() > 2 {
+                return Err(iae(format!("Bad sequence size: {}", items.len())));
+            }
+            let first = &items[0];
             let binary = match first {
                 Asn1::Oid(_) => None,
                 other => Some(ec_binary(other)?),
@@ -819,6 +832,10 @@ fn ec_binary(object: &Asn1) -> Result<EcBinary, Failure> {
     }
     // `DSTU4145BinaryField.getInstance`
     let field = bc::sequence_of(at(index)?)?;
+    // BouncyCastle 1.87: exactly two elements
+    if field.len() != 2 {
+        return Err(iae(format!("Bad sequence size: {}", field.len())));
+    }
     let field_at = |i: usize| field.get(i).ok_or_else(|| super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", i, field.len()));
     let m = match field_at(0)? {
         Asn1::Integer(m) => int_positive_exact(m)?,
@@ -828,6 +845,9 @@ fn ec_binary(object: &Asn1) -> Result<EcBinary, Failure> {
     match field_at(1)? {
         Asn1::Integer(v) => k[0] = int_positive_exact(v)?,
         Asn1::Sequence(coefficients, _) => {
+            if coefficients.len() != 3 {
+                return Err(iae(format!("Bad sequence size: {}", coefficients.len())));
+            }
             for (i, slot) in k.iter_mut().enumerate() {
                 match coefficients.get(i) {
                     None => return Err(super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", i, coefficients.len())),
@@ -847,6 +867,10 @@ fn ec_binary(object: &Asn1) -> Result<EcBinary, Failure> {
     let b = octet_string(at(index + 1)?)?;
     let n = integer(at(index + 2)?)?;
     let g = octet_string(at(index + 3)?)?;
+    // BouncyCastle 1.87: nothing may follow the base point
+    if index + 4 != items.len() {
+        return Err(iae(format!("Bad sequence size: {}", items.len())));
+    }
     Ok(EcBinary { m, k, a, b, n, g })
 }
 
@@ -995,36 +1019,43 @@ fn octet_string_of(data: &[u8]) -> Result<Vec<u8>, Failure> {
     }
 }
 
-/// A decoded key: its raw octets, or a SEQUENCE's elements.
+/// A decoded ML-DSA or ML-KEM key: its raw octets, the `[0]` seed arm of RFC 9881/9935, or the `both` SEQUENCE.
 enum PqcKey {
     Octets(Vec<u8>),
+    Seed(Vec<u8>),
     Sequence(Vec<Asn1>),
 }
 
-/// `PrivateKeyFactory.parsePrimitiveString`: the octets as they are at the raw length, else an inner OCTET
-/// STRING, SEQUENCE or `[0]` IMPLICIT OCTET STRING when the octets are one well-formed object.
-fn primitive_string(data: &[u8], raw_length: usize) -> Result<PqcKey, Failure> {
-    if data.len() == raw_length || data.is_empty() || is_raw(data) {
+/// `PrivateKeyFactory.parsePrivateKeyChoice` (BouncyCastle 1.87): the octets as they are at the raw seed or expanded
+/// key length (or when they are no well-formed object), else the arm the tag names: `[0]` the seed, an inner OCTET
+/// STRING the expanded key, a SEQUENCE both; any other tag, or object, is refused.
+fn private_key_choice(data: &[u8], seed_length: usize, expanded_length: usize, name: &str) -> Result<PqcKey, Failure> {
+    if data.len() == seed_length || data.len() == expanded_length || data.is_empty() || is_raw(data) {
         return Ok(PqcKey::Octets(data.to_vec()));
+    }
+    if data[0] & 0xc0 == 0x80 {
+        return match bc::from_byte_array(data) {
+            Ok(Some(Asn1::Tagged { class: 0x80, no: 0, body: bc::TagBody::Primitive(octets), .. })) => Ok(PqcKey::Seed(octets)),
+            Ok(Some(Asn1::Tagged { class: 0x80, no: 0, .. })) => {
+                Err(throwable("java.lang.IllegalStateException", Some("unexpected implicit constructed encoding".into()), None))
+            }
+            Ok(_) => Err(iae(format!("invalid {name} private key: unexpected tag"))),
+            Err(e) => Err(iae(format!("failed to construct tagged object from byte[]: {}", e.message))),
+        };
     }
     match data[0] {
         0x30 => bc::sequence(data).map(PqcKey::Sequence),
         0x04 => octet_string_of(data).map(PqcKey::Octets),
-        0x80 => match bc::from_byte_array(data) {
-            Ok(Some(Asn1::Tagged { .. })) => Ok(PqcKey::Octets(data[header_len(data)..].to_vec())),
-            Ok(_) => Ok(PqcKey::Octets(data.to_vec())),
-            Err(e) => Err(iae(format!("failed to construct tagged object from byte[]: {}", e.message))),
-        },
-        _ => Ok(PqcKey::Octets(data.to_vec())),
+        _ => Err(iae(format!("invalid {name} private key"))),
     }
 }
 
-/// The length of a DER object's tag and length octets.
-fn header_len(data: &[u8]) -> usize {
-    match data.get(1) {
-        Some(l) if l & 0x80 != 0 => 2 + usize::from(l & 0x7f),
-        _ => 2,
+/// `PrivateKeyFactory.checkChoiceLength`.
+fn check_choice_length(value: &[u8], expected: usize, name: &str, field: &str) -> Result<(), Failure> {
+    if value.len() != expected {
+        return Err(iae(format!("invalid {name} private key: {field} must be {expected} bytes, not {}", value.len())));
     }
+    Ok(())
 }
 
 /// `ASN1Sequence.getObjectAt(i)` cast by `ASN1OctetString.getInstance`.
@@ -1061,16 +1092,24 @@ fn ml_dsa_encoding(level: usize, encoding: &[u8]) -> Result<Option<Vec<u8>>, Fai
 }
 
 fn ml_dsa_key(info: &bc::PrivateKeyInfo, name: &str, level: usize) -> Result<(), Failure> {
-    match primitive_string(&info.key, 32)? {
+    let expanded_length = match level {
+        44 => 2560,
+        65 => 4032,
+        _ => 4896,
+    };
+    match private_key_choice(&info.key, 32, expanded_length, name)? {
+        PqcKey::Seed(seed) => check_choice_length(&seed, 32, name, "seed"),
         PqcKey::Octets(encoding) => ml_dsa_encoding(level, &encoding).map(|_| ()),
         PqcKey::Sequence(items) => {
+            if items.len() != 2 {
+                return Err(iae(format!("invalid {name} private key: both must have 2 elements")));
+            }
             let seed = element_octets(&items, 0)?;
+            check_choice_length(&seed, 32, name, "seed")?;
             let encoding = element_octets(&items, 1)?;
             // the seed's expanded key against the one given (`MLDSAPrivateKeyParameters.getEncoded`)
-            let expanded = match ml_dsa_encoding(level, &seed)? {
-                Some(expanded) => expanded,
-                None => seed,
-            };
+            let expanded = ml_dsa_encoding(level, &seed)?.unwrap_or(seed);
+            check_choice_length(&encoding, expanded.len(), name, "expandedKey")?;
             if expanded != encoding {
                 return Err(iae(format!("inconsistent {name} private key")));
             }
@@ -1093,12 +1132,18 @@ fn ml_kem_encoding(k: usize, encoding: &[u8]) -> Result<Vec<u8>, Failure> {
 }
 
 fn ml_kem_key(info: &bc::PrivateKeyInfo, k: usize, name: &str) -> Result<(), Failure> {
-    match primitive_string(&info.key, 64)? {
+    match private_key_choice(&info.key, 64, 768 * k + 96, name)? {
+        PqcKey::Seed(seed) => check_choice_length(&seed, 64, name, "seed"),
         PqcKey::Octets(encoding) => ml_kem_encoding(k, &encoding).map(|_| ()),
         PqcKey::Sequence(items) => {
+            if items.len() != 2 {
+                return Err(iae(format!("invalid {name} private key: both must have 2 elements")));
+            }
             let seed = element_octets(&items, 0)?;
+            check_choice_length(&seed, 64, name, "seed")?;
             let encoding = element_octets(&items, 1)?;
             let expanded = ml_kem_encoding(k, &seed)?;
+            check_choice_length(&encoding, expanded.len(), name, "expandedKey")?;
             if expanded != encoding {
                 return Err(iae(format!("inconsistent {name} private key")));
             }
@@ -1421,10 +1466,15 @@ fn lms_core_key(s: &mut Stream) -> Result<LmsKey, Failure> {
     }
     let l = s.read_int()?;
     if l < m as i32 {
-        return Err(io_failure(format!("secret length less than {m}: {l}")));
+        return Err(io_failure(format!("master secret length is less than {m}: {l}")));
+    }
+    // BouncyCastle 1.87: SEED is held to `LMS_MAX_SEED_LENGTH` (default 1024) and read with `readLenBytesFully`
+    const MAX_SEED_LENGTH: i32 = 1024;
+    if l > (m as i32).max(MAX_SEED_LENGTH) {
+        return Err(io_failure(format!("master secret length exceeds {MAX_SEED_LENGTH}: {l}")));
     }
     if l as usize > s.available() {
-        return Err(io_failure(format!("secret length exceeded {}", s.available())));
+        return Err(throwable("java.io.EOFException", Some("premature end of stream".into()), None));
     }
     s.read_fully(l as usize)?;
     Ok(LmsKey { m, h, shake, i, q, root: None })

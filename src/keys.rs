@@ -657,7 +657,7 @@ pub enum JdkRsaFailure {
 }
 
 /// The curves the JDK names (`CurveDB`, `NamedCurve.toString()` without its OID) but SunEC does not sign on, and the
-/// ones only BouncyCastle names (`None`: its `ECNamedCurveSpec` has no `toString`), by OID content; as the oracle
+/// ones only BouncyCastle names (`None`: its `ECNamedCurveSpec`, printed as `name (oid)`), by OID content; as the oracle
 /// reports them for a key from `openssl ecparam -list_curves`. The WTLS curves are absent: the PUT
 /// refuses them.
 const UNSUPPORTED_CURVES: &[(&[u8], Option<&str>)] = &[
@@ -857,14 +857,15 @@ fn java_trim(s: &str) -> &str {
 }
 
 /// BouncyCastle's `Base64Encoder.decode(String)`, index arithmetic included: a too short input fails in
-/// `String.charAt`, a character past ASCII in the decoding table.
+/// `String.charAt`, a final block cut short by `truncated final block`.
 fn bc_base64(data: &str) -> Result<Vec<u8>, Failure> {
     let d: Vec<u16> = data.encode_utf16().collect();
     let ignore = |c: u16| matches!(c, 0x0a | 0x0d | 0x09 | 0x20);
     let char_at = |i: usize| d.get(i).copied().ok_or_else(|| out_of_bounds("java.lang.StringIndexOutOfBoundsException", i, d.len()));
     let table = |c: u16| -> Result<i32, Failure> {
         Ok(match c {
-            0x80.. => return Err(out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", usize::from(c), 128)),
+            // `lookup`: anything outside the table is invalid (BouncyCastle 1.87)
+            0x80.. => -1,
             0x41..=0x5a => i32::from(c) - 0x41,
             0x61..=0x7a => i32::from(c) - 0x61 + 26,
             0x30..=0x39 => i32::from(c) - 0x30 + 52,
@@ -915,6 +916,9 @@ fn bc_base64(data: &str) -> Result<Vec<u8>, Failure> {
     let e1 = next(e0 + 1, end);
     let e2 = next(e1 + 1, end);
     let e3 = next(e2 + 1, end);
+    if e3 >= end {
+        return Err(invalid("truncated final block in base64 data"));
+    }
     let c = [char_at(e0)?, char_at(e1)?, char_at(e2)?, char_at(e3)?];
     // `decodeLastBlock`
     const PAD: u16 = b'=' as u16;
@@ -1173,7 +1177,7 @@ mod tests {
     /// Keys whose reading BouncyCastle ends in an ArrayIndexOutOfBoundsException. The oracle's message
     /// is the JDK's `Index i out of bounds for length n` until its JIT compiles the throwing method, then null
     /// (OmitStackTraceInFastThrow), so no golden pins them: ours always gives the cold message, checked here
-    /// against BouncyCastle 1.86's own (`tests/files/keys-index-out-of-bounds.tsv`: case, PEMException message,
+    /// against BouncyCastle 1.87's own (`tests/files/keys-index-out-of-bounds.tsv`: case, PEMException message,
     /// PKCS#8 DER in base64; from).
     #[test]
     fn index_out_of_bounds_keys_fail_with_the_cold_jdk_message() {

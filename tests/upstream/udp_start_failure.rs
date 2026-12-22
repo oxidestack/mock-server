@@ -1255,9 +1255,9 @@ async fn should_refuse_to_start_when_the_fixed_private_key_for_quic_is_malformed
     let malformed = mutual_authentication_chain("malformed-fixed-key.pem", Some("-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----\n"));
     let (refused, udp_port) = refused_fixed_pair(&malformed, &tls_fixture("fixed-ok-cert.pem")).await;
 
-    assert_eq!(refused.message(), format!("{}StringIndexOutOfBoundsException: Index 9 out of bounds for length 9)", http3_server_could_not_start(udp_port)));
+    assert_eq!(refused.message(), format!("{}IOException: truncated final block in base64 data)", http3_server_could_not_start(udp_port)));
     assert!(
-        refused.to_string().contains("\nCaused by: java.io.IOException: malformed PEM data: unable to decode base64 string: Index 9 out of bounds for length 9\n"),
+        refused.to_string().contains("\nCaused by: java.io.IOException: malformed PEM data: unable to decode base64 string: truncated final block in base64 data\n"),
         "{refused}"
     );
 }
