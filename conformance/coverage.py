@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes docs/coverage.md: how much of MockServer 9.4.0's own test suite runs against mock-server.
+"""Writes docs/coverage.md: how much of MockServer 9.4.1's own test suite runs against mock-server.
 
   python3 conformance/coverage.py > docs/coverage.md
   python3 conformance/coverage.py --check      (exit 1 when docs/coverage.md differs; CI runs it)
@@ -187,7 +187,7 @@ UNREPRODUCIBLE = "unreproducible:"
 
 
 def divergence_rows(path=DIVERGENCES):
-    """(kind, row) for each row of docs/divergences.md's main table: an adopted post-9.4.0 fix (its "Why"
+    """(kind, row) for each row of docs/divergences.md's main table: an adopted post-9.4.1 fix (its "Why"
     cites the upstream fix or the adoption), a deliberate runtime difference (its "Why" begins `deliberate (`), an
     unreproducible one (its "Why" begins `unreproducible:`: no user who swaps the oracle's image for ours can observe
     it), or a to-do (every other row)."""
@@ -302,7 +302,7 @@ def render(snapshot, flakiness):
       f"the snapshot of {snapshot['date']} in `conformance/coverage-runs.json`, written by `python3 "
       "conformance/coverage.py --snapshot` from the last full run of each suite on each target (they need a Docker "
       "host and hours, so CI cannot rerun them). The goal is that mock-server "
-      "passes every applicable MockServer 9.4.0 test; the tranches are those of the MockServer test inventory.")
+      "passes every applicable MockServer 9.4.1 test; the tranches are those of the MockServer test inventory.")
     w("")
     w("## Category A: upstream's black-box classes, unmodified")
     w("")
@@ -396,7 +396,7 @@ def render(snapshot, flakiness):
     w("")
     d = divergence_counts()
     w("Rows of `docs/divergences.md`'s main table. *To do*: a difference still to remove. *Adopted*: an "
-      "upstream fix after 9.4.0 that mock-server adopted; the row goes when the oracle moves to the release that carries it. *Deliberate*: a "
+      "upstream fix after 9.4.1 that mock-server adopted; the row goes when the oracle moves to the release that carries it. *Deliberate*: a "
       "difference the runtime causes. *Unreproducible*: no user can observe it (the oracle varies "
       "run to run and ours is one of its outcomes, or nothing can read it back); its \"Why\" begins `unreproducible:`.")
     w("")

@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-/// SHA-256 (hex) of the 9.1.0, 9.2.0, 9.3.0 and 9.4.0 images' `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` and `MOCKSERVER_DASHBOARD_ANALYTICS_KEY`.
+/// SHA-256 (hex) of the 9.1.0, 9.2.0, 9.3.0, 9.4.0 and 9.4.1 images' `MOCKSERVER_DASHBOARD_ANALYTICS_ENDPOINT` and `MOCKSERVER_DASHBOARD_ANALYTICS_KEY`.
 const UPSTREAM_VALUES_SHA256: [&str; 2] = [
     "a2acfb51adfc0c625dc905cd6bcfd11b730dc8b1291e43f565599df0e833591c",
     "3c3a83e19140a90fa8556cc0f2ab8450a5a96f4b001d4845bd556bb6efa21854",

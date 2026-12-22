@@ -1,5 +1,5 @@
 tests/files/migrate/repo/config/expectations.json
-    7  blocker  template.javascript      httpResponseTemplate templateType JAVASCRIPT: no JavaScript engine: rewrite the template in Velocity or Mustache. The MockServer 9.4.0 image fails it the same way, so it only ran on the graaljs variant
+    7  blocker  template.javascript      httpResponseTemplate templateType JAVASCRIPT: no JavaScript engine: rewrite the template in Velocity or Mustache. The MockServer 9.4.1 image fails it the same way, so it only ran on the graaljs variant
    16  action   classpath.callback       httpResponseClassCallback.callbackClass com.acme.Greeter: Java classes are not loaded: rebuild com.acme.Greeter as a callback plugin (docs/callback-plugins.md); the name stays the same here
 tests/files/migrate/repo/config/logging.properties
     1  warn     logging.file             handlers: handlers and formats have no counterpart: the console layout is fixed
@@ -11,8 +11,8 @@ tests/files/migrate/repo/config/mockserver.properties
     4  action   classpath.initializer    mockserver.initializationClass=com.acme.Seed: Java classes are not loaded: an initializer class comes from a callback plugin: build com.acme.Seed as a callback plugin initializer (docs/callback-plugins.md), or move its expectations to initializationJsonPath
     5  warn     config.key               mockserver.typoThing=1: unrecognised MockServer configuration properties-file key [mockserver.typoThing] - it is not a known configuration property and will be ignored (check for a typo)
 tests/files/migrate/repo/docker-compose.yml
-    4  rewrite  image.reference          mockserver/mockserver:mockserver-8.0.0 -> quay.io/oxidestack/mock-server:9.4.0
-    4  warn     image.reference          mockserver/mockserver:mockserver-8.0.0: mock-server behaves as MockServer 9.4.0, not 8.0.0: check the changes in between
+    4  rewrite  image.reference          mockserver/mockserver:mockserver-8.0.0 -> quay.io/oxidestack/mock-server:9.4.1
+    4  warn     image.reference          mockserver/mockserver:mockserver-8.0.0: mock-server behaves as MockServer 9.4.1, not 8.0.0: check the changes in between
     8  rewrite  jvm.options.property     JAVA_TOOL_OPTIONS -Dmockserver.logLevel=INFO -> MOCKSERVER_LOG_LEVEL=INFO
     8  rewrite  logging.file             JAVA_TOOL_OPTIONS -Djava.util.logging.config.file=/config/logging.properties: logging.properties sets org.mockserver to DEBUG; the console layout is fixed; dropped, MOCKSERVER_LOG_LEVEL is set by another token
    13  action   classpath.libs           ./target/callbacks.jar mounted on /libs/callbacks.jar: /libs takes callback plugins now (a .wasm in the image, MOCKSERVER_CALLBACK_PLUGINS=/libs): build the classes as a plugin (docs/callback-plugins.md); a jar there is ignored with a warning; the sources implement com.acme.Greeter
@@ -33,7 +33,7 @@ tests/files/migrate/repo/grafana/mockserver-server.json
   201  action   metrics.jvm-series       jvm_threads_current -> process_threads: OS threads, not Java threads; tokio_live_tasks_count for concurrency; never rewritten, the meaning changes
   202  action   metrics.jvm-series       jvm_threads_daemon: no counterpart in mock-server: drop the panel or the rule; never rewritten, the meaning changes
 tests/files/migrate/repo/helm/values.yaml
-    4  rewrite  image.reference          mockserver/mockserver:graaljs-8.0.0 -> quay.io/oxidestack/mock-server:9.4.0
+    4  rewrite  image.reference          mockserver/mockserver:graaljs-8.0.0 -> quay.io/oxidestack/mock-server:9.4.1
     4  warn     image.reference          mockserver/mockserver:graaljs-8.0.0: the graaljs variant has no counterpart: the plain image is the target
     8  rewrite  jvm.options.cpu          JAVA_TOOL_OPTIONS -XX:ActiveProcessorCount=2 -> MOCKSERVER_NIO_EVENT_LOOP_THREAD_COUNT=2
     8  rewrite  jvm.options.property     JAVA_TOOL_OPTIONS -Dmockserver.maxLogEntries=5000 -> MOCKSERVER_MAX_LOG_ENTRIES=5000
