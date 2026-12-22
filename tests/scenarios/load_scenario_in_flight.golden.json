@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
+  "recordedFrom": "mockserver/mockserver@sha256:26fbb78c1b86815981867bcf202f5c9d35ab4b6aa8102e7a786f8ba21b6799f2",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 342",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/inflight/slow\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"late\",\n    \"delay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 4000\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "a response held open for 4 s"
@@ -30,7 +30,7 @@
         "connection: keep-alive",
         "content-length: 263",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/inflight/warm\"\n  },\n  \"httpResponse\" : {\n    \"body\" : \"warm\"\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -46,7 +46,7 @@
         "connection: keep-alive",
         "content-length: 66",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"status\" : \"loaded\",\n  \"name\" : \"warm\",\n  \"state\" : \"LOADED\"\n}",
       "note": "a warm-up run: a fresh oracle JVM takes over a second to render and send its first load request"
@@ -63,7 +63,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"started\" : [ {\n    \"name\" : \"warm\",\n    \"state\" : \"<RUNNING or COMPLETED>\"\n  } ],\n  \"status\" : \"started\"\n}",
       "note": "RUNNING or already COMPLETED: requestsSent reaches maxRequests before the first send returns, and a control tick during a slow send completes the run"
@@ -80,7 +80,7 @@
         "connection: keep-alive",
         "content-length: 66",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"status\" : \"loaded\",\n  \"name\" : \"held\",\n  \"state\" : \"LOADED\"\n}"
     },
@@ -96,7 +96,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"started\" : [ {\n    \"name\" : \"held\",\n    \"state\" : \"<RUNNING or COMPLETED>\"\n  } ],\n  \"status\" : \"started\"\n}",
       "note": "RUNNING or already COMPLETED: requestsSent reaches maxRequests before the first send returns, and a control tick during a slow send completes the run"
@@ -113,7 +113,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"name\" : \"held\",\n  \"state\" : \"COMPLETED\",\n  \"startDelayMillis\" : 0,\n  \"definition\" : {\n    \"maxRequests\" : 1,\n    \"name\" : \"held\",\n    \"profile\" : {\n      \"stages\" : [ {\n        \"curve\" : \"LINEAR\",\n        \"durationMillis\" : 20000,\n        \"type\" : \"VU\",\n        \"vus\" : 1\n      } ]\n    },\n    \"steps\" : [ {\n      \"request\" : {\n        \"method\" : \"GET\",\n        \"path\" : \"/inflight/slow\",\n        \"headers\" : {\n          \"Host\" : [ \"localhost:<port>\" ]\n        },\n        \"socketAddress\" : {\n          \"host\" : \"localhost\",\n          \"port\" : <port>,\n          \"scheme\" : \"HTTP\"\n        }\n      }\n    } ],\n    \"templateType\" : \"VELOCITY\"\n  },\n  \"elapsedMillis\" : <varies>,\n  \"currentVus\" : 0,\n  \"requestsSent\" : 1,\n  \"succeeded\" : 0,\n  \"failed\" : 0,\n  \"p50Millis\" : <varies>,\n  \"p95Millis\" : <varies>,\n  \"p99Millis\" : <varies>,\n  \"p999Millis\" : <varies>,\n  \"droppedIterations\" : 0,\n  \"runId\" : \"<uuid>\",\n  \"startedAt\" : <varies>,\n  \"endedAt\" : <varies>\n}",
       "note": "COMPLETED while the request is in flight"
@@ -130,7 +130,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"scenario\" : \"held\",\n  \"runId\" : \"<uuid>\",\n  \"state\" : \"COMPLETED\",\n  \"abortedByThreshold\" : false,\n  \"timing\" : {\n    \"startedAtEpochMillis\" : <varies>,\n    \"endedAtEpochMillis\" : <varies>,\n    \"durationMillis\" : <varies>\n  },\n  \"counts\" : {\n    \"requestsSent\" : 1,\n    \"succeeded\" : 0,\n    \"failed\" : 0,\n    \"droppedIterations\" : 0,\n    \"errorRate\" : 0.0\n  },\n  \"latencyMillis\" : {\n    \"p50\" : <varies>,\n    \"p95\" : <varies>,\n    \"p99\" : <varies>,\n    \"p999\" : <varies>\n  },\n  \"thresholdResults\" : [ ],\n  \"checkResults\" : [ ]\n}",
       "note": "report counts the in-flight request as sent only"
@@ -147,7 +147,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "{\n  \"scenario\" : \"held\",\n  \"runId\" : \"<uuid>\",\n  \"state\" : \"COMPLETED\",\n  \"abortedByThreshold\" : false,\n  \"timing\" : {\n    \"startedAtEpochMillis\" : <varies>,\n    \"endedAtEpochMillis\" : <varies>,\n    \"durationMillis\" : <varies>\n  },\n  \"counts\" : {\n    \"requestsSent\" : 1,\n    \"succeeded\" : 0,\n    \"failed\" : 0,\n    \"droppedIterations\" : 0,\n    \"errorRate\" : 0.0\n  },\n  \"latencyMillis\" : {\n    \"p50\" : <varies>,\n    \"p95\" : <varies>,\n    \"p99\" : <varies>,\n    \"p999\" : <varies>\n  },\n  \"thresholdResults\" : [ ],\n  \"checkResults\" : [ ]\n}",
       "note": "the terminal snapshot stays frozen after the response arrives"

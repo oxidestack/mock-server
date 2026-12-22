@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "mockserver/mockserver@sha256:b54cb4aa72605b43ff9b728e5750d7beceb8f2d203d77ad9cb47743c5446ded6",
+  "recordedFrom": "mockserver/mockserver@sha256:26fbb78c1b86815981867bcf202f5c9d35ab4b6aa8102e7a786f8ba21b6799f2",
   "results": [
     {
       "status": 201,
@@ -13,7 +13,7 @@
         "connection: keep-alive",
         "content-length: 484",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay\"\n  },\n  \"httpSseResponse\" : {\n    \"closeDelay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 1500\n    },\n    \"events\" : [ {\n      \"data\" : \"one\",\n      \"event\" : \"first\"\n    }, {\n      \"data\" : \"two\",\n      \"delay\" : {\n        \"timeUnit\" : \"MILLISECONDS\",\n        \"value\" : 100\n      }\n    } ]\n  },\n  \"id\" : \"cd1\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -29,7 +29,7 @@
         "connection: keep-alive",
         "content-length: 299",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay-empty\"\n  },\n  \"httpSseResponse\" : {\n    \"closeDelay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 700\n    }\n  },\n  \"id\" : \"cd2\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -45,7 +45,7 @@
         "connection: keep-alive",
         "content-length: 371",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay-seconds\"\n  },\n  \"httpSseResponse\" : {\n    \"closeConnection\" : true,\n    \"closeDelay\" : {\n      \"timeUnit\" : \"SECONDS\",\n      \"value\" : 1\n    },\n    \"events\" : [ {\n      \"data\" : \"x\"\n    } ]\n  },\n  \"id\" : \"cd3\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]"
     },
@@ -94,7 +94,7 @@
         "connection: keep-alive",
         "content-length: 1150",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay\"\n  },\n  \"httpSseResponse\" : {\n    \"closeDelay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 1500\n    },\n    \"events\" : [ {\n      \"data\" : \"one\",\n      \"event\" : \"first\"\n    }, {\n      \"data\" : \"two\",\n      \"delay\" : {\n        \"timeUnit\" : \"MILLISECONDS\",\n        \"value\" : 100\n      }\n    } ]\n  },\n  \"id\" : \"cd1\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay-empty\"\n  },\n  \"httpSseResponse\" : {\n    \"closeDelay\" : {\n      \"timeUnit\" : \"MILLISECONDS\",\n      \"value\" : 700\n    }\n  },\n  \"id\" : \"cd2\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n}, {\n  \"httpRequest\" : {\n    \"path\" : \"/close-delay-seconds\"\n  },\n  \"httpSseResponse\" : {\n    \"closeConnection\" : true,\n    \"closeDelay\" : {\n      \"timeUnit\" : \"SECONDS\",\n      \"value\" : 1\n    },\n    \"events\" : [ {\n      \"data\" : \"x\"\n    } ]\n  },\n  \"id\" : \"cd3\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "active expectations echo closeDelay"
@@ -111,7 +111,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/java; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"/close-delay\"),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"cd1\")\n.respondWithSse(\n        HttpSseResponse.sseResponse()\n                .withEvents(\n                        SseEvent.sseEvent()\n                                .withEvent(\"first\")\n                                .withData(\"one\"),\n                        SseEvent.sseEvent()\n                                .withData(\"two\")\n                                .withDelay(new Delay(TimeUnit.MILLISECONDS, 100))\n                )\n                .withCloseDelay(new Delay(TimeUnit.MILLISECONDS, 1500))\n);\n\n\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"/close-delay-empty\"),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"cd2\")\n.respondWithSse(\n        HttpSseResponse.sseResponse()\n                .withCloseDelay(new Delay(TimeUnit.MILLISECONDS, 700))\n);\n\n\nnew MockServerClient(\"localhost\", <port>)\n.when(\n        request()\n                .withPath(\"/close-delay-seconds\"),\n        Times.unlimited(),\n        TimeToLive.unlimited(),\n        0\n)\n.withId(\"cd3\")\n.respondWithSse(\n        HttpSseResponse.sseResponse()\n                .withEvents(\n                        SseEvent.sseEvent()\n                                .withData(\"x\")\n                )\n                .withCloseConnection(true)\n                .withCloseDelay(new Delay(TimeUnit.SECONDS, 1))\n);\n\n",
       "note": "as Java"
@@ -128,7 +128,7 @@
         "connection: keep-alive",
         "content-length: 312",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"path\" : \"/bad\"\n  },\n  \"httpSseResponse\" : {\n    \"closeDelay\" : {\n      \"timeUnit\" : \"SECONDS\",\n      \"value\" : -1\n    }\n  },\n  \"id\" : \"<uuid>\",\n  \"priority\" : 0,\n  \"timeToLive\" : {\n    \"unlimited\" : true\n  },\n  \"times\" : {\n    \"unlimited\" : true\n  }\n} ]",
       "note": "negative value"
@@ -145,7 +145,7 @@
         "connection: keep-alive",
         "content-length: 441",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "incorrect expectation json format for:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/bad\"\n    },\n    \"httpSseResponse\" : {\n      \"closeDelay\" : \"soon\"\n    }\n  }\n\n schema validation errors:\n\n  1 error:\n   - $.httpSseResponse.closeDelay: string found, object expected\n  \n  OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.4.x\n  Documentation: https://mock-server.com/mock_server/creating_expectations.html",
       "note": "not a delay"
@@ -162,7 +162,7 @@
         "connection: keep-alive",
         "content-length: 505",
         "content-type: text/plain; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "incorrect expectation json format for:\n\n  {\n    \"httpRequest\" : {\n      \"path\" : \"/bad\"\n    },\n    \"httpSseResponse\" : {\n      \"closeDelay\" : {\n        \"timeUnit\" : \"SECONDS\",\n        \"value\" : \"x\"\n      }\n    }\n  }\n\n schema validation errors:\n\n  1 error:\n   - $.httpSseResponse.closeDelay.value: string found, integer expected\n  \n  OpenAPI Specification: https://app.swaggerhub.com/apis/jamesdbloom/mock-server-openapi/9.4.x\n  Documentation: https://mock-server.com/mock_server/creating_expectations.html",
       "note": "value not a number"
@@ -179,7 +179,7 @@
         "connection: keep-alive",
         "content-length: <varies>",
         "content-type: application/json; charset=utf-8",
-        "version: 9.4.0"
+        "version: 9.4.1"
       ],
       "body": "[ {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/close-delay\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/close-delay-empty\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n}, {\n  \"httpRequest\" : {\n    \"method\" : \"GET\",\n    \"path\" : \"/close-delay-seconds\",\n    \"headers\" : {\n      \"host\" : [ \"localhost:<port>\" ],\n      \"content-length\" : [ \"0\" ]\n    },\n    \"keepAlive\" : true,\n    \"secure\" : false,\n    \"protocol\" : \"HTTP_1_1\",\n    \"localAddress\" : \"<address>\",\n    \"remoteAddress\" : \"<address>\"\n  },\n  \"timestamp\" : \"<timestamp>\"\n} ]",
       "note": "exchanges"
