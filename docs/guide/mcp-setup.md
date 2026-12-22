@@ -208,7 +208,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "MockServer",
-    "version": "9.3.0"
+    "version": "9.4.0"
   }
 }
 ```
@@ -242,7 +242,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 | Tool results | the result as JSON text in `content`; from `2025-06-18` on, also as `structuredContent` |
 | Sessions | up to 100 at a time (opening one more evicts the one used least recently); a session idle for an hour expires. A missing session id is answered `400`, an unknown or expired one `404`: start again with `initialize` |
 | Batches | a JSON array of messages is answered with an array of answers; `initialize` must be sent alone |
-| What the server calls itself | `MockServer`, version `9.3.0`, in `serverInfo` |
+| What the server calls itself | `MockServer`, version `9.4.0`, in `serverInfo` |
 | Logging | MCP exchanges are not recorded as requests: they never appear in the recorded requests or in verifications |
 
 ## Turn it off, or protect it

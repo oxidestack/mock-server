@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · [Русский](../../ru/guide/cors.md) · [中文](../../zh/guide/cors.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 48309dc88cd5 -->
+<!-- translation of docs/guide/cors.md: 228a84760a9e -->
 
 Una aplicación web que se ejecuta en un navegador solo puede llamar a mock-server cuando las respuestas del servidor
 llevan las cabeceras CORS que ese navegador espera. Esta página muestra cómo activarlas en las respuestas que simulas,
@@ -119,7 +119,7 @@ curl -i -X OPTIONS http://localhost:1080/checkout \
 
 ```text
 HTTP/1.1 200 OK
-version: 9.3.0
+version: 9.4.0
 access-control-allow-origin: https://shop.example.com
 access-control-allow-credentials: false
 access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE
@@ -230,7 +230,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status -H "Origin: https://shop.
 ```text
 HTTP/1.1 403 Forbidden
 content-type: text/plain; charset=utf-8
-version: 9.3.0
+version: 9.4.0
 connection: keep-alive
 content-length: 98
 

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · [Русский](../../ru/guide/testcontainers.md) · **中文** · [Español](../../es/guide/testcontainers.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: 4033c2235f7a -->
+<!-- translation of docs/guide/testcontainers.md: ebf08b34f3b7 -->
 
 [Testcontainers](https://testcontainers.com) 让一次测试运行启动自己的 mock-server 容器，并在之后将其删除，因此除 Docker 之外，测试无需预先安装或运行任何东西。
 已有适用于 Java、JavaScript、Python、Ruby、Go、.NET、Rust 和 PHP 的模块。每个模块都会启动你指定的镜像，等待服务器就绪，并给出它的地址，
@@ -290,12 +290,12 @@ new GenericContainer<>("quay.io/oxidestack/mock-server:9.3.0")
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.3.0</version>
+    <version>9.4.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-在 Gradle 中使用 `testImplementation 'org.mock-server:mockserver-testcontainers:9.3.0'`。该模块会带上 Testcontainers 和 Java 客户端。
+在 Gradle 中使用 `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.0'`。该模块会带上 Testcontainers 和 Java 客户端。
 
 | 方法 | 作用 |
 | --- | --- |

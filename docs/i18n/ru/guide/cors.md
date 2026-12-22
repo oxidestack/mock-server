@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · **Русский** · [中文](../../zh/guide/cors.md) · [Español](../../es/guide/cors.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 48309dc88cd5 -->
+<!-- translation of docs/guide/cors.md: 228a84760a9e -->
 
 Веб-приложение, работающее в браузере, может обращаться к mock-server, только если ответы сервера содержат заголовки CORS,
 которых ждёт этот браузер. Эта страница показывает, как включить их для имитируемых ответов, как сузить их до одного
@@ -118,7 +118,7 @@ curl -i -X OPTIONS http://localhost:1080/checkout \
 
 ```text
 HTTP/1.1 200 OK
-version: 9.3.0
+version: 9.4.0
 access-control-allow-origin: https://shop.example.com
 access-control-allow-credentials: false
 access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE
@@ -229,7 +229,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status -H "Origin: https://shop.
 ```text
 HTTP/1.1 403 Forbidden
 content-type: text/plain; charset=utf-8
-version: 9.3.0
+version: 9.4.0
 connection: keep-alive
 content-length: 98
 

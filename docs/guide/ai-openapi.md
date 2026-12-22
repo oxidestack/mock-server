@@ -24,7 +24,7 @@ servers:
   - url: 'https://localhost:1080/'
 info:
   title: MockServer API
-  version: 9.3.0
+  version: 9.4.0
 ```
 
 It describes the 84 paths under `/mockserver/`: expectations, verification, retrieval, clearing, and the rest of the

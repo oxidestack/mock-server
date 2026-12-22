@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · [Русский](../../ru/guide/cors.md) · **中文** · [Español](../../es/guide/cors.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 48309dc88cd5 -->
+<!-- translation of docs/guide/cors.md: 228a84760a9e -->
 
 在浏览器中运行的 Web 应用，只有在服务器的响应带有该浏览器所期望的 CORS 头时，才能调用 mock-server。本页说明如何为你模拟的响应开启这些头、
 如何把它们收窄到某一个源，以及哪些网页可以使用服务器自己的 API（它受另外的保护）。
@@ -110,7 +110,7 @@ curl -i -X OPTIONS http://localhost:1080/checkout \
 
 ```text
 HTTP/1.1 200 OK
-version: 9.3.0
+version: 9.4.0
 access-control-allow-origin: https://shop.example.com
 access-control-allow-credentials: false
 access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE
@@ -210,7 +210,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status -H "Origin: https://shop.
 ```text
 HTTP/1.1 403 Forbidden
 content-type: text/plain; charset=utf-8
-version: 9.3.0
+version: 9.4.0
 connection: keep-alive
 content-length: 98
 
