@@ -44,7 +44,7 @@ Failing: `docker_compose_metrics`.
 | B1 | 2003 | 174 | 6104 | 6104 | 0 | 0 |
 | B2 | 1133 | 107 | 835 | 833 | 0 | 2 |
 | B3 | 853 | 103 | 1224 | 1169 | 2 | 53 |
-| B4 | 3521 | 342 | 5176 | 5108 | 1 | 67 |
+| B4 | 3521 | 342 | 5176 | 5109 | 0 | 67 |
 
 Harvested boundaries: control-plane deserialisers, JSON-schema validators, `HttpRequestPropertiesMatcher.matches`, the Jackson round-trips of the (de)serialiser tests, control-plane request sequences through `HttpState.handle` and `MockServerEventLog` verification (B1, B2, B4 kind `handle`); template engines and helpers, OpenAPI conversion, example generation, validation and runtime expressions, and the retrieve formats (code, curl, HAR) (B3); the body matchers, schema validators, the LLM provider codecs, action handler and conversation matcher, WASM rules, and the OIDC, SCIM and SAML providers (B4).
 
