@@ -126,13 +126,6 @@ impl Structures {
         iae(format!("unknown object in factory: {}", self.class(o)))
     }
 
-    /// The JDK's `ClassCastException` for a cast of `o` to the BouncyCastle class `to`.
-    fn cast(&self, o: &Asn1, to: &str) -> Failure {
-        let (from, to) = (self.class(o), format!("shaded_package.org.bouncycastle.asn1.{to}"));
-        let message = format!("class {from} cannot be cast to class {to} ({from} and {to} are in unnamed module of loader 'app')");
-        throwable(CLASS_CAST, Some(message), None)
-    }
-
     /// `ASN1Sequence.getInstance(Object)` and its elements (which a `LazyEncodedSequence` reads then).
     fn sequence<'a>(&self, o: &'a Asn1) -> Result<Cow<'a, [Asn1]>, Failure> {
         match o {
@@ -184,6 +177,15 @@ impl Structures {
             Asn1::Tagged { class, no, body, .. } => Ok((*class, *no, body)),
             other => Err(self.unknown(other)),
         }
+    }
+
+    /// The `tag [n] repeated or out of order` check of a structure that reads its tagged elements in order.
+    fn in_order(last: &mut i64, no: u32) -> Result<(), Failure> {
+        if i64::from(no) <= *last {
+            return Err(iae(format!("tag [{no}] repeated or out of order")));
+        }
+        *last = i64::from(no);
+        Ok(())
     }
 
     /// `ASN1Util.checkContextTagClass`.
@@ -313,17 +315,26 @@ impl Structures {
             self.sequence_instance(revoked)?;
             pos += 1;
         }
-        let Some(tagged @ Asn1::Tagged { .. }) = items.get(pos) else { return Ok(Vec::new()) };
-        let (class, ..) = self.tagged(tagged)?;
-        Self::context(class)?;
+        let Some(tagged @ Asn1::Tagged { .. }) = items.get(pos) else {
+            return if pos < items.len() { Err(iae(format!("unexpected element at position {pos}"))) } else { Ok(Vec::new()) };
+        };
+        // `ASN1TaggedObject.getInstance(element, CONTEXT_SPECIFIC, 0)`
+        let (class, no, _) = self.tagged(tagged)?;
+        if (class, no) != (0x80, 0) {
+            return Err(iae(format!("Expected [CONTEXT 0] tag but found [{} {no}]", tag_class_text(class))));
+        }
         // `Extensions.getInstance` enumerates the sequence's elements
-        match Self::explicit_base(tagged)? {
+        let extensions = match Self::explicit_base(tagged)? {
             Asn1::Lazy(contents) => {
                 let (items, unread) = enumerate(contents);
-                self.extensions(&items, unread)
+                self.extensions(&items, unread)?
             }
-            base => self.extensions(&self.sequence(base)?, None),
+            base => self.extensions(&self.sequence(base)?, None)?,
+        };
+        if pos + 1 < items.len() {
+            return Err(iae(format!("unexpected element at position {}", pos + 1)));
         }
+        Ok(extensions)
     }
 
     /// `CertificateList(ASN1Sequence)` of `CertificateList.getInstance`: its extensions.
@@ -350,12 +361,15 @@ impl Structures {
             }
             Ok(Some(parsed)) => parsed,
         };
+        let mut last = -1i64;
         for item in self.sequence(&parsed)?.iter() {
+            // `ASN1TaggedObject.getInstance(element, CONTEXT_SPECIFIC)`, then the order check
             let (class, no, body) = self.tagged(item)?;
-            if no > 5 {
-                return Err(iae("unknown tag in IssuingDistributionPoint").into());
-            }
             Self::context(class)?;
+            Self::in_order(&mut last, no)?;
+            if no > 5 {
+                return Err(iae("unknown tag").into());
+            }
             match (no, body) {
                 // distributionPoint: `DistributionPointName.getInstance(o, true)`, a CHOICE
                 (0, _) => {
@@ -388,31 +402,31 @@ impl Structures {
     /// `Attribute.getInstance` of an element of an attribute set: its type and values.
     fn attribute<'a>(&self, o: &'a Asn1) -> Result<(&'a [u8], &'a [Asn1]), Failure> {
         let Asn1::Sequence(items, _) = o else { return Err(self.factory(o)) };
-        let id = match items.first() {
-            None => return Err(out_of_bounds(0, 0)),
-            Some(Asn1::Oid(id)) => id,
-            Some(other) => return Err(self.cast(other, "ASN1ObjectIdentifier")),
-        };
-        match items.get(1) {
-            None => Err(out_of_bounds(1, items.len())),
-            Some(Asn1::Set(values, _)) => Ok((id, values)),
-            Some(other) => Err(self.cast(other, "ASN1Set")),
+        if items.len() != 2 {
+            return Err(bad_size(items.len()));
+        }
+        let id = self.oid(&items[0])?;
+        match &items[1] {
+            Asn1::Set(values, _) => Ok((id, values)),
+            other => Err(self.unknown(other)),
         }
     }
 
     /// `CertificationRequestInfo(ASN1Sequence)` of `CertificationRequestInfo.getInstance`: its attributes.
     fn certification_request_info(&self, o: &Asn1) -> Result<Vec<Asn1>, Failure> {
         let items = self.sequence(o)?;
-        let at = |i: usize| items.get(i).ok_or_else(|| out_of_bounds(i, items.len()));
-        let version = at(0)?;
-        if !matches!(version, Asn1::Integer(_)) {
-            return Err(self.cast(version, "ASN1Integer"));
+        if items.len() < 3 || items.len() > 4 {
+            return Err(bad_size(items.len()));
         }
-        self.x500_name(at(1)?)?;
-        self.subject_public_key_info(at(2)?)?;
+        self.integer(&items[0])?;
+        self.x500_name(&items[1])?;
+        self.subject_public_key_info(&items[2])?;
         let Some(tagged) = items.get(3) else { return Ok(Vec::new()) };
-        // `ASN1Set.getInstance((ASN1TaggedObject) element, false)`
-        let Asn1::Tagged { .. } = tagged else { return Err(self.cast(tagged, "ASN1TaggedObject")) };
+        // `ASN1TaggedObject.getInstance(element, CONTEXT_SPECIFIC, 0)`, then `ASN1Set.getInstance(tagged, false)`
+        let (class, no, _) = self.tagged(tagged)?;
+        if (class, no) != (0x80, 0) {
+            return Err(iae(format!("Expected [CONTEXT 0] tag but found [{} {no}]", tag_class_text(class))));
+        }
         let attributes = self.tagged_sequence(tagged, false)?;
         // `validateAttributes`
         for attribute in attributes.iter() {
@@ -427,13 +441,13 @@ impl Structures {
     /// `CertificationRequest(ASN1Sequence)` of `CertificationRequest.getInstance`: its attributes.
     fn certification_request(&self, o: &Asn1) -> Result<Vec<Asn1>, Failure> {
         let items = self.sequence(o)?;
-        let at = |i: usize| items.get(i).ok_or_else(|| out_of_bounds(i, items.len()));
-        let attributes = self.certification_request_info(at(0)?)?;
-        self.algorithm_identifier(at(1)?)?;
-        match at(2)? {
-            Asn1::BitString("DERBitString", ..) => Ok(attributes),
-            other => Err(self.cast(other, "DERBitString")),
+        if items.len() != 3 {
+            return Err(bad_size(items.len()));
         }
+        let attributes = self.certification_request_info(&items[0])?;
+        self.algorithm_identifier(&items[1])?;
+        self.bit_string(&items[2])?;
+        Ok(attributes)
     }
 
     /// The `PKCS10CertificationRequest(CertificationRequest)` constructor's alternative signature attributes.
@@ -535,19 +549,21 @@ impl Structures {
                     let items = Self::explicit_sequence(o)?;
                     if *no == 0 { self.issuer_serial(&items) } else { self.general_names(&items).map(|_| ()) }
                 }
-                _ => Err(iae("unknown tag in Holder").into()),
+                _ => Err(iae("unknown tag").into()),
             };
         }
         let items = self.sequence(o)?;
         if items.len() > 3 {
             return Err(bad_size(items.len()).into());
         }
+        let mut last = -1i64;
         for item in items.iter() {
             let (class, no, body) = self.tagged(item)?;
-            if no > 2 {
-                return Err(iae("unknown tag in Holder").into());
-            }
             Self::context(class)?;
+            Self::in_order(&mut last, no)?;
+            if no > 2 {
+                return Err(iae("unknown tag").into());
+            }
             let fields = Self::implicit_constructed(body)?;
             match no {
                 0 => self.issuer_serial(fields)?,
@@ -570,8 +586,11 @@ impl Structures {
             start = 1;
         }
         let mut identified = false;
+        let mut last = -1i64;
         for item in &items[start..] {
             let (class, no, body) = self.tagged(item)?;
+            Self::context(class)?;
+            Self::in_order(&mut last, no)?;
             match no {
                 0 | 1 => {
                     Self::context(class)?;
@@ -619,10 +638,17 @@ impl Structures {
             self.of_type(time, matches!(time, Asn1::Other("ASN1GeneralizedTime")))?;
         }
         self.sequence(&items[start + 5])?;
-        for item in &items[start + 6..] {
-            if let Asn1::Sequence(extensions, _) = item {
-                self.extensions(extensions, None)?;
-            }
+        // issuerUniqueID then extensions, each optional, in that order
+        let mut at = start + 6;
+        if matches!(items.get(at), Some(Asn1::BitString(..))) {
+            at += 1;
+        }
+        if let Some(Asn1::Sequence(extensions, _)) = items.get(at) {
+            self.extensions(extensions, None)?;
+            at += 1;
+        }
+        if at != items.len() {
+            return Err(iae(format!("unexpected element at position {at}")).into());
         }
         Ok(())
     }
@@ -645,9 +671,9 @@ fn read_object(content: &[u8]) -> Result<Option<Asn1>, Failure> {
     lazy_reader(content).object(0, content.len())
 }
 
-/// `PEMParser.X509CRLParser`: `new X509CRLHolder(content)`, its failure wrapped as `problem parsing cert`.
+/// `PEMParser.X509CRLParser`: `new X509CRLHolder(content)`, its failure wrapped as `problem parsing CRL`.
 pub(super) fn crl(content: &[u8]) -> Option<Failure> {
-    let problem = |e: Failure| Some(pem_exception(format!("problem parsing cert: {}", java_string(&e)), e));
+    let problem = |e: Failure| Some(pem_exception(format!("problem parsing CRL: {}", java_string(&e)), e));
     let cert_io = |prefix: &str, e: Failure| throwable(CERT_IO, Some(format!("{prefix}: {}", e.message)), Some(e));
     // `parseStream`: an IOException passes, any RuntimeException is malformed data
     let object = match read_object(content) {
@@ -716,7 +742,7 @@ pub(super) fn attribute_certificate(content: &[u8]) -> Option<Failure> {
 }
 
 /// `PEMParser.PKCS7Parser`: `ContentInfo.getInstance(content)`, its failure wrapped as `problem parsing PKCS7 object`;
-/// a ContentInfo is an ASN.1 object, whose first element `PrivateKeyInfo.getInstance` then reads as the version.
+/// a ContentInfo is an ASN.1 object of one or two elements, which `PrivateKeyInfo.getInstance` refuses as too short.
 pub(super) fn content_info(content: &[u8]) -> Option<Failure> {
     let problem = |e: Failure| Some(pem_exception(format!("problem parsing PKCS7 object: {}", java_string(&e)), e));
     let structures = Structures;
@@ -743,5 +769,5 @@ pub(super) fn content_info(content: &[u8]) -> Option<Failure> {
             return problem(e);
         }
     }
-    Some(iae("illegal object in getInstance: shaded_package.org.bouncycastle.asn1.ASN1ObjectIdentifier"))
+    Some(iae(format!("bad sequence size: {}", items.len())))
 }

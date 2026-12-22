@@ -109,7 +109,7 @@ in `tests/scenarios/skips-rs.txt`. `conformance/coverage.py` counts the four kin
   a bare `ArrayIndexOutOfBoundsException`. Which form a step meets depends on JIT timing within the oracle's run.
   mock-server always gives the cold form; scenarios `idp_pem_crl_lazy`, `idp_pem_key_factory_errors` and
   `idp_pem_other_objects` mask both forms to one, and `keys::tests` checks the cold messages against
-  BouncyCastle 1.86.
+  BouncyCastle 1.87.
 
 ## Ported library test suites: adapted expectations
 

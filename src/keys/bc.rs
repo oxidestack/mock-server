@@ -1,4 +1,4 @@
-//! BouncyCastle 1.86's ASN.1 decoding (`ASN1InputStream`, `DefiniteLengthInputStream`, and for an indefinite length
+//! BouncyCastle 1.87's ASN.1 decoding (`ASN1InputStream`, `DefiniteLengthInputStream`, and for an indefinite length
 //! `IndefiniteLengthInputStream` under an `ASN1StreamParser`) and the structures PEMParser builds from a private key's
 //! DER (`PrivateKeyInfo`, `RSAPrivateKey`, the SEC1 `ECPrivateKey`), as far as their failures go: each error is the
 //! exception BouncyCastle throws, with its texts.
@@ -631,16 +631,19 @@ pub(super) fn private_key_info(der: &[u8]) -> Result<PrivateKeyInfo, Failure> {
 
 /// `PrivateKeyInfo.getInstance(ASN1Sequence)`.
 pub(super) fn private_key_info_of(items: &[Asn1]) -> Result<PrivateKeyInfo, Failure> {
+    // BouncyCastle 1.87 refuses fewer than three elements first
+    if items.len() < 3 {
+        return Err(iae(format!("bad sequence size: {}", items.len())));
+    }
     let mut elements = items.iter();
     let mut next = || elements.next().ok_or_else(no_such_element);
     let illegal = |o: &Asn1| iae(format!("illegal object in getInstance: {}", o.class()));
     let version = match next()? {
-        Asn1::Integer(bytes) => int_value_exact(bytes)?,
+        // `hasValue(0)` / `hasValue(1)`, tested before `intValueExact`
+        Asn1::Integer(bytes) if bytes.len() <= 4 && matches!(int_value_exact(bytes), Ok(0 | 1)) => int_value_exact(bytes)?,
+        Asn1::Integer(_) => return Err(iae("invalid version for private key info")),
         other => return Err(illegal(other)),
     };
-    if !(0..=1).contains(&version) {
-        return Err(iae("invalid version for private key info"));
-    }
     let (algorithm, parameters) = match next()? {
         Asn1::Sequence(algorithm, _) => {
             if algorithm.is_empty() || algorithm.len() > 2 {
@@ -658,7 +661,16 @@ pub(super) fn private_key_info_of(items: &[Asn1]) -> Result<PrivateKeyInfo, Fail
     let mut last = -1i64;
     let mut public_key = None;
     for element in elements {
-        let Asn1::Tagged { no, .. } = element else { return Err(cast(element, "ASN1TaggedObject")) };
+        // `ASN1TaggedObject.getInstance(element, CONTEXT_SPECIFIC)`
+        let Asn1::Tagged { class, no, .. } = element else { return Err(iae(format!("unknown object in getInstance: {}", element.class()))) };
+        if *class != 0x80 {
+            let text = |c: u8| match c {
+                0x40 => "APPLICATION",
+                0xc0 => "PRIVATE",
+                _ => "UNIVERSAL",
+            };
+            return Err(iae(format!("Expected CONTEXT tag but found {}", text(*class))));
+        }
         let no = i64::from(*no);
         if no <= last {
             return Err(iae("invalid optional field in private key info"));
@@ -692,11 +704,15 @@ pub(super) fn oid_content(dotted: &str) -> Vec<u8> {
 
 /// `RSAPrivateKey(ASN1Sequence)`: the contents of its nine INTEGERs (version, n, e, d, p, q, dp, dq, qi).
 pub(super) fn rsa_private_key(items: &[Asn1]) -> Result<Vec<Vec<u8>>, Failure> {
+    // BouncyCastle 1.87: nine or ten elements, each read with `getInstance`
+    if !(9..=10).contains(&items.len()) {
+        return Err(iae(format!("Bad sequence size: {}", items.len())));
+    }
     let mut elements = items.iter();
     let mut integer = || match elements.next() {
         None => Err(no_such_element()),
         Some(Asn1::Integer(bytes)) => Ok(bytes.clone()),
-        Some(other) => Err(cast(other, "ASN1Integer")),
+        Some(other) => Err(iae(format!("illegal object in getInstance: {}", other.class()))),
     };
     let version = integer()?;
     if !(0..=1).contains(&int_value_exact(&version)?) {
@@ -707,7 +723,7 @@ pub(super) fn rsa_private_key(items: &[Asn1]) -> Result<Vec<Vec<u8>>, Failure> {
         values.push(integer()?);
     }
     match items.get(9) {
-        Some(other) if !matches!(other, Asn1::Sequence(..)) => Err(cast(other, "ASN1Sequence")),
+        Some(other) if !matches!(other, Asn1::Sequence(..)) => Err(iae(format!("unknown object in getInstance: {}", other.class()))),
         _ => Ok(values),
     }
 }
@@ -722,9 +738,60 @@ pub(super) fn rsa_key_pair(der: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
     rsa_private_key(&items).map_err(problem)
 }
 
+/// `ECPrivateKey(ASN1Sequence)` (BouncyCastle 1.87): two to four elements, the version INTEGER and the key octets,
+/// then the optional parameters `[0]` and public key `[1]` in that order, and nothing else.
+pub(super) fn ec_private_key(items: &[Asn1]) -> Result<(), Failure> {
+    if !(2..=4).contains(&items.len()) {
+        return Err(iae(format!("Bad sequence size: {}", items.len())));
+    }
+    let illegal = |o: &Asn1| iae(format!("illegal object in getInstance: {}", o.class()));
+    if !matches!(items[0], Asn1::Integer(_)) {
+        return Err(illegal(&items[0]));
+    }
+    if !matches!(items[1], Asn1::OctetString(..)) {
+        return Err(illegal(&items[1]));
+    }
+    let context = |at: usize, no: u32| matches!(items.get(at), Some(Asn1::Tagged { class: 0x80, no: n, .. }) if *n == no);
+    let mut at = 2;
+    if context(at, 0) {
+        at += 1;
+    }
+    if context(at, 1) {
+        at += 1;
+    }
+    if at != items.len() {
+        return Err(iae(format!("unexpected element at position {at}")));
+    }
+    Ok(())
+}
+
 /// `PEMParser.ECDSAKeyPairParser.parse` up to `ECPrivateKey.getInstance`: the key's elements, or the PEMException.
+/// BouncyCastle 1.87 also reads a PKCS#8 `PrivateKeyInfo` under the `EC PRIVATE KEY` header: its parameters stand in
+/// the key's `[0]` element, and the inner `ECPrivateKey`'s public key stays.
 pub(super) fn ec_key_pair(der: &[u8]) -> Result<Vec<Asn1>, Failure> {
-    sequence(der).map_err(|e| pem_exception(format!("problem creating EC private key: {}", java_string(&e)), e))
+    let problem = |e: Failure| pem_exception(format!("problem creating EC private key: {}", java_string(&e)), e);
+    let items = sequence(der).map_err(problem)?;
+    if !(items.len() > 1 && matches!(items[1], Asn1::Sequence(..))) {
+        ec_private_key(&items).map_err(problem)?;
+        return Ok(items);
+    }
+    let info = private_key_info_of(&items).map_err(problem)?;
+    if info.algorithm != oid_content("1.2.840.10045.2.1") {
+        let message = format!("EC PRIVATE KEY block carries a {} key", super::dotted(&info.algorithm));
+        return Err(problem(throwable(PEM_EXCEPTION, Some(message), None)));
+    }
+    let inner = match from_byte_array(&info.key).map_err(problem)? {
+        Some(Asn1::Sequence(inner, _)) => inner,
+        Some(other) => return Err(problem(iae(format!("unknown object in getInstance: {}", other.class())))),
+        None => return Err(problem(iae("unknown object in getInstance: null"))),
+    };
+    ec_private_key(&inner).map_err(problem)?;
+    let mut items = vec![inner[0].clone(), inner[1].clone()];
+    if let Some(parameters) = info.parameters {
+        items.push(Asn1::Tagged { class: 0x80, no: 0, ber: false, body: TagBody::Constructed(vec![parameters]) });
+    }
+    items.extend(inner[2..].iter().filter(|o| matches!(o, Asn1::Tagged { no: 1, .. })).cloned());
+    Ok(items)
 }
 
 /// `PEMParser.DSAKeyPairParser.parse`: the contents of the key's INTEGERs after its version (p, q, g, y, x), or the
@@ -766,7 +833,6 @@ pub(super) fn other_object(kind: &str, content: &[u8]) -> Option<Failure> {
     let wrapped = |prefix: &str, e: Failure| pem_exception(format!("{prefix}: {}", java_string(&e)), e);
     // `PrivateKeyInfo.getInstance` of the object the parser returns
     let not_private_key = |class: &str| Some(iae(format!("unknown object in getInstance: shaded_package.org.bouncycastle.{class}")));
-    let illegal_first = |class: &str| Some(iae(format!("illegal object in getInstance: shaded_package.org.bouncycastle.{class}")));
     // a holder's `parseBytes`: `fromByteArray`, then the structure's IllegalArgumentException as `malformed data`
     let holder = |exception: &'static str, structure: &dyn Fn(&[Asn1]) -> Option<Failure>| -> Option<Failure> {
         let malformed = |e: Failure| throwable(exception, Some(format!("malformed data: {}", e.message)), Some(e));
@@ -781,7 +847,7 @@ pub(super) fn other_object(kind: &str, content: &[u8]) -> Option<Failure> {
         "CERTIFICATE" | "X509 CERTIFICATE" | "TRUSTED CERTIFICATE" => {
             let certificate = |items: &[Asn1]| (items.len() != 3).then(|| iae("sequence wrong size for a certificate"));
             if let Some(e) = holder(CERT_IO, &certificate) {
-                return Some(wrapped("problem parsing cert", e));
+                return Some(wrapped(if kind == "TRUSTED CERTIFICATE" { "problem parsing trusted certificate" } else { "problem parsing certificate" }, e));
             }
             if x509_parser::parse_x509_certificate(content).is_err() {
                 return None;
@@ -812,7 +878,8 @@ pub(super) fn other_object(kind: &str, content: &[u8]) -> Option<Failure> {
             };
             match structure {
                 Err(e) => Some(wrapped("problem extracting key", e)),
-                Ok(()) => illegal_first("asn1.x509.AlgorithmIdentifier"),
+                // the `SubjectPublicKeyInfo`, an ASN.1 object of two elements, which `PrivateKeyInfo.getInstance` refuses
+                Ok(()) => Some(iae("bad sequence size: 2")),
             }
         }
         "EC PARAMETERS" => match from_byte_array(content) {
@@ -832,18 +899,16 @@ pub(super) fn other_object(kind: &str, content: &[u8]) -> Option<Failure> {
                 Err(e) => return Some(problem(e)),
                 Ok(items) => items,
             };
-            let mut elements = items.iter();
-            let algorithm = match elements.next() {
-                None => return Some(problem(no_such_element())),
-                Some(a) => a,
-            };
-            if let Err(e) = algorithm_identifier(algorithm) {
+            // `EncryptedPrivateKeyInfo(ASN1Sequence)`: BouncyCastle 1.87 requires exactly two elements
+            if items.len() != 2 {
+                return Some(problem(iae(format!("Bad sequence size: {}", items.len()))));
+            }
+            if let Err(e) = algorithm_identifier(&items[0]) {
                 return Some(problem(e));
             }
-            match elements.next() {
-                None => Some(problem(no_such_element())),
-                Some(Asn1::OctetString(..)) => not_private_key("pkcs.PKCS8EncryptedPrivateKeyInfo"),
-                Some(other) => Some(problem(iae(format!("illegal object in getInstance: {}", other.class())))),
+            match &items[1] {
+                Asn1::OctetString(..) => not_private_key("pkcs.PKCS8EncryptedPrivateKeyInfo"),
+                other => Some(problem(iae(format!("illegal object in getInstance: {}", other.class())))),
             }
         }
         _ => None,

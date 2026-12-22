@@ -201,7 +201,7 @@ fn legacy_private_fields(key: &[u8], n: usize) -> Option<(&[u8], &[u8])> {
 /// and the public seed. The RFC 9802 key octets are the set's 4-byte identifier and the raw key: index, SK_SEED,
 /// SK_PRF, PUB_SEED, root, the BDS state; the legacy form is the ASN.1 structure.
 fn xmss_private(mt: bool, legacy: Option<&super::cert_string::Tlv>, key: &[u8]) -> Option<String> {
-    let class = if mt { "pqc.jcajce.provider.xmss.BCXMSSMTPrivateKey" } else { "pqc.jcajce.provider.xmss.BCXMSSPrivateKey" };
+    let class = if mt { "jcajce.provider.asymmetric.xmss.BCXMSSMTPrivateKey" } else { "jcajce.provider.asymmetric.xmss.BCXMSSPrivateKey" };
     let (digest, seed, root);
     if let Some(parameters) = legacy {
         let set = legacy_parameters(mt, parameters)?;
@@ -223,7 +223,7 @@ fn xmss_private(mt: bool, legacy: Option<&super::cert_string::Tlv>, key: &[u8]) 
 /// `BCXMSSPublicKey`/`BCXMSSMTPublicKey.hashCode`: the tree digest's OID hash + 37 × the hash of the key's encoding
 /// (`XMSSPublicKeyCodec.encode`: the set's identifier unless the parameters name none, the root, the public seed).
 fn xmss_public(mt: bool, legacy: Option<&super::cert_string::Tlv>, bits: &[u8]) -> Option<String> {
-    let class = if mt { "pqc.jcajce.provider.xmss.BCXMSSMTPublicKey" } else { "pqc.jcajce.provider.xmss.BCXMSSPublicKey" };
+    let class = if mt { "jcajce.provider.asymmetric.xmss.BCXMSSMTPublicKey" } else { "jcajce.provider.asymmetric.xmss.BCXMSSPublicKey" };
     let (digest, encoded);
     if let Some(parameters) = legacy {
         let set = legacy_parameters(mt, parameters)?;
@@ -427,31 +427,16 @@ fn pq_hash(pq: Pq, public: &[u8]) -> i32 {
 }
 
 /// `ECPoint.hashCode`, `ECCurve.hashCode` and `ECParameterSpec.hashCode` of a key on a named prime curve, the curve
-/// as `EC5Util.convertCurve` builds it: P-256, P-384 and P-521 become BouncyCastle's custom curves, whose field
-/// elements hash their 32-bit limbs; other curves are `ECCurve.Fp`. `BCECPrivateKey` (d·G) and `BCECPublicKey` (Q)
-/// both hash the point xor the spec.
+/// as `EC5Util.convertCurve` builds it. BouncyCastle 1.87's `ECPoint.hashCode` hashes the coordinates' `BigInteger`
+/// values (1.86 hashed the field elements, whose custom P-256, P-384 and P-521 classes hash their 32-bit limbs).
+/// `BCECPrivateKey` (d·G) and `BCECPublicKey` (Q) both hash the point xor the spec.
 fn ec_hash(curve: &str, q: &(BigUint, BigUint)) -> Option<i32> {
     let &(_, _, _, values) = super::named_curves::by_oid(curve)?;
     let [p, a, b, gx, gy] = values?.map(|h| BigUint::parse_bytes(h.as_bytes(), 16));
     let (p, a, b, gx, gy) = (p?, a?, b?, gx?, gy?);
     let java = |v: &BigUint| super::key_string::java_hash(&num_bigint::BigInt::from(v.clone()));
-    let limbs = match curve {
-        "1.2.840.10045.3.1.7" => Some(8),
-        "1.3.132.0.34" => Some(12),
-        "1.3.132.0.35" => Some(17),
-        _ => None,
-    };
-    let element = |v: &BigUint| match limbs {
-        Some(len) => {
-            let mut words = v.to_u32_digits();
-            words.resize(len, 0);
-            let hash = words.iter().rev().fold((len as i32).wrapping_add(1), |hc, &w| hc.wrapping_mul(257) ^ w as i32);
-            java(&p) ^ hash
-        }
-        None => java(&p) ^ java(v),
-    };
     let curve_hash = java(&p) ^ java(&a).rotate_left(8) ^ java(&b).rotate_left(16);
-    let point = |x: &BigUint, y: &BigUint| !curve_hash ^ element(x).wrapping_mul(17) ^ element(y).wrapping_mul(257);
+    let point = |x: &BigUint, y: &BigUint| !curve_hash ^ java(x).wrapping_mul(17) ^ java(y).wrapping_mul(257);
     Some(point(&q.0, &q.1) ^ (curve_hash ^ point(&gx, &gy)))
 }
 
@@ -584,7 +569,7 @@ pub(super) fn private(algorithm: &str, params: Option<&super::cert_string::Tlv>,
             Some(object(&format!("jcajce.provider.asymmetric.sm9.{class}"), bc_hash(&public)))
         }
         // an identity hash in BouncyCastle (see the module's note): a stand-in from the key's octets
-        HSS_LMS => Some(object("pqc.jcajce.provider.lms.BCLMSPrivateKey", bc_hash(octets(key)?))),
+        HSS_LMS => Some(object("jcajce.provider.asymmetric.lms.BCLMSPrivateKey", bc_hash(octets(key)?))),
         _ => None,
     }
 }
@@ -597,11 +582,11 @@ pub(super) fn class(algorithm: &str) -> Option<&'static str> {
         a if frodo(a).is_some() => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.frodokem.BCFrodoKEMPrivateKey",
         a if cmce(a).is_some() => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.cmce.BCCMCEPrivateKey",
         a if composite(a).is_some() => "shaded_package.org.bouncycastle.jcajce.CompositePrivateKey",
-        XMSS | XMSS_LEGACY => "shaded_package.org.bouncycastle.pqc.jcajce.provider.xmss.BCXMSSPrivateKey",
-        XMSSMT | XMSSMT_LEGACY => "shaded_package.org.bouncycastle.pqc.jcajce.provider.xmss.BCXMSSMTPrivateKey",
+        XMSS | XMSS_LEGACY => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.xmss.BCXMSSPrivateKey",
+        XMSSMT | XMSSMT_LEGACY => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.xmss.BCXMSSMTPrivateKey",
         SM9_SIGN => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.sm9.BCSM9SigMasterPrivateKey",
         SM9_ENCRYPT => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.sm9.BCSM9EncMasterPrivateKey",
-        HSS_LMS => "shaded_package.org.bouncycastle.pqc.jcajce.provider.lms.BCLMSPrivateKey",
+        HSS_LMS => "shaded_package.org.bouncycastle.jcajce.provider.asymmetric.lms.BCLMSPrivateKey",
         _ => return None,
     })
 }

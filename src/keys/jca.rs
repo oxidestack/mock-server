@@ -161,6 +161,10 @@ pub(super) fn probably_prime(n: &BigUint) -> bool {
 /// replay's 10 s request limit, so its provider was registered after the scenario's `/token` step.
 fn validate_modulus(n: &BigInt, factors: Option<(&[u8], &[u8])>) -> Result<(), Failure> {
     let illegal = |m: &str| Failure::illegal(m);
+    // BouncyCastle 1.87 refuses a non-positive modulus first (an odd negative one would pass the parity test)
+    if n.sign() != Sign::Plus {
+        return Err(illegal("RSA modulus must be positive"));
+    }
     if !n.bit(0) {
         return Err(illegal("RSA modulus is even"));
     }
@@ -240,6 +244,104 @@ const NAMED_CURVES: &[&str] = &[
     "1.3.36.3.3.2.8.1.1.3", "1.3.36.3.3.2.8.1.1.4", "1.3.36.3.3.2.8.1.1.5", "1.3.36.3.3.2.8.1.1.6", "1.3.36.3.3.2.8.1.1.7",
     "1.3.36.3.3.2.8.1.1.8", "1.3.36.3.3.2.8.1.1.9",
 ];
+
+/// `ECNamedCurveTable.getName(oid)` of each curve in [`NAMED_CURVES`]: the name BouncyCastle 1.87's `ECNamedCurveSpec`
+/// carries, and `toString` prints as `name (oid)`.
+const BC_CURVE_NAMES: &[(&str, &str)] = &[
+    ("1.2.156.10197.1.301", "sm2p256v1"),
+    ("1.2.156.10197.1.301.101", "wapip192v1"),
+    ("1.2.156.11235.1.1.1", "wapi192v1"),
+    ("1.2.250.1.223.101.256.1", "FRP256v1"),
+    ("1.2.643.2.2.35.1", "GostR3410-2001-CryptoPro-A"),
+    ("1.2.643.2.2.35.2", "GostR3410-2001-CryptoPro-B"),
+    ("1.2.643.2.2.35.3", "GostR3410-2001-CryptoPro-C"),
+    ("1.2.643.2.2.36.0", "GostR3410-2001-CryptoPro-XchA"),
+    ("1.2.643.2.2.36.1", "GostR3410-2001-CryptoPro-XchB"),
+    ("1.2.643.7.1.2.1.1.1", "Tc26-Gost-3410-12-256-paramSetA"),
+    ("1.2.643.7.1.2.1.1.2", "Tc26-Gost-3410-12-256-paramSetB"),
+    ("1.2.643.7.1.2.1.1.3", "Tc26-Gost-3410-12-256-paramSetC"),
+    ("1.2.643.7.1.2.1.1.4", "Tc26-Gost-3410-12-256-paramSetD"),
+    ("1.2.643.7.1.2.1.2.1", "Tc26-Gost-3410-12-512-paramSetA"),
+    ("1.2.643.7.1.2.1.2.2", "Tc26-Gost-3410-12-512-paramSetB"),
+    ("1.2.643.7.1.2.1.2.3", "Tc26-Gost-3410-12-512-paramSetC"),
+    ("1.2.840.10045.3.0.1", "c2pnb163v1"),
+    ("1.2.840.10045.3.0.10", "c2pnb208w1"),
+    ("1.2.840.10045.3.0.11", "c2tnb239v1"),
+    ("1.2.840.10045.3.0.12", "c2tnb239v2"),
+    ("1.2.840.10045.3.0.13", "c2tnb239v3"),
+    ("1.2.840.10045.3.0.16", "c2pnb272w1"),
+    ("1.2.840.10045.3.0.17", "c2pnb304w1"),
+    ("1.2.840.10045.3.0.18", "c2tnb359v1"),
+    ("1.2.840.10045.3.0.19", "c2pnb368w1"),
+    ("1.2.840.10045.3.0.2", "c2pnb163v2"),
+    ("1.2.840.10045.3.0.20", "c2tnb431r1"),
+    ("1.2.840.10045.3.0.3", "c2pnb163v3"),
+    ("1.2.840.10045.3.0.4", "c2pnb176w1"),
+    ("1.2.840.10045.3.0.5", "c2tnb191v1"),
+    ("1.2.840.10045.3.0.6", "c2tnb191v2"),
+    ("1.2.840.10045.3.0.7", "c2tnb191v3"),
+    ("1.2.840.10045.3.1.1", "prime192v1"),
+    ("1.2.840.10045.3.1.2", "prime192v2"),
+    ("1.2.840.10045.3.1.3", "prime192v3"),
+    ("1.2.840.10045.3.1.4", "prime239v1"),
+    ("1.2.840.10045.3.1.5", "prime239v2"),
+    ("1.2.840.10045.3.1.6", "prime239v3"),
+    ("1.2.840.10045.3.1.7", "prime256v1"),
+    ("1.3.132.0.1", "sect163k1"),
+    ("1.3.132.0.10", "secp256k1"),
+    ("1.3.132.0.15", "sect163r2"),
+    ("1.3.132.0.16", "sect283k1"),
+    ("1.3.132.0.17", "sect283r1"),
+    ("1.3.132.0.2", "sect163r1"),
+    ("1.3.132.0.22", "sect131r1"),
+    ("1.3.132.0.23", "sect131r2"),
+    ("1.3.132.0.24", "sect193r1"),
+    ("1.3.132.0.25", "sect193r2"),
+    ("1.3.132.0.26", "sect233k1"),
+    ("1.3.132.0.27", "sect233r1"),
+    ("1.3.132.0.28", "secp128r1"),
+    ("1.3.132.0.29", "secp128r2"),
+    ("1.3.132.0.3", "sect239k1"),
+    ("1.3.132.0.30", "secp160r2"),
+    ("1.3.132.0.31", "secp192k1"),
+    ("1.3.132.0.32", "secp224k1"),
+    ("1.3.132.0.33", "secp224r1"),
+    ("1.3.132.0.34", "secp384r1"),
+    ("1.3.132.0.35", "secp521r1"),
+    ("1.3.132.0.36", "sect409k1"),
+    ("1.3.132.0.37", "sect409r1"),
+    ("1.3.132.0.38", "sect571k1"),
+    ("1.3.132.0.39", "sect571r1"),
+    ("1.3.132.0.4", "sect113r1"),
+    ("1.3.132.0.5", "sect113r2"),
+    ("1.3.132.0.6", "secp112r1"),
+    ("1.3.132.0.7", "secp112r2"),
+    ("1.3.132.0.8", "secp160r1"),
+    ("1.3.132.0.9", "secp160k1"),
+    ("1.3.36.3.3.2.8.1.1.1", "brainpoolP160r1"),
+    ("1.3.36.3.3.2.8.1.1.10", "brainpoolP320t1"),
+    ("1.3.36.3.3.2.8.1.1.11", "brainpoolP384r1"),
+    ("1.3.36.3.3.2.8.1.1.12", "brainpoolP384t1"),
+    ("1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1"),
+    ("1.3.36.3.3.2.8.1.1.14", "brainpoolP512t1"),
+    ("1.3.36.3.3.2.8.1.1.2", "brainpoolP160t1"),
+    ("1.3.36.3.3.2.8.1.1.3", "brainpoolP192r1"),
+    ("1.3.36.3.3.2.8.1.1.4", "brainpoolP192t1"),
+    ("1.3.36.3.3.2.8.1.1.5", "brainpoolP224r1"),
+    ("1.3.36.3.3.2.8.1.1.6", "brainpoolP224t1"),
+    ("1.3.36.3.3.2.8.1.1.7", "brainpoolP256r1"),
+    ("1.3.36.3.3.2.8.1.1.8", "brainpoolP256t1"),
+    ("1.3.36.3.3.2.8.1.1.9", "brainpoolP320r1"),
+];
+
+/// `ECNamedCurveSpec.toString()` of a named curve (BouncyCastle 1.87): `name (oid)`.
+pub(super) fn named_spec_text(oid: &[u8]) -> String {
+    let dotted = super::dotted(oid);
+    match BC_CURVE_NAMES.iter().find(|(o, _)| *o == dotted) {
+        Some((_, name)) => format!("{name} ({dotted})"),
+        None => dotted,
+    }
+}
 
 /// A NIST curve's field prime, `b` (`a` is `-3`), order and field length in octets, and BouncyCastle's field element
 /// class.
@@ -328,7 +430,7 @@ fn ec_curve(parameters: Option<&Asn1>) -> Result<EcCurve, Failure> {
                 P521 => EcCurve::Nist(Curve::P521),
                 _ => match UNSUPPORTED_CURVES.iter().find(|(o, _)| *o == oid.as_slice()) {
                     Some((_, Some(name))) => EcCurve::Unsupported(format!("{name} ({})", super::dotted(oid)), Domain::Named(oid.clone())),
-                    Some((_, None)) => EcCurve::Unsupported(identity("shaded_package.org.bouncycastle.jce.spec.ECNamedCurveSpec"), Domain::Named(oid.clone())),
+                    Some((_, None)) => EcCurve::Unsupported(named_spec_text(oid), Domain::Named(oid.clone())),
                     None if NAMED_CURVES.contains(&super::dotted(oid).as_str()) => EcCurve::Unmodelled,
                     None => return Err(npe("Cannot invoke \"shaded_package.org.bouncycastle.asn1.x9.X9ECParameters.getCurve()\" because \"<local5>\" is null")),
                 },
@@ -441,11 +543,9 @@ pub(super) fn ec_scalar(key: Option<Asn1>, local: &str) -> Result<BigInt, Failur
         Some(Asn1::Integer(bytes)) => Ok(BigInt::from_signed_bytes_be(&bytes)),
         Some(object) => {
             let items = bc::sequence_of(&object)?;
-            let octets = match items.get(1) {
-                None => return Err(index_out_of_bounds(1, items.len())),
-                Some(Asn1::OctetString(_, octets)) => octets,
-                Some(other) => return Err(bc::cast(other, "ASN1OctetString")),
-            };
+            // `ECPrivateKey.getInstance` (BouncyCastle 1.87 checks the whole structure)
+            bc::ec_private_key(items)?;
+            let Asn1::OctetString(_, octets) = &items[1] else { unreachable!("checked by ec_private_key") };
             let d = BigInt::from_bytes_be(Sign::Plus, octets);
             object_in_tag(items, 1, true)?;
             Ok(d)
