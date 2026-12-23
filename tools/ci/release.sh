@@ -43,7 +43,10 @@
 #   sh tools/ci/release.sh chart <version> <directory>
 #       Packages charts/mock-server as <directory>/mock-server-<version>.tgz, its version and appVersion <version>,
 #       with the Artifact Hub annotations that depend on it (the image, pre-release, and the changes `changes` prints,
-#       none when it prints nothing); prints the path.
+#       none when it prints nothing) and README.md's badges naming it (`badges`); prints the path.
+#   sh tools/ci/release.sh badges <version> <README.md>
+#       Writes <version> into helm-docs' Version and AppVersion badges of the README in place: the committed README
+#       names the committed Chart.yaml's version, and Artifact Hub shows the packaged one. Fails if either is missing.
 #   sh tools/ci/release.sh changes <version>
 #       Artifact Hub's changelog of the chart version, the YAML list of `artifacthub.io/changes`, on stdout: one entry
 #       per item of CHANGELOG.md's `## [<version>]` section (a pre-release without one: the Unreleased section), its
@@ -77,7 +80,7 @@ CHANGELOG=${CHANGELOG:-$ROOT/CHANGELOG.md}
 export CHANGELOG
 
 usage() {
-	sed -n '7,57p' "$0" >&2
+	sed -n '7,60p' "$0" >&2
 	exit 2
 }
 
@@ -136,6 +139,22 @@ section() {
 			for (i = s; i <= n; i++) print lines[i]
 		}
 	'
+}
+
+# badges <version> <README.md>: helm-docs' Version and AppVersion badges set to <version> (the usage above). A
+# shields.io badge's text escapes `-` as `--`, as helm-docs writes a pre-release's.
+badges() {
+	badge=$(printf '%s' "$1" | sed 's/-/--/g')
+	for name in Version AppVersion; do
+		grep -q "!\[$name: [^]]*\](https://img.shields.io/badge/$name-" "$2" || {
+			say "$2 has no $name badge"
+			exit 1
+		}
+	done
+	sed -e "s#!\[Version: [^]]*\](https://img.shields.io/badge/Version-[^?]*-informational?#![Version: $1](https://img.shields.io/badge/Version-$badge-informational?#" \
+		-e "s#!\[AppVersion: [^]]*\](https://img.shields.io/badge/AppVersion-[^?]*-informational?#![AppVersion: $1](https://img.shields.io/badge/AppVersion-$badge-informational?#" \
+		"$2" > "$2.new"
+	mv "$2.new" "$2"
 }
 
 # changes <version>: the `artifacthub.io/changes` list of <version>'s section (the usage above).
@@ -493,9 +512,14 @@ chart)
 		say "charts/mock-server/Chart.yaml has no annotations: block"
 		exit 1
 	}
+	badges "$version" "$work/mock-server/README.md"
 	"$HELM" lint "$work/mock-server" > /dev/null
 	"$HELM" package "$work/mock-server" --version "$version" --app-version "$version" -d "$out" > /dev/null
 	echo "$out/mock-server-$version.tgz"
+	;;
+badges)
+	[ $# -eq 2 ] || usage
+	badges "$1" "$2"
 	;;
 changes)
 	[ $# -eq 1 ] || usage
