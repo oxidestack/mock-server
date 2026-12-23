@@ -5,8 +5,8 @@
 #   sh tools/clients/matrix.sh <client> <version> [<reported-version>]
 #
 # Clients: java, node, python, ruby, go, dotnet, php, rust (the language's MockServer client), and the Java
-# Testcontainers modules testcontainers-1x (`org.testcontainers:mockserver`, with client 9.4.0), testcontainers-2x
-# (`org.testcontainers:testcontainers-mockserver`, with client 9.4.0) and mockserver-testcontainers (MockServer's
+# Testcontainers modules testcontainers-1x (`org.testcontainers:mockserver`, with client 9.4.1), testcontainers-2x
+# (`org.testcontainers:testcontainers-mockserver`, with client 9.4.1) and mockserver-testcontainers (MockServer's
 # own, with its own client). Each scenario is tools/clients/README.md's: reset, create an expectation, send a matching
 # request, verify it, clear it, reset.
 #
