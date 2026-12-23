@@ -55,6 +55,9 @@ enum WriteFailure {
     Closed,
     /// The socket refused the write (a reset): `ReadAfterFailedWrite` turns Netty's close into an output shutdown.
     OutputShutdown,
+    /// A record that did not decrypt closed `SslHandler`'s engine first: Netty 4.2.21 fails the write with
+    /// `SslClosedEngineException` (4.2.19 and earlier reported the closed channel).
+    SslClosed,
     /// The frame's payload copy did not fit Netty's direct-memory limit: `OutOfDirectMemoryError`, which
     /// is not a client gone, so the WARN `async write failure …`, and the connection is closed by `finishWebSocket`.
     DirectMemory { needed: usize, max: u64 },
@@ -64,6 +67,7 @@ impl WriteFailure {
     fn description(self) -> String {
         match self {
             WriteFailure::Closed => "StacklessClosedChannelException".into(),
+            WriteFailure::SslClosed => "SslClosedEngineException: SSLEngine closed already".into(),
             WriteFailure::OutputShutdown => "ChannelOutputShutdownException: Channel output shutdown".into(),
             WriteFailure::DirectMemory { needed, max } => format!("shaded_package.io.netty.util.internal.OutOfDirectMemoryError: failed to allocate {needed} byte(s) of direct memory (used: 0, max: {max})"),
         }
@@ -270,6 +274,8 @@ where
                     if refused && !echo_held && scripted.as_ref().is_some_and(|s| s.logged) {
                         let _ = tokio::time::timeout(std::time::Duration::from_millis(500), gone_w.wait_for(Option::is_some)).await;
                     }
+                    // the read failure closed the engine: that is the cause the write reports
+                    let failed = if refused && matches!(*gone_w.borrow(), Some(WriteFailure::SslClosed)) { Some(WriteFailure::SslClosed) } else { failed };
                     if let Some(scripted) = scripted {
                         match failed {
                             None => {
@@ -858,6 +864,7 @@ where
             }
             Some(Err(Error::Io(e))) if matches!(e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()), Some(rustls::Error::DecryptError)) => {
                 *fault = Some(TlsFault::BadRecordMac);
+                *left = WriteFailure::SslClosed;
                 None
             }
             Some(Err(Error::Capacity(CapacityError::MessageTooLong { max_size, .. }))) => {
