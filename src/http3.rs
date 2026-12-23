@@ -301,6 +301,15 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     {
         return connect_udp(state, quic, head, stream, raw_authority).await;
     }
+    // Netty 4.2.21's HTTP/3 header validation (upstream e0da04fbf): a request carrying the connection-specific `upgrade`
+    // header (a WebSocket upgrade) fails in the codec, the handler logs it at WARN and the stream ends with a FIN, nothing
+    // written and no request logged.
+    if head.headers().contains_key(http::header::UPGRADE) {
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
+        crate::log::warn_event(&state, entry.args([serde_json::json!("Illegal connection-specific header 'upgrade' encountered.")]));
+        let _ = stream.finish().await;
+        return;
+    }
     // A response to `HEAD` is its header section alone (upstream cb56f3115, after 8.0.0): no DATA, no trailers.
     let head_only = head.method().as_str().eq_ignore_ascii_case("HEAD");
     // `maxRequestBodySize`, as the aggregator caps the TCP paths.
