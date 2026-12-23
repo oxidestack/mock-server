@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · [中文](../../zh/guide/client-compatibility.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 52664e42b7ef -->
+<!-- translation of docs/guide/client-compatibility.md: 93ce5ee22bf2 -->
 
 mock-server responde a la API REST que hablan las bibliotecas cliente de MockServer, así que un conjunto de pruebas
 conserva su cliente al migrar. Esta página dice contra qué clientes y versiones ejecuta el CI de este proyecto este
@@ -16,13 +16,13 @@ Estas pruebas se ejecutan con cada cambio de este repositorio, contra el servido
 
 | Cliente | Versión | Qué se ejecuta | Contra |
 | --- | --- | --- | --- |
-| Cliente Java de MockServer, `org.mock-server:mockserver-client-java` | 9.4.0 | el conjunto de conformidad Java de este proyecto (expectativas, coincidencia, acciones, verificación, borrado, inicialización), cada aserción hecha también contra la imagen de MockServer 9.4.0, mediante el módulo de Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | la imagen, en amd64 y en arm64 |
-| Módulo de Testcontainers de MockServer, `org.mock-server:mockserver-testcontainers` | 9.4.0 | las pruebas de integración del propio módulo, sin modificar, con esta imagen en lugar de la de MockServer | la imagen, en amd64 y en arm64 |
-| Cliente Java de MockServer, mediante los propios conjuntos de pruebas de MockServer | 9.4.0 | las pruebas de integración de caja negra de MockServer 9.4.0, sin modificar | el binario |
-| Regla de JUnit 4, extensión de JUnit 5, listener de pruebas de Spring y starter de Spring Boot de MockServer | 9.4.0 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](running.md#el-lanzador-java) en lugar de `mockserver-netty` | el binario |
+| Cliente Java de MockServer, `org.mock-server:mockserver-client-java` | 9.4.1 | el conjunto de conformidad Java de este proyecto (expectativas, coincidencia, acciones, verificación, borrado, inicialización), cada aserción hecha también contra la imagen de MockServer 9.4.1, mediante el módulo de Testcontainers `org.testcontainers:testcontainers-mockserver` 2.0.5 | la imagen, en amd64 y en arm64 |
+| Módulo de Testcontainers de MockServer, `org.mock-server:mockserver-testcontainers` | 9.4.1 | las pruebas de integración del propio módulo, sin modificar, con esta imagen en lugar de la de MockServer | la imagen, en amd64 y en arm64 |
+| Cliente Java de MockServer, mediante los propios conjuntos de pruebas de MockServer | 9.4.1 | las pruebas de integración de caja negra de MockServer 9.4.1, sin modificar | el binario |
+| Regla de JUnit 4, extensión de JUnit 5, listener de pruebas de Spring y starter de Spring Boot de MockServer | 9.4.1 | las pruebas propias de esos módulos, sin modificar, con el [lanzador Java](running.md#el-lanzador-java) en lugar de `mockserver-netty` | el binario |
 
 La API bajo los clientes se contrasta directamente con la de MockServer: cada compilación reproduce escenarios grabados
-contra la imagen de MockServer 9.4.0, fijada por digest, y compara las respuestas de este servidor con las grabadas. Un
+contra la imagen de MockServer 9.4.1, fijada por digest, y compara las respuestas de este servidor con las grabadas. Un
 cliente de cualquier lenguaje que envíe esas peticiones recibe esas respuestas.
 
 ### Las versiones de los clientes
@@ -30,7 +30,7 @@ cliente de cualquier lenguaje que envíe esas peticiones recibe esas respuestas.
 Un segundo conjunto de ejecuciones lleva cada biblioteca cliente y cada módulo de Testcontainers, en varias versiones,
 por un escenario pequeño: reiniciar el servidor, crear una expectativa, enviar una petición que coincida con el cliente
 HTTP propio del lenguaje, verificarla, borrar la expectativa y reiniciar de nuevo. El escenario se ejecuta contra la
-imagen de este proyecto y, como control, contra la imagen de MockServer 9.4.0, cada una en un contenedor nuevo, en un
+imagen de este proyecto y, como control, contra la imagen de MockServer 9.4.1, cada una en un contenedor nuevo, en un
 runner amd64 alojado por GitHub
 ([`tools/clients/`](../../../../tools/clients/README.md); el workflow es `.github/workflows/clients.yml`, que se lanza a
 mano y cada semana). Cada celda se lee `esta imagen / imagen de MockServer`: `pass` significa que el escenario se
@@ -42,7 +42,7 @@ completó, `fail` que no, y un guion que el cliente no tiene versión de esa lí
 | Cliente Java con [`reportedVersion`](configuration.md#versión-informada), `MOCKSERVER_REPORTED_VERSION` igual a la versión del cliente | 5.15.0: pass / fail | pass / fail | pass / fail | pass / fail | — | pass / pass |
 | `mockserver-testcontainers` | — | fail / fail | fail / fail | fail / fail | pass / pass | pass / pass |
 | Módulo de Testcontainers 1.x, `org.testcontainers:mockserver` 1.21.4 | — | — | — | — | pass / pass | — |
-| Módulo de Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | — | pass / pass | — |
+| Módulo de Testcontainers 2.x, `org.testcontainers:testcontainers-mockserver` 2.0.5 | — | — | — | — | — | pass / pass |
 | JavaScript / Node, `mockserver-client` | 5.15.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
 | Python, `mockserver-client` | 5.16.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
 | Ruby, `mockserver-client` | 5.3.0: pass / pass | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
@@ -52,19 +52,19 @@ completó, `fail` que no, y un guion que el cliente no tiene versión de esa lí
 | Rust | — | pass / pass | pass / pass | pass / pass | pass / pass | pass / pass |
 
 Los dos módulos de Testcontainers del propio Testcontainers arrancan el contenedor y aquí los maneja el cliente Java
-9.4.0. Medido el 21 de diciembre de 2026 con una ejecución del workflow `Clients`, 50854542893, para todas las celdas.
+9.4.1. Medido el 23 de diciembre de 2026 con una ejecución del workflow `Clients`, 51281188061, para todas las celdas.
 
 La fila con `reportedVersion` ejecuta los mismos clientes Java contra esta imagen con el ajuste igual a la versión del propio
-cliente: cada uno pasa (`pass`), mientras que la imagen de MockServer, que no tiene ese ajuste, los rechaza (`fail`), salvo el cliente 9.4.1, cuyas versiones mayor y menor coinciden con las del servidor 9.4.0.
+cliente: cada uno pasa (`pass`), mientras que la imagen de MockServer, que no tiene ese ajuste, los rechaza (`fail`), salvo el cliente 9.4.1, cuyas versiones mayor y menor coinciden con las del servidor: 9.4.0 aquí, 9.4.1 en la imagen de MockServer.
 
 En cada celda en la que la imagen de MockServer pasa, esta imagen pasa. Cada `fail` lo es también del control, así que
 ninguno es una diferencia entre los dos servidores:
 
 - **El cliente Java comprueba la versión del servidor.** El cliente 5.15.0, 9.1.0, 9.2.0 y 9.3.0, y el módulo
   `mockserver-testcontainers` de las mismas versiones, rechazan un servidor de otra versión mayor y menor con
-  `Client version "…" major and minor versions do not match server version "9.4.0"`. La propia imagen de MockServer 9.4.0
-  responde lo mismo, y esta también: informa 9.4.0, como la imagen a la que sustituye. Un conjunto de pruebas que fije
-  otra versión del cliente, como 5.15.0, necesita el cliente 9.4.0 correspondiente o fijar
+  `Client version "…" major and minor versions do not match server version "9.4.0"`. La propia imagen de MockServer 9.4.1
+  responde lo mismo, con 9.4.1. Esta imagen informa 9.4.0 hasta el lanzamiento 9.4.1 propio de este proyecto y rechaza a los mismos clientes. Un conjunto de pruebas que fije
+  otra versión del cliente, como 5.15.0, necesita un cliente 9.4 correspondiente o fijar
   [`reportedVersion`](configuration.md#versión-informada) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) en esta imagen, algo que
   la imagen de MockServer no puede hacer ([Migrar desde MockServer](migrating.md#cambiar-la-imagen)).
 
@@ -77,18 +77,18 @@ amplitud.
 ```mermaid
 flowchart TD
     accTitle: Contra qué ejecuta el CI cada comprobación de mock-server
-    J[Cliente Java 9.4.0] --> C[Conjunto de conformidad]
-    T[mockserver-testcontainers 9.4.0] --> I[Sus propias pruebas de integración]
+    J[Cliente Java 9.4.1] --> C[Conjunto de conformidad]
+    T[mockserver-testcontainers 9.4.1] --> I[Sus propias pruebas de integración]
     C --> IMG[La imagen, amd64 y arm64]
     I --> IMG
-    U[Pruebas de integración de MockServer 9.4.0] --> BIN[El binario]
-    L[Módulos de JUnit y Spring 9.4.0 sobre el lanzador Java] --> BIN
-    S[Escenarios grabados de la imagen 9.4.0 de MockServer] --> BIN
+    U[Pruebas de integración de MockServer 9.4.1] --> BIN[El binario]
+    L[Módulos de JUnit y Spring 9.4.1 sobre el lanzador Java] --> BIN
+    S[Escenarios grabados de la imagen 9.4.1 de MockServer] --> BIN
 ```
 
 ## Versiones
 
-Un cliente de la versión 9.4.0 coincide con el servidor: la versión que nombra la de este servidor. El cliente Java
+Un cliente de la versión 9.4.0 o 9.4.1 coincide con el servidor: la versión que nombra la de este servidor, o el parche siguiente. El cliente Java
 rechaza cualquier otra versión mayor y menor ([las versiones de los clientes](#las-versiones-de-los-clientes)); los
 demás clientes no lo comprueban. Las integraciones de pruebas de Java necesitan Java 17 y el espacio de nombres
 `jakarta`, es decir, Spring Boot 3 o posterior ([versiones de Spring Boot](running.md#versiones-de-spring-boot)). Dónde
