@@ -61,6 +61,25 @@ archivos inicializadores se leen como los lee 9.2.0.
 
 Ejecute su conjunto de pruebas contra la nueva versión antes de que atienda a nadie más.
 
+## Actualizar a 9.4.1
+
+### Action required
+
+- **`initializationJsonPath` e `initializationOpenAPIPath` ahora se definen solo al arrancar.** Un
+  `PUT /mockserver/configuration` que aporte otro valor para cualquiera de las dos se acepta, pero no lo cambia: el
+  servidor registra un aviso y `GET /mockserver/configuration` sigue devolviendo el valor con el que arrancó. Defina
+  ambas como propiedades o variables de entorno al arrancar el servidor. Si una prueba o un script las apuntaba a otros
+  archivos con el servidor en marcha, cargue esas expectativas con `PUT /mockserver/expectation` o, para una
+  especificación OpenAPI, con `PUT /mockserver/openapi`.
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## Actualizar a 9.4.0
 
 ### Action required

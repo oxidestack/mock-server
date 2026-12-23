@@ -2319,6 +2319,9 @@ the [callback plugins](../callback-plugins.md), and one no plugin provides is na
 
 A JSON file of expectations to create at start: an array of expectations in the [REST API's form](api.md), as
 `PUT /mockserver/expectation` takes them. A glob pattern loads several files. `mock-server run --init <path>` sets it.
+Set before the server starts (startup only): `PUT /mockserver/configuration` and a client's `updateConfiguration` leave it
+unchanged and log a warning, and `GET /mockserver/configuration` keeps showing the value the server started with. To
+load more expectations while the server runs, send them to `PUT /mockserver/expectation`.
 
 - **Type** string (path or glob), **default** none
 - **System property and properties-file key:** `mockserver.initializationJsonPath`
@@ -2334,6 +2337,9 @@ An OpenAPI v3 specification, YAML or JSON, to turn into expectations at start: o
 examples drawn from its schemas. A glob pattern loads several ([Initializing
 expectations](initializing-expectations.md)).
 `mock-server run --openapi <spec>` and `mock-server openapi <spec>` set it.
+Set before the server starts (startup only): `PUT /mockserver/configuration` and a client's `updateConfiguration` leave it
+unchanged and log a warning, and `GET /mockserver/configuration` keeps showing the value the server started with. To
+add the operations of a specification while the server runs, send it to `PUT /mockserver/openapi`.
 
 - **Type** string (path, URL or glob), **default** none
 - **System property and properties-file key:** `mockserver.initializationOpenAPIPath`

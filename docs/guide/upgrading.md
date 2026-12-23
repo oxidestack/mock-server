@@ -60,6 +60,25 @@ start-up, from an initializer file or from your tests, are gone after the restar
 
 Run your test suite against the new release before it serves anyone else's.
 
+## Upgrading to 9.4.1
+
+### Action required
+
+- **`initializationJsonPath` and `initializationOpenAPIPath` are now start-up only.** A `PUT /mockserver/configuration`
+  that supplies a different value for either is accepted but does not change it: the server logs a warning, and
+  `GET /mockserver/configuration` keeps reporting the value it started with. Set both as properties or environment
+  variables when the server starts. If a test or script pointed them at other files while the server ran, load those
+  expectations instead with `PUT /mockserver/expectation`, or with `PUT /mockserver/openapi` for an OpenAPI
+  specification.
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## Upgrading to 9.4.0
 
 ### Action required

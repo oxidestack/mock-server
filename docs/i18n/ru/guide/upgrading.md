@@ -62,6 +62,25 @@ flowchart TD
 
 Прогоните набор тестов на новом выпуске, прежде чем он начнёт обслуживать кого-то ещё.
 
+## Обновление до 9.4.1
+
+### Action required
+
+- **`initializationJsonPath` и `initializationOpenAPIPath` теперь задаются только при запуске.**
+  `PUT /mockserver/configuration` с другим значением любого из них принимается, но не меняет его: сервер пишет
+  предупреждение, а `GET /mockserver/configuration` по-прежнему показывает значение, с которым он запущен. Задайте оба
+  свойства или переменные окружения при запуске сервера. Если тест или скрипт указывал на другие файлы на работающем
+  сервере, загружайте эти ожидания через `PUT /mockserver/expectation`, а спецификацию OpenAPI — через
+  `PUT /mockserver/openapi`.
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## Обновление до 9.4.0
 
 ### Action required
