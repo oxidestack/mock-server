@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · **Русский** · [中文](../../zh/guide/comparison.md) · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 13b4241f57a0 -->
+<!-- translation of docs/guide/comparison.md: 6fb08148d9c6 -->
 
 mock-server — это переписанный на Rust MockServer 9.4.0: тот же REST API, тот же JSON ожиданий, та же командная строка
 и конфигурация, с проверкой по ответам собственного образа MockServer 9.4.0. Страница помогает решить, переносить ли
@@ -54,9 +54,9 @@ flowchart TD
 
 | Показатель | mock-server |
 | --- | --- |
-| Запросов в секунду | больше в каждом случае: от [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) до [36×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| Процессорное время на запрос | меньше в каждом случае: от [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) до [37×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| Пиковая память контейнера | не более [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) в любом случае; у образа MockServer пик между [479 MiB](https://oxidestack.github.io/mock-server/benchmarks/) и [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Запросов в секунду | больше в каждом случае: от [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) до [38×](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Процессорное время на запрос | меньше в каждом случае: от [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) до [39×](https://oxidestack.github.io/mock-server/benchmarks/) |
+| Пиковая память контейнера | не более [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) в любом случае; у образа MockServer пик между [480 MiB](https://oxidestack.github.io/mock-server/benchmarks/) и [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) |
 | Задержка p99 | ниже в каждом случае ([таблица](https://oxidestack.github.io/mock-server/benchmarks/)) |
 
 Разрыв меньше всего на простейшем запросе, пустом `GET`, с совпадением или без, и больше всего там, где сопоставление и

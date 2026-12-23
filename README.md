@@ -17,8 +17,8 @@ Node, Python, Ruby, raw REST), the Testcontainers modules and the Helm chart tha
 the image's name changed: one static binary, no JVM.
 
 Under the same load and the same CPU and memory limits, it serves more requests a second than MockServer's image on
-every case measured, from [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) to [36×](https://oxidestack.github.io/mock-server/benchmarks/) as many, and its container peaks at
-[149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) at most where MockServer's reaches [479 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (one run on one amd64 machine).
+every case measured, from [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) to [38×](https://oxidestack.github.io/mock-server/benchmarks/) as many, and its container peaks at
+[149 MiB](https://oxidestack.github.io/mock-server/benchmarks/) at most where MockServer's reaches [480 MiB](https://oxidestack.github.io/mock-server/benchmarks/) to [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (one run on one amd64 machine).
 [Compared with MockServer](docs/guide/comparison.md) says what is the same and where MockServer's own image is still
 the better choice.
 
