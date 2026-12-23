@@ -1941,6 +1941,7 @@ JVM 所提供的系统属性中，`user.home`、`user.dir` 和 `user.name` 按 J
 
 启动时用来创建期望的 JSON 文件：一个[REST API 形式](api.md)的期望数组，与 `PUT /mockserver/expectation` 接受的相同。glob 模式可以加载多个文件。
 `mock-server run --init <path>` 设置它。
+须在服务器启动前设置（仅限启动时）：`PUT /mockserver/configuration` 和客户端的 `updateConfiguration` 不会改变它，只会记录一条警告，`GET /mockserver/configuration` 仍返回服务器启动时的值。要在服务器运行时加载更多期望，请发送到 `PUT /mockserver/expectation`。
 
 - **类型** 字符串（路径或 glob），**默认值** 无
 - **系统属性和属性文件键：** `mockserver.initializationJsonPath`
@@ -1954,6 +1955,7 @@ MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json mock-server run -p 10
 
 启动时转换成期望的 OpenAPI v3 规范，YAML 或 JSON：每个操作一个期望，用从其模式生成的示例来应答。glob 模式可以加载多个
 （[初始化期望](initializing-expectations.md)）。`mock-server run --openapi <spec>` 和 `mock-server openapi <spec>` 设置它。
+须在服务器启动前设置（仅限启动时）：`PUT /mockserver/configuration` 和客户端的 `updateConfiguration` 不会改变它，只会记录一条警告，`GET /mockserver/configuration` 仍返回服务器启动时的值。要在服务器运行时添加某个规范的操作，请发送到 `PUT /mockserver/openapi`。
 
 - **类型** 字符串（路径、URL 或 glob），**默认值** 无
 - **系统属性和属性文件键：** `mockserver.initializationOpenAPIPath`

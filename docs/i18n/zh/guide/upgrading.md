@@ -51,6 +51,20 @@ flowchart TD
 
 在新版本为其他人提供服务之前，先用它运行你的测试套件。
 
+## 升级到 9.4.1
+
+### Action required
+
+- **`initializationJsonPath` 和 `initializationOpenAPIPath` 现在仅在启动时设置。** 为其中任何一个提供其他值的 `PUT /mockserver/configuration` 会被接受，但不会改变它：服务器会记录一条警告，`GET /mockserver/configuration` 仍返回启动时的值。请在服务器启动时通过属性或环境变量设置这两项。如果测试或脚本曾在服务器运行时把它们指向其他文件，请改用 `PUT /mockserver/expectation` 加载这些期望；OpenAPI 规范则用 `PUT /mockserver/openapi`。
+
+### Deprecated
+
+Nothing.
+
+### Removed
+
+Nothing.
+
 ## 升级到 9.4.0
 
 ### Action required

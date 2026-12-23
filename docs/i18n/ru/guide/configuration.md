@@ -2344,6 +2344,9 @@ control plane и панель), когда в ответе ещё нет заг�
 
 JSON-файл ожиданий, создаваемых при запуске: массив ожиданий в [форме REST API](api.md), как их принимает
 `PUT /mockserver/expectation`. Шаблон glob загружает несколько файлов. Задаётся `mock-server run --init <path>`.
+Задаётся до запуска сервера (только при запуске): `PUT /mockserver/configuration` и `updateConfiguration` клиента не
+меняют его и пишут предупреждение, а `GET /mockserver/configuration` по-прежнему показывает значение, с которым сервер
+запущен. Чтобы загрузить ещё ожидания на работающем сервере, отправьте их в `PUT /mockserver/expectation`.
 
 - **Тип** строка (путь или glob), **по умолчанию** нет
 - **Системное свойство и ключ файла свойств:** `mockserver.initializationJsonPath`
@@ -2358,6 +2361,9 @@ MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json mock-server run -p 10
 Спецификация OpenAPI v3, YAML или JSON, которая превращается в ожидания при запуске: по одному на операцию, с ответами
 на основе примеров из её схем. Шаблон glob загружает несколько ([Инициализация
 ожиданий](initializing-expectations.md)). Задаётся `mock-server run --openapi <spec>` и `mock-server openapi <spec>`.
+Задаётся до запуска сервера (только при запуске): `PUT /mockserver/configuration` и `updateConfiguration` клиента не
+меняют его и пишут предупреждение, а `GET /mockserver/configuration` по-прежнему показывает значение, с которым сервер
+запущен. Чтобы добавить операции спецификации на работающем сервере, отправьте её в `PUT /mockserver/openapi`.
 
 - **Тип** строка (путь, URL или glob), **по умолчанию** нет
 - **Системное свойство и ключ файла свойств:** `mockserver.initializationOpenAPIPath`

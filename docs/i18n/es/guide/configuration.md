@@ -2382,6 +2382,10 @@ El nombre de una clase que crea expectativas al arrancar. El servidor no carga c
 Un archivo JSON de expectativas que se crean al arrancar: un arreglo de expectativas en la [forma de la API
 REST](api.md), tal como las recibe `PUT /mockserver/expectation`. Un patrón glob carga varios archivos.
 `mock-server run --init <path>` lo fija.
+Se define antes de que arranque el servidor (solo al arrancar): `PUT /mockserver/configuration` y el
+`updateConfiguration` de un cliente lo dejan sin cambios y registran un aviso, y `GET /mockserver/configuration` sigue
+mostrando el valor con el que arrancó el servidor. Para cargar más expectativas con el servidor en marcha, envíelas a
+`PUT /mockserver/expectation`.
 
 - **Tipo** cadena (ruta o glob), **valor predeterminado** ninguno
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.initializationJsonPath`
@@ -2397,6 +2401,10 @@ Una especificación OpenAPI v3, en YAML o JSON, que se convierte en expectativas
 responde con ejemplos extraídos de sus esquemas. Un patrón glob carga varias ([Inicializar
 expectativas](initializing-expectations.md)). `mock-server run --openapi <spec>` y `mock-server openapi <spec>` lo
 fijan.
+Se define antes de que arranque el servidor (solo al arrancar): `PUT /mockserver/configuration` y el
+`updateConfiguration` de un cliente lo dejan sin cambios y registran un aviso, y `GET /mockserver/configuration` sigue
+mostrando el valor con el que arrancó el servidor. Para añadir las operaciones de una especificación con el servidor en
+marcha, envíela a `PUT /mockserver/openapi`.
 
 - **Tipo** cadena (ruta, URL o glob), **valor predeterminado** ninguno
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.initializationOpenAPIPath`
