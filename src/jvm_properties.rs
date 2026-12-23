@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-/// The oracle image's JVM properties (`mockserver/mockserver:9.2.0`, arm64, recorded by
+/// The oracle image's JVM properties (`mockserver/mockserver:9.4.1`, arm64; amd64 runs the same Temurin 27.0.1.1, recorded by
 /// `tests/scenarios/templates_system_value_jvm.json`; `os.version` is the recording VM's kernel, as
 /// `-XshowSettings:properties` in the image shows it), as its `org.mockserver.cli.Main` sees them with no arguments.
 pub const IMAGE: &[(&str, &str)] = &[
@@ -18,23 +18,23 @@ pub const IMAGE: &[(&str, &str)] = &[
     ("java.io.tmpdir", "/tmp"),
     ("java.library.path", "/usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib"),
     ("java.runtime.name", "OpenJDK Runtime Environment"),
-    ("java.runtime.version", "27.0.1.0.2+1"),
+    ("java.runtime.version", "27.0.1.1+4"),
     ("java.specification.name", "Java Platform API Specification"),
     ("java.specification.vendor", "Oracle Corporation"),
     ("java.specification.version", "27"),
     ("java.vendor", "Eclipse Adoptium"),
     ("java.vendor.url", "https://adoptium.net/"),
     ("java.vendor.url.bug", "https://github.com/adoptium/adoptium-support/issues"),
-    ("java.vendor.version", "Temurin-27.0.1.0.2+1"),
-    ("java.version", "27.0.1.0.2"),
-    ("java.version.date", "2026-10-21"),
+    ("java.vendor.version", "Temurin-27.0.1.1+4"),
+    ("java.version", "27.0.1.1"),
+    ("java.version.date", "2026-11-17"),
     ("java.vm.info", "mixed mode, sharing"),
     ("java.vm.name", "OpenJDK 64-Bit Server VM"),
     ("java.vm.specification.name", "Java Virtual Machine Specification"),
     ("java.vm.specification.vendor", "Oracle Corporation"),
     ("java.vm.specification.version", "27"),
     ("java.vm.vendor", "Eclipse Adoptium"),
-    ("java.vm.version", "27.0.1.0.2+1"),
+    ("java.vm.version", "27.0.1.1+4"),
     ("jdk.debug", "release"),
     ("line.separator", "\n"),
     ("native.encoding", "UTF-8"),

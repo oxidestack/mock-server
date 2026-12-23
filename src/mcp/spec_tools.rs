@@ -375,8 +375,8 @@ const RESTRICTED_HEADERS: [&str; 12] = [
     "Via",
 ];
 
-/// `User-Agent: Java/<java.version>` of the oracle image's JDK (27.0.1.0.2 on arm64, 27.0.1.1 on amd64), as its `HttpURLConnection` sends it.
-const JAVA_USER_AGENT: &str = "Java/27.0.1.0.2";
+/// `User-Agent: Java/<java.version>` of the oracle image's JDK (27.0.1.1 on both arm64 and amd64), as its `HttpURLConnection` sends it.
+const JAVA_USER_AGENT: &str = "Java/27.0.1.1";
 
 /// `InetAddress.getHostName()` of a literal address: the reverse-lookup name, kept only when that name resolves back
 /// to the address; `None` (the literal stays) otherwise.
