@@ -174,8 +174,9 @@ ORACLE_QUIC ?=
 # `--mount type=bind`, not `-v`: `-v` mounts a source the Docker VM cannot see as an empty directory, so
 # the oracle read no tests/files and said so only in its log; `--mount` refuses to start ("bind source path does not exist").
 # ORACLE_JVM_OPTIONS pins the processors and heap the oracle sizes its defaults from (oracle.env), so a
-# recording does not move with the Docker VM's CPUs or memory.
-ORACLE_JVM_OPTIONS = -XX:ActiveProcessorCount=$(ORACLE_ACTIVE_PROCESSORS) -Xmx$(ORACLE_MAX_HEAP_BYTES)
+# recording does not move with the Docker VM's CPUs or memory. -XX:-OmitStackTraceInFastThrow keeps the message of
+# an exception thrown thousands of times from one site: without it a long-lived oracle records a message-less one.
+ORACLE_JVM_OPTIONS = -XX:ActiveProcessorCount=$(ORACLE_ACTIVE_PROCESSORS) -Xmx$(ORACLE_MAX_HEAP_BYTES) -XX:-OmitStackTraceInFastThrow
 oracle:
 	docker run -d --rm --name $(ORACLE_NAME) -p $(ORACLE_PORT):1080 -e 'JDK_JAVA_OPTIONS=$(ORACLE_JVM_OPTIONS)' --mount 'type=bind,"source=$(CURDIR)/tests/files","target=$(CURDIR)/tests/files",readonly' $(if $(ORACLE_QUIC),$(ORACLE_HTTP3_IMAGE),$(ORACLE_IMAGE))
 

@@ -1597,7 +1597,7 @@ def read_oracle_env():
 
 
 def default_java_options(env):
-    # The Makefile's ORACLE_JVM_OPTIONS.
+    # The Makefile's ORACLE_JVM_OPTIONS without -XX:-OmitStackTraceInFastThrow, which only recording needs.
     return f"-XX:ActiveProcessorCount={env['ORACLE_ACTIVE_PROCESSORS']} -Xmx{env['ORACLE_MAX_HEAP_BYTES']}"
 
 

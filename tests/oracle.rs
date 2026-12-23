@@ -3158,6 +3158,14 @@ fn oracle_jvm_options() -> [String; 2] {
     [format!("-XX:ActiveProcessorCount={}", oracle_pin("ORACLE_ACTIVE_PROCESSORS")), format!("-Xmx{}", oracle_pin("ORACLE_MAX_HEAP_BYTES"))]
 }
 
+/// The launcher options of an oracle container that records: [`oracle_jvm_options`] and
+/// `-XX:-OmitStackTraceInFastThrow`. Without it HotSpot's C2, after some thousands of throws from one site, throws a
+/// preallocated exception without a message, so a long-lived oracle records a different text than a fresh one
+/// (a null JSON expectation field lost its helpful NullPointerException text).
+fn recording_jvm_options() -> impl Iterator<Item = String> {
+    oracle_jvm_options().into_iter().chain(std::iter::once("-XX:-OmitStackTraceInFastThrow".to_owned()))
+}
+
 /// The standard oracle image.
 fn oracle_image() -> &'static str {
     oracle_pin("ORACLE_IMAGE")
@@ -3346,8 +3354,7 @@ impl ConfiguredOracle {
         // [`ImageReplay`]) takes them as its command-line arguments (`docker run <image> -Dmockserver.<name>=<value>`), as
         // MockServer's own `Main` does, and reads neither a JVM's variable for them.
         let as_arguments = image_replay().is_some();
-        let options: Vec<String> = oracle_jvm_options()
-            .into_iter()
+        let options: Vec<String> = recording_jvm_options()
             .chain(startup.jvm.iter().cloned())
             .chain(properties.iter().filter(|_| !as_arguments).map(|(k, v)| jdk_option(k, &v.replace("{{ownport}}", "1080"))))
             .collect();
