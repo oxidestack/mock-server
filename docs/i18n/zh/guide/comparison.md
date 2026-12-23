@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · **中文** · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 13b4241f57a0 -->
+<!-- translation of docs/guide/comparison.md: 6fb08148d9c6 -->
 
 mock-server 是用 Rust 重新实现的 MockServer 9.4.0：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
 自己的 9.4.0 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
@@ -49,9 +49,9 @@ JSON 正文、请求头、`verify` 和 `retrieve`，分别有 1 个和 1 000 个
 
 | 指标 | mock-server |
 | --- | --- |
-| 每秒请求数 | 每个用例都更多：为 MockServer 的 [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [36×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| 每个请求的 CPU 时间 | 每个用例都更少：少 [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [37×](https://oxidestack.github.io/mock-server/benchmarks/) |
-| 容器内存峰值 | 任何用例都不超过 [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/)；MockServer 的镜像峰值在 [479 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 到 [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 之间 |
+| 每秒请求数 | 每个用例都更多：为 MockServer 的 [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [38×](https://oxidestack.github.io/mock-server/benchmarks/) |
+| 每个请求的 CPU 时间 | 每个用例都更少：少 [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) 到 [39×](https://oxidestack.github.io/mock-server/benchmarks/) |
+| 容器内存峰值 | 任何用例都不超过 [149 MiB](https://oxidestack.github.io/mock-server/benchmarks/)；MockServer 的镜像峰值在 [480 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 到 [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) 之间 |
 | p99 延迟 | 每个用例都更低（[见表](https://oxidestack.github.io/mock-server/benchmarks/)） |
 
 差距在最简单的请求（空 `GET`，无论匹配与否）上最小，在匹配和事件日志负担最重的场景最大：JSON 正文、`verify` 和 `retrieve`。

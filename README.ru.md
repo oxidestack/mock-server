@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · **Русский** · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: 5aecd0257fff -->
+<!-- translation of README.md: e483328c0c05 -->
 
 ![логотип mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -18,8 +18,8 @@ MockServer 9.4.0, поэтому клиенты (Java, Node, Python, Ruby, чи�
 управляют MockServer, управляют и ею — меняется только имя образа. Один статический исполняемый файл, без JVM.
 
 При той же нагрузке и тех же ограничениях CPU и памяти она обслуживает больше запросов в секунду, чем образ MockServer,
-в каждом измеренном случае — от [1.4×](https://oxidestack.github.io/mock-server/benchmarks/) до [36×](https://oxidestack.github.io/mock-server/benchmarks/), а пик памяти её контейнера — не более
-[149 MiB](https://oxidestack.github.io/mock-server/benchmarks/), тогда как у MockServer он достигает от [479 MiB](https://oxidestack.github.io/mock-server/benchmarks/) до [615 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (один прогон на одной
+в каждом измеренном случае — от [1.5×](https://oxidestack.github.io/mock-server/benchmarks/) до [38×](https://oxidestack.github.io/mock-server/benchmarks/), а пик памяти её контейнера — не более
+[149 MiB](https://oxidestack.github.io/mock-server/benchmarks/), тогда как у MockServer он достигает от [480 MiB](https://oxidestack.github.io/mock-server/benchmarks/) до [617 MiB](https://oxidestack.github.io/mock-server/benchmarks/) (один прогон на одной
 машине amd64). [Сравнение с MockServer](docs/guide/comparison.md) рассказывает, что совпадает и где собственный образ
 MockServer всё ещё лучший выбор.
 
