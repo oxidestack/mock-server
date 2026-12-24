@@ -31,7 +31,7 @@ flowchart TD
 Задайте в `http3Port` порт UDP. С образом опубликуйте этот порт как UDP рядом с портом TCP:
 
 ```sh
-docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -p 8443:8443/udp -e MOCKSERVER_HTTP3_PORT=8443 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 С бинарным файлом задайте ту же переменную окружения или передайте свойство в командной строке; из Java задайте

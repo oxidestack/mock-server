@@ -586,7 +586,7 @@ curl -s -o /dev/null -X PUT http://localhost:1080/mockserver/configuration \
 ```bash nocheck
 mock-server run -p 1080 -l DEBUG
 mock-server run -p 1080 -Dmockserver.logLevel=DEBUG
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.4.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_LOG_LEVEL=DEBUG quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Работает и `-logLevel DEBUG` с `-serverPort 1080`. Каждая строка консоли содержит метку времени UTC, уровень, target и

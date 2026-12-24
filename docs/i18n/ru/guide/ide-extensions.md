@@ -31,7 +31,7 @@ flowchart LR
 другой образ, а команда без Docker скачивает пакет Java. Выберите вместо этого один из двух способов:
 
 - **Пусть расширение запускает этот образ.** Задайте в его настройке **Docker image** значение
-  `quay.io/oxidestack/mock-server:9.4.0` и используйте его команду *Start (Docker)*. Docker должен быть установлен.
+  `quay.io/oxidestack/mock-server:9.4.1` и используйте его команду *Start (Docker)*. Docker должен быть установлен.
 - **Запустите сервер сами** ([Запуск сервера](running.md)), образом или бинарным файлом, и задайте в **Port**
   расширения порт, который он слушает, по умолчанию `1080`. Остальные команды расширения будут тогда действовать на
   него.
@@ -132,7 +132,7 @@ code --install-extension mockserver.mockserver
 
 | Настройка | По умолчанию | Что делает |
 | --- | --- | --- |
-| `mockserver.dockerImage` | пусто: собственный образ расширения по умолчанию | образ, который запускает *Start (Docker)*; задайте `quay.io/oxidestack/mock-server:9.4.0` |
+| `mockserver.dockerImage` | пусто: собственный образ расширения по умолчанию | образ, который запускает *Start (Docker)*; задайте `quay.io/oxidestack/mock-server:9.4.1` |
 | `mockserver.containerName` | `mockserver-vscode` | имя запускаемого контейнера |
 | `mockserver.port` | `1080` | порт сервера на хосте: тот, на котором он запускается, или тот, на котором вы его запустили |
 | `mockserver.traceUrlTemplate` | пусто | URL бэкенда трассировки с `{traceId}`, например `http://localhost:16686/trace/{traceId}` |
@@ -152,6 +152,6 @@ code --install-extension mockserver.mockserver
 | WASM | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* |
 | Дополнительно | *Run Contract Test*, *Chaos Experiment* |
 
-Настройки, в **Settings > Tools**: **Docker image** (задайте `quay.io/oxidestack/mock-server:9.4.0`), **Container name**,
+Настройки, в **Settings > Tools**: **Docker image** (задайте `quay.io/oxidestack/mock-server:9.4.1`), **Container name**,
 **Port** (`1080`, его можно править и в окне инструментов) и **Binary bundle path** пакета Java, который этот сервер не
 использует.

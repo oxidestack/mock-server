@@ -29,7 +29,7 @@ mock-server умеет не только отвечать на нагрузку,
 `403 Forbidden`, пока `loadGenerationEnabled` не равен `true`:
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_LOAD_GENERATION_ENABLED=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Дайте сервису склада ответ, чтобы нагрузке было куда бить:

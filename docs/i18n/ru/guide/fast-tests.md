@@ -53,7 +53,7 @@ class InventoryClientTest {
     // static: один контейнер на все тесты класса
     @Container
     static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"));
 
     static MockServerClient mockServer;
@@ -161,13 +161,13 @@ curl -i http://localhost:1080/inventory/42
 ```java
 @Container
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withReuse(true);
 ```
 
 Для JavaScript, Python и любого другого языка то же верно для сервера, который вы запускаете сами и оставляете работать:
-`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0` один раз и сброс перед каждым тестом.
+`docker run -d -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1` один раз и сброс перед каждым тестом.
 
 ## Запуск без контейнера из Java
 
@@ -241,7 +241,7 @@ class InventoryClientTest {
 
 ```java
 static MockServerContainer inventory = new MockServerContainer(
-        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0")
+        DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.1")
             .asCompatibleSubstituteFor("mockserver/mockserver"))
     .withCreateContainerCmdModifier(cmd ->
         cmd.getHostConfig().withMemory(512 * 1024 * 1024L).withMemorySwap(512 * 1024 * 1024L));

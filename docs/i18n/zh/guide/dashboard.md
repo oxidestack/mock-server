@@ -32,7 +32,7 @@ sequenceDiagram
 服务器的每个镜像都自带仪表盘。启动一个，然后在浏览器中打开 `http://localhost:1080/mockserver/dashboard`：
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 `ui` 命令启动服务器，并在桌面的默认浏览器中打开仪表盘；它也会打印地址，供没有桌面的机器使用：
@@ -77,7 +77,7 @@ flowchart TD
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_TRUSTED_HOST_SUFFIXES=corp.example \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 公共后缀（`com`、`co.uk`）会在启动时被拒绝并给出警告：任何人都可以在它下面注册名称。把页面的完整来源写进
@@ -702,7 +702,7 @@ curl -s -X PUT http://localhost:1080/mockserver/replay -d '{
 ```sh
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_AUDIT_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 **同时记录读取**（`controlPlaneAuditReads`，可在服务器运行时更改）也记录对控制面的读取；被拒绝的读取总是会被记录。

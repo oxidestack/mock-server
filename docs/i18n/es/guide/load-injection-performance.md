@@ -146,7 +146,7 @@ docker run -d -p 1080:1080 \
   -e MOCKSERVER_LOAD_GENERATION_MAX_RATE=100000 \
   -e MOCKSERVER_LOAD_GENERATION_MAX_VIRTUAL_USERS=2000 \
   -e MOCKSERVER_FORWARD_CONNECTION_POOL_KEEP_ALIVE=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 | Variable de entorno | Por defecto | Qué limita |
@@ -197,7 +197,7 @@ docker compose up -d --scale injector=8
 Con el chart de Helm del proyecto, define el número de réplicas y da el entorno en `app.extraEnv` ([Kubernetes](kubernetes.md)):
 
 ```sh
-helm upgrade --install injectors oci://quay.io/oxidestack/charts/mock-server --version 9.4.0 \
+helm upgrade --install injectors oci://quay.io/oxidestack/charts/mock-server --version 9.4.1 \
   --set replicaCount=8 \
   --set 'app.extraEnv[0].name=MOCKSERVER_LOAD_GENERATION_ENABLED' --set-string 'app.extraEnv[0].value=true' \
   --set 'app.extraEnv[1].name=MOCKSERVER_METRICS_ENABLED' --set-string 'app.extraEnv[1].value=true' \

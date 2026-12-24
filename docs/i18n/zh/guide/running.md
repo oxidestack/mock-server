@@ -29,7 +29,7 @@ flowchart TD
 镜像里只有可执行文件，别无他物。运行它，并发布端口 `1080`：
 
 ```sh
-docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 当它的状态端点返回 `200`，并给出版本及所监听的端口时，服务器就绪：
@@ -71,7 +71,7 @@ Java、JavaScript、Python、Go、.NET、Rust、Ruby 和 PHP 都有 Testcontaine
 
 ```java
 MockServerContainer mockServer = new MockServerContainer(
-    DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.0")
+    DockerImageName.parse("quay.io/oxidestack/mock-server:9.4.1")
         .asCompatibleSubstituteFor("mockserver/mockserver"));
 mockServer.start();
 ```
@@ -351,7 +351,7 @@ Java 客户端及其测试集成需要 Java 17 和 `jakarta` 命名空间，因�
 ```yaml
 services:
   inventory:
-    image: quay.io/oxidestack/mock-server:9.4.0
+    image: quay.io/oxidestack/mock-server:9.4.1
     ports:
       - "1080:1080"
     environment:
@@ -377,7 +377,7 @@ Helm chart 把服务器作为带 Service 的 Deployment 运行：
 
 ```sh
 helm upgrade --install --namespace mock-server --create-namespace \
-  --version 9.4.0 mock-server oci://quay.io/oxidestack/charts/mock-server
+  --version 9.4.1 mock-server oci://quay.io/oxidestack/charts/mock-server
 ```
 
 [Helm 与 Kubernetes](kubernetes.md) 介绍了如何验证 chart、它的 values、持久化、TLS、集群以及如何在你的测试中访问服务器。由多个团队或流水线共享的服务器是[集中式部署](centralised-deployment.md)的主题。
@@ -399,7 +399,7 @@ helm upgrade --install --namespace mock-server --create-namespace \
 docker run --rm -p 1080:1080 \
     -v "$(pwd)/mocks:/config" \
     -e MOCKSERVER_INITIALIZATION_JSON_PATH=/config/inventory.json \
-    quay.io/oxidestack/mock-server:9.4.0
+    quay.io/oxidestack/mock-server:9.4.1
 ```
 
 运行中的服务器还可以通过 `PUT /mockserver/import` 批量接收来自其他工具的文件中的期望：浏览器网络面板保存的 HAR 文件、Postman 集合、WireMock 映射等。下面是浏览器录下了对库存服务的一次调用：

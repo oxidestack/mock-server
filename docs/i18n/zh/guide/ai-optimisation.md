@@ -66,7 +66,7 @@ done
 若要度量真实的智能体，请用你自己的提供商密钥让它经过服务器运行。无界面运行 OpenCode 是获得真实会话的快捷办法；它会调用提供商、花钱，而且每次都不同：
 
 ```sh nocheck
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1 --proxy-setup
 curl -s http://localhost:1080/mockserver/proxyConfiguration | jq -r .caCertificatePem > mock-server-ca.pem
 HTTPS_PROXY=http://localhost:1080 NODE_EXTRA_CA_CERTS=$PWD/mock-server-ca.pem \
   ANTHROPIC_API_KEY=... opencode run "Which files in this repository define HTTP handlers?"

@@ -36,7 +36,7 @@ DNS 监听器默认关闭。把 `dnsEnabled` 设为 `true`，并用 `dnsPort` �
 ```sh
 docker run --rm -p 1080:1080 -p 5053:5053/udp \
   -e MOCKSERVER_DNS_ENABLED=true -e MOCKSERVER_DNS_PORT=5053 \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 在 Java 测试中，把两者都设在 [Java 启动器](../../../java-launcher.md)启动服务器所用的 `Configuration` 上：

@@ -36,7 +36,7 @@ sequenceDiagram
 По умолчанию правила WASM выключены. Запустите сервер с `wasmEnabled`, равным `true`:
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 С бинарником задайте ту же переменную окружения или передайте `-Dmockserver.wasmEnabled=true`. Пока параметр выключен,

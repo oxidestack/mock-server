@@ -41,7 +41,7 @@ docker run --rm -p 1080:1080 -v "$PWD/mocks:/mocks" \
   -e MOCKSERVER_PERSIST_EXPECTATIONS=true \
   -e MOCKSERVER_PERSISTED_EXPECTATIONS_PATH=/mocks/expectations.json \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/expectations.json \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 只用 `--persist` 会写文件但不会读回：如果没有用 `--init` 指向同一个文件，下次启动就是空的。

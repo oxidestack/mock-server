@@ -26,7 +26,7 @@ flowchart LR
 
 Ambas extensiones pueden arrancar un servidor por ti, y por defecto arrancan uno que no es este: su comando Docker ejecuta otra imagen y su comando sin Docker descarga un paquete Java. Elige en su lugar una de dos maneras:
 
-- **Deja que la extensión ejecute esta imagen.** Establece su ajuste **Docker image** en `quay.io/oxidestack/mock-server:9.4.0` y usa su comando *Start (Docker)*. Docker debe estar instalado.
+- **Deja que la extensión ejecute esta imagen.** Establece su ajuste **Docker image** en `quay.io/oxidestack/mock-server:9.4.1` y usa su comando *Start (Docker)*. Docker debe estar instalado.
 - **Arranca el servidor tú mismo** ([Ejecutar el servidor](running.md)), con la imagen o el binario, y establece el **Port** de la extensión en el puerto en el que escucha, `1080` por defecto. Los demás comandos de la extensión actúan entonces sobre él.
 
 El comando *Start (binary, no Docker)* de cualquiera de las dos extensiones no sirve aquí: no existe un paquete de este servidor que pueda descargar, y no puede arrancar un binario que hayas compilado o descargado.
@@ -113,7 +113,7 @@ Ajustes, en **Settings > Extensions**:
 
 | Ajuste | Por defecto | Qué hace |
 | --- | --- | --- |
-| `mockserver.dockerImage` | vacío: la imagen por defecto de la propia extensión | la imagen que ejecuta *Start (Docker)*; establécelo en `quay.io/oxidestack/mock-server:9.4.0` |
+| `mockserver.dockerImage` | vacío: la imagen por defecto de la propia extensión | la imagen que ejecuta *Start (Docker)*; establécelo en `quay.io/oxidestack/mock-server:9.4.1` |
 | `mockserver.containerName` | `mockserver-vscode` | el nombre del contenedor que arranca |
 | `mockserver.port` | `1080` | el puerto del host del servidor: el que arranca, o el que arrancaste tú |
 | `mockserver.traceUrlTemplate` | vacío | la URL de un backend de trazas con `{traceId}`, como `http://localhost:16686/trace/{traceId}` |
@@ -131,4 +131,4 @@ Instala el plugin desde **Settings > Plugins > Marketplace** y reinicia el IDE. 
 | WASM | *Upload WASM Module*, *List WASM Modules*, *Test WASM Rule* |
 | Avanzado | *Run Contract Test*, *Chaos Experiment* |
 
-Ajustes, en **Settings > Tools**: **Docker image** (establécelo en `quay.io/oxidestack/mock-server:9.4.0`), **Container name**, **Port** (`1080`, también editable en la ventana de herramientas) y la **Binary bundle path** del paquete Java, que este servidor no usa.
+Ajustes, en **Settings > Tools**: **Docker image** (establécelo en `quay.io/oxidestack/mock-server:9.4.1`), **Container name**, **Port** (`1080`, también editable en la ventana de herramientas) y la **Binary bundle path** del paquete Java, que este servidor no usa.
