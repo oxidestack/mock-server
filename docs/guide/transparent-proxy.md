@@ -166,7 +166,9 @@ flowchart TD
     E -->|yes| U3[Use the map's entry]
     E -->|no| O{SO_ORIGINAL_DST answers?}
     O -->|yes| U4[Use the pre-redirect address]
-    O -->|no| D{The address is one the DNS server handed out?}
+    O -->|no| K{The conntrack table has the connection?}
+    K -->|yes| U6[Use the table's original destination]
+    K -->|no| D{The address is one the DNS server handed out?}
     D -->|yes| U5[Use the name it was asked for]
     D -->|no| HH[Use the Host header]
 ```
@@ -229,8 +231,17 @@ the map only: loading and attaching the program is yours. It needs Linux and `CA
 On Linux, a connection that an `iptables` or `nftables` `REDIRECT` rule delivered keeps its address from before the
 rule, and mock-server reads it with the socket option `SO_ORIGINAL_DST`. This is what answers in the pod
 above, on any Linux host with such rules, in the image and in the Linux binary, with no option to set and no
-capability in mock-server's container. The server does not read the kernel's connection-tracking table: for a
-redirected connection, `SO_ORIGINAL_DST` gives the same address.
+capability in mock-server's container.
+
+### The conntrack table
+
+Where `SO_ORIGINAL_DST` gives no address, on Linux, mock-server looks for the connection in the kernel's
+connection-tracking table, `/proc/net/nf_conntrack` (or the legacy `/proc/net/ip_conntrack` where that file is not
+readable). An entry that is an established TCP connection from the client's address and port to the original
+destination, whose reply comes from mock-server's own address and port, gives that original destination. The table is
+read on each such connection, up to 200,000 lines; a missing, unreadable or longer table, or no matching entry, gives
+no answer and the chain goes on. An IPv6 address is matched as the text the kernel prints, so an address with a run of
+zero groups, such as `::1`, finds no entry.
 
 ### A DNS answer
 
@@ -265,7 +276,7 @@ request named, not to the original destination. The same holds when `proxyRemote
 
 ## Limits
 
-- **The kernel sources need Linux.** TPROXY, eBPF and `SO_ORIGINAL_DST` are Linux's; on other systems the server finds
+- **The kernel sources need Linux.** TPROXY, eBPF, `SO_ORIGINAL_DST` and the conntrack table are Linux's; on other systems the server finds
   the destination from its DNS answers and the `Host` header.
 - **Something else has to redirect the traffic.** mock-server does not add firewall rules itself: an init container,
   the admission webhook, or your host's configuration does.

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-proxy.md) · [Русский](../../ru/guide/transparent-proxy.md) · [中文](../../zh/guide/transparent-proxy.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-proxy.md: f0565813b583 -->
+<!-- translation of docs/guide/transparent-proxy.md: 935f4a68add5 -->
 
 En modo de proxy transparente, mock-server recibe conexiones que se redirigieron hacia él cuando iban a otra parte, por
 una regla de cortafuegos, un balanceador de carga o una respuesta DNS, y averigua adónde se dirigía cada una. Responde a
@@ -168,7 +168,9 @@ flowchart TD
     E -->|sí| U3[Usar la entrada del mapa]
     E -->|no| O{¿SO_ORIGINAL_DST responde?}
     O -->|sí| U4[Usar la dirección previa a la redirección]
-    O -->|no| D{¿La dirección la dio el servidor DNS?}
+    O -->|no| K{¿La tabla conntrack tiene la conexión?}
+    K -->|sí| U6[Usar el destino original de la tabla]
+    K -->|no| D{¿La dirección la dio el servidor DNS?}
     D -->|sí| U5[Usar el nombre por el que se preguntó]
     D -->|no| HH[Usar la cabecera Host]
 ```
@@ -233,8 +235,17 @@ Con `transparentProxyEbpf=true`, mock-server lee ese mapa en `transparentProxyEb
 En Linux, una conexión entregada por una regla `REDIRECT` de `iptables` o `nftables` conserva su dirección anterior a la
 regla, y mock-server la lee con la opción de socket `SO_ORIGINAL_DST`. Esto es lo que responde en el pod de arriba, en
 cualquier host Linux con tales reglas, en la imagen y en el binario de Linux, sin ninguna opción que establecer y sin
-ninguna capability en el contenedor de mock-server. El servidor no lee la tabla de seguimiento de conexiones del núcleo:
-para una conexión redirigida, `SO_ORIGINAL_DST` da la misma dirección.
+ninguna capability en el contenedor de mock-server.
+
+### La tabla conntrack
+
+Donde `SO_ORIGINAL_DST` no da ninguna dirección, en Linux mock-server busca la conexión en la tabla de seguimiento de
+conexiones del núcleo, `/proc/net/nf_conntrack` (o el antiguo `/proc/net/ip_conntrack` si ese archivo no se puede
+leer). Una entrada de una conexión TCP establecida desde la dirección y el puerto del cliente hacia el destino original,
+cuya respuesta sale de la dirección y el puerto del propio mock-server, da ese destino original. La tabla se lee en cada
+una de esas conexiones, hasta 200 000 líneas; una tabla ausente, ilegible o más larga, o la falta de una entrada
+coincidente, no da respuesta y la cadena continúa. Una dirección IPv6 se compara como el texto que imprime el núcleo,
+así que una dirección con una serie de grupos de ceros, como `::1`, no encuentra entrada.
 
 ### Una respuesta DNS
 
@@ -270,7 +281,7 @@ petición `CONNECT` o SOCKS, no al destino original. Lo mismo ocurre cuando se e
 
 ## Límites
 
-- **Las fuentes del núcleo necesitan Linux.** TPROXY, eBPF y `SO_ORIGINAL_DST` son de Linux; en otros sistemas el
+- **Las fuentes del núcleo necesitan Linux.** TPROXY, eBPF, `SO_ORIGINAL_DST` y la tabla conntrack son de Linux; en otros sistemas el
   servidor encuentra el destino a partir de sus respuestas DNS y de la cabecera `Host`.
 - **Algo más tiene que redirigir el tráfico.** mock-server no añade reglas de cortafuegos por sí mismo: lo hace un
   contenedor de inicialización, el webhook de admisión o la configuración de tu host.

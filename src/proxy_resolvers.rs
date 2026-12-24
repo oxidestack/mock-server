@@ -7,8 +7,8 @@
 //! (`TransparentProxyHandler`'s Javadoc: the channel-level chain resolves at `channelActive`, a PROXY header
 //! resolved from inbound bytes always wins).
 //!
-//! `ConntrackOriginalDestinationResolver` (`/proc/net/nf_conntrack` table scan) is **not** ported: the scope is the three
-//! resolvers named here (SO_ORIGINAL_DST, TPROXY, eBPF).
+//! `ConntrackOriginalDestinationResolver` (`/proc/net/nf_conntrack` table scan) is [`conntrack`], tried after
+//! `SO_ORIGINAL_DST` and before DNS-intent, as upstream orders them.
 //!
 //! SO_ORIGINAL_DST and eBPF are Linux-only (raw `getsockopt`/`bpf()` syscalls, gated behind `mod linux` and
 //! `#[cfg(target_os = "linux")]`); on every other OS they simply do not exist, so [`tproxy`] alone (a portable
@@ -20,6 +20,9 @@ use std::net::SocketAddr;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crate::config::Config;
+
+#[cfg(any(target_os = "linux", test))]
+pub mod conntrack;
 
 /// `TproxyOriginalDestinationResolver.resolve`: with TPROXY iptables rules (not REDIRECT) and `IP_TRANSPARENT` set
 /// on the listening socket (`bind_transparent` below), the kernel preserves the original destination as the
@@ -75,10 +78,10 @@ pub fn decode_so_original_dst_sockaddr(sockaddr: &[u8]) -> Option<SocketAddr> {
 }
 
 /// The chain `server.rs` tries at connection-accept, before its existing DNS-intent lookup: TPROXY (needs only
-/// `local`, works on every OS the same function runs on — it is gated purely on configuration), then eBPF and
-/// SO_ORIGINAL_DST (Linux-only; compiled out, so effectively skipped, elsewhere).
+/// `local`, works on every OS the same function runs on — it is gated purely on configuration), then eBPF,
+/// SO_ORIGINAL_DST and the conntrack table (Linux-only; compiled out, so effectively skipped, elsewhere).
 #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
-pub fn resolve(config: &Config, local: SocketAddr, fd: std::os::fd::RawFd) -> Option<SocketAddr> {
+pub fn resolve(config: &Config, local: SocketAddr, remote: SocketAddr, fd: std::os::fd::RawFd) -> Option<SocketAddr> {
     if let Some(addr) = tproxy(config, local) {
         return Some(addr);
     }
@@ -89,6 +92,12 @@ pub fn resolve(config: &Config, local: SocketAddr, fd: std::os::fd::RawFd) -> Op
         }
         if !config.skips_so_original_dst()
             && let Some(addr) = linux::so_original_dst(fd, local.is_ipv6())
+        {
+            return Some(addr);
+        }
+        // `ConntrackOriginalDestinationResolver`: where `SO_ORIGINAL_DST` gave none
+        if !config.skips_so_original_dst()
+            && let Some(addr) = conntrack::lookup(remote, local)
         {
             return Some(addr);
         }

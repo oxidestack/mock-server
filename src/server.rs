@@ -1072,13 +1072,13 @@ async fn serve_connection(state: Arc<State>, mut conn: Connection, mut stream: T
     }
     let mut buf = BytesMut::with_capacity(16 * 1024);
     if state.config.hot_bool(crate::config::Hot::TransparentProxyEnabled, false) {
-        // `CompositeOriginalDestinationResolver`'s default chain, minus conntrack (out of scope): TPROXY, eBPF, SO_ORIGINAL_DST (`crate::proxy_resolvers::resolve`), then
+        // `CompositeOriginalDestinationResolver`'s default chain: TPROXY, eBPF, SO_ORIGINAL_DST, conntrack (`crate::proxy_resolvers::resolve`), then
         // `DnsIntentOriginalDestinationResolver` — the name a DNS answer gave the address the client connected to.
         // An explicit PROXY protocol header (read from the connection's first bytes) always wins, whichever of
         // those resolved: `TransparentProxyHandler`'s channel-level chain runs first, but a PROXY header is more
         // authoritative when present.
         use std::os::fd::AsRawFd;
-        if let Some(target) = crate::proxy_resolvers::resolve(&state.config, conn.local, stream.as_raw_fd()) {
+        if let Some(target) = crate::proxy_resolvers::resolve(&state.config, conn.local, conn.remote, stream.as_raw_fd()) {
             conn.proxy_target = Some((target.ip().to_string(), target.port()));
         } else if let Some(name) = crate::dns::intent(conn.local.ip()) {
             conn.proxy_target = Some((name, conn.local.port()));
