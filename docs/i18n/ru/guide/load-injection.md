@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection.md) · **Русский** · [中文](../../zh/guide/load-injection.md) · [Español](../../es/guide/load-injection.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection.md: 7694b9ccf566 -->
+<!-- translation of docs/guide/load-injection.md: 6d4470a432f0 -->
 
 mock-server умеет не только отвечать на нагрузку, но и создавать её. **Нагрузочный сценарий** задаёт запросы, которые
 нужно отправлять, и число виртуальных пользователей или итераций в секунду; сервер выполняет его, измеряет каждый

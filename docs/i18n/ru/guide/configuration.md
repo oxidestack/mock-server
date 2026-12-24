@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: c915509aa5b7 -->
+<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и

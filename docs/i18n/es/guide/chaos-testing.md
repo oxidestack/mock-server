@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-testing.md) · [Русский](../../ru/guide/chaos-testing.md) · [中文](../../zh/guide/chaos-testing.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-testing.md: 71efcb996d54 -->
+<!-- translation of docs/guide/chaos-testing.md: f96fe3ff39d9 -->
 
 Las pruebas de caos rompen una dependencia a propósito, para que veas qué hace tu código cuando falla: reintenta, usa una
 alternativa, abre un cortacircuitos (circuit breaker) o muestra al usuario un mensaje útil. mock-server puede romper

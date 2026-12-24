@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/performance.md) · **Русский** · [中文](../../zh/guide/performance.md) · [Español](../../es/guide/performance.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/performance.md: f9316cb24a34 -->
+<!-- translation of docs/guide/performance.md: 444084c74343 -->
 
 Какой трафик обслуживает один mock-server, сколько он стоит в процессоре и памяти и что менять, когда экземпляр делят
 многие наборы тестов, он стоит под нагрузочным тестом или записывает большие тела. Измеренные цифры приведены на

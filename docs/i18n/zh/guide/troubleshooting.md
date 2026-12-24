@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/troubleshooting.md) · [Русский](../../ru/guide/troubleshooting.md) · **中文** · [Español](../../es/guide/troubleshooting.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/troubleshooting.md: a46feeb320bd -->
+<!-- translation of docs/guide/troubleshooting.md: 000e90fb6765 -->
 
 出了问题，但你还不知道哪一页能解释它。找到症状，做它指出的第一步，再按链接找到解决办法。示例使用[快速开始](getting-started.md)中的
 库存服务：在 `localhost:1080` 的服务器上有一个针对 `GET /inventory/42` 的期望。

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/getting-started.md) · [Русский](../../ru/guide/getting-started.md) · [中文](../../zh/guide/getting-started.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/getting-started.md: 84a73803c118 -->
+<!-- translation of docs/guide/getting-started.md: 7df5cc8c3744 -->
 
 mock-server sustituye a los servicios HTTP de los que depende tu código. Le dices qué responder, apuntas tu código hacia
 él en lugar del servicio real y después le preguntas qué envió tu código. Esta página te lleva por ese ciclo una vez, con

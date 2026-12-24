@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · **Русский** · [中文](../../zh/guide/upgrading.md) · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: f05e2aa417b1 -->
+<!-- translation of docs/guide/upgrading.md: bdd32db03c1a -->
 
 Эта страница переводит развёртывание mock-server с выпуска, который он запускает, на более новый. В ней по одному
 разделу на выпуск, новейшие первыми, и в каждом сказано, что этот выпуск требует от вас; шаги, одинаковые для любого

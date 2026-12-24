@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · [Русский](../../ru/guide/mcp-setup.md) · **中文** · [Español](../../es/guide/mcp-setup.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: 3ccbdf896f4f -->
+<!-- translation of docs/guide/mcp-setup.md: 6c459baa3cc7 -->
 
 每个运行中的 mock-server 都在 `/mockserver/mcp` 提供 Model Context Protocol（MCP）端点，与模拟服务使用同一个端口。把你的 AI 编程助手连接到它一次，
 之后只要你提出要求，助手就可以借助服务器自带的工具创建期望、验证请求并解释失败原因。本页将连接助手并检查它是否正常工作。

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · **中文** · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: dfa621844dae -->
+<!-- translation of docs/guide/operations.md: 7c892b1c049c -->
 
 当服务器不是跑在笔记本上，而是为团队或流水线运行时，需要了解这些：容器、探针、内存、日志、指标、证书、插件、
 集群和停止。每一节都链接到它在[配置](configuration.md)页上用到的设置。

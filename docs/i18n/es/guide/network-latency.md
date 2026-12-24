@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/network-latency.md) · [Русский](../../ru/guide/network-latency.md) · [中文](../../zh/guide/network-latency.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/network-latency.md: a4a3c183f858 -->
+<!-- translation of docs/guide/network-latency.md: 113006aa16c8 -->
 
 Cuando un servicio es lento, o lo es de vez en cuando, la primera pregunta es en qué se va el tiempo: en llegar al
 servicio, en que el servicio calcule su respuesta o en la transferencia de esa respuesta. mock-server, situado en la

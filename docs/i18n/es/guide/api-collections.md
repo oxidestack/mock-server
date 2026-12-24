@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/api-collections.md) · [Русский](../../ru/guide/api-collections.md) · [中文](../../zh/guide/api-collections.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/api-collections.md: f9dd45a42103 -->
+<!-- translation of docs/guide/api-collections.md: 2023ef4d71d5 -->
 
 [Postman](https://www.postman.com/) y [Bruno](https://www.usebruno.com/) pueden manejar a mano el plano de control de
 mock-server: crear expectativas, verificar solicitudes, ver el tráfico registrado, inyectar caos, avanzar por

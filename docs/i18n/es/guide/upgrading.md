@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · [中文](../../zh/guide/upgrading.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: f05e2aa417b1 -->
+<!-- translation of docs/guide/upgrading.md: bdd32db03c1a -->
 
 Esta página lleva un despliegue de mock-server de la versión que ejecuta a una más reciente. Tiene una sección por
 versión, la más nueva primero, que dice qué le pide esa versión; los pasos que son iguales en toda actualización van

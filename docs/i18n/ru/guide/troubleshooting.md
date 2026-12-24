@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/troubleshooting.md) · **Русский** · [中文](../../zh/guide/troubleshooting.md) · [Español](../../es/guide/troubleshooting.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/troubleshooting.md: a46feeb320bd -->
+<!-- translation of docs/guide/troubleshooting.md: 000e90fb6765 -->
 
 Что-то не так, а какая страница это объясняет, вы пока не знаете. Найдите симптом, сделайте первый указанный шаг и
 перейдите по ссылке за решением. В примерах используется сервис инвентаря из раздела

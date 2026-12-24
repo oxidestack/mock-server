@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ide-extensions.md) · [Русский](../../ru/guide/ide-extensions.md) · **中文** · [Español](../../es/guide/ide-extensions.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ide-extensions.md: a06bbd9172ae -->
+<!-- translation of docs/guide/ide-extensions.md: c3d64da6685a -->
 
 两个编辑器扩展让你无需离开 IDE 就能操作正在运行的服务器：一个面向 VS Code 及基于它的编辑器，一个面向 IntelliJ IDEA 和其他 JetBrains IDE。它们在你输入时检查期望（expectation）文件，把期望发送到服务器，在面板中显示仪表盘，并把记录下来的流量转换为期望文件。它们通过服务器的 REST API 与之通信，因此只要指向本服务器，就能与之配合工作。
 

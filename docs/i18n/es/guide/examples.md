@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/examples.md) · [Русский](../../ru/guide/examples.md) · [中文](../../zh/guide/examples.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/examples.md: dadf63d2cde6 -->
+<!-- translation of docs/guide/examples.md: b9be33273855 -->
 
 Recetas breves para lo que las pruebas necesitan con más frecuencia de un mock, cada una un conjunto de comandos `curl`
 que puedes pegar contra un servidor en `localhost:1080` ([Primeros pasos](getting-started.md) arranca uno), seguidas de

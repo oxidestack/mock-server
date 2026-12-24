@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/debugging.md) · [Русский](../../ru/guide/debugging.md) · **中文** · [Español](../../es/guide/debugging.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/debugging.md: d37090a88949 -->
+<!-- translation of docs/guide/debugging.md: 9951ff40d7d7 -->
 
 当测试没有得到预期的应答时，服务器可以告诉你它持有什么、看到了什么：它拥有的期望、它收到的请求及其应答、日志、计数器和配置。
 本页说明如何在测试中或用 `curl` 读取其中每一项，以及如何设置日志级别。

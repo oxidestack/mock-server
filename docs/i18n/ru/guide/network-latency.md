@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/network-latency.md) · **Русский** · [中文](../../zh/guide/network-latency.md) · [Español](../../es/guide/network-latency.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/network-latency.md: a4a3c183f858 -->
+<!-- translation of docs/guide/network-latency.md: 113006aa16c8 -->
 
 Когда сервис работает медленно или медленно время от времени, первый вопрос — куда уходит время: на соединение с
 сервисом, на то, как сервис готовит ответ, или на передачу ответа. mock-server, стоя на пути как прокси, замеряет время

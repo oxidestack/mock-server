@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/wasm-rules.md) · [Русский](../../ru/guide/wasm-rules.md) · **中文** · [Español](../../es/guide/wasm-rules.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/wasm-rules.md: a46061aebd70 -->
+<!-- translation of docs/guide/wasm-rules.md: cb75f30a82db -->
 
 WASM 规则是一个 WebAssembly 模块：你把它上传到 mock-server，并在请求匹配器中引用它的名称。服务器对匹配器看到的每个请求运行该模块，由模块决定请求是否匹配；它还可以修改期望所返回的响应。
 当条件需要用代码而不是模式来表达时就使用它：对订单中各项求和、校验和，或与你所模拟的服务共用的某条规则。可以用任何能编译成独立 WebAssembly 模块的语言来编写，例如 Rust 或 TinyGo。

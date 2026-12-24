@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/tls.md) · [Русский](../../ru/guide/tls.md) · **中文** · [Español](../../es/guide/tls.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/tls.md: da5875f78d94 -->
+<!-- translation of docs/guide/tls.md: 9fa63470b6f8 -->
 
 mock-server 在与 HTTP 相同的端口上提供 HTTPS，因此调用 `https://` 地址上某个服务的代码可以改为调用该服务器。本页介绍如何让你的客户端信任服务器的证书、
 如何要求客户端证书、如何按每个客户端的证书分别应答，以及服务器如何与它所转发的真实服务进行 TLS 通信。

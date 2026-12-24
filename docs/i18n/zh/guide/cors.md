@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · [Русский](../../ru/guide/cors.md) · **中文** · [Español](../../es/guide/cors.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 228a84760a9e -->
+<!-- translation of docs/guide/cors.md: 8821210c4f50 -->
 
 在浏览器中运行的 Web 应用，只有在服务器的响应带有该浏览器所期望的 CORS 头时，才能调用 mock-server。本页说明如何为你模拟的响应开启这些头、
 如何把它们收窄到某一个源，以及哪些网页可以使用服务器自己的 API（它受另外的保护）。

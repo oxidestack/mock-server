@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/http3.md) · [Русский](../../ru/guide/http3.md) · **中文** · [Español](../../es/guide/http3.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/http3.md: 42acf3fd96f9 -->
+<!-- translation of docs/guide/http3.md: 1e53d0575366 -->
 
 mock-server 可以响应通过 UDP 端口上的 QUIC 承载的 HTTP/3 请求，所用的期望（expectation）与它在 TCP 端口上响应 HTTP/1.1 和 HTTP/2 的相同。当被测代码是 HTTP/3 客户端，
 或它应通过 `Alt-Svc` 头发现 HTTP/3 并切换过去时，请开启它。HTTP/3 支持是**实验性**的：在你给它指定端口之前它是关闭的，其设置在各版本之间仍可能变化。

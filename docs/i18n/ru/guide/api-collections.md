@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/api-collections.md) · **Русский** · [中文](../../zh/guide/api-collections.md) · [Español](../../es/guide/api-collections.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/api-collections.md: f9dd45a42103 -->
+<!-- translation of docs/guide/api-collections.md: 2023ef4d71d5 -->
 
 [Postman](https://www.postman.com/) и [Bruno](https://www.usebruno.com/) умеют управлять control plane mock-server
 вручную: создавать ожидания, проверять запросы, смотреть записанный трафик, внедрять хаос, переключать сценарии и

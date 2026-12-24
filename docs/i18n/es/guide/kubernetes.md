@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · [Русский](../../ru/guide/kubernetes.md) · [中文](../../zh/guide/kubernetes.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
+<!-- translation of docs/guide/kubernetes.md: 0b447a7eb1c0 -->
 
 El chart `charts/mock-server` ejecuta mock-server en un clúster de Kubernetes, como simulación de los servicios contra los
 que prueba un equipo o como proxy delante de los reales. Esta página lo instala, lo configura, le da archivos,

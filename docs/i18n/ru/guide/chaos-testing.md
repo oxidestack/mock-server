@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-testing.md) · **Русский** · [中文](../../zh/guide/chaos-testing.md) · [Español](../../es/guide/chaos-testing.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-testing.md: 71efcb996d54 -->
+<!-- translation of docs/guide/chaos-testing.md: f96fe3ff39d9 -->
 
 Хаос-тестирование намеренно ломает зависимость, чтобы вы увидели, что делает ваш код при её отказе: повторяет попытку,
 переключается на запасной вариант, размыкает предохранитель (circuit breaker) или показывает пользователю полезное

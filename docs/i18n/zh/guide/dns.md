@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dns.md) · [Русский](../../ru/guide/dns.md) · **中文** · [Español](../../es/guide/dns.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/dns.md: 5d7ec6f58b9d -->
+<!-- translation of docs/guide/dns.md: ebb67ab93e68 -->
 
 mock-server 可以在一个 UDP 端口上应答 DNS 查询，应答依据你创建的期望，并用与 HTTP 期望相同的 API 来验证。
 当被测代码自己解析域名时使用它：把某个主机名指向测试替身，提供客户端查询的 MX 或 SRV 记录，或者让某次查询失败，

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/tls.md) · [Русский](../../ru/guide/tls.md) · [中文](../../zh/guide/tls.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/tls.md: da5875f78d94 -->
+<!-- translation of docs/guide/tls.md: 9fa63470b6f8 -->
 
 mock-server habla HTTPS en el mismo puerto que HTTP, de modo que el código que llama a un servicio en una dirección
 `https://` puede llamar al servidor en su lugar. Esta página muestra cómo hacer que tu cliente confíe en el certificado

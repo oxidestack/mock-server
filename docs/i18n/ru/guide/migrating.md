@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · **Русский** · [中文](../../zh/guide/migrating.md) · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: d7c54c9f51b0 -->
+<!-- translation of docs/guide/migrating.md: 96d5ca3218ca -->
 
 Эта страница для команды, которая сегодня запускает MockServer и хочет заменить его этим сервером. Для большинства
 наборов тестов переход сводится к одному изменённому имени образа: mock-server отвечает так же, как MockServer 9.4.1, на

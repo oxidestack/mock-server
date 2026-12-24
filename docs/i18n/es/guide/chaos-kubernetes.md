@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-kubernetes.md) · [Русский](../../ru/guide/chaos-kubernetes.md) · [中文](../../zh/guide/chaos-kubernetes.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-kubernetes.md: aceb2a1447d3 -->
+<!-- translation of docs/guide/chaos-kubernetes.md: f90a1a3a95ef -->
 
 Para ver cómo se las arregla un servicio cuando falla una dependencia, pon mock-server entre ambos en el clúster: reenvía
 cada petición a la dependencia real y, para las peticiones que elijas, responde con un error, añade latencia o hace

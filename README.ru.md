@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · **Русский** · [中文](README.zh-CN.md) · [Español](README.es.md)
 <!-- languages:end -->
-<!-- translation of README.md: 35764297c76f -->
+<!-- translation of README.md: bcee293f8597 -->
 
 ![логотип mock-server](site/src/assets/mock-server-mark.svg)
 

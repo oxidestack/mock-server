@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · [Русский](../../ru/guide/testcontainers.md) · **中文** · [Español](../../es/guide/testcontainers.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: ebf08b34f3b7 -->
+<!-- translation of docs/guide/testcontainers.md: 6802328002cc -->
 
 [Testcontainers](https://testcontainers.com) 让一次测试运行启动自己的 mock-server 容器，并在之后将其删除，因此除 Docker 之外，测试无需预先安装或运行任何东西。
 已有适用于 Java、JavaScript、Python、Ruby、Go、.NET、Rust 和 PHP 的模块。每个模块都会启动你指定的镜像，等待服务器就绪，并给出它的地址，

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/running.md) · [Русский](../../ru/guide/running.md) · **中文** · [Español](../../es/guide/running.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/running.md: c73be9101383 -->
+<!-- translation of docs/guide/running.md: 096c8f0dae46 -->
 
 mock-server 是一个可执行文件，在一个端口上提供所有服务，默认是 `1080`，你也可以选择别的端口：既包括它模拟或代理的请求，也包括测试用来控制它的 `/mockserver/` 下的 REST API。
 本页介绍启动它的各种方式，从你笔记本上的容器，到 Java 测试自己启动的服务器，最后给出完整的命令行。

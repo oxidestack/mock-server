@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · **Русский** · [中文](../../zh/guide/kubernetes.md) · [Español](../../es/guide/kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
+<!-- translation of docs/guide/kubernetes.md: 0b447a7eb1c0 -->
 
 Чарт `charts/mock-server` запускает mock-server в кластере Kubernetes: как заглушку для сервисов, против которых
 тестирует команда, или как прокси перед настоящими. Эта страница описывает установку чарта, его настройку, подключение

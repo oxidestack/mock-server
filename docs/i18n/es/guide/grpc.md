@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/grpc.md) · [Русский](../../ru/guide/grpc.md) · [中文](../../zh/guide/grpc.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/grpc.md: 0a9aeb56f9fb -->
+<!-- translation of docs/guide/grpc.md: 6b9e89aab3c9 -->
 
 mock-server responde a llamadas gRPC en su puerto habitual, a partir de expectativas (expectations) escritas en JSON. Dale los descriptores proto de tu
 servicio y convertirá el mensaje protobuf de cada llamada en JSON, lo comparará como cualquier petición HTTP y volverá a codificar en protobuf el JSON con el

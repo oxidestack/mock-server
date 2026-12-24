@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/observability.md) · **Русский** · [中文](../../zh/guide/observability.md) · [Español](../../es/guide/observability.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/observability.md: d9669dbdb652 -->
+<!-- translation of docs/guide/observability.md: 04e4b6446f81 -->
 
 <!-- example-env: MOCKSERVER_METRICS_ENABLED=true -->
 

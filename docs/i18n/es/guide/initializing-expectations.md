@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/initializing-expectations.md) · [Русский](../../ru/guide/initializing-expectations.md) · [中文](../../zh/guide/initializing-expectations.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/initializing-expectations.md: 9c0306a5007c -->
+<!-- translation of docs/guide/initializing-expectations.md: 9d14f640ee0f -->
 
 En lugar de enviar expectativas (expectations) cuando el servidor ya está en marcha, puedes darle archivos que cargue al arrancar: archivos JSON de expectativas, especificaciones OpenAPI, o ambos. El servidor queda entonces listo para responder desde su primera petición, lo que conviene a un servidor arrancado con Docker Compose o Kubernetes para toda una suite de pruebas, y a un entorno simulado mantenido para pruebas manuales. Con el vigilante de archivos activado, editar un archivo cambia las expectativas mientras el servidor se ejecuta.
 

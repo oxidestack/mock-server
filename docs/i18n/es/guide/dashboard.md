@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dashboard.md) · [Русский](../../ru/guide/dashboard.md) · [中文](../../zh/guide/dashboard.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/dashboard.md: ef43525e79d1 -->
+<!-- translation of docs/guide/dashboard.md: 7c6f890905de -->
 
 El panel es una página web que el servidor sirve en `/mockserver/dashboard`. Muestra, a medida que ocurren, las
 expectativas que tiene el servidor, las peticiones que recibe, qué respondió y por qué, y te permite hacer casi todo lo

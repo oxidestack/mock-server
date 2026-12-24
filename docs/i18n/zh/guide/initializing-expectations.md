@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/initializing-expectations.md) · [Русский](../../ru/guide/initializing-expectations.md) · **中文** · [Español](../../es/guide/initializing-expectations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/initializing-expectations.md: 9c0306a5007c -->
+<!-- translation of docs/guide/initializing-expectations.md: 9d14f640ee0f -->
 
 除了在服务器启动后再发送期望（expectation），你也可以给它一些文件，让它在启动时加载：期望的 JSON 文件、OpenAPI 规范，或两者兼有。这样服务器从第一个请求起就能作答，适合由 Docker Compose 或 Kubernetes 为整个测试套件启动的服务器，以及为手动测试保留的模拟环境。开启文件监视后，编辑文件会在服务器运行期间改变期望。
 

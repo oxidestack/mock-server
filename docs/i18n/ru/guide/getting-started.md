@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/getting-started.md) · **Русский** · [中文](../../zh/guide/getting-started.md) · [Español](../../es/guide/getting-started.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/getting-started.md: 84a73803c118 -->
+<!-- translation of docs/guide/getting-started.md: 7df5cc8c3744 -->
 
 mock-server подменяет HTTP-сервисы, от которых зависит ваш код. Вы говорите ему, что отвечать, направляете на него свой
 код вместо настоящего сервиса, а потом спрашиваете, что отправил ваш код. Эта страница проводит вас по этому циклу один

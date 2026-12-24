@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dns.md) · [Русский](../../ru/guide/dns.md) · [中文](../../zh/guide/dns.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/dns.md: 5d7ec6f58b9d -->
+<!-- translation of docs/guide/dns.md: ebb67ab93e68 -->
 
 mock-server puede responder consultas DNS en un puerto UDP, a partir de expectativas que creas y verificas con la misma
 API que las HTTP. Úsalo cuando el código bajo prueba resuelve nombres por sí mismo: para apuntar un nombre de host a un

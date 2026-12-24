@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · [Русский](../../ru/guide/operations.md) · [中文](../../zh/guide/operations.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: dfa621844dae -->
+<!-- translation of docs/guide/operations.md: 7c892b1c049c -->
 
 Lo que conviene saber cuando el servidor funciona para un equipo o en un pipeline y no en un portátil: el contenedor,
 sus sondas, la memoria, los registros, las métricas, los certificados, los plugins, los clústeres y la parada. Cada

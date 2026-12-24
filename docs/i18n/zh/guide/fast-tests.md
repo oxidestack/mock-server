@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/fast-tests.md) · [Русский](../../ru/guide/fast-tests.md) · **中文** · [Español](../../es/guide/fast-tests.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/fast-tests.md: d8461ba78afe -->
+<!-- translation of docs/guide/fast-tests.md: aec49db6fc1b -->
 
 使用 mock-server 的测试套件在只启动一次服务器、并在测试之间重置它时是很快的：重置只需几毫秒，而启动则要等 Docker 创建容器那么久。本页展示 Java、JavaScript 和 Python 的这种模式，如何在本地多次运行之间保留服务器，如何限制它的内存，以及 Java 测试如何完全不用容器来运行它。
 

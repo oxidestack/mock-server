@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dashboard.md) · **Русский** · [中文](../../zh/guide/dashboard.md) · [Español](../../es/guide/dashboard.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/dashboard.md: ef43525e79d1 -->
+<!-- translation of docs/guide/dashboard.md: 7c6f890905de -->
 
 Дашборд — это веб-страница, которую сервер отдаёт по адресу `/mockserver/dashboard`. Она показывает по мере появления
 ожидания, которые есть у сервера, полученные им запросы, что он ответил и почему, и позволяет сделать форму вместо

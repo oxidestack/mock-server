@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-optimisation.md) · [Русский](../../ru/guide/ai-optimisation.md) · [中文](../../zh/guide/ai-optimisation.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-optimisation.md: 2a92301e350a -->
+<!-- translation of docs/guide/ai-optimisation.md: 49a4a814af80 -->
 
 Un agente que funciona puede aun así pagar los mismos tokens una y otra vez, preguntar a un modelo grande lo que
 respondería una simple consulta, o reintentar trabajo que ya hizo. Cuando sus llamadas al modelo pasan por el servidor,

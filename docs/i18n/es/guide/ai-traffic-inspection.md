@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-traffic-inspection.md) · [Русский](../../ru/guide/ai-traffic-inspection.md) · [中文](../../zh/guide/ai-traffic-inspection.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-traffic-inspection.md: 67d515eed888 -->
+<!-- translation of docs/guide/ai-traffic-inspection.md: db8b0cb8419d -->
 
 Un agente de programación con IA, o un agente que usted haya construido, habla con su proveedor de modelos y con sus
 servidores MCP por HTTPS, y usted no ve nada de ello: ni el prompt que realmente envió, ni las herramientas que ofreció,

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/debugging.md) · **Русский** · [中文](../../zh/guide/debugging.md) · [Español](../../es/guide/debugging.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/debugging.md: d37090a88949 -->
+<!-- translation of docs/guide/debugging.md: 9951ff40d7d7 -->
 
 Когда тест не получает ожидаемый ответ, сервер может показать, что у него есть и что он видел: свои ожидания,
 полученные запросы и то, что на них ответил, свой журнал, счётчики и конфигурацию. Эта страница показывает, как читать

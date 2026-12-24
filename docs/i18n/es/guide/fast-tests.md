@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/fast-tests.md) · [Русский](../../ru/guide/fast-tests.md) · [中文](../../zh/guide/fast-tests.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/fast-tests.md: d8461ba78afe -->
+<!-- translation of docs/guide/fast-tests.md: aec49db6fc1b -->
 
 Un conjunto de pruebas que usa mock-server es rápido cuando arranca el servidor una sola vez y lo restablece entre
 pruebas: el restablecimiento tarda milisegundos, un arranque tarda lo que Docker necesita para crear un contenedor. Esta

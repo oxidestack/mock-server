@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/http3.md) · **Русский** · [中文](../../zh/guide/http3.md) · [Español](../../es/guide/http3.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/http3.md: 42acf3fd96f9 -->
+<!-- translation of docs/guide/http3.md: 1e53d0575366 -->
 
 mock-server умеет отвечать на запросы HTTP/3, передаваемые по QUIC через порт UDP, с теми же ожиданиями, которые
 отвечают на HTTP/1.1 и HTTP/2 на его порту TCP. Включите его, когда тестируемый код — клиент HTTP/3 или когда он должен

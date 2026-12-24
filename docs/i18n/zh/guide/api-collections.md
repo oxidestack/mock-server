@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/api-collections.md) · [Русский](../../ru/guide/api-collections.md) · **中文** · [Español](../../es/guide/api-collections.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/api-collections.md: f9dd45a42103 -->
+<!-- translation of docs/guide/api-collections.md: 2023ef4d71d5 -->
 
 [Postman](https://www.postman.com/) 和 [Bruno](https://www.usebruno.com/) 可以手动操作 mock-server 的控制面：从一个集合（collection）中，一次发一个请求，创建期望、验证请求、查看已记录的流量、注入混沌、逐步推进场景并重置服务器。本页为你提供这样一个集合，也展示反方向：把你的期望导出为一个集合，其中是它们所响应的那些请求。
 

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · **Русский** · [中文](../../zh/guide/transparent-interception.md) · [Español](../../es/guide/transparent-interception.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
+<!-- translation of docs/guide/transparent-interception.md: ab8ef5cc6d63 -->
 
 Способы направить исходящий трафик приложения через mock-server, не меняя приложение: настройка прокси, правило
 брандмауэра на хосте, sidecar в поде, маршрут в облачной сети, ответ DNS. Каждый рецепт говорит, как нужно настроить

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/troubleshooting.md) · [Русский](../../ru/guide/troubleshooting.md) · [中文](../../zh/guide/troubleshooting.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/troubleshooting.md: a46feeb320bd -->
+<!-- translation of docs/guide/troubleshooting.md: 000e90fb6765 -->
 
 Algo va mal y todavía no sabe qué página lo explica. Encuentre el síntoma, dé el primer paso que indica y siga el
 enlace para la solución. Los ejemplos usan el servicio de inventario de [Primeros pasos](getting-started.md): una

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · [Русский](../../ru/guide/mcp-setup.md) · [中文](../../zh/guide/mcp-setup.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: 3ccbdf896f4f -->
+<!-- translation of docs/guide/mcp-setup.md: 6c459baa3cc7 -->
 
 Cada mock-server en ejecución sirve un endpoint del Model Context Protocol (MCP) en `/mockserver/mcp`, en el mismo puerto
 que las simulaciones. Conecta tu asistente de programación con IA una sola vez y el asistente podrá crear expectativas,

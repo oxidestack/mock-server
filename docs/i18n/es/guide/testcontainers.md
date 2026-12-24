@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · [Русский](../../ru/guide/testcontainers.md) · [中文](../../zh/guide/testcontainers.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: ebf08b34f3b7 -->
+<!-- translation of docs/guide/testcontainers.md: 6802328002cc -->
 
 [Testcontainers](https://testcontainers.com) permite que una ejecución de pruebas arranque su propio contenedor de
 mock-server y lo elimine después, de modo que las pruebas no necesitan nada instalado ni en marcha de antemano salvo
