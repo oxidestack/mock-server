@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/response-templates.md) · **Русский** · [中文](../../zh/guide/response-templates.md) · [Español](../../es/guide/response-templates.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/response-templates.md: e6b15fbba75f -->
+<!-- translation of docs/guide/response-templates.md: d02a48986317 -->
 
 Фиксированный ответ одинаково отвечает на каждый подходящий запрос. **Шаблон ответа** (response template) строит ответ
 в момент прихода запроса, так что одно ожидание может вернуть id из пути, вернуть клиента, названного в теле, поставить
@@ -193,6 +193,9 @@ content-length: 100
 Шаблон типа `JAVASCRIPT` принимается, но этот сервер не выполняет JavaScript: запрос, которому он подходит, получает
 `500` с текстом `JAVASCRIPT response template failed: JavaScript response templates require the GraalJS engine,
 which is not on the classpath.` Пишите шаблон на Mustache или Velocity.
+
+Шаблоны на JavaScript не запланированы; если они вам нужны, напишите в [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) или
+откройте [issue](https://github.com/oxidestack/mock-server/issues).
 
 ## Проверьте шаблон до использования
 

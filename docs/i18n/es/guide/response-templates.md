@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/response-templates.md) · [Русский](../../ru/guide/response-templates.md) · [中文](../../zh/guide/response-templates.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/response-templates.md: e6b15fbba75f -->
+<!-- translation of docs/guide/response-templates.md: d02a48986317 -->
 
 Una respuesta fija contesta igual a cada petición que coincide. Una **plantilla de respuesta** (response template) construye la respuesta cuando
 llega la petición, de modo que una expectativa puede devolver un id de la ruta, devolver el cliente nombrado en el cuerpo, estampar un número
@@ -194,6 +194,9 @@ Elige Mustache para plantillas que solo colocan valores, y Velocity cuando la pl
 Una plantilla de tipo `JAVASCRIPT` se acepta, pero este servidor no ejecuta JavaScript: una petición con la que coincide
 recibe `500` con `JAVASCRIPT response template failed: JavaScript response templates require the GraalJS engine,
 which is not on the classpath.` Escribe la plantilla en Mustache o Velocity.
+
+Las plantillas JavaScript no están planificadas; si las necesitas, dilo en [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) o abre
+un [issue](https://github.com/oxidestack/mock-server/issues).
 
 ## Probar una plantilla antes de usarla
 

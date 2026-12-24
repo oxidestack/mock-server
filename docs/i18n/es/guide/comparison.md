@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · [中文](../../zh/guide/comparison.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: ef1e1c6f0dae -->
+<!-- translation of docs/guide/comparison.md: 1e49716da23d -->
 
 mock-server es una reimplementación de MockServer 9.4.1 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
 línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.4.1 de MockServer. Esta
@@ -85,6 +85,10 @@ La memoria de mock-server crece con su registro de eventos, que acota `MOCKSERVE
 | `ClientAndServer`, que ejecuta el servidor dentro de la JVM de la prueba | El lanzador de Java conserva esa API pero ejecuta el binario como proceso aparte, que debe estar en la máquina ([Ejecutar el servidor](running.md)). Con Testcontainers no cambia nada. |
 | Un jar para cualquier plataforma con JVM, Windows incluido, y un WAR para contenedores de servlets | Imágenes Linux para amd64 y arm64, y ejecutables para Linux y macOS. En otra plataforma, compila desde el código fuente o ejecuta la imagen. |
 | Métricas de la JVM (series `jvm_*`) y opciones de la JVM | El endpoint de métricas ofrece en su lugar las series estándar `process_*` ([Actualización](upgrading.md)). |
+
+Nada de esto está planificado. Si tu suite necesita algo de ello, como ganchos de extensión para plugins o
+plantillas JavaScript, dilo en [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas), abre un [issue](https://github.com/oxidestack/mock-server/issues) o envía
+un [pull request](https://github.com/oxidestack/mock-server/pulls): lo que piden los usuarios decide qué viene después.
 
 **Trayectoria.** MockServer lleva una década en uso y tiene detrás muchas preguntas respondidas; el primer release candidate
 de mock-server es de noviembre de 2026. Las filas abiertas de [`docs/divergences.md`](../../../divergences.md) son la medida

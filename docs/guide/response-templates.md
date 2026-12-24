@@ -194,6 +194,9 @@ A template of type `JAVASCRIPT` is accepted, but this server does not run JavaSc
 answered `500` with `JAVASCRIPT response template failed: JavaScript response templates require the GraalJS engine,
 which is not on the classpath.` Write the template in Mustache or Velocity.
 
+JavaScript templates are not planned; if you need them, say so in [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) or open an
+[issue](https://github.com/oxidestack/mock-server/issues).
+
 ## Test a template before you use it
 
 `PUT /mockserver/template/test` renders a template against a sample request without creating an expectation, and
