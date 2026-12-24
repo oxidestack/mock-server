@@ -37,7 +37,7 @@ docker run --rm -p 1080:1080 \
   -e MOCKSERVER_SLOW_REQUEST_THRESHOLD_MILLIS=500 \
   -e MOCKSERVER_METRICS_ENABLED=true \
   -e MOCKSERVER_METRICS_REQUEST_DURATION_ROUTE_LABELS=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 To reproduce a slow service with the stand-in of [Getting started proxying](proxy.md#start-the-server-and-a-service-to-proxy),

@@ -32,7 +32,7 @@ sequenceDiagram
 WASM 规则默认关闭。启动服务器时把 `wasmEnabled` 设为 `true`：
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 使用二进制文件时，设置同一个环境变量，或传入 `-Dmockserver.wasmEnabled=true`。关闭期间，每个 `/mockserver/wasm/` 端点都返回 `403 Forbidden`，附带

@@ -37,7 +37,7 @@ En un contenedor, fija las variables de entorno:
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ### En un archivo de propiedades
@@ -881,7 +881,7 @@ de 1 a 5 KB:
 docker run -d --rm -p 1080:1080 --memory=512m \
   -e MOCKSERVER_MAX_EXPECTATIONS=1000 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=5000 \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ### Qué cambia el nivel de registro
@@ -903,7 +903,7 @@ no ahorran memoria ni tiempo.
 Para una tasa de peticiones alta, con cualquier tamaño de cuerpo:
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.4.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Para respuestas de más de unos 100 KB:
@@ -911,7 +911,7 @@ Para respuestas de más de unos 100 KB:
 ```bash nocheck
 docker run -d --rm -p 1080:1080 --memory=1g \
   -e MOCKSERVER_MAX_LOG_ENTRIES=1000 -e MOCKSERVER_MAX_EXPECTATIONS=100 \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Para el mayor rendimiento con la menor memoria, verificando solo las últimas peticiones:
@@ -919,7 +919,7 @@ Para el mayor rendimiento con la menor memoria, verificando solo las últimas pe
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=100 -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Con muchos comparadores de expresiones regulares sobre patrones y entradas de confianza,
@@ -937,7 +937,7 @@ que el contenedor debería contener. Con una carga representativa, observa la me
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OUTPUT_MEMORY_USAGE_CSV=true -e MOCKSERVER_MEMORY_USAGE_CSV_DIRECTORY=/config \
-  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.4.0
+  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Un contenedor que supera su límite es terminado por el kernel desde fuera, sin nada en el registro del servidor: sale con

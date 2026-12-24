@@ -114,7 +114,7 @@ descriptors when the server starts:
   docker run --rm -p 1080:1080 \
     -v "$(pwd)/descriptors:/descriptors" \
     -e MOCKSERVER_GRPC_DESCRIPTOR_DIRECTORY=/descriptors \
-    quay.io/oxidestack/mock-server:9.4.0
+    quay.io/oxidestack/mock-server:9.4.1
   ```
 
 - **Compile proto files at start-up**: `grpcProtoDirectory` names a directory of `.proto` files, which the server

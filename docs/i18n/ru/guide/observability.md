@@ -25,7 +25,7 @@ flowchart LR
 Prometheus (а пока метрики выключены, возвращает `404`):
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.4.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_METRICS_ENABLED=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 После запроса к позиции 42 сервиса склада это видно в счётчиках запросов:
@@ -229,7 +229,7 @@ docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OTEL_METRICS_ENABLED=true \
   -e MOCKSERVER_OTEL_TRACES_ENABLED=true \
   -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 - [`otelEndpoint`](configuration.md) — базовый URL коллектора; `/v1/metrics` и `/v1/traces` добавляются к нему. Если не

@@ -35,7 +35,7 @@ Cualquier servidor hace de proxy, en el mismo puerto que sus mocks. Inícielo co
 propia para esta máquina:
 
 ```sh
-docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0 --proxy-setup
+docker run -d --rm --name mock-server -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1 --proxy-setup
 ```
 
 o, con el binario compilado a partir de este repositorio ([Instalación](installation.md)):

@@ -64,7 +64,7 @@ curl -s http://localhost:1080/mockserver/openapi.yaml -o mock-server-api.yaml
 Запустите сервер:
 
 ```sh
-docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.0
+docker run -d --rm -p 1080:1080 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Затем отправьте по порядку запросы, из которых состоит первый тест; здесь они записаны через `curl`, а в готовых

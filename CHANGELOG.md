@@ -12,6 +12,27 @@ required, Security, Features, Bug fixes, Performance and Other changes. The vers
 The changes since the last release are the release notes of the commits after its tag; a release gathers them into
 its section below.
 
+## [9.4.1] - 2026-12-23
+
+Catches up with MockServer 9.4.1: the server reports 9.4.1, so the 9.4.1 Java client and the 9.4.1 Testcontainers
+module accept it, and its behaviour follows that release. Two more settings become start-up only, PEM keys and import
+errors follow the 9.4.1 image's libraries, and the reported JVM facts follow its Temurin 27.0.1.1. The upgrade guide
+lists what a deployment has to change.
+
+### Action required
+
+- initializationJsonPath and initializationOpenAPIPath can no longer be changed by a configuration update; set them at start-up. An update that supplies a different value is ignored with a warning. See the upgrade guide, which also says how to load expectations at run time instead.
+
+### Bug fixes
+
+- Private keys and CA keys in PEM are read, and their failures worded, as MockServer 9.4.1 does (BouncyCastle 1.87).
+- `mockserver import` reports a line break inside a JSON string and a broken surrogate escape in a property name with the same message, line and column as MockServer.
+- The JVM version a template reads with `systemValue.property` and the `Java/` User-Agent the server sends are those of the MockServer 9.4.1 image (Temurin 27.0.1.1).
+- A WebSocket upgrade over HTTP/3 ends the stream with a logged handler exception, as MockServer 9.4.1 does, and a scripted WebSocket write that fails after a corrupt TLS record is logged as a closed SSL engine.
+- The Helm chart's README on Artifact Hub names the chart's own version in its Version and AppVersion badges instead of 9.2.0.
+
+[9.4.1]: https://github.com/oxidestack/mock-server/compare/v9.4.0...v9.4.1
+
 ## [9.4.0] - 2026-12-22
 
 Catches up with MockServer 9.4.0: the server reports 9.4.0, so a 9.4.0 Java client accepts it, and its behaviour

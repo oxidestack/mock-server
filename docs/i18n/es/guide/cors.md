@@ -71,7 +71,7 @@ Para tenerlo desde el principio, fíjalo al arrancar el servidor, como variable 
 `-D` del binario:
 
 ```sh nocheck
-docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_ENABLE_CORS_FOR_ALL_RESPONSES=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ```sh nocheck
@@ -248,7 +248,7 @@ lista sustituye el valor por defecto de `localhost`: nombra cada origen que nece
 ```sh nocheck
 docker run --rm -p 1080:1080 \
   -e MOCKSERVER_CONTROL_PLANE_CORS_ALLOW_ORIGIN="https://admin.example.com, http://localhost:5173" \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Solo se puede fijar al arrancar: `PUT /mockserver/configuration` lo ignora y registra una advertencia, de modo que una

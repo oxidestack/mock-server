@@ -36,7 +36,7 @@ Los ejemplos de esta página simulan un servicio de pedidos. Los pedidos que pid
 Las reglas WASM están desactivadas por defecto. Arranca el servidor con `wasmEnabled` en `true`:
 
 ```sh
-docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.0
+docker run --rm -p 1080:1080 -e MOCKSERVER_WASM_ENABLED=true quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Con el binario, define la misma variable de entorno o pasa `-Dmockserver.wasmEnabled=true`. Mientras esté desactivado,

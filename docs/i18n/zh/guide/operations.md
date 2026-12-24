@@ -10,7 +10,7 @@
 
 ## 容器
 
-镜像 `quay.io/oxidestack/mock-server:9.4.0`（[安装](installation.md)）基于 `FROM scratch` 构建：只有一个静态二进制文件，
+镜像 `quay.io/oxidestack/mock-server:9.4.1`（[安装](installation.md)）基于 `FROM scratch` 构建：只有一个静态二进制文件，
 没有 shell，也没有包管理器。`docker exec <name> sh` 无法工作，而 `docker exec <name> /mock-server healthcheck`
 可以。它以用户 `65532:65532` 运行，监听 1080 端口（`SERVER_PORT=1080`），并从 `/config` 读取
 `mockserver.properties`，该用户对这个目录有写权限。
@@ -21,7 +21,7 @@
 docker run -d --rm --name inventory-mock -p 1080:1080 --memory=1g \
   -v "$PWD/mocks:/mocks:ro" \
   -e MOCKSERVER_INITIALIZATION_JSON_PATH=/mocks/inventory.json \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ## 健康与就绪

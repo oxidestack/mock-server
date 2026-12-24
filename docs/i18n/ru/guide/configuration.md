@@ -38,7 +38,7 @@ mock-server run -p 1080 -Dmockserver.logLevel=DEBUG -Dmockserver.metricsEnabled=
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_LOG_LEVEL=DEBUG -e MOCKSERVER_METRICS_ENABLED=true \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ### В файле свойств
@@ -881,7 +881,7 @@ keep-alive, что подходит соединениям, которые до�
 docker run -d --rm -p 1080:1080 --memory=512m \
   -e MOCKSERVER_MAX_EXPECTATIONS=1000 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=5000 \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 ### Что меняет уровень логирования
@@ -903,7 +903,7 @@ docker run -d --rm -p 1080:1080 --memory=512m \
 Для высокой частоты запросов при любом размере тела:
 
 ```bash nocheck
-docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.4.0
+docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Для ответов свыше примерно 100 КБ:
@@ -911,7 +911,7 @@ docker run -d --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=5000 quay.io/oxide
 ```bash nocheck
 docker run -d --rm -p 1080:1080 --memory=1g \
   -e MOCKSERVER_MAX_LOG_ENTRIES=1000 -e MOCKSERVER_MAX_EXPECTATIONS=100 \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Для максимальной пропускной способности в минимуме памяти, с проверкой только последних запросов:
@@ -919,7 +919,7 @@ docker run -d --rm -p 1080:1080 --memory=1g \
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_MAX_LOG_ENTRIES=100 -e MOCKSERVER_LOG_LEVEL=WARN \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 При множестве регулярных выражений на доверенных шаблонах и входных данных `-e MOCKSERVER_REGEX_MATCHING_TIMEOUT_MILLIS=0`
 ещё и выполняет каждое регулярное выражение в том же потоке, без защиты от неограниченного бэктрекинга ([Тайм-аут
@@ -936,7 +936,7 @@ docker run -d --rm -p 1080:1080 \
 ```bash nocheck
 docker run -d --rm -p 1080:1080 \
   -e MOCKSERVER_OUTPUT_MEMORY_USAGE_CSV=true -e MOCKSERVER_MEMORY_USAGE_CSV_DIRECTORY=/config \
-  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.4.0
+  -v "$(pwd)":/config quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Контейнер, превысивший свой лимит, убивается ядром снаружи, и в логе сервера ничего нет: он завершается с кодом `137`, а

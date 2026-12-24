@@ -215,7 +215,7 @@ docker run --rm -p 1080:1080 -v "$PWD:/certs:ro" \
   -e MOCKSERVER_TLS_MUTUAL_AUTHENTICATION_CERTIFICATE_CHAIN=/certs/ca.pem \
   -e MOCKSERVER_CERTIFICATE_AUTHORITY_X509_CERTIFICATE=/certs/ca.pem \
   -e MOCKSERVER_CERTIFICATE_AUTHORITY_PRIVATE_KEY=/certs/ca-key.pem \
-  quay.io/oxidestack/mock-server:9.4.0
+  quay.io/oxidestack/mock-server:9.4.1
 ```
 
 Здесь сервер подписывает и собственные сертификаты вашим центром сертификации, так что клиенты доверяют одному центру для
