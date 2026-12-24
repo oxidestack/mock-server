@@ -153,16 +153,14 @@ impl ForwardCredentials {
                 problems.push(format!("{variable} is not set, so the header is not sent"));
                 continue;
             };
-            let value = value.trim().to_string();
+            // `String.strip`: Java's whitespace, which keeps U+0085 and U+00A0 that `str::trim` would drop
+            let value = value.trim_matches(crate::openapi_load_problems::java_whitespace).to_string();
             if value.is_empty() {
                 problems.push(format!("{variable} is empty, so the header is not sent"));
             } else if value.chars().any(|c| (c < ' ' && c != '\t') || c == '\u{7f}') {
                 problems.push(format!("{variable} holds a line break or control character, which a header value cannot carry, so the header is not sent"));
             } else if value.chars().any(|c| c > '\u{ff}') {
                 problems.push(format!("{variable} holds a character above U+00FF, which a header value cannot carry, so the header is not sent"));
-            } else if !value.is_ascii() {
-                // upstream writes a header value as ISO-8859-1; this client writes UTF-8 (docs/divergences.md)
-                problems.push(format!("{variable} holds a character above U+007F, which this server cannot write in a header value, so the header is not sent"));
             } else {
                 let target = match by_destination.iter().position(|t| t.destination == entry.destination) {
                     Some(i) => &mut by_destination[i],

@@ -2434,15 +2434,19 @@ fn max_body(config: &Config) -> usize {
 
 /// Writes `request` and reads the response; the stream comes back when the connection can carry another request.
 async fn exchange<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(mut stream: S, request: &Outbound, limits: Limits) -> Result<(Upstream, Option<Reusable<S>>), Error> {
-    let mut head = format!("{} {} HTTP/1.1\r\n", request.method, request.target);
+    let mut out = Vec::with_capacity(request.method.len() + request.target.len() + 64 * request.headers.len() + request.body.len() + 16);
+    out.extend_from_slice(request.method.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(request.target.as_bytes());
+    out.extend_from_slice(b" HTTP/1.1\r\n");
     for (name, value) in &request.headers {
-        head.push_str(name);
-        head.push_str(": ");
-        head.push_str(value);
-        head.push_str("\r\n");
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(b": ");
+        // one byte per char, as Netty's encoder writes a value (`AsciiString.c2b`), as the HTTP/2 client does
+        crate::request::push_header_bytes(&mut out, value);
+        out.extend_from_slice(b"\r\n");
     }
-    head.push_str("\r\n");
-    let mut out = head.into_bytes();
+    out.extend_from_slice(b"\r\n");
     out.extend_from_slice(&request.body);
     stream.write_all(&out).await.map_err(|_| Error::Connect)?;
     let head_only = request.method.eq_ignore_ascii_case("HEAD");
