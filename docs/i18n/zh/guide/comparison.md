@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · **中文** · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: ef1e1c6f0dae -->
+<!-- translation of docs/guide/comparison.md: 1e49716da23d -->
 
 mock-server 是用 Rust 重新实现的 MockServer 9.4.1：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
 自己的 9.4.1 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
@@ -72,6 +72,10 @@ mock-server 的内存随事件日志增长，而 `MOCKSERVER_MAX_LOG_ENTRIES` �
 | 在测试的 JVM 内运行服务器的 `ClientAndServer` | Java 启动器保留该 API，但把二进制文件作为独立进程运行，该二进制文件必须在机器上（[运行服务器](running.md)）。使用 Testcontainers 时没有任何变化。 |
 | 适用于任何带 JVM 的平台（含 Windows）的 jar，以及用于 Servlet 容器的 WAR | 适用于 amd64 和 arm64 的 Linux 镜像，以及适用于 Linux 和 macOS 的可执行文件。在其他平台上，请从源码构建或运行镜像。 |
 | JVM 指标（`jvm_*` 系列）和 JVM 选项 | 指标端点改为提供标准的 `process_*` 系列（[升级](upgrading.md)）。 |
+
+以上各项目前都没有计划。如果你的测试套件需要其中某一项（例如插件的扩展钩子或 JavaScript 模板），请在
+[Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) 中提出、开一个 [issue](https://github.com/oxidestack/mock-server/issues) 或提交
+[pull request](https://github.com/oxidestack/mock-server/pulls)：接下来做什么由用户的需求决定。
 
 **历史积累。** MockServer 已使用十年，背后有大量已解答的问题；mock-server 的第一个候选发布版本诞生于 2026 年 11 月。
 [`docs/divergences.md`](../../../divergences.md) 中未关闭的行，是对仍有差异之处的如实衡量。

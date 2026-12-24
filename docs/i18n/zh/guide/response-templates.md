@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/response-templates.md) · [Русский](../../ru/guide/response-templates.md) · **中文** · [Español](../../es/guide/response-templates.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/response-templates.md: e6b15fbba75f -->
+<!-- translation of docs/guide/response-templates.md: d02a48986317 -->
 
 固定响应对每个匹配的请求都给出相同的回答。**响应模板**（response template）在请求到达时才构造响应，因此一个期望（expectation）就能回显路径中的 id、
 返回请求体中指明的客户、生成一个新的订单号，或者把 `Expires` 头设为一小时之后。本页介绍如何编写模板、如何在使用前测试它，
@@ -191,6 +191,9 @@ content-length: 100
 `JAVASCRIPT` 类型的模板会被接受，但本服务器不运行 JavaScript：匹配到它的请求会得到 `500`，内容为
 `JAVASCRIPT response template failed: JavaScript response templates require the GraalJS engine,
 which is not on the classpath.` 请用 Mustache 或 Velocity 编写模板。
+
+JavaScript 模板目前没有计划；如果你需要，请在 [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) 中提出或开一个
+[issue](https://github.com/oxidestack/mock-server/issues)。
 
 ## 使用前先测试模板
 

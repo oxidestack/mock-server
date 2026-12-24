@@ -12,7 +12,8 @@ that class from its JVM's class path. mock-server resolves the name through its 
 `mockserver.callbackPlugins` (or `MOCKSERVER_CALLBACK_PLUGINS`) lists plugin files and directories, separated like
 a class path (`:`). A directory contributes every plugin file in it; a path that does not exist is skipped. The
 Docker image sets `MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions`, where MockServer's image takes callback and extension jars
-(no provider exports extensions yet, so a name in `extensions` refuses start-up). Plugins load when the server starts. Each one
+(no provider exports extensions yet, so a name in `extensions` refuses start-up); the extension hooks are not offered to plugins and not planned: if you need them, say so in
+[Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas) or open an [issue](https://github.com/oxidestack/mock-server/issues)). Plugins load when the server starts. Each one
 is reported on stderr; one that fails to load is reported and skipped.
 
 ## Writing a plugin

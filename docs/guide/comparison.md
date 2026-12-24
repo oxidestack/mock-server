@@ -81,6 +81,10 @@ executable runs outside a container, downloaded from a release for Linux or macO
 | A jar for any platform with a JVM, Windows included, and a WAR for servlet containers | Linux images for amd64 and arm64, and executables for Linux and macOS. On another platform, build from source or run the image. |
 | JVM metrics (`jvm_*` series) and JVM options | The metrics endpoint has the standard `process_*` series instead ([Upgrading](upgrading.md)). |
 
+None of these is planned. If your suite needs one, such as extension hooks for plugins or JavaScript templates,
+say so in [Ideas](https://github.com/oxidestack/mock-server/discussions/categories/ideas), open an [issue](https://github.com/oxidestack/mock-server/issues) or send a
+[pull request](https://github.com/oxidestack/mock-server/pulls): what users ask for decides what comes next.
+
 **Track record.** MockServer has a decade of use and many answered questions behind it; mock-server's first release
 candidate is from November 2026. The open rows of [`docs/divergences.md`](../divergences.md) are the honest measure
 of what still differs.
