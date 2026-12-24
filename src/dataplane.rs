@@ -2985,6 +2985,7 @@ fn log_evaluations_logged(
     // A used-up or expired expectation the scan met is never offered (upstream 65a116781): it fails with no
     // recorded difference, and would otherwise rank closest for every unmatched request.
     let records = state.config.hot_bool(crate::config::Hot::DetailedMatchFailures, true);
+    let fail_fast = state.config.hot_bool(crate::config::Hot::MatchersFailFast, true);
     let candidates = state.store.admissible(namespace);
     // Past the evaluation cap only the expectations checked compete.
     let checked: Option<std::collections::HashSet<*const crate::store::Expectation>> = (walk.not_checked > 0).then(|| {
@@ -2993,8 +2994,8 @@ fn log_evaluations_logged(
     });
     let (live_closest, timeouts) = crate::matcher::regex_timeouts(millis, || {
         match &checked {
-            None => closest_among(&candidates, request, |_| records),
-            Some(c) => closest_match(candidates.iter_with_path_misses(&request.path).filter(|(e, _)| c.contains(&Arc::as_ptr(e))), request, |_| records),
+            None => closest_among(&candidates, request, |_| records, fail_fast),
+            Some(c) => closest_match(candidates.iter_with_path_misses(&request.path).filter(|(e, _)| c.contains(&Arc::as_ptr(e))), request, |_| records, fail_fast),
         }
     });
     // Under `detailedMatchFailures=false` the hint's scan records what an OpenAPI matcher's own contexts record, so it
@@ -4133,6 +4134,8 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
     let hint_enabled = state.config.hot_bool(crate::config::Hot::ClosestMatchHintEnabled, true);
     let diagnostic = state.config.hot_bool(crate::config::Hot::AttachMismatchDiagnosticToResponse, false);
     let detailed_match_failures = state.config.hot_bool(crate::config::Hot::DetailedMatchFailures, true);
+    // `matchersFailFast=false`: the closest expectation is the one with the fewest differing fields of all
+    let fail_fast = state.config.hot_bool(crate::config::Hot::MatchersFailFast, true);
     if debug_diff || hint_enabled || diagnostic {
         // the scan and the differences below evaluate the same large body against the same schemas
         let _memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
@@ -4156,7 +4159,7 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
         let ((closest, notes), timeouts) = match reused {
             Some((closest, timeouts)) => ((closest, Vec::new()), timeouts),
             None => crate::matcher::regex_timeouts(regex_timeout_millis(state), || {
-                closest_match_traced(&candidates, request, debug, trace_enabled(state), detailed_match_failures)
+                closest_match_traced(&candidates, request, debug, trace_enabled(state), detailed_match_failures, fail_fast)
             }),
         };
         let timed_out = !timeouts.is_empty();
@@ -4174,7 +4177,7 @@ async fn no_match(state: &Arc<State>, request: &HttpRequest, scan: Option<Closes
             closest
                 .as_ref()
                 .filter(|(closest, _)| (debug_diff || diagnostic) && (detailed_match_failures || !closest.matcher.is_openapi()))
-                .map(|(closest, _)| closest.matcher.fail_fast_differences(request))
+                .map(|(closest, _)| closest.matcher.recorded_differences(request, fail_fast))
                 .unwrap_or_default()
         });
         if debug_diff && !differences.is_empty() {
@@ -4328,15 +4331,16 @@ fn closest_match_traced(
     debug: bool,
     trace: bool,
     detailed_match_failures: bool,
+    fail_fast: bool,
 ) -> (Option<Closest>, Vec<crate::matcher::MatchNote>) {
-    let notes = if debug { candidates.iter().flat_map(|e| e.matcher.match_notes(request, true, trace)).collect() } else { Vec::new() };
+    let notes = if debug { candidates.iter().flat_map(|e| e.matcher.match_notes(request, fail_fast, trace)).collect() } else { Vec::new() };
     let records = |e: &crate::store::Expectation| detailed_match_failures || !e.matcher.is_openapi();
-    (closest_among(candidates, request, records), notes)
+    (closest_among(candidates, request, records, fail_fast), notes)
 }
 
 /// [`closest_match`] over all of `candidates`, skipping in one scan of the path index the run of them a closest one
 /// with at most one difference makes it pass over.
-fn closest_among(candidates: &crate::store::Candidates, request: &HttpRequest, records: impl Fn(&crate::store::Expectation) -> bool) -> Option<Closest> {
+fn closest_among(candidates: &crate::store::Candidates, request: &HttpRequest, records: impl Fn(&crate::store::Expectation) -> bool, fail_fast: bool) -> Option<Closest> {
     let misses = candidates.path_misses(&request.path);
     let mut closest: Option<Closest> = None;
     let mut i = 0;
@@ -4347,7 +4351,7 @@ fn closest_among(candidates: &crate::store::Candidates, request: &HttpRequest, r
                 break;
             }
         }
-        consider(&mut closest, candidates.get(i), misses.misses(i), request, &records);
+        consider(&mut closest, candidates.get(i), misses.misses(i), request, &records, fail_fast);
         i += 1;
     }
     closest
@@ -4362,16 +4366,17 @@ fn closest_match<'a>(
     candidates: impl Iterator<Item = (&'a Arc<crate::store::Expectation>, bool)>,
     request: &HttpRequest,
     records: impl Fn(&crate::store::Expectation) -> bool,
+    fail_fast: bool,
 ) -> Option<Closest> {
     let mut closest: Option<Closest> = None;
     for (e, path_misses) in candidates {
-        consider(&mut closest, e, path_misses, request, &records);
+        consider(&mut closest, e, path_misses, request, &records, fail_fast);
     }
     closest
 }
 
 /// One candidate of [`closest_match`].
-fn consider(closest: &mut Option<Closest>, e: &Arc<crate::store::Expectation>, path_misses: bool, request: &HttpRequest, records: &impl Fn(&crate::store::Expectation) -> bool) {
+fn consider(closest: &mut Option<Closest>, e: &Arc<crate::store::Expectation>, path_misses: bool, request: &HttpRequest, records: &impl Fn(&crate::store::Expectation) -> bool, fail_fast: bool) {
     // At least one difference, which cannot beat a closest one with at most one: skipped without evaluating it.
     if path_misses && closest.as_ref().is_some_and(|(_, best)| best.len() <= 1) {
         return;
@@ -4380,11 +4385,12 @@ fn consider(closest: &mut Option<Closest>, e: &Arc<crate::store::Expectation>, p
         return;
     }
     let records = records(e);
-    // One difference cannot beat a closest one with at most one: counted without building it.
+    // One difference cannot beat a closest one with at most one: counted without building it (a candidate failing
+    // at its method or path has at least that one, however many more `matchersFailFast=false` finds).
     if records && closest.as_ref().is_some_and(|(_, best)| best.len() <= 1) && e.matcher.fails_at_method_or_path(request) {
         return;
     }
-    let d = if records { e.matcher.differences(request) } else { Vec::new() };
+    let d = if records { e.matcher.differences_with(request, fail_fast) } else { Vec::new() };
     if closest.as_ref().is_none_or(|(_, best)| d.len() < best.len()) {
         *closest = Some((e.clone(), d));
     }

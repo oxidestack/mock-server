@@ -1249,8 +1249,9 @@ y en el JSON de configuración.
 
 Un comparador de petición se detiene en el primer campo que no coincide. Fíjalo en `false` mientras depuras una
 discrepancia: cada evento de registro `didn't match` lista entonces todos los campos, coincidan o no
-([Solución de problemas de coincidencia](troubleshooting-matching.md)). La pista de la coincidencia más cercana sigue
-nombrando solo el primer campo que difiere; `debugMismatch` y `explainUnmatched` los listan todos.
+([Solución de problemas de coincidencia](troubleshooting-matching.md)). La búsqueda de la coincidencia más cercana también
+compara todos los campos de cada expectativa: la más cercana es la que tiene menos campos distintos, y su pista nombra un campo
+con `+N more field(s) differ`. `debugMismatch` y `explainUnmatched` los listan todos.
 
 - **Tipo** booleano, **valor predeterminado** `true`
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.matchersFailFast`
