@@ -822,6 +822,13 @@ impl RequestMatcher {
     /// failing field, in matching order. A mismatch caused only by a top-level `not` records nothing (which makes
     /// upstream omit the closest-match hint). Empty also when the request matches.
     pub fn differences(&self, request: &HttpRequest) -> Vec<(&'static str, Difference)> {
+        self.differences_with(request, true)
+    }
+
+    /// [`RequestMatcher::differences`] as `matchersFailFast` says: with `false` every field is compared and each that
+    /// recorded a difference is listed, in matching order (a conditional or OpenAPI matcher keeps its fail-fast
+    /// context either way, each OpenAPI operation being matched with a fresh fail-fast one).
+    pub fn differences_with(&self, request: &HttpRequest, fail_fast: bool) -> Vec<(&'static str, Difference)> {
         if self.unsupported {
             return Vec::new();
         }
@@ -847,8 +854,10 @@ impl RequestMatcher {
         // The fields evaluated up to the first failing one, each that recorded a difference: a map field that
         // matched after failed comparisons counts too (its first recorded line), then the failing field. A negated
         // matcher fails exactly when every field matched: what the fields recorded on the way is all there is.
+        // `matchersFailFast=false` goes on past a failing field and lists every field that recorded something.
         let mut out = Vec::new();
-        for (field, difference) in self.field_results_until(request, !self.not) {
+        let mut failed = false;
+        for (field, difference) in self.field_results_until(request, fail_fast && !self.not) {
             match difference {
                 None => {
                     if let Some(first) = self.recorded_texts(field, request, None).into_iter().next() {
@@ -856,6 +865,7 @@ impl RequestMatcher {
                     }
                 }
                 Some(d) => {
+                    failed = true;
                     if self.not {
                         // A failing field makes a negated matcher match.
                         return Vec::new();
@@ -863,11 +873,13 @@ impl RequestMatcher {
                     if !matches!(d, Difference::None) {
                         out.push((field, d));
                     }
-                    return out;
+                    if fail_fast {
+                        return out;
+                    }
                 }
             }
         }
-        if self.not { out } else { Vec::new() }
+        if self.not || failed { out } else { Vec::new() }
     }
 
     /// Whether [`RequestMatcher::differences`] is exactly one difference because the method or the path fails, told
@@ -1391,21 +1403,27 @@ impl RequestMatcher {
     /// What a fail-fast match of `request` records per field (`findClosestMatchHint`'s detailed `MatchDifference`):
     /// the fields evaluated up to the first failing one, each that recorded something, with all it recorded.
     pub fn fail_fast_differences(&self, request: &HttpRequest) -> Vec<(&'static str, Vec<String>)> {
+        self.recorded_differences(request, true)
+    }
+
+    /// [`RequestMatcher::fail_fast_differences`] as `matchersFailFast` says: with `false` every field is compared and
+    /// each that recorded something is listed.
+    pub fn recorded_differences(&self, request: &HttpRequest, fail_fast: bool) -> Vec<(&'static str, Vec<String>)> {
         // A conditional's branches record into one shared context (`ConditionalRequestMatcher.matches`).
         if self.rare().conditional.is_some() && !self.unsupported {
             let context = self.closest_branch_context(request).unwrap_or_else(|| self.traced_context(request));
             return context.into_iter().map(|(field, ds)| (field, ds.iter().map(Difference::log_text).collect())).collect();
         }
         if self.unsupported || self.rare().openapi.is_some() || self.rare().conditional.is_some() {
-            return self.differences(request).into_iter().map(|(field, d)| (field, vec![d.log_text()])).collect();
+            return self.differences_with(request, fail_fast).into_iter().map(|(field, d)| (field, vec![d.log_text()])).collect();
         }
         let mut out = Vec::new();
-        for (field, difference) in self.field_results_until(request, !self.not) {
+        for (field, difference) in self.field_results_until(request, fail_fast && !self.not) {
             let texts = self.recorded_texts(field, request, difference.as_ref());
             if !texts.is_empty() {
                 out.push((field, texts));
             }
-            if difference.is_some() && !self.not {
+            if fail_fast && difference.is_some() && !self.not {
                 break;
             }
         }
@@ -2242,6 +2260,25 @@ mod tests {
         assert!(m.matches(&get("/somePath/.1,2,3/;someMatrixParam=1;someMatrixParam=2"), Mode::DataPlane));
         assert!(!m.matches(&get("/somePath/.0,1/;someMatrixParam=1"), Mode::DataPlane));
         assert!(!m.matches(&get("/somePath/.1/;someMatrixParam=0"), Mode::DataPlane));
+    }
+
+    /// `matchersFailFast=false`: every field is compared, so the count is that of all the differing fields.
+    #[test]
+    fn differences_without_fail_fast_list_every_differing_field() {
+        let m = RequestMatcher::compile(&json!({"method": "POST", "path": "/orders", "headers": {"x-tenant": ["acme"]}}));
+        let request = get("/items");
+        let fields = |fail_fast: bool| -> Vec<&str> { m.differences_with(&request, fail_fast).iter().map(|(f, _)| *f).collect() };
+        assert_eq!(fields(true), ["method"]);
+        assert_eq!(fields(false), ["method", "path", "headers"]);
+        assert_eq!(m.differences(&request).len(), 1);
+        assert_eq!(m.recorded_differences(&request, true).len(), 1);
+        assert_eq!(m.recorded_differences(&request, false).len(), 3);
+        // a request that matches has none, whichever way
+        let hit = RequestMatcher::compile(&json!({"path": "/items"}));
+        assert!(hit.differences_with(&request, false).is_empty());
+        // a negated matcher is evaluated in full either way
+        let negated = RequestMatcher::compile(&json!({"method": "POST", "path": "/items", "not": true}));
+        assert_eq!(negated.differences_with(&request, false).len(), negated.differences_with(&request, true).len());
     }
 
     /// `fails_at_method_or_path` claims exactly one difference only where `differences` has exactly one.

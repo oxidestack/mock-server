@@ -1222,8 +1222,9 @@ and in the configuration JSON.
 
 A request matcher stops at the first field that does not match. Set it to `false` while you debug a mismatch: each
 `didn't match` log event then lists every field, matched or not
-([Troubleshooting matching](troubleshooting-matching.md)). The closest-match hint still names only the first field
-that differs; `debugMismatch` and `explainUnmatched` list them all.
+([Troubleshooting matching](troubleshooting-matching.md)). The closest-match search compares every field of every
+expectation too: the closest one is the one with the fewest differing fields, and its hint names one field with
+`+N more field(s) differ`. `debugMismatch` and `explainUnmatched` list them all.
 
 - **Type** boolean, **default** `true`
 - **System property and properties-file key:** `mockserver.matchersFailFast`

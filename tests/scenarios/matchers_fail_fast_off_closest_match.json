@@ -1,0 +1,137 @@
+{
+ "isolated": true,
+ "properties": {
+  "matchersFailFast": "false",
+  "attachMismatchDiagnosticToResponse": "true",
+  "logLevel": "DEBUG"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "orders",
+    "httpRequest": {
+     "method": "POST",
+     "path": "/orders",
+     "headers": {
+      "x-tenant": [
+       "acme"
+      ]
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   },
+   "note": "differs from the request in method, path and a header"
+  },
+  {
+   "method": "GET",
+   "path": "/items",
+   "note": "every field compared: three fields differ, the hint names one and counts two more",
+   "mask": [
+    {
+     "regex": "x-mockserver-closest-match-hint: expectation orders: .*; \\+2 more field\\(s\\) differ",
+     "replace": "x-mockserver-closest-match-hint: expectation orders: <first field>; +2 more field(s) differ",
+     "reason": "the first of several differing fields is the oracle's JVM identity-hash order, which varies per run (docs/divergences.md); the count is kept"
+    },
+    {
+     "regex": "x-mockserver-closest-match: fields differ: [^\\n]*",
+     "replace": "x-mockserver-closest-match: fields differ: <fields>",
+     "reason": "the fields' order is the oracle's JVM identity-hash order, which varies per run (docs/divergences.md)"
+    }
+   ],
+   "compare": "json"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "other-method-and-path",
+    "httpRequest": {
+     "method": "POST",
+     "path": "/charge"
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   },
+   "note": "fail fast counts one field for it (the method), every field two"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "one-header",
+    "httpRequest": {
+     "method": "GET",
+     "path": "/pay",
+     "headers": {
+      "x-b": [
+       "1"
+      ]
+     }
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   },
+   "note": "one field in either mode"
+  },
+  {
+   "method": "GET",
+   "path": "/pay",
+   "note": "closest: one-header (one field) rather than the earlier expectation with two"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "matchersFailFast": true
+   },
+   "note": "back to fail fast",
+   "mask": [
+    {
+     "regex": "(?s)\\A.*\\z",
+     "replace": "<configuration>",
+     "reason": "only the property's effect is under test"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/pay",
+   "note": "fail fast: the first expectation with one field (the method) is closest"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "matchersFailFast": false
+   },
+   "note": "off again",
+   "mask": [
+    {
+     "regex": "(?s)\\A.*\\z",
+     "replace": "<configuration>",
+     "reason": "only the property's effect is under test"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/pay",
+   "note": "every field again"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "the DEBUG closest match diffs"
+  }
+ ]
+}

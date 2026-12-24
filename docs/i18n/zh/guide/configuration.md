@@ -1044,7 +1044,7 @@ MOCKSERVER_PERSISTED_RECORDED_REQUESTS_PATH=recordedRequests.ndjson \
 ### 请求匹配器快速失败
 
 请求匹配器在第一个不匹配的字段处停止。调试不匹配问题时把它设为 `false`：这样每条 `didn't match` 日志事件会列出每个字段，无论是否匹配
-（[排查匹配问题](troubleshooting-matching.md)）。最接近匹配的提示仍然只指出第一个不同的字段；`debugMismatch` 和 `explainUnmatched` 会全部列出。
+（[排查匹配问题](troubleshooting-matching.md)）。最接近匹配的搜索也会比较每个期望的所有字段：最接近的是不同字段最少的期望，其提示指出一个字段并附上 `+N more field(s) differ`；`debugMismatch` 和 `explainUnmatched` 会全部列出。
 
 - **类型** 布尔值，**默认值** `true`
 - **系统属性和属性文件键：** `mockserver.matchersFailFast`
