@@ -6,7 +6,7 @@
 <!-- translation of docs/guide/migrating.md: d7c54c9f51b0 -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
-las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.4.0, en el mismo puerto,
+las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.4.1, en el mismo puerto,
 con la misma API, la misma configuración y los mismos clientes. La primera parte explica cómo migrar y qué comprobar
 antes; la segunda enumera lo que cambió MockServer 9, que encontrarás si vienes de MockServer 8 o anterior, sea cual
 sea de los dos servidores al que te pases. Los cambios propios de este servidor, versión por versión, están en
@@ -89,7 +89,7 @@ En Testcontainers, dale al módulo esta imagen y decláralo sustituto con
 este proyecto o pon esta imagen en el de MockServer ([Helm y Kubernetes](kubernetes.md)). Las bibliotecas cliente no
 necesitan cambios ([Clientes](clients.md)), con una regla para el cliente Java: **el cliente Java debe coincidir con la
 versión mayor y menor de la imagen, o hay que fijar `reportedVersion`.** El cliente Java rechaza un servidor que informa
-otra versión mayor y menor que la suya, y esta imagen informa 9.4.0, como la de MockServer. Un conjunto de pruebas fijado a
+otra versión mayor y menor que la suya, y esta imagen informa 9.4.1, como la de MockServer. Un conjunto de pruebas fijado a
 un cliente 5.x, 9.1, 9.2 o 9.3 pasa al cliente 9.4 o fija en la imagen `MOCKSERVER_REPORTED_VERSION=5.15.0` (la versión de su
 cliente) ([`reportedVersion`](configuration.md#versión-informada)); los demás clientes no comprueban la versión
 ([Compatibilidad de los clientes](client-compatibility.md)).
@@ -120,7 +120,7 @@ cada uno.
 ## Qué cambió en MockServer 9
 
 MockServer 9.0.0 fue una versión mayor, y 9.1.0, 9.2.0 y 9.3.0 corrigieron más ajustes en el arranque. Este servidor se
-comporta como 9.4.0, así que un proyecto que viene de MockServer 8 o anterior se encuentra cada cambio de abajo en
+comporta como 9.4.1, así que un proyecto que viene de MockServer 8 o anterior se encuentra cada cambio de abajo en
 cualquiera de los dos servidores. Aquí está cada entrada `BREAKING` del
 [registro de cambios](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) de MockServer hasta
 la 9.3.0, junto con los cambios no incompatibles que aun así alteran lo que hace una instalación sin tocar. Una sección
@@ -828,6 +828,6 @@ curl -i "http://localhost:1080/$(printf '%070000d' 0)"
 
 - El [registro de cambios](https://github.com/mock-server/mockserver-monorepo/blob/master/changelog.md) de MockServer:
   cada cambio de la serie 9.x, incompatible o no
-- [`docs/divergences.md`](../../../divergences.md): cada diferencia conocida con MockServer 9.4.0, con su motivo
+- [`docs/divergences.md`](../../../divergences.md): cada diferencia conocida con MockServer 9.4.1, con su motivo
 - [Comparación con MockServer](comparison.md): lo que gana y cuesta la migración
 - [Actualización](upgrading.md): las versiones propias de este servidor

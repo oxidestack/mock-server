@@ -239,7 +239,7 @@ project reaches: imports of GitHub's, Stripe's and Kubernetes' public OpenAPI do
 2,000 operations, every import format, tens of thousands of expectations, a request log of 30,000 to 100,000
 entries, 4-5 MB request bodies through every body matcher and template engine, and the dashboard's push channel
 with 5,000 expectations or a 350-operation import behind it. Each case (`tools/scale/`, 78 of them; its README lists
-them) runs the same steps against the MockServer 9.4.0 image (`oracle.env`) and ours in a fresh container each, on
+them) runs the same steps against the MockServer 9.4.1 image (`oracle.env`) and ours in a fresh container each, on
 the same limits, and records every step's wall time, the case's peak working set (`docker stats`' figure, sampled
 every 100 ms) and whether the answers agree after masking ids, times and UUIDs.
 

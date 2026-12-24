@@ -53,16 +53,15 @@ The two Testcontainers modules of Testcontainers itself start the container and 
 client. Measured on 2026-12-23 by one run of the `Clients` workflow, 51281188061, for every cell.
 
 The row with `reportedVersion` runs the same Java clients against this image with the setting equal to the client's own
-version: each passes (`pass`), where MockServer's image, which has no such setting, refuses them (`fail`), except client 9.4.1, whose major and minor versions match the server's: 9.4.0 here, 9.4.1 in MockServer's image.
+version: each passes (`pass`), where MockServer's image, which has no such setting, refuses them (`fail`), except client 9.4.1, whose major and minor versions match the server's, 9.4.1 in both images.
 
 Every cell where MockServer's image passes, this image passes. Every `fail` is a `fail` of the control too, so none
 is a difference between the two servers:
 
 - **The Java client checks the server's version.** Client 5.15.0, 9.1.0, 9.2.0 and 9.3.0, and the
   `mockserver-testcontainers` module of the same versions, refuse a server of another major and minor version with
-  `Client version "…" major and minor versions do not match server version "9.4.0"`. MockServer 9.4.0's own image
-  answers the same, with 9.4.1. This image reports 9.4.0 until this project's own 9.4.1 release, and refuses the same
-  clients. A suite that pins another client version, such as 5.15.0, needs a matching 9.4 client, or sets
+  `Client version "…" major and minor versions do not match server version "9.4.1"`. MockServer's own 9.4.1 image
+  answers the same, and this image refuses the same clients. A suite that pins another client version, such as 5.15.0, needs a matching 9.4 client, or sets
   [`reportedVersion`](configuration.md#reported-version) (`MOCKSERVER_REPORTED_VERSION=5.15.0`) on this image, which
   MockServer's image cannot do ([Moving from MockServer](migrating.md#swap-the-image)).
 
@@ -85,7 +84,7 @@ flowchart TD
 
 ## Versions
 
-A client of version 9.4.0 or 9.4.1 matches the server: the release this server's version names, or the patch after it. The Java client refuses any other
+A client of version 9.4.1, the release this server's version names, or 9.4.0, the release before it, matches the server. The Java client refuses any other
 major and minor version ([the client versions](#the-client-versions)); the other clients do not check. The Java test integrations
 need Java 17 and the `jakarta` namespace, which means Spring Boot 3 or later
 ([Spring Boot versions](running.md#spring-boot-versions)). Where to get each client is on [Clients](clients.md).

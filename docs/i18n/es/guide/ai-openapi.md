@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-openapi.md) · [Русский](../../ru/guide/ai-openapi.md) · [中文](../../zh/guide/ai-openapi.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-openapi.md: fbad0b50a98e -->
+<!-- translation of docs/guide/ai-openapi.md: d82cc9a561cd -->
 
 No todas las herramientas de IA hablan MCP. Para las que no lo hacen, como un GPT personalizado o un asistente de chat
 sin soporte de herramientas, el servidor describe su propia API REST en un documento OpenAPI 3: entregue ese documento
@@ -26,7 +26,7 @@ servers:
   - url: 'https://localhost:1080/'
 info:
   title: MockServer API
-  version: 9.4.0
+  version: 9.4.1
 ```
 
 Describe las 84 rutas bajo `/mockserver/`: expectativas, verificación, recuperación, limpieza y el resto del plano de

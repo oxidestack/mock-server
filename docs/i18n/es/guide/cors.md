@@ -119,7 +119,7 @@ curl -i -X OPTIONS http://localhost:1080/checkout \
 
 ```text
 HTTP/1.1 200 OK
-version: 9.4.0
+version: 9.4.1
 access-control-allow-origin: https://shop.example.com
 access-control-allow-credentials: false
 access-control-allow-methods: CONNECT, DELETE, GET, HEAD, OPTIONS, POST, PUT, PATCH, TRACE
@@ -230,7 +230,7 @@ curl -i -X PUT http://localhost:1080/mockserver/status -H "Origin: https://shop.
 ```text
 HTTP/1.1 403 Forbidden
 content-type: text/plain; charset=utf-8
-version: 9.4.0
+version: 9.4.1
 connection: keep-alive
 content-length: 98
 

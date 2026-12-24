@@ -102,7 +102,7 @@ Compílalo desde un clon de este repositorio; `make java-launcher` lo instala en
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -216,7 +216,7 @@ public class InventoryClientTest {
 }
 ```
 
-Su dependencia es `org.mock-server:mockserver-junit-rule:9.4.0`, con la exclusión anterior. Los constructores:
+Su dependencia es `org.mock-server:mockserver-junit-rule:9.4.1`, con la exclusión anterior. Los constructores:
 
 | Constructor | Servidor |
 | --- | --- |
@@ -276,7 +276,7 @@ Con la simulación de DNS activada, `getDnsPort()` no está disponible a través
 
 ### Ejecutar con un TestExecutionListener de Spring
 
-`@MockServerTest`, de `org.mock-server:mockserver-spring-test-listener:9.4.0`, arranca un servidor en un puerto libre para
+`@MockServerTest`, de `org.mock-server:mockserver-spring-test-listener:9.4.1`, arranca un servidor en un puerto libre para
 las clases de prueba que lo llevan, lo reinicia tras cada prueba y lo detiene cuando termina la JVM. Asigna un cliente a
 cada campo `MockServerClient`, y pone el puerto a disposición de tu configuración de Spring:
 

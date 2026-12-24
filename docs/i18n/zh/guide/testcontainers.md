@@ -290,12 +290,12 @@ new GenericContainer<>("quay.io/oxidestack/mock-server:9.4.0")
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
 </dependency>
 ```
 
-在 Gradle 中使用 `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.0'`。该模块会带上 Testcontainers 和 Java 客户端。
+在 Gradle 中使用 `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.1'`。该模块会带上 Testcontainers 和 Java 客户端。
 
 | 方法 | 作用 |
 | --- | --- |

@@ -91,7 +91,7 @@ Java 测试集成（`ClientAndServer`、JUnit 4 规则、JUnit 5 扩展、Spring
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -194,7 +194,7 @@ public class InventoryClientTest {
 }
 ```
 
-它的依赖是 `org.mock-server:mockserver-junit-rule:9.4.0`，并带上面的排除。构造函数：
+它的依赖是 `org.mock-server:mockserver-junit-rule:9.4.1`，并带上面的排除。构造函数：
 
 | 构造函数 | 服务器 |
 | --- | --- |
@@ -251,7 +251,7 @@ class InventoryClientTest {
 
 ### 通过 Spring TestExecutionListener 运行
 
-来自 `org.mock-server:mockserver-spring-test-listener:9.4.0` 的 `@MockServerTest`，为带有它的测试类在一个空闲端口上启动一个服务器，每个测试之后重置它，并在 JVM 退出时停止它。它为每个 `MockServerClient` 字段赋一个客户端，并让你的 Spring 配置可以使用该端口：
+来自 `org.mock-server:mockserver-spring-test-listener:9.4.1` 的 `@MockServerTest`，为带有它的测试类在一个空闲端口上启动一个服务器，每个测试之后重置它，并在 JVM 退出时停止它。它为每个 `MockServerClient` 字段赋一个客户端，并让你的 Spring 配置可以使用该端口：
 
 ```java
 @RunWith(SpringRunner.class)

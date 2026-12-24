@@ -327,7 +327,7 @@ Java 客户端会拿自己的主版本号和次版本号与之比较，并拒绝
 把它设为客户端的版本，就能原样对本镜像运行（[客户端兼容性](client-compatibility.md)）。改变的只是报告的版本；服务器提供的 API 不变。
 不是由点分隔的两到四个数字（可带 `-限定符`）的值会被忽略。它在启动时读取，不能通过 `PUT /mockserver/configuration` 更改。
 
-- **类型** 版本，如 `5.15.0`，**默认值** 镜像的版本，`9.4.0`
+- **类型** 版本，如 `5.15.0`，**默认值** 镜像的版本，`9.4.1`
 - **系统属性和属性文件键：** `mockserver.reportedVersion`
 - **环境变量：** `MOCKSERVER_REPORTED_VERSION`
 
@@ -3104,7 +3104,7 @@ curl -s http://localhost:1080/health
   "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.4.0"
+  "version" : "9.4.1"
 }
 ```
 

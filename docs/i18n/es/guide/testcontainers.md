@@ -305,12 +305,12 @@ módulo Java se ejecutan contra esta imagen en la CI de este proyecto ([Compatib
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
 </dependency>
 ```
 
-En Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.0'`. El módulo trae Testcontainers y el
+En Gradle, `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.1'`. El módulo trae Testcontainers y el
 cliente Java.
 
 | Método | Qué hace |

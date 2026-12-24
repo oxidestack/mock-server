@@ -101,7 +101,7 @@ Spring Boot) запускают свой сервер через артефак�
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-junit-jupiter</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
     <exclusions>
         <exclusion>
@@ -215,7 +215,7 @@ public class InventoryClientTest {
 }
 ```
 
-Его зависимость — `org.mock-server:mockserver-junit-rule:9.4.0` с исключением, показанным выше. Конструкторы:
+Его зависимость — `org.mock-server:mockserver-junit-rule:9.4.1` с исключением, показанным выше. Конструкторы:
 
 | Конструктор | Сервер |
 | --- | --- |
@@ -276,7 +276,7 @@ class InventoryClientTest {
 
 ### Запуск через Spring TestExecutionListener
 
-`@MockServerTest` из `org.mock-server:mockserver-spring-test-listener:9.4.0` запускает один сервер на свободном порту
+`@MockServerTest` из `org.mock-server:mockserver-spring-test-listener:9.4.1` запускает один сервер на свободном порту
 для тестовых классов, которые его несут, сбрасывает его после каждого теста и останавливает, когда JVM завершается. Он
 присваивает клиент каждому полю `MockServerClient` и делает порт доступным вашей конфигурации Spring:
 

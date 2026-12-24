@@ -3,10 +3,10 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · [中文](../../zh/guide/comparison.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 6fb08148d9c6 -->
+<!-- translation of docs/guide/comparison.md: ef1e1c6f0dae -->
 
-mock-server es una reimplementación de MockServer 9.4.0 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
-línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.4.0 de MockServer. Esta
+mock-server es una reimplementación de MockServer 9.4.1 en Rust: la misma API REST, el mismo JSON de expectativas, la misma
+línea de comandos y la misma configuración, contrastado con las respuestas de la propia imagen 9.4.1 de MockServer. Esta
 página sirve para decidir si trasladar un conjunto de pruebas o un entorno: qué sigue igual, qué ganas y cuándo la imagen
 de MockServer sigue siendo la mejor opción. [Migrar desde MockServer](migrating.md) explica cómo hacer el traslado.
 
@@ -36,13 +36,13 @@ flowchart TD
 
 - **Todo lo que ve un cliente.** El plano de control bajo `/mockserver/`, el JSON de expectativas, verificaciones y
   registros recuperados, la línea de comandos, las variables de entorno `MOCKSERVER_*`, el archivo de propiedades y el
-  directorio `/config` de la imagen son los de MockServer 9.4.0. Una biblioteca cliente o un módulo de Testcontainers
-  hechos para 9.4.0 no necesitan cambios; tampoco los valores de un chart, salvo el nombre de la imagen
+  directorio `/config` de la imagen son los de MockServer 9.4.1. Una biblioteca cliente o un módulo de Testcontainers
+  hechos para 9.4.1 no necesitan cambios; tampoco los valores de un chart, salvo el nombre de la imagen
   ([Instalación](installation.md)).
 - **Lo que puede simular.** HTTP/1.1, HTTP/2 y HTTP/3, TLS y TLS mutuo, gRPC, DNS, brokers AsyncAPI, reenvío y proxy,
   plantillas Velocity y Mustache, coincidencia con OpenAPI, importaciones, caos, clústeres y el panel
   ([Referencia de la API](api.md)).
-- **Cómo se mantiene la igualdad.** Cada compilación reproduce escenarios grabados contra la imagen 9.4.0 de MockServer y
+- **Cómo se mantiene la igualdad.** Cada compilación reproduce escenarios grabados contra la imagen 9.4.1 de MockServer y
   compara las respuestas, y la CI ejecuta en cada push las pruebas del propio módulo de Testcontainers de MockServer
   contra esta imagen, en amd64 y arm64. Cada respuesta que aún difiere es una fila de
   [`docs/divergences.md`](../../../divergences.md), con su motivo; una diferencia que no figure en esa lista es un error
@@ -104,7 +104,7 @@ No se afirma nada más.
 
 | Afirmación | Estado | Prueba |
 | --- | --- | --- |
-| Un cliente, un módulo de Testcontainers o un chart que maneja MockServer 9.4.0 maneja mock-server cambiando solo el nombre de la imagen | Demostrada, en cada push | Los escenarios grabados que reproduce cada compilación; las pruebas del propio módulo de Testcontainers de MockServer contra la imagen en amd64 y arm64; cada diferencia conocida es una fila de [`docs/divergences.md`](../../../divergences.md) |
+| Un cliente, un módulo de Testcontainers o un chart que maneja MockServer 9.4.1 maneja mock-server cambiando solo el nombre de la imagen | Demostrada, en cada push | Los escenarios grabados que reproduce cada compilación; las pruebas del propio módulo de Testcontainers de MockServer contra la imagen en amd64 y arm64; cada diferencia conocida es una fila de [`docs/divergences.md`](../../../divergences.md) |
 | El inicio rápido del README funciona tal como está escrito | Demostrada, en cada push | La CI ejecuta sus comandos al pie de la letra contra la imagen recién compilada, en amd64 y arm64 |
 | Un ejecutable estático, sin JVM, una imagen para amd64 y arm64 | Demostrada, en cada versión | El `Dockerfile` y el trabajo de la imagen |
 | Cada versión está firmada y lleva SBOM y procedencia | Demostrada, en cada versión | [Verificar una imagen](installation.md#verificar-una-imagen) |

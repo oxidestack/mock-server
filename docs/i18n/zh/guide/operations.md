@@ -62,7 +62,7 @@ curl -s -X PUT http://localhost:1080/mockserver/status
   "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.4.0"
+  "version" : "9.4.1"
 }
 ```
 
