@@ -108,8 +108,8 @@ histogram_quantile(0.95, sum by (le) (rate(mock_server_request_duration_seconds_
 `mock_server_native_build_info` называет собственную сборку этого исполняемого файла:
 
 ```text
-mock_server_build_info{artifact_id="mockserver-core",git_hash="985e344c",group_id="org.mock-server",major_minor_version="9.4",version="9.4.0"} 1.0
-mock_server_native_build_info{git_hash="unknown",mockserver_version="9.4.0",rustc="1.100.0",target="aarch64-apple-darwin",version="9.4.0"} 1.0
+mock_server_build_info{artifact_id="mockserver-core",git_hash="40f5b502",group_id="org.mock-server",major_minor_version="9.4",version="9.4.1"} 1.0
+mock_server_native_build_info{git_hash="unknown",mockserver_version="9.4.1",rustc="1.100.0",target="aarch64-apple-darwin",version="9.4.1"} 1.0
 ```
 
 ### Процесс и среда выполнения

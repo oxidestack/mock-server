@@ -1088,7 +1088,7 @@ Here it checks the server's own endpoint:
 {
   "status": "all_passed",
   "protocolVersion": "2025-06-18",
-  "serverInfo": { "name": "MockServer", "version": "9.4.0" },
+  "serverInfo": { "name": "MockServer", "version": "9.4.1" },
   "totalChecks": 5,
   "passed": 5,
   "failed": 0,

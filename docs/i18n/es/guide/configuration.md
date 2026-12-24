@@ -361,7 +361,7 @@ cliente Java más antiguo, como 5.15.0, la fija a la versión del cliente y se e
 Un valor que no sean de dos a cuatro números separados por puntos, con un `-calificador` opcional, se ignora. Se lee al
 arrancar y no se puede cambiar con `PUT /mockserver/configuration`.
 
-- **Tipo** versión, como `5.15.0`, **valor predeterminado** la versión de la imagen, `9.4.0`
+- **Tipo** versión, como `5.15.0`, **valor predeterminado** la versión de la imagen, `9.4.1`
 - **Propiedad del sistema y clave del archivo de propiedades:** `mockserver.reportedVersion`
 - **Variable de entorno:** `MOCKSERVER_REPORTED_VERSION`
 
@@ -3826,7 +3826,7 @@ curl -s http://localhost:1080/health
   "gitHash" : "98be534e",
   "groupId" : "org.mock-server",
   "ports" : [ 1080 ],
-  "version" : "9.4.0"
+  "version" : "9.4.1"
 }
 ```
 

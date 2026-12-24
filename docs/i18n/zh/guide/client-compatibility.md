@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/client-compatibility.md) · [Русский](../../ru/guide/client-compatibility.md) · **中文** · [Español](../../es/guide/client-compatibility.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/client-compatibility.md: 93ce5ee22bf2 -->
+<!-- translation of docs/guide/client-compatibility.md: 7d7184b7ce95 -->
 
 mock-server 响应 MockServer 客户端库所使用的 REST API，因此迁移时测试套件可以保留原有的客户端。本页说明本项目的 CI
 用哪些客户端和版本对这台服务器运行测试，API 本身如何与 MockServer 对齐，以及如何把客户端接入各语言的测试框架，使每个
@@ -50,14 +50,14 @@ Testcontainers 自身的两个 Testcontainers 模块负责启动容器，在这�
 通过一次 `Clients` 工作流运行 51281188061 覆盖所有单元格。
 
 带 `reportedVersion` 的一行让同样的 Java 客户端在本镜像上运行，该设置等于客户端自己的版本：每个都通过（`pass`），而没有此设置的
-MockServer 镜像会拒绝它们（`fail`）。例外是 9.4.1 客户端：它的主版本号和次版本号与服务器一致：此处为 9.4.0，MockServer 的镜像为 9.4.1。
+MockServer 镜像会拒绝它们（`fail`）。例外是 9.4.1 客户端：它的主版本号和次版本号与服务器一致，两个镜像都是 9.4.1。
 
 凡是 MockServer 的镜像通过的单元格，本镜像也通过。每一个 `fail` 对照组也是 `fail`，因此没有一个是两台服务器之间的差异：
 
 - **Java 客户端会检查服务器的版本。** 客户端 5.15.0、9.1.0、9.2.0 和 9.3.0，以及同样这些版本的 `mockserver-testcontainers` 模块，会拒绝主版本号和
   次版本号不同的服务器，并返回
-  `Client version "…" major and minor versions do not match server version "9.4.0"`。MockServer 9.4.1 自己的镜像给出同样的回答（版本为 9.4.1）。
-  本镜像在本项目自己的 9.4.1 发布之前报告 9.4.0，并拒绝同样的客户端。固定了其他客户端版本（例如 5.15.0）的测试套件，需要对应的 9.4 客户端，
+  `Client version "…" major and minor versions do not match server version "9.4.1"`。MockServer 自己的 9.4.1 镜像给出同样的回答，
+  本镜像也拒绝同样的客户端。固定了其他客户端版本（例如 5.15.0）的测试套件，需要对应的 9.4 客户端，
   或者在本镜像上设置 [`reportedVersion`](configuration.md#报告的版本)（`MOCKSERVER_REPORTED_VERSION=5.15.0`），
   而 MockServer 的镜像做不到这一点（[从 MockServer 迁移](migrating.md#替换镜像)）。
 
@@ -79,7 +79,7 @@ flowchart TD
 
 ## 版本
 
-9.4.0 或 9.4.1 版本的客户端与服务器匹配：前者就是本服务器版本号所指的发行版，后者是其后的补丁版本。Java 客户端拒绝任何其他主版本号和次版本号
+9.4.1 版本（本服务器版本号所指的发行版）或其前一版 9.4.0 的客户端与服务器匹配。Java 客户端拒绝任何其他主版本号和次版本号
 （[客户端版本](#客户端版本)）；其他客户端不检查。Java 测试集成需要 Java 17 和 `jakarta` 命名空间，也就是 Spring Boot 3
 或更高版本（[Spring Boot 版本](running.md#spring-boot-版本)）。各客户端从哪里获取，见[客户端](clients.md)。
 

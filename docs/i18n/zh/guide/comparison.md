@@ -3,10 +3,10 @@
 <!-- languages:begin -->
 [English](../../../guide/comparison.md) · [Русский](../../ru/guide/comparison.md) · **中文** · [Español](../../es/guide/comparison.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/comparison.md: 6fb08148d9c6 -->
+<!-- translation of docs/guide/comparison.md: ef1e1c6f0dae -->
 
-mock-server 是用 Rust 重新实现的 MockServer 9.4.0：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
-自己的 9.4.0 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
+mock-server 是用 Rust 重新实现的 MockServer 9.4.1：REST API、期望（expectation）JSON、命令行和配置都相同，并以 MockServer
+自己的 9.4.1 镜像的回答为准。本页帮助你决定是否迁移一套测试或一个环境：哪些保持不变、你能得到什么，以及什么时候
 MockServer 的镜像仍是更好的选择。如何迁移请见[从 MockServer 迁移](migrating.md)。
 
 ## 简短回答
@@ -32,11 +32,11 @@ flowchart TD
 ## 保持不变的部分
 
 - **客户端看到的一切。** `/mockserver/` 下的控制面、期望、验证和所检索记录的 JSON、命令行、`MOCKSERVER_*` 环境变量、
-  属性文件以及镜像的 `/config` 目录，都与 MockServer 9.4.0 相同。为 9.4.0 构建的客户端库或 Testcontainers 模块无需任何改动；
+  属性文件以及镜像的 `/config` 目录，都与 MockServer 9.4.1 相同。为 9.4.1 构建的客户端库或 Testcontainers 模块无需任何改动；
   图表（chart）的值也一样，只需改镜像名称（[安装](installation.md)）。
 - **能模拟什么。** HTTP/1.1、HTTP/2 和 HTTP/3、TLS 与双向 TLS、gRPC、DNS、AsyncAPI 代理（broker）、转发与代理、Velocity 和
   Mustache 模板、OpenAPI 匹配、导入、混沌（chaos）、集群和仪表盘（[API 参考](api.md)）。
-- **如何保持一致。** 每次构建都会重放针对 MockServer 9.4.0 镜像录制的场景并比较回答；CI 在每次推送时，在 amd64 和 arm64 上用
+- **如何保持一致。** 每次构建都会重放针对 MockServer 9.4.1 镜像录制的场景并比较回答；CI 在每次推送时，在 amd64 和 arm64 上用
   MockServer 自己的 Testcontainers 模块测试来测试本镜像。每个仍有差异的回答都是 [`docs/divergences.md`](../../../divergences.md)
   中的一行，并附有原因；不在该列表中的差异就是应当报告的缺陷。
 
@@ -88,7 +88,7 @@ WireMock 有自己的 API 和自己的桩（stub）格式，因此彼此都不�
 
 | 说法 | 状态 | 依据 |
 | --- | --- | --- |
-| 驱动 MockServer 9.4.0 的客户端、Testcontainers 模块或 Helm chart，只需更换镜像名称即可驱动 mock-server | 已证明，每次推送都会验证 | 每次构建都会重放录制的场景；在 amd64 和 arm64 上用 MockServer 自带的 Testcontainers 测试检验该镜像；每个已知差异都是 [`docs/divergences.md`](../../../divergences.md) 中的一行 |
+| 驱动 MockServer 9.4.1 的客户端、Testcontainers 模块或 Helm chart，只需更换镜像名称即可驱动 mock-server | 已证明，每次推送都会验证 | 每次构建都会重放录制的场景；在 amd64 和 arm64 上用 MockServer 自带的 Testcontainers 测试检验该镜像；每个已知差异都是 [`docs/divergences.md`](../../../divergences.md) 中的一行 |
 | README 中的快速开始按所写即可运行 | 已证明，每次推送都会验证 | CI 针对刚构建的镜像，在 amd64 和 arm64 上逐字执行其中的命令 |
 | 一个静态可执行文件，无 JVM，提供 amd64 和 arm64 镜像 | 已证明，每次发布都会验证 | `Dockerfile` 与镜像任务 |
 | 每个版本都经过签名，并附带 SBOM 和构建来源证明 | 已证明，每次发布都会验证 | [验证镜像](installation.md#验证镜像) |

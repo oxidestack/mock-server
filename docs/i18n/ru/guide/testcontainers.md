@@ -304,12 +304,12 @@ new GenericContainer<>("quay.io/oxidestack/mock-server:9.4.0")
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-testcontainers</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
 </dependency>
 ```
 
-В Gradle: `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.0'`. Модуль приносит Testcontainers и клиент
+В Gradle: `testImplementation 'org.mock-server:mockserver-testcontainers:9.4.1'`. Модуль приносит Testcontainers и клиент
 Java.
 
 | Метод | Что делает |

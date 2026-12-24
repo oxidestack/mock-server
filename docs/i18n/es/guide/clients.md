@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/clients.md) · [Русский](../../ru/guide/clients.md) · [中文](../../zh/guide/clients.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/clients.md: 5bf3c4ccf7bd -->
+<!-- translation of docs/guide/clients.md: b868b0393284 -->
 
 Tus pruebas crean expectativas y comprueban lo que pasó por el servidor a través de su **plano de control**, la API REST
 bajo `/mockserver/` en el puerto `1080`. Puedes llamarla con cualquier cliente HTTP, o usar una biblioteca cliente que la
@@ -24,7 +24,7 @@ flowchart LR
 Una biblioteca no añade nada que el servidor no haga: cada llamada es una petición al plano de control, así que todo lo que
 envía una biblioteca también lo puede enviar `curl`, y la [Referencia de la API](api.md) lo documenta. Qué versiones de las
 bibliotecas se ejecutan contra este servidor en CI está en [Compatibilidad de clientes](client-compatibility.md). La versión
-de las bibliotecas es `9.4.0`, la versión de la API REST que sirve este servidor.
+de las bibliotecas es `9.4.1`, la versión de la API REST que sirve este servidor.
 
 Los ejemplos siguen un escenario de [Primeros pasos](getting-started.md): el código bajo prueba lee el nivel de existencias
 del artículo 42 de un servicio de inventario, `GET /inventory/42`, y la prueba simula ese servicio.
@@ -34,13 +34,13 @@ del artículo 42 de un servicio de inventario, `GET /inventory/42`, y la prueba 
 | Lenguaje | Paquete | Instalación | Requiere |
 | --- | --- | --- | --- |
 | [Java](#java) | `org.mock-server:mockserver-client-java` en Maven Central | Maven o Gradle, abajo | Java 17 |
-| [JavaScript](#javascript) | `mockserver-client` en npm | `npm install --save-dev mockserver-client@9.4.0` | Node.js |
-| [Python](#python) | `mockserver-client` en PyPI | `pip install mockserver-client==9.4.0` | Python 3.9 |
-| [Ruby](#ruby) | gem `mockserver-client` | `gem install mockserver-client -v 9.4.0` | Ruby 3.0 |
-| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.4.0` | Go 1.21 |
+| [JavaScript](#javascript) | `mockserver-client` en npm | `npm install --save-dev mockserver-client@9.4.1` | Node.js |
+| [Python](#python) | `mockserver-client` en PyPI | `pip install mockserver-client==9.4.1` | Python 3.9 |
+| [Ruby](#ruby) | gem `mockserver-client` | `gem install mockserver-client -v 9.4.1` | Ruby 3.0 |
+| [Go](#go) | `github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9` | `go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.4.1` | Go 1.21 |
 | [.NET](#net) | `MockServerClient` en NuGet | `dotnet add package MockServerClient --version 9.3.0` | .NET Standard 2.0 o .NET 8 |
-| [Rust](#rust) | crate `mockserver-client` | `cargo add --dev mockserver-client@9.4.0` | Rust 1.75 |
-| [PHP](#php) | `mock-server/mockserver-client` en Packagist | `composer require --dev mock-server/mockserver-client:9.4.0` | PHP 8.1 |
+| [Rust](#rust) | crate `mockserver-client` | `cargo add --dev mockserver-client@9.4.1` | Rust 1.75 |
+| [PHP](#php) | `mock-server/mockserver-client` en Packagist | `composer require --dev mock-server/mockserver-client:9.4.1` | PHP 8.1 |
 
 ¿Tu lenguaje no está en la lista? Envía las peticiones de las pestañas **REST API** de más abajo con el cliente HTTP de tu
 lenguaje.
@@ -325,7 +325,7 @@ El cliente Java es `mockserver-client-java`, en el grupo `org.mock-server` de Ma
 <dependency>
     <groupId>org.mock-server</groupId>
     <artifactId>mockserver-client-java</artifactId>
-    <version>9.4.0</version>
+    <version>9.4.1</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -333,7 +333,7 @@ El cliente Java es `mockserver-client-java`, en el grupo `org.mock-server` de Ma
 Gradle:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-java:9.4.0")
+testImplementation("org.mock-server:mockserver-client-java:9.4.1")
 ```
 
 Su POM declara sus propias dependencias (Netty, Jackson y otras), que Maven y Gradle resuelven junto con las tuyas. Si esas
@@ -351,7 +351,7 @@ dependencias de terceros:
         <dependency>
             <groupId>org.mock-server</groupId>
             <artifactId>mockserver-bom</artifactId>
-            <version>9.4.0</version>
+            <version>9.4.1</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -359,7 +359,7 @@ dependencias de terceros:
 </dependencyManagement>
 ```
 
-En Gradle lo equivalente es `testImplementation(platform("org.mock-server:mockserver-bom:9.4.0"))`.
+En Gradle lo equivalente es `testImplementation(platform("org.mock-server:mockserver-bom:9.4.1"))`.
 
 ### Conectarse al servidor
 
@@ -430,7 +430,7 @@ que una expectativa se lee como un solo bloque de Kotlin. Incorpora `mockserver-
 Kotlin:
 
 ```kotlin
-testImplementation("org.mock-server:mockserver-client-kotlin:9.4.0")
+testImplementation("org.mock-server:mockserver-client-kotlin:9.4.1")
 ```
 
 ```kotlin
@@ -501,7 +501,7 @@ servidor](running.md)); sus formas `-no-dependencies` llevan un servidor Java de
 | `mockserver-spring-test-listener` | un `TestExecutionListener` de Spring, `@MockServerTest` | forma simple, con el lanzador |
 | `mockserver-spring-boot-starter` | el bean de [Spring Boot](#spring-boot) | forma simple, con el lanzador |
 | `mockserver-integration-testing` | ayudantes de aserción y clases base para pruebas de integración | cualquiera de las dos formas |
-| `mockserver-netty:9.4.0:jar-with-dependencies` | un servidor ejecutado como `java -jar` | en su lugar, el binario de mock-server ([Instalación](installation.md)) |
+| `mockserver-netty:9.4.1:jar-with-dependencies` | un servidor ejecutado como `java -jar` | en su lugar, el binario de mock-server ([Instalación](installation.md)) |
 | `mockserver-maven-plugin`, `mockserver-war`, `mockserver-proxy-war` | un servidor iniciado por una compilación de Maven, o desplegado en un contenedor de servlets | ninguno: inicia la imagen o el binario ([Ejecutar el servidor](running.md)) |
 
 ## JavaScript
@@ -509,7 +509,7 @@ servidor](running.md)); sus formas `-no-dependencies` llevan un servidor Java de
 El cliente de Node es el paquete `mockserver-client` de npm:
 
 ```sh
-npm install --save-dev mockserver-client@9.4.0
+npm install --save-dev mockserver-client@9.4.1
 ```
 
 `mockServerClient(host, port)` devuelve un cliente cuyas llamadas devuelven todas una promesa. La firma completa es
@@ -552,7 +552,7 @@ antes de la ejecución de las pruebas ([Iniciar el servidor para las pruebas](#i
 El cliente de Python es el paquete `mockserver-client` de PyPI:
 
 ```sh
-pip install mockserver-client==9.4.0
+pip install mockserver-client==9.4.1
 ```
 
 Tiene dos clientes con las mismas llamadas: `MockServerClient`, que bloquea, y `AsyncMockServerClient`, cuyas llamadas son
@@ -601,7 +601,7 @@ MOCKSERVER_HOST=localhost MOCKSERVER_PORT=1080 pytest
 El cliente de Ruby es el gem `mockserver-client`. En un `Gemfile`:
 
 ```ruby
-gem 'mockserver-client', '9.4.0'
+gem 'mockserver-client', '9.4.1'
 ```
 
 `MockServer::Client.new(host, port)` admite las palabras clave `context_path:`, `secure:`, `ca_cert_path:`, `tls_verify:` y
@@ -626,7 +626,7 @@ end
 El cliente de Go es un módulo del repositorio de código fuente del cliente:
 
 ```sh
-go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.4.0
+go get github.com/mock-server/mockserver-monorepo/mockserver-client-go/v9@v9.4.1
 ```
 
 `mockserver.New(host, port, options...)` admite opciones para la conexión: `WithTLS()`, `WithContextPath(path)`,
@@ -646,7 +646,7 @@ El cliente de .NET es el paquete `MockServerClient` de NuGet; su espacio de nomb
 petición y respuesta en `MockServer.Client.Models`:
 
 ```xml
-<PackageReference Include="MockServerClient" Version="9.4.0" />
+<PackageReference Include="MockServerClient" Version="9.4.1" />
 ```
 
 `new MockServerClient(host, port, contextPath, secure)` se conecta al servidor; el cliente es `IDisposable`, así que
@@ -669,7 +669,7 @@ un runtime asíncrono:
 
 ```toml
 [dev-dependencies]
-mockserver-client = "9.4.0"
+mockserver-client = "9.4.1"
 ```
 
 `ClientBuilder::new(host, port)` configura la conexión, con `.secure(true)` para HTTPS y
@@ -692,7 +692,7 @@ fn reads_the_stock_level() -> mockserver_client::Result<()> {
 El cliente de PHP es el paquete `mock-server/mockserver-client` de Packagist, construido sobre Guzzle:
 
 ```sh
-composer require --dev mock-server/mockserver-client:9.4.0
+composer require --dev mock-server/mockserver-client:9.4.1
 ```
 
 `new MockServerClient($host, $port, $contextPath, $secure, $guzzleOptions, $controlPlaneBearerToken)` se conecta al

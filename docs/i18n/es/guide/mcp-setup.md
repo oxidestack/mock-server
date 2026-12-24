@@ -210,7 +210,7 @@ curl -s -X POST http://localhost:1080/mockserver/mcp -H 'Content-Type: applicati
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "MockServer",
-    "version": "9.4.0"
+    "version": "9.4.1"
   }
 }
 ```
@@ -244,7 +244,7 @@ curl -i -X DELETE http://localhost:1080/mockserver/mcp -H "Mcp-Session-Id: $(cat
 | Resultados de herramientas | el resultado como texto JSON en `content`; desde `2025-06-18`, también como `structuredContent` |
 | Sesiones | hasta 100 a la vez (abrir una más expulsa la usada hace más tiempo); una sesión inactiva durante una hora caduca. Un id de sesión ausente se responde con `400`, uno desconocido o caducado con `404`: empieza de nuevo con `initialize` |
 | Lotes | un array JSON de mensajes se responde con un array de respuestas; `initialize` debe enviarse solo |
-| Cómo se llama el servidor a sí mismo | `MockServer`, versión `9.4.0`, en `serverInfo` |
+| Cómo se llama el servidor a sí mismo | `MockServer`, versión `9.4.1`, en `serverInfo` |
 | Registro | los intercambios MCP no se registran como peticiones: nunca aparecen en las peticiones grabadas ni en las verificaciones |
 
 ## Desactívalo o protégelo

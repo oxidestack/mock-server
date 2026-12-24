@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](README.md) · [Русский](README.ru.md) · [中文](README.zh-CN.md) · **Español**
 <!-- languages:end -->
-<!-- translation of README.md: e483328c0c05 -->
+<!-- translation of README.md: 35764297c76f -->
 
 ![logotipo de mock-server](site/src/assets/mock-server-mark.svg)
 
@@ -14,7 +14,7 @@
 
 Un sustituto directo (drop-in) de [MockServer](https://www.mock-server.com), escrito en Rust. Responde a la API REST de
 MockServer y acepta su línea de comandos, sus variables de entorno y sus propiedades como lo hace la imagen de
-MockServer 9.4.0, de modo que los clientes (Java, Node, Python, Ruby, REST directo), los módulos de Testcontainers y el
+MockServer 9.4.1, de modo que los clientes (Java, Node, Python, Ruby, REST directo), los módulos de Testcontainers y el
 chart de Helm que manejan MockServer lo manejan a él con solo cambiar el nombre de la imagen: un único binario
 estático, sin JVM.
 
