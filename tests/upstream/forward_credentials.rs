@@ -22,6 +22,8 @@ const TENANT: &str = "acme";
 struct Upstream {
     port: u16,
     heads: Arc<Mutex<Vec<String>>>,
+    /// Every byte a plain upstream read, in arrival order.
+    raw: Arc<Mutex<Vec<u8>>>,
     accepted: Arc<AtomicUsize>,
 }
 
@@ -29,13 +31,13 @@ impl Upstream {
     /// A plain HTTP upstream.
     fn plain() -> Upstream {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let upstream = Upstream { port: listener.local_addr().unwrap().port(), heads: Default::default(), accepted: Default::default() };
-        let (heads, accepted) = (upstream.heads.clone(), upstream.accepted.clone());
+        let upstream = Upstream { port: listener.local_addr().unwrap().port(), heads: Default::default(), raw: Default::default(), accepted: Default::default() };
+        let (heads, accepted, raw) = (upstream.heads.clone(), upstream.accepted.clone(), upstream.raw.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { return };
                 accepted.fetch_add(1, Ordering::SeqCst);
-                let heads = heads.clone();
+                let (heads, raw) = (heads.clone(), raw.clone());
                 std::thread::spawn(move || {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
                     let mut data = Vec::new();
@@ -55,7 +57,10 @@ impl Upstream {
                             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
                         }
                         match stream.read(&mut chunk) {
-                            Ok(n) if n > 0 => data.extend_from_slice(&chunk[..n]),
+                            Ok(n) if n > 0 => {
+                                raw.lock().unwrap().extend_from_slice(&chunk[..n]);
+                                data.extend_from_slice(&chunk[..n]);
+                            }
                             _ => return,
                         }
                     }
@@ -74,7 +79,7 @@ impl Upstream {
         let config = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(chain, key).unwrap();
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let upstream = Upstream { port: listener.local_addr().unwrap().port(), heads: Default::default(), accepted: Default::default() };
+        let upstream = Upstream { port: listener.local_addr().unwrap().port(), heads: Default::default(), raw: Default::default(), accepted: Default::default() };
         let (heads, accepted) = (upstream.heads.clone(), upstream.accepted.clone());
         tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
@@ -105,6 +110,15 @@ impl Upstream {
     async fn head_of(&self, path: &str) -> Option<String> {
         let marker = format!(" {path} HTTP/");
         common::eventually_async(|| async { self.heads.lock().unwrap().iter().find(|h| h.lines().next().is_some_and(|l| l.contains(&marker))).cloned() }).await
+    }
+
+    /// The bytes after `name:` up to the end of that header line, as the upstream read them.
+    fn raw_header(&self, name: &str) -> Option<Vec<u8>> {
+        let raw = self.raw.lock().unwrap();
+        let needle = format!("\r\n{name}:").into_bytes();
+        let from = raw.windows(needle.len()).position(|w| w.eq_ignore_ascii_case(&needle))? + needle.len();
+        let end = raw[from..].windows(2).position(|w| w == b"\r\n")?;
+        Some(raw[from..from + end].to_vec())
     }
 
     fn received(&self, path: &str) -> Option<String> {
@@ -380,5 +394,47 @@ async fn a_webhook_carries_the_credential() {
     let head = up.head_of("/hook").await.expect("the webhook reached the upstream");
     assert_eq!(header(&head, "authorization").as_deref(), Some(SECRET), "{head}");
     assert_value_never_shown(server.port).await;
+    server.server.shutdown().await;
+}
+
+/// A value with characters from U+0080 to U+00FF reaches the upstream as ISO-8859-1, one byte per character, on a
+/// forward, a webhook and a relayed WebSocket upgrade; what Java's `strip` keeps (U+00A0, U+0085) is kept.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_latin_1_value_is_written_as_latin_1_bytes() {
+    let value = "\u{a0}caf\u{e9} \u{ff}\u{80}\u{85}";
+    let expected: &[u8] = b" \xa0caf\xe9 \xff\x80\x85";
+    let up = Upstream::plain();
+    let p = up.port;
+    let entry = format!("http://localhost:{p}=X-Latin:FCH_LATIN");
+    let server = common::start_with(config().with_env("FCH_LATIN", value), &[("forwardCredentialHeadersByHost", &entry)]).await;
+    common::expect(server.port, &forward("/fwd", p, &format!("localhost:{p}"), false, |_| {})).await;
+    let hook = json!({"httpRequest": {"method": "POST", "path": "/hook", "headers": {"Host": [format!("localhost:{p}")]}, "socketAddress": {"host": "localhost", "port": p, "scheme": "HTTP"}}});
+    common::expect(server.port, &json!({"httpRequest": {"path": "/trigger"}, "httpResponse": {"body": "done"}, "afterActions": [hook]})).await;
+    assert_eq!(common::send(server.port, "GET", "/fwd", "").await.status, 200);
+    assert_eq!(common::send(server.port, "GET", "/trigger", "").await.body, "done");
+    let port = server.port;
+    let reply = tokio::task::spawn_blocking(move || {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        write!(s, "GET /ws HTTP/1.1\r\nHost: localhost:{p}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").unwrap();
+        let mut buf = [0u8; 1024];
+        let n = s.read(&mut buf).unwrap_or(0);
+        String::from_utf8_lossy(&buf[..n]).into_owned()
+    })
+    .await
+    .unwrap();
+    assert!(reply.starts_with("HTTP/1.1 101"), "{reply}");
+    for path in ["/up/fwd", "/hook", "/ws"] {
+        up.head_of(path).await.unwrap_or_else(|| panic!("upstream saw {path}"));
+    }
+    let raw = up.raw.lock().unwrap().clone();
+    let needle = [b"\r\nx-latin:".as_slice(), expected].concat();
+    let lines = raw.windows(needle.len()).filter(|w| w.eq_ignore_ascii_case(&needle)).count();
+    // one line per request, each ending right after the value
+    let exact = raw.windows(needle.len() + 2).filter(|w| w[..needle.len()].eq_ignore_ascii_case(&needle) && &w[needle.len()..] == b"\r\n").count();
+    assert_eq!((lines, exact), (3, 3), "raw bytes: {raw:?}");
+    assert_eq!(up.raw_header("x-latin").as_deref(), Some(expected));
+    let logs = common::logs(server.port).await;
+    assert!(!logs.contains("caf"), "{logs}");
     server.server.shutdown().await;
 }

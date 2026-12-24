@@ -105,7 +105,7 @@ const TYPE_HINT: &str = "in OpenAPI 3.0 a schema's type is a single string; a li
 const DUPLICATE_OPERATION_ID_HINT: &str = "operationIds must be unique: MockServer keeps both operations but renames the later one by appending \" (2)\"";
 
 /// `Character.isWhitespace`.
-fn java_whitespace(c: char) -> bool {
+pub(crate) fn java_whitespace(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | '\u{1C}'..='\u{1F}' | ' ')
         || matches!(c as u32, 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200A | 0x2028 | 0x2029 | 0x205F | 0x3000)
 }

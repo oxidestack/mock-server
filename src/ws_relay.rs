@@ -676,30 +676,30 @@ async fn handshake_upstream(
     rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut key_bytes);
     let key = base64::engine::general_purpose::STANDARD.encode(key_bytes);
     let host_value = crate::forward::host_header(host, port, tls);
-    let mut head = format!("GET {target} HTTP/1.1\r\n");
+    let mut head: Vec<u8> = format!("GET {target} HTTP/1.1\r\n").into_bytes();
     for (name, values) in &request.headers {
         if MANAGED.iter().any(|m| name.eq_ignore_ascii_case(m)) || named.iter().any(|n| name.eq_ignore_ascii_case(n)) || name.eq_ignore_ascii_case("x-mockserver-response-index") || credential_headers.iter().any(|(h, _)| h.eq_ignore_ascii_case(name)) {
             continue;
         }
         for v in values {
-            head.push_str(&format!("{name}: {v}\r\n"));
+            push_header_line(&mut head, name, v);
         }
     }
     for (name, value) in credential_headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
+        push_header_line(&mut head, name, value);
     }
-    head.push_str(&format!("host: {host_value}\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-key: {key}\r\n"));
+    head.extend_from_slice(format!("host: {host_value}\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-key: {key}\r\n").as_bytes());
     // `WebSocketClientHandshaker13.newHandshakeRequest`: an `origin` is generated when the client sent none
     // (`websocketOriginValue`: http/https by scheme, lower-cased host, the port unless it is the scheme's default).
     if request.first_header("origin").is_none() {
-        head.push_str(&format!("origin: {}\r\n", origin_value(host, port, tls)));
+        head.extend_from_slice(format!("origin: {}\r\n", origin_value(host, port, tls)).as_bytes());
     }
     let requested = subprotocols(request);
     if let Some(p) = &requested {
-        head.push_str(&format!("sec-websocket-protocol: {p}\r\n"));
+        head.extend_from_slice(format!("sec-websocket-protocol: {p}\r\n").as_bytes());
     }
-    head.push_str("sec-websocket-version: 13\r\n\r\n");
-    upstream.write_all(head.as_bytes()).await.map_err(|e| HandshakeFailed::Reason(format!("upstream WebSocket error: {e}")))?;
+    head.extend_from_slice(b"sec-websocket-version: 13\r\n\r\n");
+    upstream.write_all(&head).await.map_err(|e| HandshakeFailed::Reason(format!("upstream WebSocket error: {e}")))?;
 
     // The relay's `HttpClientCodec` (master): the status line under Netty's 4096 bytes, the header lines
     // under `maxHeaderSize`, a head it cannot decode reported with the decoder's message.
@@ -1085,6 +1085,14 @@ fn record(state: &State, request: &HttpRequest, subprotocol: Option<&str>, respo
             .args([crate::recorded::Arg::with_text(transcript.recorded.into(), transcript.recorded.to_string()), crate::recorded::logged(request).into()])
     });
     state.log.record_forwarded(request.clone(), response, Some((recorded, recorded_input)), None, message);
+}
+
+/// One header line, its value written one byte per char as Netty's encoder writes it (`AsciiString.c2b`).
+fn push_header_line(head: &mut Vec<u8>, name: &str, value: &str) {
+    head.extend_from_slice(name.as_bytes());
+    head.extend_from_slice(b": ");
+    crate::request::push_header_bytes(head, value);
+    head.extend_from_slice(b"\r\n");
 }
 
 #[cfg(test)]
