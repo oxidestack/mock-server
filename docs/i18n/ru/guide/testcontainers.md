@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/testcontainers.md) · **Русский** · [中文](../../zh/guide/testcontainers.md) · [Español](../../es/guide/testcontainers.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/testcontainers.md: ebf08b34f3b7 -->
+<!-- translation of docs/guide/testcontainers.md: 6802328002cc -->
 
 [Testcontainers](https://testcontainers.com) позволяет прогону тестов запустить собственный контейнер mock-server и
 удалить его после, так что для тестов заранее не нужно ничего установленного и запущенного, кроме Docker. Модули есть для

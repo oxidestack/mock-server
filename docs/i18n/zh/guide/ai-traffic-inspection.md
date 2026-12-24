@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-traffic-inspection.md) · [Русский](../../ru/guide/ai-traffic-inspection.md) · **中文** · [Español](../../es/guide/ai-traffic-inspection.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-traffic-inspection.md: 67d515eed888 -->
+<!-- translation of docs/guide/ai-traffic-inspection.md: db8b0cb8419d -->
 
 AI 编程智能体，或你自己构建的智能体，通过 HTTPS 与它的模型提供商和 MCP 服务器通信，而你对此一无所知：看不到它真正发送的提示词、它提供的工具，也看不到它花掉的 token。把服务器作为 HTTPS 代理放在智能体与提供商之间，每一次交互都会被记录下来，包括流式响应，而且无需修改智能体的代码。之后你可以在仪表盘中阅读这些对话，导出它们，并把它们变成在测试中回放提供商的夹具（fixture）。
 

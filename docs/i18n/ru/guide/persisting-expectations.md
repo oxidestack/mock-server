@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/persisting-expectations.md) · **Русский** · [中文](../../zh/guide/persisting-expectations.md) · [Español](../../es/guide/persisting-expectations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/persisting-expectations.md: bba803a751c9 -->
+<!-- translation of docs/guide/persisting-expectations.md: 3391fc3b87d3 -->
 
 Сервер хранит ожидания в памяти, поэтому после перезапуска он стартует пустым. Для набора тестов это удобно: каждый раз
 он настраивает то, что ему нужно. Сервер, который работает дольше, например общий мок среды разработки или демо, должен

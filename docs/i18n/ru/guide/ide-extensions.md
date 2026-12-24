@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ide-extensions.md) · **Русский** · [中文](../../zh/guide/ide-extensions.md) · [Español](../../es/guide/ide-extensions.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ide-extensions.md: a06bbd9172ae -->
+<!-- translation of docs/guide/ide-extensions.md: c3d64da6685a -->
 
 Два расширения для редакторов позволяют работать с запущенным сервером, не выходя из IDE: одно для VS Code и редакторов
 на его основе, другое для IntelliJ IDEA и остальных IDE JetBrains. Они проверяют файлы ожиданий по мере набора,

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/tls.md) · **Русский** · [中文](../../zh/guide/tls.md) · [Español](../../es/guide/tls.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/tls.md: da5875f78d94 -->
+<!-- translation of docs/guide/tls.md: 9fa63470b6f8 -->
 
 mock-server говорит по HTTPS на том же порту, что и по HTTP, поэтому код, который обращается к сервису по адресу
 `https://`, может обратиться к серверу. Эта страница показывает, как сделать так, чтобы ваш клиент доверял сертификату

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ide-extensions.md) · [Русский](../../ru/guide/ide-extensions.md) · [中文](../../zh/guide/ide-extensions.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/ide-extensions.md: a06bbd9172ae -->
+<!-- translation of docs/guide/ide-extensions.md: c3d64da6685a -->
 
 Dos extensiones de editor permiten trabajar con un servidor en ejecución sin salir del IDE: una para VS Code y los editores basados en él, otra para IntelliJ IDEA y los demás IDE de JetBrains. Validan los archivos de expectativas (expectations) mientras escribes, los envían al servidor, muestran el panel de control en un panel y convierten el tráfico registrado en archivos de expectativas. Hablan con el servidor por su API REST, así que funcionan con este servidor en cuanto se las apunta a él.
 

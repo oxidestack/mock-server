@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/performance.md) · [Русский](../../ru/guide/performance.md) · **中文** · [Español](../../es/guide/performance.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/performance.md: f9316cb24a34 -->
+<!-- translation of docs/guide/performance.md: 444084c74343 -->
 
 一个 mock-server 能服务多少流量，需要多少 CPU 和内存，以及当一个实例被许多测试套件共享、承受负载测试或录制大请求体时应当调整什么。实测数据在[基准测试](https://oxidestack.github.io/mock-server/benchmarks/)页面中，附有机器、负载和运行的原始输出；本页对这些数据加以解释并链接过去。
 

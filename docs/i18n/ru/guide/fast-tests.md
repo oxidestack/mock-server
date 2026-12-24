@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/fast-tests.md) · **Русский** · [中文](../../zh/guide/fast-tests.md) · [Español](../../es/guide/fast-tests.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/fast-tests.md: d8461ba78afe -->
+<!-- translation of docs/guide/fast-tests.md: aec49db6fc1b -->
 
 Набор тестов с mock-server быстр, когда сервер запускается один раз и сбрасывается между тестами: сброс занимает
 миллисекунды, а запуск — столько, сколько Docker создаёт контейнер. Эта страница показывает такой приём для Java,

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/proxy.md) · **Русский** · [中文](../../zh/guide/proxy.md) · [Español](../../es/guide/proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/proxy.md: 62a84392988e -->
+<!-- translation of docs/guide/proxy.md: f6917c8000d3 -->
 
 mock-server может стоять как прокси между вашим кодом и настоящими сервисами, которые тот вызывает. Каждый запрос
 проходит к настоящему сервису, а сервер записывает запрос и вернувшийся ответ. После этого можно увидеть, что ваш код

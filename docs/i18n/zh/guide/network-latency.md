@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/network-latency.md) · [Русский](../../ru/guide/network-latency.md) · **中文** · [Español](../../es/guide/network-latency.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/network-latency.md: a4a3c183f858 -->
+<!-- translation of docs/guide/network-latency.md: 113006aa16c8 -->
 
 服务变慢，或者时快时慢，首先要问的是时间花在了哪里：花在连上服务，花在服务算出应答，还是花在应答的传输。
 mock-server 以代理的身份处在链路中时，会为它转发的每个请求计时，可以标记其中较慢的请求，并把它们计入指标。

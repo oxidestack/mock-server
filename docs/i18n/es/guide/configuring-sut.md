@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/configuring-sut.md) · [Русский](../../ru/guide/configuring-sut.md) · [中文](../../zh/guide/configuring-sut.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuring-sut.md: 28ad08e115e2 -->
+<!-- translation of docs/guide/configuring-sut.md: 3cb6be3dccdc -->
 
 Para grabar o verificar lo que envía tu código, sus peticiones deben llegar a mock-server. Esta página muestra cómo
 enviarlas allí: apuntando el código al servidor como si fuera el servicio, o configurando el servidor como proxy de un

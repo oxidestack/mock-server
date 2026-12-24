@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/upgrading.md) · [Русский](../../ru/guide/upgrading.md) · **中文** · [Español](../../es/guide/upgrading.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/upgrading.md: f05e2aa417b1 -->
+<!-- translation of docs/guide/upgrading.md: bdd32db03c1a -->
 
 本页带你把 mock-server 的部署从当前运行的版本升级到更新的版本。每个版本一节，最新的在前，说明该版本对你有什么要求；
 对每次升级都相同的步骤放在最前面。把项目从 Java 服务器切换到本服务器见[从 MockServer 迁移](migrating.md)。

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: c915509aa5b7 -->
+<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra

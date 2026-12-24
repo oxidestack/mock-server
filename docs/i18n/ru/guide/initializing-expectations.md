@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/initializing-expectations.md) · **Русский** · [中文](../../zh/guide/initializing-expectations.md) · [Español](../../es/guide/initializing-expectations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/initializing-expectations.md: 9c0306a5007c -->
+<!-- translation of docs/guide/initializing-expectations.md: 9d14f640ee0f -->
 
 Вместо того чтобы отправлять ожидания, когда сервер уже запущен, можно дать ему файлы, которые он загрузит при старте:
 JSON-файлы ожиданий, спецификации OpenAPI или и то и другое. Тогда сервер готов отвечать с первого запроса, что подходит

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-traffic-inspection.md) · **Русский** · [中文](../../zh/guide/ai-traffic-inspection.md) · [Español](../../es/guide/ai-traffic-inspection.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-traffic-inspection.md: 67d515eed888 -->
+<!-- translation of docs/guide/ai-traffic-inspection.md: db8b0cb8419d -->
 
 ИИ-агент для программирования или созданный вами агент общается со своим провайдером модели и MCP-серверами по HTTPS,
 и вы ничего этого не видите: ни промпта, который он действительно отправил, ни инструментов, которые он предложил, ни

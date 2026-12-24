@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/proxy.md) · [Русский](../../ru/guide/proxy.md) · **中文** · [Español](../../es/guide/proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/proxy.md: 62a84392988e -->
+<!-- translation of docs/guide/proxy.md: f6917c8000d3 -->
 
 mock-server 可以作为代理，位于你的代码和它所调用的真实服务之间。每个请求都会透传给真实服务，服务器则记录请求和返回的响应。
 之后你可以看到代码实际发送了什么，在测试中验证它，并把录制内容变成无需真实服务也能回答的期望。本页把服务器放进请求路径一次，并逐一介绍这些用法。

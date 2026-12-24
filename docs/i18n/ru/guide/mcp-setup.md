@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/mcp-setup.md) · **Русский** · [中文](../../zh/guide/mcp-setup.md) · [Español](../../es/guide/mcp-setup.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/mcp-setup.md: 3ccbdf896f4f -->
+<!-- translation of docs/guide/mcp-setup.md: 6c459baa3cc7 -->
 
 Каждый работающий mock-server обслуживает endpoint Model Context Protocol (MCP) по адресу `/mockserver/mcp`, на том же порту,
 что и моки. Подключите к нему своего ИИ-ассистента для программирования один раз, и по вашей просьбе ассистент сможет создавать

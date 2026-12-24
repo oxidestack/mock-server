@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: c915509aa5b7 -->
+<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dashboard.md) · [Русский](../../ru/guide/dashboard.md) · **中文** · [Español](../../es/guide/dashboard.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/dashboard.md: ef43525e79d1 -->
+<!-- translation of docs/guide/dashboard.md: 7c6f890905de -->
 
 仪表盘是服务器在 `/mockserver/dashboard` 提供的一个网页。它实时显示服务器持有的期望、收到的请求、它如何应答以及原因，
 并让你用表单代替 `curl` 命令完成 REST API 的大部分工作：创建模拟、验证请求、注入故障、运行负载测试。

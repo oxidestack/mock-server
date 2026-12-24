@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/centralised-deployment.md) · [Русский](../../ru/guide/centralised-deployment.md) · **中文** · [Español](../../es/guide/centralised-deployment.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/centralised-deployment.md: 087d1cb44334 -->
+<!-- translation of docs/guide/centralised-deployment.md: 7b84c719f27e -->
 
 当多个流水线、测试套件或团队共用同一个服务器部署，而不是为每个测试各启动一个时，有三种运行方式：一个共享服务器、一组共享状态的服务器集群，或者一个把期望保存在磁盘上的服务器。本页逐一介绍，并在[选择部署方式](#选择部署方式)中比较它们。
 无论采用哪一种，期望和录制内容也都可以存放在云对象存储中。

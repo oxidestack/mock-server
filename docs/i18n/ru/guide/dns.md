@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/dns.md) · **Русский** · [中文](../../zh/guide/dns.md) · [Español](../../es/guide/dns.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/dns.md: 5d7ec6f58b9d -->
+<!-- translation of docs/guide/dns.md: ebb67ab93e68 -->
 
 mock-server может отвечать на DNS-запросы на UDP-порту по ожиданиям, которые вы создаёте и проверяете тем же API, что и
 HTTP-ожидания. Это нужно, когда тестируемый код сам разрешает имена: чтобы направить имя хоста на тестовый двойник,

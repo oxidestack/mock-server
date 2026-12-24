@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/isolating-single-service.md) · [Русский](../../ru/guide/isolating-single-service.md) · **中文** · [Español](../../es/guide/isolating-single-service.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/isolating-single-service.md: 5c8e034a191e -->
+<!-- translation of docs/guide/isolating-single-service.md: 435aa5fe3afd -->
 
 有时你想在自己的机器上、在调试器中运行一个服务，而它所调用的一切以及调用它的一切都留在共享环境里。mock-server 可以放在这个环境前面，按请求进行路由：发往你的服务的请求去你机器上的副本，其他所有请求继续送往该环境。本页先搭建这种配置，然后介绍运行模式，它决定没有任何规则匹配的请求会怎样。
 

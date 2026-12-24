@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/operations.md) · **Русский** · [中文](../../zh/guide/operations.md) · [Español](../../es/guide/operations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/operations.md: dfa621844dae -->
+<!-- translation of docs/guide/operations.md: 7c892b1c049c -->
 
 Что нужно знать, когда сервер работает не на ноутбуке, а для команды или в конвейере: контейнер, его проверки,
 память, журналы, метрики, сертификаты, плагины, кластеры и остановка. Каждый раздел ссылается на настройки, которые

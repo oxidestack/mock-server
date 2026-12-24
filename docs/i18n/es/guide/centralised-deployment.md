@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/centralised-deployment.md) · [Русский](../../ru/guide/centralised-deployment.md) · [中文](../../zh/guide/centralised-deployment.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/centralised-deployment.md: 087d1cb44334 -->
+<!-- translation of docs/guide/centralised-deployment.md: 7b84c719f27e -->
 
 Cuando varios pipelines, suites o equipos comparten un único despliegue del servidor en lugar de arrancar uno por prueba,
 hay tres formas de ejecutarlo: un servidor compartido, un clúster de servidores que comparten su estado, o un servidor

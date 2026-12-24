@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/examples.md) · **Русский** · [中文](../../zh/guide/examples.md) · [Español](../../es/guide/examples.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/examples.md: dadf63d2cde6 -->
+<!-- translation of docs/guide/examples.md: b9be33273855 -->
 
 Короткие рецепты для того, что тестам чаще всего нужно от мока: каждый — набор команд `curl`, которые можно вставить
 на сервер на `localhost:1080` (его запускает [Начало работы](getting-started.md)), а затем — где искать готовые к запуску

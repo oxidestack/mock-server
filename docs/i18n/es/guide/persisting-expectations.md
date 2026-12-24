@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/persisting-expectations.md) · [Русский](../../ru/guide/persisting-expectations.md) · [中文](../../zh/guide/persisting-expectations.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/persisting-expectations.md: bba803a751c9 -->
+<!-- translation of docs/guide/persisting-expectations.md: 3391fc3b87d3 -->
 
 El servidor guarda sus expectativas en memoria, así que un reinicio lo deja vacío. Eso conviene a una suite de pruebas, que
 configura lo que necesita cada vez. Un servidor que funciona durante más tiempo, como el mock compartido de un entorno de

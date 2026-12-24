@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-kubernetes.md) · [Русский](../../ru/guide/chaos-kubernetes.md) · **中文** · [Español](../../es/guide/chaos-kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-kubernetes.md: aceb2a1447d3 -->
+<!-- translation of docs/guide/chaos-kubernetes.md: f90a1a3a95ef -->
 
 要观察服务在依赖失败时如何应对，可以在集群中把 mock-server 放在两者之间：它把每个请求转发给真实的依赖，而对你选定的请求，则改为返回错误、增加延迟或让一连串调用失败。没有任何东西被模拟；流量是真实的。
 本页展示三个放置位置：依赖前面的 Service、用于出站调用的代理，以及 sidecar，并说明如何设置故障。故障本身见[混沌测试](chaos-testing.md)。

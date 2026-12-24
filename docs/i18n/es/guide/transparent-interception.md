@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · [Русский](../../ru/guide/transparent-interception.md) · [中文](../../zh/guide/transparent-interception.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
+<!-- translation of docs/guide/transparent-interception.md: ab8ef5cc6d63 -->
 
 Las formas de enviar el tráfico saliente de una aplicación a través de mock-server sin cambiarla: un ajuste de proxy, una
 regla de cortafuegos en el host, un sidecar en el pod, una ruta en la red de la nube, una respuesta DNS. Cada receta dice

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · **Русский** · [中文](../../zh/guide/cors.md) · [Español](../../es/guide/cors.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 228a84760a9e -->
+<!-- translation of docs/guide/cors.md: 8821210c4f50 -->
 
 Веб-приложение, работающее в браузере, может обращаться к mock-server, только если ответы сервера содержат заголовки CORS,
 которых ждёт этот браузер. Эта страница показывает, как включить их для имитируемых ответов, как сузить их до одного

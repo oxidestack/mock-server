@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/proxy.md) · [Русский](../../ru/guide/proxy.md) · [中文](../../zh/guide/proxy.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/proxy.md: 62a84392988e -->
+<!-- translation of docs/guide/proxy.md: f6917c8000d3 -->
 
 mock-server puede situarse como proxy entre tu código y los servicios reales a los que llama. Cada petición pasa al
 servicio real, y el servidor graba la petición y la respuesta que volvió. Así puedes ver lo que tu código envía de verdad,

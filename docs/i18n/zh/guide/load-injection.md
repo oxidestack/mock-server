@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection.md) · [Русский](../../ru/guide/load-injection.md) · **中文** · [Español](../../es/guide/load-injection.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection.md: 7694b9ccf566 -->
+<!-- translation of docs/guide/load-injection.md: 6d4470a432f0 -->
 
 mock-server 不仅能应对负载，也能发送负载。**负载场景**指明要发送的请求，以及每秒使用多少虚拟用户或迭代来发送；服务器运行它、
 测量每个响应，并告诉你延迟预算和错误预算是否守住。同一个服务器还可以模拟被测服务的依赖，并在负载运行期间向它们注入故障

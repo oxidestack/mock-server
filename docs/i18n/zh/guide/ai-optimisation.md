@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-optimisation.md) · [Русский](../../ru/guide/ai-optimisation.md) · **中文** · [Español](../../es/guide/ai-optimisation.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-optimisation.md: 2a92301e350a -->
+<!-- translation of docs/guide/ai-optimisation.md: 49a4a814af80 -->
 
 一个能正常工作的智能体，仍可能一遍又一遍地为相同的 token 付费、向大模型询问一次查找就能回答的问题，或者重试已经做过的工作。一旦它对模型的调用经过服务器，服务器就会读取这些调用，并报告钱和可靠性花在了哪里：一个评级、它认为可挽回的开销，以及每项发现和消除该问题的修改。所有这些都由服务器根据已记录的流量、按固定规则计算得出；它自己从不调用模型。
 

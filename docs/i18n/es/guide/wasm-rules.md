@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/wasm-rules.md) · [Русский](../../ru/guide/wasm-rules.md) · [中文](../../zh/guide/wasm-rules.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/wasm-rules.md: a46061aebd70 -->
+<!-- translation of docs/guide/wasm-rules.md: cb75f30a82db -->
 
 Una regla WASM es un módulo de WebAssembly que subes a mock-server y nombras en un matcher de peticiones. El servidor lo
 ejecuta con cada petición que ve el matcher, y el módulo decide si la petición coincide; también puede cambiar la

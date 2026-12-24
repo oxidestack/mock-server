@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/startup-time.md) · [Русский](../../ru/guide/startup-time.md) · **中文** · [Español](../../es/guide/startup-time.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/startup-time.md: 0597de4c2604 -->
+<!-- translation of docs/guide/startup-time.md: ec099850f25b -->
 
 mock-server 需要多久才能就绪、在应答之前做了什么，以及如何在你自己的机器上计时。对测试套件而言，启动的次数比单次启动的耗时更重要：
 [快速测试](fast-tests.md)介绍了如何每个套件只启动一次。

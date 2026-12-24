@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/installation.md) · [Русский](../../ru/guide/installation.md) · [中文](../../zh/guide/installation.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/installation.md: 50d00cc666a2 -->
+<!-- translation of docs/guide/installation.md: 5f44af9bb811 -->
 
 mock-server es un único ejecutable estático, `mock-server`. Puede ejecutarlo como imagen de contenedor, instalarlo en
 Kubernetes con su chart de Helm, descargarlo de una versión o compilarlo desde este repositorio. Esta página explica

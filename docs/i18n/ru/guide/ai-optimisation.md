@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/ai-optimisation.md) · **Русский** · [中文](../../zh/guide/ai-optimisation.md) · [Español](../../es/guide/ai-optimisation.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/ai-optimisation.md: 2a92301e350a -->
+<!-- translation of docs/guide/ai-optimisation.md: 49a4a814af80 -->
 
 Агент, который работает, всё равно может снова и снова платить за одни и те же токены, спрашивать у большой модели то,
 что ответил бы обычный поиск, или повторять уже сделанную работу. Когда его вызовы модели идут через сервер, сервер их

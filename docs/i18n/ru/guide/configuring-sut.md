@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/configuring-sut.md) · **Русский** · [中文](../../zh/guide/configuring-sut.md) · [Español](../../es/guide/configuring-sut.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuring-sut.md: 28ad08e115e2 -->
+<!-- translation of docs/guide/configuring-sut.md: 3cb6be3dccdc -->
 
 Чтобы записывать или проверять то, что отправляет ваш код, его запросы должны доходить до mock-server. Эта страница
 показывает, как их туда направить: указать коду сервер так, будто это сервис, или задать сервер как прокси для

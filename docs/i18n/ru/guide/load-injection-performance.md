@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection-performance.md) · **Русский** · [中文](../../zh/guide/load-injection-performance.md) · [Español](../../es/guide/load-injection-performance.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection-performance.md: 27ad0cd83ba6 -->
+<!-- translation of docs/guide/load-injection-performance.md: 2b91ef859511 -->
 
 Сколько нагрузки может отправить один mock-server своими [сценариями нагрузки](load-injection.md), как измерить это для
 вашего сценария и как отправить больше, запустив несколько экземпляров рядом. Проект пока не публиковал для этого

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/cors.md) · [Русский](../../ru/guide/cors.md) · [中文](../../zh/guide/cors.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/cors.md: 228a84760a9e -->
+<!-- translation of docs/guide/cors.md: 8821210c4f50 -->
 
 Una aplicación web que se ejecuta en un navegador solo puede llamar a mock-server cuando las respuestas del servidor
 llevan las cabeceras CORS que ese navegador espera. Esta página muestra cómo activarlas en las respuestas que simulas,

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/wasm-rules.md) · **Русский** · [中文](../../zh/guide/wasm-rules.md) · [Español](../../es/guide/wasm-rules.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/wasm-rules.md: a46061aebd70 -->
+<!-- translation of docs/guide/wasm-rules.md: cb75f30a82db -->
 
 Правило WASM это модуль WebAssembly, который вы загружаете в mock-server и называете в сопоставителе запросов. Сервер
 запускает его для каждого запроса, который видит сопоставитель, и модуль решает, подходит ли запрос; он может также изменить

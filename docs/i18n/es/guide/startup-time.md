@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/startup-time.md) · [Русский](../../ru/guide/startup-time.md) · [中文](../../zh/guide/startup-time.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/startup-time.md: 0597de4c2604 -->
+<!-- translation of docs/guide/startup-time.md: ec099850f25b -->
 
 Cuánto tarda mock-server en estar listo, qué hace antes de responder y cómo medirlo en tu propia máquina. Para una suite
 de pruebas, importa más con qué frecuencia lo arrancas que cuánto dura un arranque: [Pruebas rápidas](fast-tests.md)

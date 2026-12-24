@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/installation.md) · **Русский** · [中文](../../zh/guide/installation.md) · [Español](../../es/guide/installation.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/installation.md: 50d00cc666a2 -->
+<!-- translation of docs/guide/installation.md: 5f44af9bb811 -->
 
 mock-server — это один статический исполняемый файл, `mock-server`. Его можно запустить как образ контейнера,
 установить в Kubernetes с помощью Helm-чарта, скачать из выпуска или собрать из этого репозитория. Эта страница

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · **中文** · [Español](../../es/guide/migrating.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: d7c54c9f51b0 -->
+<!-- translation of docs/guide/migrating.md: 96d5ca3218ca -->
 
 本页写给目前运行 MockServer、想用本服务器取而代之的团队。对大多数测试套件，迁移只需改一个镜像名：mock-server 的应答与 MockServer 9.4.1 一致，
 端口、API、配置和客户端都相同。第一部分说明如何迁移，以及迁移前要检查什么；第二部分列出 MockServer 9 的改动，

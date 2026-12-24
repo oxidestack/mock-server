@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/examples.md) · [Русский](../../ru/guide/examples.md) · **中文** · [Español](../../es/guide/examples.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/examples.md: dadf63d2cde6 -->
+<!-- translation of docs/guide/examples.md: b9be33273855 -->
 
 针对测试最常需要模拟的事情的简短配方，每个都是一组 `curl` 命令，可以对 `localhost:1080` 上的服务器直接粘贴运行（[快速入门](getting-started.md)会启动一个），之后是每种客户端的可运行示例程序所在之处。
 

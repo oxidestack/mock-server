@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/running.md) · [Русский](../../ru/guide/running.md) · [中文](../../zh/guide/running.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/running.md: c73be9101383 -->
+<!-- translation of docs/guide/running.md: 096c8f0dae46 -->
 
 mock-server es un único ejecutable que sirve todo en un puerto, `1080` salvo que elijas otro: las peticiones que
 simula o proxifica, y la API REST bajo `/mockserver/` con la que las pruebas lo controlan. Esta página muestra cada forma de

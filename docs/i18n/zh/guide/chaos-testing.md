@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-testing.md) · [Русский](../../ru/guide/chaos-testing.md) · **中文** · [Español](../../es/guide/chaos-testing.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-testing.md: 71efcb996d54 -->
+<!-- translation of docs/guide/chaos-testing.md: f96fe3ff39d9 -->
 
 混沌测试会故意破坏一个依赖，让你看到代码在它失败时的表现：重试、降级、打开熔断器，或者向用户显示一条有用的消息。mock-server 可以破坏它给出的任何响应，无论是模拟的还是从真实服务转发的，
 并且按真实服务出故障的方式来破坏：错误状态码、迟到的响应、被丢弃的连接、被截断或被弄乱的响应体、一点点渗出的响应体、限流、会自行恢复的中断。它还可以破坏整个主机、gRPC 服务和原始 TCP 连接，

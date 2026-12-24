@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-interception.md) · [Русский](../../ru/guide/transparent-interception.md) · **中文** · [Español](../../es/guide/transparent-interception.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-interception.md: 9ba8dc32d66f -->
+<!-- translation of docs/guide/transparent-interception.md: ab8ef5cc6d63 -->
 
 在不改动应用的前提下，把应用的出站流量送经 mock-server 的各种方式：代理设置、主机上的防火墙规则、Pod 中的 sidecar、云网络中的路由、DNS 应答。
 每个方案都说明 mock-server 需要如何设置，以及它随后如何找出每个连接原本要去的地方。它如何找出这一点，见[透明代理](transparent-proxy.md)。

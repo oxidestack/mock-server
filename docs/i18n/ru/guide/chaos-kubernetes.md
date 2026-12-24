@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/chaos-kubernetes.md) · **Русский** · [中文](../../zh/guide/chaos-kubernetes.md) · [Español](../../es/guide/chaos-kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/chaos-kubernetes.md: aceb2a1447d3 -->
+<!-- translation of docs/guide/chaos-kubernetes.md: f90a1a3a95ef -->
 
 Чтобы увидеть, как сервис справляется со сбоем зависимости, поставьте mock-server между ними в кластере: он пересылает
 каждый запрос настоящей зависимости, а на выбранные вами запросы отвечает ошибкой, добавляет задержку или вместо этого

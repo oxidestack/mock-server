@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/migrating.md) · [Русский](../../ru/guide/migrating.md) · [中文](../../zh/guide/migrating.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/migrating.md: d7c54c9f51b0 -->
+<!-- translation of docs/guide/migrating.md: 96d5ca3218ca -->
 
 Esta página es para un equipo que hoy ejecuta MockServer y quiere poner este servidor en su lugar. Para la mayoría de
 las suites el cambio se reduce a un nombre de imagen: mock-server responde como MockServer 9.4.1, en el mismo puerto,

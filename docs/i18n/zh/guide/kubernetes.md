@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/kubernetes.md) · [Русский](../../ru/guide/kubernetes.md) · **中文** · [Español](../../es/guide/kubernetes.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/kubernetes.md: f7e217a3f5f8 -->
+<!-- translation of docs/guide/kubernetes.md: 0b447a7eb1c0 -->
 
 Chart `charts/mock-server` 在 Kubernetes 集群中运行 mock-server，既可以作为团队所测试服务的模拟，也可以作为真实服务前面的代理。
 本页介绍如何安装、配置它，如何为它提供文件、存储和证书颁发机构，以及如何从集群内部和外部访问服务器。

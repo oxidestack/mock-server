@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/performance.md) · [Русский](../../ru/guide/performance.md) · [中文](../../zh/guide/performance.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/performance.md: f9316cb24a34 -->
+<!-- translation of docs/guide/performance.md: 444084c74343 -->
 
 Cuánto tráfico sirve un mock-server, qué cuesta en CPU y memoria, y qué cambiar cuando una instancia la comparten muchas
 suites, soporta una prueba de carga o graba cuerpos grandes. Las cifras medidas están en la página de

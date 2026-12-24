@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/installation.md) · [Русский](../../ru/guide/installation.md) · **中文** · [Español](../../es/guide/installation.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/installation.md: 50d00cc666a2 -->
+<!-- translation of docs/guide/installation.md: 5f44af9bb811 -->
 
 mock-server 是一个静态可执行文件，名为 `mock-server`。你可以把它作为容器镜像运行，用 Helm chart 安装到 Kubernetes，
 从发布版本下载，或者从本仓库构建。本页逐一介绍这些方式，说明如何配置镜像并检查其健康状况，以及 Java 测试套件如何连到服务器。

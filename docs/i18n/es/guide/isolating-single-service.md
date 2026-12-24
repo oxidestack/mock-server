@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/isolating-single-service.md) · [Русский](../../ru/guide/isolating-single-service.md) · [中文](../../zh/guide/isolating-single-service.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/isolating-single-service.md: 5c8e034a191e -->
+<!-- translation of docs/guide/isolating-single-service.md: 435aa5fe3afd -->
 
 A veces quieres ejecutar un servicio en tu máquina, en un depurador, mientras todo aquello con lo que habla y todo lo que habla con él permanece en un entorno compartido. mock-server puede situarse delante de ese entorno y enrutar según la petición: las peticiones de tu servicio van a la copia de tu máquina y todas las demás peticiones siguen hacia el entorno. Esta página lo configura y después trata los modos de funcionamiento, que deciden qué pasa con las peticiones que ninguna regla compara.
 

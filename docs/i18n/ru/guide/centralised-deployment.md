@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/centralised-deployment.md) · **Русский** · [中文](../../zh/guide/centralised-deployment.md) · [Español](../../es/guide/centralised-deployment.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/centralised-deployment.md: 087d1cb44334 -->
+<!-- translation of docs/guide/centralised-deployment.md: 7b84c719f27e -->
 
 Когда несколько конвейеров, наборов тестов или команд пользуются одним развёртыванием сервера, а не запускают его для
 каждого теста, есть три способа его запустить: один общий сервер, кластер серверов с общим состоянием или один сервер,

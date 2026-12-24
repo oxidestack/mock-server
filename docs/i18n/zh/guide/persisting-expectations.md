@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/persisting-expectations.md) · [Русский](../../ru/guide/persisting-expectations.md) · **中文** · [Español](../../es/guide/persisting-expectations.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/persisting-expectations.md: bba803a751c9 -->
+<!-- translation of docs/guide/persisting-expectations.md: 3391fc3b87d3 -->
 
 服务器把期望保存在内存中，因此重启后它是空的。这适合测试套件，因为套件每次都会设置自己所需的内容。运行时间更长的服务器，
 例如开发环境共用的模拟服务或演示环境，应当保留人们在上面设置的内容：此时它会在期望发生变化时把期望写入文件，并在启动时读回。

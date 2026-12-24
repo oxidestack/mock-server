@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/isolating-single-service.md) · **Русский** · [中文](../../zh/guide/isolating-single-service.md) · [Español](../../es/guide/isolating-single-service.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/isolating-single-service.md: 5c8e034a191e -->
+<!-- translation of docs/guide/isolating-single-service.md: 435aa5fe3afd -->
 
 Иногда нужно запустить один сервис на своей машине, под отладчиком, пока всё, с чем он общается, и всё, что общается с
 ним, остаётся в общем окружении. mock-server может встать перед этим окружением и маршрутизировать по запросу: запросы

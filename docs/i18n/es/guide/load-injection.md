@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection.md) · [Русский](../../ru/guide/load-injection.md) · [中文](../../zh/guide/load-injection.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection.md: 7694b9ccf566 -->
+<!-- translation of docs/guide/load-injection.md: 6d4470a432f0 -->
 
 mock-server puede enviar carga además de responderla. Un **escenario de carga** indica las peticiones que se envían y
 con cuántos usuarios virtuales o iteraciones por segundo; el servidor lo ejecuta, mide cada respuesta y te dice si se

@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/debugging.md) · [Русский](../../ru/guide/debugging.md) · [中文](../../zh/guide/debugging.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/debugging.md: d37090a88949 -->
+<!-- translation of docs/guide/debugging.md: 9951ff40d7d7 -->
 
 Cuando una prueba no obtiene la respuesta que espera, el servidor puede decirte qué contiene y qué vio: las
 expectativas que tiene, las peticiones que recibió y qué respondió, su log, sus contadores y su configuración. Esta

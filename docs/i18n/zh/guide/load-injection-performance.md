@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection-performance.md) · [Русский](../../ru/guide/load-injection-performance.md) · **中文** · [Español](../../es/guide/load-injection-performance.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection-performance.md: 27ad0cd83ba6 -->
+<!-- translation of docs/guide/load-injection-performance.md: 2b91ef859511 -->
 
 一个 mock-server 能用它的[负载场景](load-injection.md)发出多少负载，如何针对你自己的场景测量，以及如何通过并排运行多个实例发出更多负载。
 项目尚未公布这方面的数字：[Benchmarks](https://oxidestack.github.io/mock-server/benchmarks/) 页面测量的是服务器应答请求的能力，而不是发出请求的能力。

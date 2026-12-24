@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/load-injection-performance.md) · [Русский](../../ru/guide/load-injection-performance.md) · [中文](../../zh/guide/load-injection-performance.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/load-injection-performance.md: 27ad0cd83ba6 -->
+<!-- translation of docs/guide/load-injection-performance.md: 2b91ef859511 -->
 
 Cuánta carga puede enviar un mock-server con sus [escenarios de carga](load-injection.md), cómo medirlo para tu propio
 escenario y cómo enviar más ejecutando varias instancias en paralelo. El proyecto aún no ha publicado una cifra: la página

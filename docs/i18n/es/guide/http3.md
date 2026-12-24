@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/http3.md) · [Русский](../../ru/guide/http3.md) · [中文](../../zh/guide/http3.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/http3.md: 42acf3fd96f9 -->
+<!-- translation of docs/guide/http3.md: 1e53d0575366 -->
 
 mock-server puede responder a peticiones HTTP/3, transportadas sobre QUIC en un puerto UDP, con las mismas expectativas (expectations) que responden a HTTP/1.1 y HTTP/2 en su puerto TCP. Actívalo cuando el código bajo prueba sea un cliente HTTP/3, o cuando deba descubrir HTTP/3 mediante una cabecera `Alt-Svc` y pasarse a él. La compatibilidad con HTTP/3 es **experimental**: está desactivada hasta que le des un puerto, y sus ajustes aún pueden cambiar entre versiones.
 

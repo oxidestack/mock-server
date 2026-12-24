@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/running.md) · **Русский** · [中文](../../zh/guide/running.md) · [Español](../../es/guide/running.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/running.md: c73be9101383 -->
+<!-- translation of docs/guide/running.md: 096c8f0dae46 -->
 
 mock-server — один исполняемый файл, который обслуживает всё на одном порту, `1080`, если вы не выберете другой: и
 запросы, которые он мокает или проксирует, и REST API под `/mockserver/`, которым тесты им управляют. Эта страница

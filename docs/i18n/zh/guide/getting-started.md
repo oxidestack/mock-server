@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/getting-started.md) · [Русский](../../ru/guide/getting-started.md) · **中文** · [Español](../../es/guide/getting-started.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/getting-started.md: 84a73803c118 -->
+<!-- translation of docs/guide/getting-started.md: 7df5cc8c3744 -->
 
 mock-server 替代你的代码所依赖的 HTTP 服务。你告诉它该回答什么，让你的代码指向它而不是真实服务，之后再询问它你的代码发送了什么。本页带你用 `curl` 然后从测试代码里把这个循环走一遍，大约十分钟。
 
