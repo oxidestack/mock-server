@@ -96,7 +96,7 @@ pub struct Config {
     /// (`FIXED_NANOS_FOR_TESTS`), so every elapsed-time reader routed through it measures nothing. Only a test sets it,
     /// through [`Config::with_fixed_nano_time`].
     fixed_nano_time: bool,
-    /// Skips the `SO_ORIGINAL_DST` lookup of the transparent-proxy resolver chain: on a host whose NAT keeps conntrack on (a Docker
+    /// Skips the `SO_ORIGINAL_DST` and conntrack lookups of the transparent-proxy resolver chain: on a host whose NAT keeps conntrack on (a Docker
     /// host) it answers a direct connection with the connection's own local address, as upstream's resolver does, so an in-process test
     /// of the Host-header fallback cannot rely on it. Set by [`Config::for_tests`] only.
     skip_so_original_dst: bool,

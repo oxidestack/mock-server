@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../guide/transparent-proxy.md) · [Русский](../../ru/guide/transparent-proxy.md) · **中文** · [Español](../../es/guide/transparent-proxy.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/transparent-proxy.md: f0565813b583 -->
+<!-- translation of docs/guide/transparent-proxy.md: 935f4a68add5 -->
 
 在透明代理模式下，mock-server 接收那些在前往别处的途中被防火墙规则、负载均衡器或 DNS 应答重定向过来的连接，并自行判断每个连接原本要去哪里。
 匹配某个期望的请求由它应答，其余请求则转发到原始目的地。应用不需要任何代理设置，也不需要任何改动。本页讲的是这个模式本身：它如何找到目的地，以及如何在
@@ -144,7 +144,9 @@ flowchart TD
     E -->|是| U3[使用映射中的条目]
     E -->|否| O{SO_ORIGINAL_DST 有答案？}
     O -->|是| U4[使用重定向之前的地址]
-    O -->|否| D{该地址是 DNS 服务器给出的？}
+    O -->|否| K{conntrack 表中有该连接？}
+    K -->|是| U6[使用表中的原始目的地]
+    K -->|否| D{该地址是 DNS 服务器给出的？}
     D -->|是| U5[使用被询问的名称]
     D -->|否| HH[使用 Host 头]
 ```
@@ -189,7 +191,10 @@ MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
 
 在 Linux 上，被 `iptables` 或 `nftables` 的 `REDIRECT` 规则投递的连接会保留规则作用之前的地址，mock-server 通过套接字选项 `SO_ORIGINAL_DST` 读取它。
 上面的 Pod 就是由它给出答案的，任何带有此类规则的 Linux 主机、镜像和 Linux 二进制文件都一样，无需设置选项，mock-server 的容器中也不需要任何 capability。
-服务器不读取内核的连接跟踪表：对于被重定向的连接，`SO_ORIGINAL_DST` 给出的是同一个地址。
+
+### conntrack 表
+
+在 Linux 上，当 `SO_ORIGINAL_DST` 没有给出地址时，mock-server 会在内核的连接跟踪表 `/proc/net/nf_conntrack` 中查找该连接（该文件不可读时使用旧的 `/proc/net/ip_conntrack`）。如果表中有一条已建立的 TCP 连接，从客户端的地址和端口连向原始目的地，其应答来自 mock-server 自己的地址和端口，这条记录就给出该原始目的地。每个这样的连接都会读取该表，最多 200,000 行；表不存在、不可读或更长，或没有匹配的记录，都不会给出答案，链继续往下走。IPv6 地址按内核打印的文本匹配，因此含有一段连续零组的地址（例如 `::1`）找不到记录。
 
 ### DNS 应答
 
@@ -219,7 +224,7 @@ MOCKSERVER_PROXY_PROTOCOL_TRUSTED_SOURCES=10.0.8.0/24
 
 ## 限制
 
-- **内核来源需要 Linux。** TPROXY、eBPF 和 `SO_ORIGINAL_DST` 是 Linux 特有的；在其他系统上，服务器通过自己的 DNS 应答和 `Host` 头来找到目的地。
+- **内核来源需要 Linux。** TPROXY、eBPF、`SO_ORIGINAL_DST` 和 conntrack 表是 Linux 特有的；在其他系统上，服务器通过自己的 DNS 应答和 `Host` 头来找到目的地。
 - **必须由别的东西来重定向流量。** mock-server 自己不会添加防火墙规则：这由 init 容器、准入 webhook 或你主机的配置完成。
 - **Capability。** 安装 `iptables` 规则的一方需要 `NET_ADMIN`；mock-server 自己的容器只有在使用 TPROXY 时才需要 `CAP_NET_ADMIN`；使用 eBPF 时需要 `CAP_BPF`。
 
