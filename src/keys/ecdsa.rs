@@ -47,6 +47,11 @@ impl PartialEq for Poly {
 }
 
 impl EcDomainKey {
+    /// The curve's order `n`.
+    pub(super) fn order(&self) -> &BigUint {
+        &self.n
+    }
+
     /// The key `d` on the named curve `oid` (its content octets), `None` for a curve not in [`super::curves`].
     pub(super) fn named(oid: &[u8], d: &[u8]) -> Option<EcDomainKey> {
         EcDomainKey::explicit(&EcDomainKey::named_domain(oid)?, d)
