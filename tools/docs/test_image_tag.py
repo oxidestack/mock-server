@@ -1,9 +1,12 @@
 import os
+import pathlib
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 import image_tag  # noqa: E402
+import translation_records  # noqa: E402
 
 
 class Stale(unittest.TestCase):
@@ -33,6 +36,56 @@ class Stale(unittest.TestCase):
 
     def test_the_tree_names_cargo_toml_s_version(self):
         self.assertEqual(image_tag.main(["--check"]), 0)
+
+
+class Records(unittest.TestCase):
+    def tree(self, tmp, tag="9.4.0"):
+        root = pathlib.Path(tmp)
+        (root / "docs" / "i18n" / "ru").mkdir(parents=True)
+        (root / "Cargo.toml").write_text('[package]\nversion = "9.4.1"\n')
+        (root / "README.md").write_text(f"docker run quay.io/oxidestack/mock-server:{tag}\n")
+        d = translation_records.digest((root / "README.md").read_bytes())
+        (root / "README.ru.md").write_text(
+            f"<!-- translation of README.md: {d} -->\nзапуск quay.io/oxidestack/mock-server:{tag}\n")
+        return root
+
+    def test_set_refreshes_a_current_record_with_its_original(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.tree(tmp)
+            before = translation_records.digests(root)
+            edited = set()
+            for path in root.glob("README*.md"):
+                path.write_text(path.read_text().replace("9.4.0", "9.4.1"))
+                edited.add(path)
+            done = translation_records.refresh_in_step(before, edited, root)
+            self.assertEqual(done, [root / "README.ru.md"])
+            (path, original, recorded), = translation_records.translations(root)
+            self.assertEqual(recorded, translation_records.digest((root / original).read_bytes()))
+
+    def test_set_leaves_a_stale_record_stale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.tree(tmp)
+            tr = root / "README.ru.md"
+            tr.write_text(tr.read_text().replace(translation_records.translations(root)[0][2], "0" * 12))
+            before = translation_records.digests(root)
+            for path in root.glob("README*.md"):
+                path.write_text(path.read_text().replace("9.4.0", "9.4.1"))
+            self.assertEqual(translation_records.refresh_in_step(before, {tr}, root), [])
+            self.assertIn("0" * 12, tr.read_text())
+
+    def test_only_version_changes_are_refreshable(self):
+        old = "image 9.4.0, mockserver-netty-9.4.0.jar\nprose\n"
+        self.assertTrue(translation_records.version_only(old, old.replace("9.4.0", "9.4.1"), "9.4.1"))
+        self.assertFalse(translation_records.version_only(old, old.replace("9.4.0", "9.4.1"), "9.4.0"))
+        self.assertFalse(translation_records.version_only(old, old.replace("prose", "more prose"), "9.4.0"))
+        build = 'x{git_hash="985e344c",version="9.4.1"}'
+        self.assertTrue(translation_records.version_only(build, build.replace("985e344c", "40f5b502"), build.replace("985e344c", "40f5b502")))
+
+    def test_a_record_inside_prose_is_not_a_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.tree(tmp)
+            (root / "docs" / "i18n" / "README.md").write_text("Use `<!-- translation of README.md: 1a2b3c4d5e6f -->`.\n")
+            self.assertEqual(len(translation_records.translations(root)), 1)
 
 
 if __name__ == "__main__":

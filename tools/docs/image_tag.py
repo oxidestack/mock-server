@@ -10,11 +10,17 @@ release, so a tag is never published while the instructions name another.
 
     python3 tools/docs/image_tag.py --check    list every reference naming another tag; exit 1 when there is one
     python3 tools/docs/image_tag.py --set      rewrite them to Cargo.toml's version
+
+`--set` also refreshes the record (`<!-- translation of ... -->`, translation_records.py) of a translation it rewrote
+together with its original, when that record was current before.
 """
 
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import translation_records  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 REFERENCE = re.compile(
@@ -59,6 +65,8 @@ def main(argv):
         return 2
     want = version()
     found = 0
+    before = translation_records.digests(ROOT) if argv == ["--set"] else {}
+    edited = set()
     for path in files():
         text = path.read_text()
         bad = stale(text, want)
@@ -67,10 +75,13 @@ def main(argv):
         found += len(bad)
         if argv == ["--set"]:
             path.write_text(REFERENCE.sub(lambda m: m.group("head") + want, text))
+            edited.add(path)
         else:
             for n, ref in bad:
                 print(f"{path.relative_to(ROOT)}:{n}: {ref} (Cargo.toml's version is {want})")
     if argv == ["--set"]:
+        for path in translation_records.refresh_in_step(before, edited, ROOT):
+            print(f"{path.relative_to(ROOT)}: record refreshed")
         print(f"{found} references set to {want}")
         return 0
     return 1 if found else 0
