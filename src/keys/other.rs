@@ -468,7 +468,7 @@ fn x962_key(
             Curve::Named(oid.clone())
         }
         Asn1::Sequence(items, _) => {
-            if x9_parameters(items)?.is_none() {
+            if x9_parameters(items, true)?.is_none() {
                 return Ok(None);
             }
             Curve::Explicit(items.clone())
@@ -525,8 +525,9 @@ fn named_curve_key(oid: &[u8], d: &[u8]) -> Option<super::ecdsa::EcDomainKey> {
 /// `X9ECParameters.getInstance` of explicit parameters as the EC-style key classes read them, then their
 /// `getH().intValue()`: the version, the order and the cofactor cast to INTEGERs, then
 /// [`super::ecdsa::EcDomainKey::read`]'s checks of the field, curve and base. `Ok(None)` for parameters `read`
-/// does not model.
-fn x9_parameters(items: &[Asn1]) -> Result<Option<()>, Failure> {
+/// does not model. `cofactor_required`: the key class reads the cofactor with `getH().intValue()` (the EC key
+/// factory's does not, and a missing one is accepted).
+pub(super) fn x9_parameters(items: &[Asn1], cofactor_required: bool) -> Result<Option<()>, Failure> {
     if items.is_empty() {
         return Err(super::out_of_bounds("java.lang.ArrayIndexOutOfBoundsException", 0, 0));
     }
@@ -557,14 +558,14 @@ fn x9_parameters(items: &[Asn1]) -> Result<Option<()>, Failure> {
         return Err(bc::cast(&items[3], "ASN1OctetString"));
     }
     key.decode_base(&base, h.as_ref()).map_err(iae)?;
-    if items.len() != 6 {
+    if cofactor_required && items.len() != 6 {
         return Err(npe("Cannot invoke \"java.math.BigInteger.intValue()\" because the return value of \"shaded_package.org.bouncycastle.asn1.x9.X9ECParameters.getH()\" is null"));
     }
     // the JDK's `ECParameterSpec`: a positive order and cofactor (`getH().intValue()` keeps the low 32 bits)
     if let Asn1::Integer(n) = &items[4] && BigInt::from_signed_bytes_be(n).sign() != Sign::Plus {
         return Err(iae("n is not positive"));
     }
-    if let Asn1::Integer(h) = &items[5] {
+    if let Some(Asn1::Integer(h)) = items.get(5) {
         let low = BigInt::from_signed_bytes_be(h) & BigInt::from(0xffff_ffffu32);
         if low == BigInt::from(0) || low >= BigInt::from(0x8000_0000u32) {
             return Err(iae("h is not positive"));

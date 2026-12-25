@@ -74,9 +74,6 @@ impl EcDomainKey {
         // the order as unsigned octets, as the key factories' callers have always read it
         let Some(Asn1::Integer(n)) = domain.get(4) else { return Ok(None) };
         key.n = BigUint::from_bytes_be(n);
-        if (key.n.bits() as usize) < 2 {
-            return Ok(None);
-        }
         key.g = key.decode_point(&base, h.as_ref())?;
         Ok(Some(key))
     }
