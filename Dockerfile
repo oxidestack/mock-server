@@ -11,7 +11,7 @@ RUN npm run build \
     && mkdir -p /out && cp -R dist /out/dashboard && rm -rf /out/dashboard/.vite \
     && cp THIRD-PARTY-NOTICES.txt /out/DASHBOARD-THIRD-PARTY-NOTICES.txt
 
-FROM rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
+FROM rust:1-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS build
 RUN apk add --no-cache musl-dev
 # cargo-auditable embeds the binary's crate list in it, which is how an SBOM of the image (syft) sees the crates in a
 # static binary; the release ships one per architecture.
