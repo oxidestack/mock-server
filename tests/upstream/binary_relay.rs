@@ -264,7 +264,15 @@ async fn answer_each<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(st
             return;
         }
         replies.clear();
+        // biased: bytes the test pushed before the client sent a message are written before that message's answer; a
+        // random pick between the two ready branches wrote the answer first on a slow runner, and the relay then took
+        // the answer for the end of the pushed reply's message
         tokio::select! {
+            biased;
+            pushed = conversation.pushed.recv() => match pushed {
+                Some(bytes) => replies = bytes,
+                None => std::future::pending::<()>().await,
+            },
             read = stream.read(&mut buf) => {
                 let n = match read {
                     Ok(n) if n > 0 => n,
@@ -274,10 +282,6 @@ async fn answer_each<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(st
                 pending.extend_from_slice(&buf[..n]);
                 replies = answer_pending(&mut pending, &conversation.answers, how, seen);
             }
-            pushed = conversation.pushed.recv() => match pushed {
-                Some(bytes) => replies = bytes,
-                None => std::future::pending::<()>().await,
-            },
         }
     }
 }
