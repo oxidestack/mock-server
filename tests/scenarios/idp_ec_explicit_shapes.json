@@ -1,0 +1,870 @@
+{
+  "note": "PKCS#8 EC keys on explicit parameters of shapes the key factory refuses before or after the curve is built: an order of 0, 1 or below, a cofactor out of range, a field of another type, a binary degree past the field limit, elements of the wrong ASN.1 type or count; and the private scalar checked against an order of 1 and 7. The `throwable` of each refusal is the LOG_ENTRIES cause chain.",
+  "steps": [
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 1, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQECAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAE=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 1, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQECAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 0, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQACAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAE=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order -5, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAfsCAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAE=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, unknown field type, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHjAgEAMIG8BgcqhkjOPQIBMIGwAgEBMCQGByqGSM49AQMCGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncCAQEEHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, binary m 70000, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHdAgEAMIG2BgcqhkjOPQIBMIGqAgEBMB4GByqGSM49AQIwEwIDARFwBgkqhkjO\nPQECAwICAQMwNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69wxsht678\ngKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkACuzoC1Kqt\nrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZWRncCAQEE\nHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, binary m 1143, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHcAgEAMIG1BgcqhkjOPQIBMIGpAgEBMB0GByqGSM49AQIwEgICBHcGCSqGSM49\nAQIDAgIBAzA0BBi7jl6PvBFeE5/mqBT+SKqm8K2hql35GYUEGBhUvr3DGyG3rvyA\nqw7NENWxszCObb8RwQQxBErV9wSN5wmtUSNt5l5NS0gsg23G5BBmQAK7OgLUqq2s\nriSBekyjobAUtScEMtsn0gIZAL229P4+ix2eDajA1A/JYhld+udvVlZGdwIBAQQf\nMB0CAQEEGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, curve a integer, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIG1AgEAMIGOBgcqhkjOPQIBMIGCAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wBgIBAQQBAQQxBErV9wSN5wmtUSNt5l5NS0gsg23G5BBm\nQAK7OgLUqq2sriSBekyjobAUtScEMtsn0gIZAL229P4+ix2eDajA1A/JYhld+udv\nVlZGdwIBAQQfMB0CAQEEGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order octet string, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9IEAQUCAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, cofactor octet string, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHjAgEAMIG8BgcqhkjOPQIBMIGwAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncEAQEEHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, no cofactor, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHgAgEAMIG5BgcqhkjOPQIBMIGtAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncEHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, base integer, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIGzAgEAMIGMBgcqhkjOPQIBMIGAAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcECAQUCGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncCAQEEHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, field only oid, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHIAgEAMIGhBgcqhkjOPQIBMIGVAgEBMAkGByqGSM49AQEwNAQYu45ej7wRXhOf\n5qgU/kiqpvCtoapd+RmFBBgYVL69wxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcE\njecJrVEjbeZeTUtILINtxuQQZkACuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9\ntvT+Posdng2owNQPyWIZXfrnb1ZWRncCAQEEHzAdAgEBBBgAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, empty curve, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIGuAgEAMIGHBgcqhkjOPQIBMHwCAQEwJAYHKoZIzj0BAQIZAL229P4+ix2eDajA\n1G9MMYzv5K/jtrhVHzAABDEEStX3BI3nCa1RI23mXk1LSCyDbcbkEGZAArs6AtSq\nrayuJIF6TKOhsBS1JwQy2yfSAhkAvbb0/j6LHZ4NqMDUD8liGV36529WVkZ3AgEB\nBB8wHQIBAQQYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, cofactor 0, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHjAgEAMIG8BgcqhkjOPQIBMIGwAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncCAQAEHzAdAgEBBBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, cofactor 2^31, d 0",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHnAgEAMIHABgcqhkjOPQIBMIG0AgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncCBQCAAAAABB8wHQIBAQQYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, cofactor 2^32+1, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHnAgEAMIHABgcqhkjOPQIBMIG0AgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICGQC9tvT+Posdng2owNQPyWIZXfrnb1ZW\nRncCBQEAAAABBB8wHQIBAQQYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 0 and base integer",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIGZAgEAMHMGByqGSM49AgEwaAIBATAkBgcqhkjOPQEBAhkAvbb0/j6LHZ4NqMDU\nb0wxjO/kr+O2uFUfMDQEGLuOXo+8EV4Tn+aoFP5IqqbwraGqXfkZhQQYGFS+vcMb\nIbeu/ICrDs0Q1bGzMI5tvxHBAgEFAgEAAgEBBB8wHQIBAQQYAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 1, h 4, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQECAQQEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAE=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 7, h 1, d 1",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQcCAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAE=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    },
+    {
+      "note": "a 192-bit prime curve with explicit parameters, order 7, h 1, d 6",
+      "method": "PUT",
+      "path": "/mockserver/oidc",
+      "body": {
+        "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIHLAgEAMIGkBgcqhkjOPQIBMIGYAgEBMCQGByqGSM49AQECGQC9tvT+Posdng2o\nwNRvTDGM7+Sv47a4VR8wNAQYu45ej7wRXhOf5qgU/kiqpvCtoapd+RmFBBgYVL69\nwxsht678gKsOzRDVsbMwjm2/EcEEMQRK1fcEjecJrVEjbeZeTUtILINtxuQQZkAC\nuzoC1KqtrK4kgXpMo6GwFLUnBDLbJ9ICAQcCAQEEHzAdAgEBBBgAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAY=\n-----END PRIVATE KEY-----\n"
+      }
+    },
+    {
+      "note": "the entries with their throwables (JVM frames masked)",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        {
+          "regex": "\"stackTrace\" : \\[[^\\]]*\\]",
+          "replace": "\"stackTrace\" : <frames>"
+        },
+        {
+          "regex": "(\"epochTime\" : )\\d+",
+          "replace": "${1}0"
+        },
+        "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}",
+        "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+        {
+          "regex": "localhost:(<port>|1080)/saml",
+          "replace": "localhost:<p>/saml"
+        },
+        {
+          "regex": "(ECNamedCurveSpec|ECParameterSpec)@[0-9a-f]+",
+          "replace": "${1}@<hash>"
+        },
+        {
+          "regex": "SAMLResponse\\\\\" value=\\\\\"[A-Za-z0-9+/=]+",
+          "replace": "SAMLResponse\\\\\" value=\\\\\"<signed>"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/mockserver/reset"
+    }
+  ]
+}

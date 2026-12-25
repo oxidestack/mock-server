@@ -334,30 +334,6 @@ const BC_CURVE_NAMES: &[(&str, &str)] = &[
     ("1.3.36.3.3.2.8.1.1.9", "brainpoolP320r1"),
 ];
 
-/// The orders of the named curves BouncyCastle knows that this server does not model (SM2's second curve, FRP256v1 and the
-/// GOST R 34.10 parameter sets), by dotted OID: all the key factory's scalar check needs of them.
-const UNMODELLED_ORDERS: &[(&str, &str)] = &[
-    ("1.2.156.10197.1.301.101", "bdb6f4fe3e8b1d9e0da8c0d40fc962195dfae76f56564677"),
-    ("1.2.156.11235.1.1.1", "bdb6f4fe3e8b1d9e0da8c0d40fc962195dfae76f56564677"),
-    ("1.2.250.1.223.101.256.1", "f1fd178c0b3ad58f10126de8ce42435b53dc67e140d2bf941ffdd459c6d655e1"),
-    ("1.2.643.2.2.35.1", "ffffffffffffffffffffffffffffffff6c611070995ad10045841b09b761b893"),
-    ("1.2.643.2.2.35.2", "800000000000000000000000000000015f700cfff1a624e5e497161bcc8a198f"),
-    ("1.2.643.2.2.35.3", "9b9f605f5a858107ab1ec85e6b41c8aa582ca3511eddfb74f02f3a6598980bb9"),
-    ("1.2.643.2.2.36.0", "ffffffffffffffffffffffffffffffff6c611070995ad10045841b09b761b893"),
-    ("1.2.643.2.2.36.1", "9b9f605f5a858107ab1ec85e6b41c8aa582ca3511eddfb74f02f3a6598980bb9"),
-    ("1.2.643.7.1.2.1.1.1", "400000000000000000000000000000000fd8cddfc87b6635c115af556c360c67"),
-    ("1.2.643.7.1.2.1.1.2", "ffffffffffffffffffffffffffffffff6c611070995ad10045841b09b761b893"),
-    ("1.2.643.7.1.2.1.1.3", "800000000000000000000000000000015f700cfff1a624e5e497161bcc8a198f"),
-    ("1.2.643.7.1.2.1.1.4", "9b9f605f5a858107ab1ec85e6b41c8aa582ca3511eddfb74f02f3a6598980bb9"),
-    ("1.2.643.7.1.2.1.2.1", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff27e69532f48d89116ff22b8d4e0560609b4b38abfad2b85dcacdb1411f10b275"),
-    ("1.2.643.7.1.2.1.2.2", "800000000000000000000000000000000000000000000000000000000000000149a1ec142565a545acfdb77bd9d40cfa8b996712101bea0ec6346c54374f25bd"),
-    ("1.2.643.7.1.2.1.2.3", "3fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc98cdba46506ab004c33a9ff5147502cc8eda9e7a769a12694623cef47f023ed"),
-];
-
-fn unmodelled_order(dotted: &str) -> Option<BigUint> {
-    UNMODELLED_ORDERS.iter().find(|(o, _)| *o == dotted).map(|(_, n)| hex(n))
-}
-
 /// `ECNamedCurveSpec.toString()` of a named curve (BouncyCastle 1.87): `name (oid)`.
 pub(super) fn named_spec_text(oid: &[u8]) -> String {
     let dotted = super::dotted(oid);
@@ -413,8 +389,8 @@ enum EcCurve {
     /// a curve the JDK cannot sign on: [`Signer::UnsupportedCurve`]'s text and where its domain
     /// parameters come from
     Unsupported(String, Domain),
-    /// a curve BouncyCastle knows that is not modelled, with its order where [`UNMODELLED_ORDERS`] has it
-    Unmodelled(Option<BigUint>),
+    /// explicit parameters that are not modelled
+    Unmodelled,
 }
 
 /// The domain parameters of an [`EcCurve::Unsupported`] curve: a named curve's OID content, or explicit
@@ -465,7 +441,7 @@ fn ec_curve(parameters: Option<&Asn1>) -> Result<EcCurve, Failure> {
                 _ => match UNSUPPORTED_CURVES.iter().find(|(o, _)| *o == oid.as_slice()) {
                     Some((_, Some(name))) => EcCurve::Unsupported(format!("{name} ({})", super::dotted(oid)), Domain::Named(oid.clone())),
                     Some((_, None)) => EcCurve::Unsupported(named_spec_text(oid), Domain::Named(oid.clone())),
-                    None if NAMED_CURVES.contains(&super::dotted(oid).as_str()) => EcCurve::Unmodelled(unmodelled_order(&super::dotted(oid))),
+                    None if NAMED_CURVES.contains(&super::dotted(oid).as_str()) => EcCurve::Unmodelled,
                     None => return Err(npe("Cannot invoke \"shaded_package.org.bouncycastle.asn1.x9.X9ECParameters.getCurve()\" because \"<local5>\" is null")),
                 },
             })
@@ -482,15 +458,19 @@ fn ec_curve(parameters: Option<&Asn1>) -> Result<EcCurve, Failure> {
 /// other prime- or binary-field curve [`EcCurve::Unsupported`]; anything else is not modelled.
 fn explicit_curve(domain: &[Asn1]) -> Result<EcCurve, Failure> {
     const PRIME_FIELD: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x01, 0x01];
-    let read = super::ecdsa::EcDomainKey::read(domain).map_err(Failure::illegal)?;
-    let (Some(Asn1::Sequence(field, _)), Some(Asn1::Integer(order))) = (domain.get(1), domain.get(4)) else { return Ok(EcCurve::Unmodelled(None)) };
+    // the key classes' reading of `X9ECParameters` (the shapes that fail before the curve is built), then the key factory's
+    let read = match super::other::x9_parameters(domain, false)? {
+        Some(()) => super::ecdsa::EcDomainKey::read(domain).map_err(Failure::illegal)?,
+        None => None,
+    };
+    let (Some(Asn1::Sequence(field, _)), Some(Asn1::Integer(order))) = (domain.get(1), domain.get(4)) else { return Ok(EcCurve::Unmodelled) };
     let nist_curve = match &field[..] {
         [Asn1::Oid(field_type), Asn1::Integer(p)] if field_type == PRIME_FIELD => {
             let (p, order) = (BigUint::from_bytes_be(p), BigUint::from_bytes_be(order));
             [Curve::P256, Curve::P384, Curve::P521].into_iter().find(|c| hex(nist(*c).p) == p && hex(nist(*c).n) == order)
         }
         // a binary field's parameters that `read` does not model
-        _ if read.is_none() => return Ok(EcCurve::Unmodelled(None)),
+        _ if read.is_none() => return Ok(EcCurve::Unmodelled),
         _ => None,
     };
     Ok(match nist_curve {
@@ -632,12 +612,7 @@ fn ec_private(curve: &EcCurve, key: Option<Asn1>) -> Result<Option<Signer>, Fail
         }
         EcCurve::Unsupported(_, domain) if domain.refuses(&d) => return Err(Failure::illegal("Scalar is not in the interval [1, n - 1]")),
         EcCurve::Unsupported(text, domain) => Some(Signer::UnsupportedCurve(text.clone(), domain.key(&d))),
-        EcCurve::Unmodelled(order) => {
-            if order.as_ref().is_some_and(|n| d.sign() != Sign::Plus || d.magnitude() >= n) {
-                return Err(Failure::illegal("Scalar is not in the interval [1, n - 1]"));
-            }
-            None
-        }
+        EcCurve::Unmodelled => None,
     })
 }
 
@@ -677,7 +652,7 @@ pub(super) fn ec_key_pair(items: &[Asn1]) -> Result<Option<Signer>, Failure> {
                 super::ecdsa::EcDomainKey::check_public_point(&elements, &public, named).map_err(|m| not_recognized(Failure::illegal(m)))?;
             }
         }
-        EcCurve::Unmodelled(_) => {}
+        EcCurve::Unmodelled => {}
     }
     ec_private(&curve, Some(Asn1::Sequence(items.to_vec(), false))).map_err(not_recognized)
 }
