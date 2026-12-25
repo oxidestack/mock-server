@@ -38,6 +38,8 @@ pub struct Config {
     /// The file is a `.json` one, which supplies `logLevel` to the property cache; a `.properties` one does not
     /// (see `crate::property_file`).
     file_is_json: bool,
+    /// Why the property file cannot be loaded at all (the server then refuses to start).
+    file_refusal: Option<String>,
     /// What `ConfigurationProperties.<clinit>` logged with `alwaysLog` while loading, printed by `main`.
     startup_notices: Vec<crate::property_file::StartupNotice>,
     /// Environment, captured once.
@@ -1936,6 +1938,7 @@ impl Config {
         self.file_is_json = property_file.ends_with(".json");
         self.file_properties = loaded.entries.iter().cloned().collect();
         self.startup_notices = loaded.notices;
+        self.file_refusal = loaded.refusal.clone();
         self.sources_changed();
         // the level the property cache holds when the dump and the key check run
         let level = level_number(&self.property_cache_log_level());
@@ -1971,6 +1974,20 @@ impl Config {
             .map_or_else(|| "INFO".to_string(), |v| unquote(&v).to_string())
             .to_ascii_uppercase();
         normalize_log_level(&level)
+    }
+
+    /// Why the server refuses to start, as one line naming the property or file: a property file that cannot be loaded
+    /// at all, or a `logLevelOverrides` that is not a JSON object.
+    pub fn startup_refusal(&self) -> Option<String> {
+        if let Some(why) = &self.file_refusal {
+            return Some(why.clone());
+        }
+        let text = self.startup_property_outside_file("logLevelOverrides").filter(|t| !t.trim().is_empty())?;
+        match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(serde_json::Value::Object(_) | serde_json::Value::Null) => None,
+            Ok(_) => Some("logLevelOverrides (mockserver.logLevelOverrides / MOCKSERVER_LOG_LEVEL_OVERRIDES) is not a JSON object".into()),
+            Err(e) => Some(format!("logLevelOverrides (mockserver.logLevelOverrides / MOCKSERVER_LOG_LEVEL_OVERRIDES) is not valid JSON: {e}")),
+        }
     }
 
     /// What `ConfigurationProperties.<clinit>` logged with `alwaysLog` while the configuration loaded.
