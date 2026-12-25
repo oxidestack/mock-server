@@ -71,6 +71,11 @@ fn emit(out: &str, err: &str) {
 
 fn run_server(start: cli::Start, env: HashMap<String, String>) -> ExitCode {
     let cli::Start { config, after, dump } = start;
+    // refused before any port is bound or any console line is written
+    if let Some(why) = config.startup_refusal() {
+        eprintln!("ERROR: {why}");
+        return ExitCode::from(1);
+    }
     let mut builder = tokio::runtime::Builder::new_multi_thread();
     // an explicit `nioEventLoopThreadCount` is the worker count; unset, tokio's default (available cores)
     if let Some(workers) = cli::worker_threads(&config) {
