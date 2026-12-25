@@ -36,6 +36,8 @@ pub struct StartupNotice {
 pub struct LoadedFile {
     pub entries: Vec<(String, String)>,
     pub notices: Vec<StartupNotice>,
+    /// Why the server must refuse to start: the file's content cannot be loaded at all.
+    pub refusal: Option<String>,
 }
 
 /// `String.hashCode`.
@@ -363,6 +365,10 @@ pub fn load(path: &str, explicit: bool) -> LoadedFile {
     }
     let bytes = std::fs::read(path).unwrap_or_default();
     if json {
+        if matches!(crate::json::parse_lenient_non_finite_as_text(&bytes), Ok(serde_json::Value::Null)) {
+            loaded.refusal = Some(format!("JSON property file [{path}] has a root of null, an object is required"));
+            return loaded;
+        }
         match read_json(&bytes) {
             Ok(entries) => loaded.entries.extend(entries),
             Err(throwable) => loaded.notices.push(StartupNotice {
@@ -375,9 +381,56 @@ pub fn load(path: &str, explicit: bool) -> LoadedFile {
         // `Properties.load(InputStream)` reads ISO-8859-1: each byte is one character (a UTF-8 file's multi-byte characters
         // come out as their Latin-1 pairs, as on the oracle)
         let text: String = bytes.iter().map(|&b| char::from(b)).collect();
+        if let Some(at) = malformed_unicode_escape(&text) {
+            loaded.refusal = Some(format!("property file [{path}] has a malformed \\uxxxx escape at line {at}"));
+            return loaded;
+        }
         loaded.entries = parse_ordered(&text);
     }
     loaded
+}
+
+/// The 1-based line of the first `\u` escape `Properties.load` rejects (`Malformed \uxxxx encoding.`): not followed by
+/// four hex digits. Comment lines are skipped; a `\\` pair is not an escape.
+fn malformed_unicode_escape(text: &str) -> Option<usize> {
+    let chars: Vec<char> = text.chars().collect();
+    let (mut line, mut line_start, mut i) = (1, true, 0);
+    while i < chars.len() {
+        let c = chars[i];
+        if line_start && is_blank(c) {
+            i += 1;
+            continue;
+        }
+        if line_start && (c == '#' || c == '!') {
+            while i < chars.len() && chars[i] != '\n' && chars[i] != '\r' {
+                i += 1;
+            }
+            line_start = false;
+            continue;
+        }
+        line_start = false;
+        match c {
+            '\n' => {
+                line += 1;
+                line_start = true;
+            }
+            '\r' => {
+                if chars.get(i + 1) != Some(&'\n') {
+                    line += 1;
+                    line_start = true;
+                }
+            }
+            '\\' => {
+                i += 1;
+                if chars.get(i) == Some(&'u') && !(1..=4).all(|k| chars.get(i + k).is_some_and(char::is_ascii_hexdigit)) {
+                    return Some(line);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
 }
 
 /// The `Reading properties from property file [..]:` message, values redacted as `redactSensitiveValue` does.
@@ -655,5 +708,13 @@ mod tests {
         let message = jackson_parse_error(text, &error);
         assert!(message.starts_with("shaded_package.com.fasterxml.jackson.core.JsonParseException: Unexpected end-of-input within/between Object entries\n at [Source: REDACTED"));
         assert!(message.ends_with("line: 1, column: 22]"));
+    }
+
+    #[test]
+    fn malformed_unicode_escape_is_found_by_line() {
+        assert_eq!(malformed_unicode_escape("a=1\nb=\\u12G4\n"), Some(2));
+        assert_eq!(malformed_unicode_escape("b=\\u12"), Some(1));
+        assert_eq!(malformed_unicode_escape("b=\\u"), Some(1));
+        assert_eq!(malformed_unicode_escape("b=\\u00e9\nc=\\\\u12G4\n# \\uzz\n"), None);
     }
 }
