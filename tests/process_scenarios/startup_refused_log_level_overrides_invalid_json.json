@@ -1,0 +1,14 @@
+{
+  "note": "logLevelOverrides that is not JSON: refused before anything is bound; the image dies with a StackOverflowError, exit 1",
+  "target": "binary",
+  "args": ["-serverPort", "{{serverPort}}"],
+  "env": {"MOCKSERVER_LOG_LEVEL_OVERRIDES": "{not json"},
+  "readiness": {"exit": true},
+  "timeoutSecs": 60,
+  "expect": {
+    "running": false,
+    "exitCode": 1,
+    "stderrContains": ["ERROR: logLevelOverrides (mockserver.logLevelOverrides / MOCKSERVER_LOG_LEVEL_OVERRIDES) is not valid JSON"],
+    "stdoutNotContains": ["started on port"]
+  }
+}

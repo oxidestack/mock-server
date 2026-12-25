@@ -1,0 +1,14 @@
+{
+  "note": "a .properties file with a malformed unicode escape is refused; the image dies with NoClassDefFoundError, exit 1",
+  "target": "binary",
+  "args": ["-serverPort", "{{serverPort}}"],
+  "env": {"MOCKSERVER_PROPERTY_FILE": "{{files}}/properties/malformed_unicode_escape.properties"},
+  "readiness": {"exit": true},
+  "timeoutSecs": 60,
+  "expect": {
+    "running": false,
+    "exitCode": 1,
+    "stderrContains": ["malformed \\uxxxx escape at line 2"],
+    "stdoutNotContains": ["started on port"]
+  }
+}
