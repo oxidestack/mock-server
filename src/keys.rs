@@ -168,11 +168,13 @@ impl EcKey {
     }
 
     fn generate(curve: Curve) -> EcKey {
-        let rng = &mut rand_core::OsRng;
+        use p256::elliptic_curve::Generate;
+        const OS_HAS_ENTROPY: &str = "the OS random source";
+        let rng = &mut getrandom::SysRng;
         match curve {
-            Curve::P256 => EcKey::P256(p256::ecdsa::SigningKey::random(rng)),
-            Curve::P384 => EcKey::P384(p384::ecdsa::SigningKey::random(rng)),
-            Curve::P521 => EcKey::P521(p521::ecdsa::SigningKey::random(rng)),
+            Curve::P256 => EcKey::P256(p256::ecdsa::SigningKey::try_generate_from_rng(rng).expect(OS_HAS_ENTROPY)),
+            Curve::P384 => EcKey::P384(p384::ecdsa::SigningKey::try_generate_from_rng(rng).expect(OS_HAS_ENTROPY)),
+            Curve::P521 => EcKey::P521(p521::ecdsa::SigningKey::try_generate_from_rng(rng).expect(OS_HAS_ENTROPY)),
         }
     }
 
@@ -180,9 +182,9 @@ impl EcKey {
     /// The uncompressed public point (`04 || x || y`).
     pub fn public_point(&self) -> Vec<u8> {
         match self {
-            EcKey::P256(k) => k.verifying_key().to_encoded_point(false).as_bytes().to_vec(),
-            EcKey::P384(k) => k.verifying_key().to_encoded_point(false).as_bytes().to_vec(),
-            EcKey::P521(k) => p521::ecdsa::VerifyingKey::from(k).to_encoded_point(false).as_bytes().to_vec(),
+            EcKey::P256(k) => k.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
+            EcKey::P384(k) => k.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
+            EcKey::P521(k) => k.verifying_key().to_sec1_point(false).as_bytes().to_vec(),
         }
     }
 
@@ -201,7 +203,7 @@ impl EcKey {
     /// ECDSA over `prehash`: `r || s` (`der` false) or the DER `ECDSA-Sig-Value` X.509 uses.
     fn sign_prehash(&self, prehash: &[u8], der: bool) -> Option<Vec<u8>> {
         let prehash = self.padded(prehash);
-        let rng = &mut rand_core::OsRng;
+        let rng = &mut getrandom::SysRng;
         macro_rules! sign {
             ($k:expr, $signature:ty) => {{
                 let signature: $signature = $k.sign_prehash_with_rng(rng, &prehash).ok()?;
@@ -221,7 +223,7 @@ impl EcKey {
         match self {
             EcKey::P256(k) => p256::ecdsa::Signature::from_slice(signature).is_ok_and(|s| k.verifying_key().verify_prehash(&prehash, &s).is_ok()),
             EcKey::P384(k) => p384::ecdsa::Signature::from_slice(signature).is_ok_and(|s| k.verifying_key().verify_prehash(&prehash, &s).is_ok()),
-            EcKey::P521(k) => p521::ecdsa::Signature::from_slice(signature).is_ok_and(|s| p521::ecdsa::VerifyingKey::from(k).verify_prehash(&prehash, &s).is_ok()),
+            EcKey::P521(k) => p521::ecdsa::Signature::from_slice(signature).is_ok_and(|s| k.verifying_key().verify_prehash(&prehash, &s).is_ok()),
         }
     }
 }
@@ -746,7 +748,7 @@ const UNSUPPORTED_CURVES: &[(&[u8], Option<&str>)] = &[
 
 /// The text of a Java object without `toString`: its class and an identity hash.
 fn identity(class: &str) -> String {
-    format!("{class}@{:x}", rand_core::RngCore::next_u32(&mut rand_core::OsRng) >> 1)
+    format!("{class}@{:x}", crate::random::os_u32() >> 1)
 }
 
 /// An OID's content in dotted form.
@@ -1213,14 +1215,17 @@ mod tests {
     #[test]
     fn sec1_and_pkcs8_ec_keys_are_read() {
         use p256::pkcs8::EncodePrivateKey;
-        let secret = p384::SecretKey::random(&mut rand_core::OsRng);
-        // RustCrypto's SEC1 encoding has no [0] parameters, which BouncyCastle's key factory needs (the oracle
-        // refuses such a key too)
+        let secret = <p384::SecretKey as p256::elliptic_curve::Generate>::generate();
+        // BouncyCastle's key factory needs a SEC1 key's [0] parameters, which RustCrypto's encoding carries
         let sec1 = secret.to_sec1_pem(p256::pkcs8::LineEnding::LF).unwrap();
-        assert!(private_key_from_pem(&sec1).is_err());
+        assert!(matches!(private_key_from_pem(&sec1), Ok(Signer::Ec(EcKey::P384(_)))));
+        // and without them the oracle refuses the key: `ECPrivateKey` here is version 1, the scalar and nothing else
+        let bare = [&[0x30, 0x35, 0x02, 0x01, 0x01, 0x04, 0x30][..], secret.to_bytes().as_slice()].concat();
+        let bare = format!("-----BEGIN EC PRIVATE KEY-----\n{}\n-----END EC PRIVATE KEY-----\n", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bare));
+        assert!(private_key_from_pem(&bare).is_err());
         let pkcs8 = secret.to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap();
         assert!(matches!(private_key_from_pem(&pkcs8), Ok(Signer::Ec(EcKey::P384(_)))));
-        let pkcs8 = p521::SecretKey::random(&mut rand_core::OsRng).to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap();
+        let pkcs8 = <p521::SecretKey as p256::elliptic_curve::Generate>::generate().to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap();
         assert!(matches!(private_key_from_pem(&pkcs8), Ok(Signer::Ec(EcKey::P521(_)))));
         assert!(private_key_from_pem("junk").is_err());
     }

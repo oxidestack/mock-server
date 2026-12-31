@@ -565,7 +565,7 @@ fn close_frame(payload: &[u8], masked: bool) -> Vec<u8> {
     }
     if masked {
         let mut mask = [0u8; 4];
-        rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut mask);
+        crate::random::os_fill(&mut mask);
         frame.extend_from_slice(&mask);
         frame.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
     } else {
@@ -673,7 +673,7 @@ async fn handshake_upstream(
         target = format!("{target}?{}", pairs.join("&"));
     }
     let mut key_bytes = [0u8; 16];
-    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut key_bytes);
+    crate::random::os_fill(&mut key_bytes);
     let key = base64::engine::general_purpose::STANDARD.encode(key_bytes);
     let host_value = crate::forward::host_header(host, port, tls);
     let mut head: Vec<u8> = format!("GET {target} HTTP/1.1\r\n").into_bytes();

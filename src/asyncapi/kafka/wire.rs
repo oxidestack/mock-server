@@ -253,9 +253,8 @@ impl Connection {
             }
             Sasl::Scram { sha512, username, password, .. } => {
                 let nonce: String = {
-                    use rand_core::RngCore;
                     let mut bytes = [0u8; 24];
-                    rand_core::OsRng.fill_bytes(&mut bytes);
+                    crate::random::os_fill(&mut bytes);
                     use base64::Engine;
                     base64::engine::general_purpose::STANDARD_NO_PAD.encode(bytes)
                 };

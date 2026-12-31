@@ -325,7 +325,7 @@ fn ring_agree(algorithm: &'static agreement::Algorithm, client_share: &[u8]) -> 
 }
 
 fn agree_p521(client_share: &[u8]) -> Option<Agreement> {
-    use p521::elliptic_curve::sec1::ToEncodedPoint;
+    use p521::elliptic_curve::sec1::ToSec1Point;
     // a uniformly random 521-bit string below the group order (the odds of a retry are 2^-260)
     let secret = loop {
         let mut bytes = [0u8; 66];
@@ -335,7 +335,7 @@ fn agree_p521(client_share: &[u8]) -> Option<Agreement> {
             break secret;
         }
     };
-    let public = secret.public_key().to_encoded_point(false).as_bytes().to_vec();
+    let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
     Some(match p521::PublicKey::from_sec1_bytes(client_share) {
         Ok(peer) => Agreement::Secret(public, p521::ecdh::diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine()).raw_secret_bytes().to_vec()),
         Err(_) => Agreement::Failed(public),

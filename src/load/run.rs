@@ -735,8 +735,7 @@ fn iteration_steps(scenario: &Scenario) -> Vec<usize> {
 }
 
 fn rand_unit() -> f64 {
-    use rand_core::RngCore;
-    (rand_core::OsRng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    (crate::random::os_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// A virtual user: iterations of the steps until the run ends, it retires, or (a RATE arrival) after one.

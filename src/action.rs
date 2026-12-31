@@ -550,8 +550,7 @@ impl Responses {
             return index;
         }
         let random = |bound: usize| {
-            use rand_core::RngCore;
-            (rand_core::OsRng.next_u64() % bound as u64) as usize
+            (crate::random::os_u64() % bound as u64) as usize
         };
         let count = rotation.saturating_sub(1) as usize;
         match self.mode {

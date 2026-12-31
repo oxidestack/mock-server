@@ -32,8 +32,7 @@ impl ListHelper {
         match &self.random {
             Some(random) => random.next_int_bounded(bound as i32).map(|i| i as usize).unwrap_or(0),
             None => {
-                use rand_core::{OsRng, RngCore};
-                (OsRng.next_u64() % bound as u64) as usize
+                (crate::random::os_u64() % bound as u64) as usize
             }
         }
     }

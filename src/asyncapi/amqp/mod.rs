@@ -311,9 +311,8 @@ async fn connect(factory: &Factory) -> Result<(lapin::Connection, Arc<transport:
 
 /// `Collections.shuffle`: a uniformly random order.
 fn shuffle<T>(items: &mut [T]) {
-    use rand_core::RngCore;
     for i in (1..items.len()).rev() {
-        let j = (rand_core::OsRng.next_u64() % (i as u64 + 1)) as usize;
+        let j = (crate::random::os_u64() % (i as u64 + 1)) as usize;
         items.swap(i, j);
     }
 }

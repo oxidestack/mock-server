@@ -29,9 +29,7 @@ impl Route {
 /// `"MockServer_" + Long.toHexString(random) + Long.toHexString(random)`: one per server, not the `x-forwarded-by`
 /// value (whose request goes unlogged).
 pub fn new_instance_id() -> String {
-    use rand_core::RngCore;
-    let mut rng = rand_core::OsRng;
-    format!("MockServer_{:x}{:x}", rng.next_u64(), rng.next_u64())
+    format!("MockServer_{:x}{:x}", crate::random::os_u64(), crate::random::os_u64())
 }
 
 /// `forwardLoopMaxHops`, a negative value read as 0.

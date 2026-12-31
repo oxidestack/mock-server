@@ -547,8 +547,7 @@ impl Expectation {
             None | Some(100) => true,
             Some(0) => false,
             Some(p) => {
-                use rand_core::RngCore;
-                ((rand_core::OsRng.next_u32() % 100) as i64) < p
+                ((crate::random::os_u32() % 100) as i64) < p
             }
         }
     }
