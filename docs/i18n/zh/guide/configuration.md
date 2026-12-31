@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · **中文** · [Español](../../../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
+<!-- translation of docs/guide/configuration.md: 018f46da5964 -->
 
 服务器的每项设置都是一个属性，例如 `mockserver.maxExpectations`，可以通过命令行、环境变量、属性文件设置，也可以在服务器运行时通过
 REST API 设置。本页先说明如何设置一个属性、如何查看服务器正在使用的值，然后列出每个属性的类型、默认值、系统属性、属性文件键和环境变量。
@@ -302,7 +302,9 @@ Maven 插件、Spring Boot starter 以及 Java 服务器 jar 的 `java -jar` 都
 - **日志文件**（`logback.xml`、`logging.properties`）没有对应物：级别来自 [`logLevel`](#日志级别) 和
   [`logLevelOverrides`](#日志级别覆盖按类别)，`RUST_LOG` 过滤控制台输出。
 - **类路径位置。** 指向类路径资源（证书、密钥、JSON 文件）的属性，会先在 `MOCK_SERVER_CLASS_PATH` 的目录和 jar 中查找（Java 启动器把它设置为测试 JVM 的类路径），
-  然后再到文件系统中查找。内置的资源，例如默认 CA，已编译进二进制文件。
+  然后再到文件系统中查找。内置的资源，例如默认 CA，已编译进二进制文件。容器镜像将其设置为
+  `/mockserver.jar:/libs/*:/extensions/*`，因此可以找到挂载到 `/libs` 或 `/extensions` 中的 jar 里的资源（直接放在其中的文件则找不到）；
+  你自己设置的值会替换该列表。
 
 ### 插件
 

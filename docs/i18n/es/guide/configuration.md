@@ -3,7 +3,7 @@
 <!-- languages:begin -->
 [English](../../../../../guide/configuration.md) · [Русский](../../../../ru/guide/configuration.md) · [中文](../../../../zh/guide/configuration.md) · **Español**
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
+<!-- translation of docs/guide/configuration.md: 018f46da5964 -->
 
 Cada ajuste del servidor es una propiedad como `mockserver.maxExpectations`, que puedes fijar en la línea de comandos,
 en el entorno, en un archivo de propiedades o mediante la API REST mientras el servidor se ejecuta. Esta página muestra
@@ -335,7 +335,9 @@ El servidor no es una JVM, así que unas pocas entradas que configuran una tiene
 - **Ubicaciones del class path.** Una propiedad que nombra un recurso del class path (un certificado, una clave, un
   archivo JSON) se busca en los directorios y jars de `MOCK_SERVER_CLASS_PATH`, que el lanzador Java fija al class path
   de la JVM de pruebas, y luego en el sistema de archivos. Los recursos incluidos, como la CA predeterminada, van
-  integrados en el binario.
+  integrados en el binario. La imagen de contenedor la fija en `/mockserver.jar:/libs/*:/extensions/*`, de modo que se
+  encuentran los recursos de los jars montados en `/libs` o `/extensions` (no los archivos sueltos de esas carpetas);
+  un valor propio sustituye esa lista.
 
 ### Plugins
 
