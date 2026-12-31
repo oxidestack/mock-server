@@ -401,8 +401,9 @@ async fn a_webhook_carries_the_credential() {
 /// forward, a webhook and a relayed WebSocket upgrade; what Java's `strip` keeps (U+00A0, U+0085) is kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_latin_1_value_is_written_as_latin_1_bytes() {
-    let value = "\u{a0}caf\u{e9} \u{ff}\u{80}\u{85}";
-    let expected: &[u8] = b" \xa0caf\xe9 \xff\x80\x85";
+    // "zqx" holds no hex digit, so no UUID or hex id in the log can contain it
+    let value = "\u{a0}zqx\u{e9} \u{ff}\u{80}\u{85}";
+    let expected: &[u8] = b" \xa0zqx\xe9 \xff\x80\x85";
     let up = Upstream::plain();
     let p = up.port;
     let entry = format!("http://localhost:{p}=X-Latin:FCH_LATIN");
@@ -435,6 +436,6 @@ async fn a_latin_1_value_is_written_as_latin_1_bytes() {
     assert_eq!((lines, exact), (3, 3), "raw bytes: {raw:?}");
     assert_eq!(up.raw_header("x-latin").as_deref(), Some(expected));
     let logs = common::logs(server.port).await;
-    assert!(!logs.contains("caf"), "{logs}");
+    assert!(!logs.contains("zqx"), "{logs}");
     server.server.shutdown().await;
 }
