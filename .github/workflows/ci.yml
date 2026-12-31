@@ -65,9 +65,6 @@ jobs:
     container: rust:1.98.0-trixie@sha256:620dbcd124499c59e2406d3741574b5c5838cf9eb9656f0c3a03948f79b02959
     timeout-minutes: 120
     env:
-      # The callback-class scenarios build the integration-testing callbacks as a WASM plugin with a rustup toolchain
-      # (`stable` locally); the image has only its own, named after its version.
-      MOCK_SERVER_WASM_TOOLCHAIN: 1.98.0
       # Two compile/link processes at a time: each `ld` of a test binary holds 2.3-2.5 GB. Only the build is capped;
       # the tests still run on every CPU.
       CARGO_BUILD_JOBS: "2"
@@ -90,6 +87,9 @@ jobs:
       - run: |
           export MOCK_SERVER_DUMP="$PWD/scenario-actuals"
           mkdir -p "$MOCK_SERVER_DUMP"
+          # The callback-class scenarios build a WASM plugin with a rustup toolchain (`stable` locally); the image
+          # has only its own, named after its version, which the image's RUST_VERSION gives.
+          export MOCK_SERVER_WASM_TOOLCHAIN="${RUST_VERSION:?}"
           cargo test --locked --workspace --no-fail-fast
       # docs/coverage.md is what conformance/coverage.py generates from this run's harvested-case tally.
       - run: python3 conformance/coverage.py --check
