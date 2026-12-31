@@ -2026,7 +2026,7 @@ fn extension(oid: &[u64], critical: bool, content: Vec<u8>) -> rcgen::CustomExte
 /// `KeyAndCertificateFactory.positiveSerialNumber`: `new BigInteger(64, new SecureRandom())`, or one when that is zero
 /// (rcgen encodes the bytes as a positive INTEGER in its minimal form).
 fn positive_serial_number() -> SerialNumber {
-    let serial = rand_core::RngCore::next_u64(&mut rand_core::OsRng).max(1);
+    let serial = crate::random::os_u64().max(1);
     SerialNumber::from_slice(&serial.to_be_bytes())
 }
 

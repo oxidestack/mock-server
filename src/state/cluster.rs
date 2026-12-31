@@ -246,7 +246,7 @@ fn backoff_before_retry(attempt: usize) {
     }
     let window = (CAS_BACKOFF_BASE_NANOS << attempt.min(MAX_BACKOFF_SHIFT)).min(CAS_BACKOFF_CAP_NANOS);
     let mut bytes = [0u8; 8];
-    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut bytes);
+    crate::random::os_fill(&mut bytes);
     let park = u64::from_le_bytes(bytes) % (window + 1);
     if park > 0 {
         std::thread::sleep(std::time::Duration::from_nanos(park));

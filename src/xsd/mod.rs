@@ -2078,7 +2078,7 @@ impl<'a, 'input> Builder<'a, 'input> {
             element: element.to_string(),
             selector: selector_paths,
             fields: field_list,
-            identity_hash: (rand_core::RngCore::next_u32(&mut rand_core::OsRng) >> 1).max(1),
+            identity_hash: (crate::random::os_u32() >> 1).max(1),
         });
         if category == Category::KeyRef {
             let refer = node.attribute("refer").ok_or_else(|| self.fail(node, doc, "s4s-att-must-appear: Attribute 'refer' must appear in element 'keyref'.".into()))?;

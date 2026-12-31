@@ -31,7 +31,6 @@ use rustls::crypto::cipher::{
 };
 use rustls::ConnectionTrafficSecrets;
 use sha1::Sha1;
-use sha2::digest::generic_array::GenericArray;
 use sha2::{Digest, Sha256};
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, ConstantTimeLess};
 
@@ -132,13 +131,13 @@ impl Cipher {
 fn compute_mac(mac: Hash, key: &[u8], aad: &[u8; 13], fragment: &[u8]) -> Vec<u8> {
     match mac {
         Hash::Sha1 => {
-            let mut h = <Hmac<Sha1> as Mac>::new_from_slice(key).expect("HMAC takes any key length");
+            let mut h = <Hmac<Sha1> as KeyInit>::new_from_slice(key).expect("HMAC takes any key length");
             h.update(aad);
             h.update(fragment);
             h.finalize().into_bytes().to_vec()
         }
         Hash::Sha256 => {
-            let mut h = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC takes any key length");
+            let mut h = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes any key length");
             h.update(aad);
             h.update(fragment);
             h.finalize().into_bytes().to_vec()
@@ -215,10 +214,9 @@ impl State {
 
     fn compress(&mut self, block: &[u8; 64]) {
         COMPRESSIONS.set(COMPRESSIONS.get() + 1);
-        let block = GenericArray::clone_from_slice(block);
         match self {
-            State::Sha1(s) => sha1::compress(s, std::slice::from_ref(&block)),
-            State::Sha256(s) => sha2::compress256(s, std::slice::from_ref(&block)),
+            State::Sha1(s) => sha1::block_api::compress(s, std::slice::from_ref(block)),
+            State::Sha256(s) => sha2::block_api::compress256(s, std::slice::from_ref(block)),
         }
     }
 

@@ -217,7 +217,7 @@ fn self_signed(idp_entity_id: Option<&str>, algorithm: Algorithm) -> Result<Cred
     let subject: [(&[u8], &str); 3] = [(&[0x55, 0x04, 0x03], "MockServer SAML IdP"), (&[0x55, 0x04, 0x0a], "MockServer"), (&[0x55, 0x04, 0x0b], &ou)];
     let basic_constraints = der(0x30, &[der(0x06, &[0x55, 0x1d, 0x13]), der(0x01, &[0xff]), der(0x04, &der(0x30, &[]))].concat());
     let serial = loop {
-        let serial = rand_core::RngCore::next_u64(&mut rand_core::OsRng);
+        let serial = crate::random::os_u64();
         if serial != 0 {
             break serial;
         }

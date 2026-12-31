@@ -877,8 +877,7 @@ fn record_size(offset_delta: i32, timestamp_delta: i64, record: &ProducerRecord)
 
 /// `ThreadLocalRandom.nextInt` made positive (`Utils.toPositive`).
 fn random_int() -> u32 {
-    use rand_core::RngCore;
-    rand_core::OsRng.next_u32() & 0x7fffffff
+    crate::random::os_u32() & 0x7fffffff
 }
 
 /// A `ProducerBatch` still in its partition's deque: its `MemoryRecordsBuilder`'s size estimate.

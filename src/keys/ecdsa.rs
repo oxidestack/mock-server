@@ -377,7 +377,7 @@ impl EcDomainKey {
         let d = &self.d % n;
         for _ in 0..64 {
             let mut bytes = vec![0u8; n_bits.div_ceil(8) + 8];
-            rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut bytes);
+            crate::random::os_fill(&mut bytes);
             let k = BigUint::from_bytes_be(&bytes) % n;
             if k == zero {
                 continue;
@@ -754,7 +754,7 @@ impl Field {
         }
         for _ in 0..256 {
             let mut bytes = vec![0u8; m.div_ceil(8)];
-            rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut bytes);
+            crate::random::os_fill(&mut bytes);
             if m % 8 != 0 {
                 bytes[0] &= (1u8 << (m % 8)) - 1;
             }

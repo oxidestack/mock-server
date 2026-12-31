@@ -154,11 +154,6 @@ ignore = [
     { id = "RUSTSEC-2026-0099", reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (our verifier is rustls 0.23 on webpki 0.103)" },
     { id = "RUSTSEC-2026-0104", reason = "rustls-webpki 0.102.8 via rumqttc only: no CRL is parsed by it, or anywhere" },
     { id = "RUSTSEC-2026-0382", reason = "rustls-webpki 0.102.8 via rumqttc only: no certificate is verified by it (our verifier is rustls 0.23 on webpki 0.103)" },
-    # crypto-bigint 0.5.5 under elliptic-curve 0.13 (p256, p384, p521). The fix is crypto-bigint 0.7.6, which only the
-    # breaking p256/p384/p521 0.14 line uses. The keys these curves hold are a mock identity provider's signing keys
-    # (src/keys.rs EcKey: generated per run or given by the test), and k8s-webhook's P-521 share is a one-connection
-    # ephemeral key whose secret only encrypts a handshake_failure alert (k8s-webhook/src/tls13.rs agree_p521).
-    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via p256/p384/p521 0.13: the fix needs the breaking 0.14 line; the keys are a mock IdP's test keys and one-handshake ephemeral ECDH shares" },
     # Unmaintained, no known vulnerability.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no vulnerability; used by mock-server, java-compat-rs and rskafka (dev), where moving to `time` or `jiff` is its own change" },
     { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no vulnerability; java-compat-rs's zone data" },

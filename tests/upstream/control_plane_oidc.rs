@@ -21,7 +21,7 @@ fn signing_key() -> p256::ecdsa::SigningKey {
 
 /// `JWKGenerator.generateJWK`: the public key as a one-key JWK set.
 fn jwks() -> serde_json::Value {
-    let point = signing_key().verifying_key().to_encoded_point(false);
+    let point = signing_key().verifying_key().to_sec1_point(false);
     json!({"keys": [{"kty": "EC", "crv": "P-256", "kid": KID, "x": b64(point.x().unwrap()), "y": b64(point.y().unwrap())}]})
 }
 

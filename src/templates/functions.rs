@@ -7,7 +7,6 @@ use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
 use java_compat::lang::{JError, JList, JObject, JValue};
 use java_compat::methods::{as_f64, as_int};
-use rand_core::{OsRng, RngCore};
 
 type Invocation = Option<Result<Option<JValue>, JError>>;
 
@@ -44,12 +43,12 @@ pub fn rfc_1123(t: DateTime<Utc>) -> String {
 }
 
 fn random_below(max: u32) -> u32 {
-    (OsRng.next_u64() % max as u64) as u32
+    (crate::random::os_u64() % max as u64) as u32
 }
 
 fn random_bytes_b64(size: usize) -> String {
     let mut bytes = vec![0u8; size];
-    OsRng.fill_bytes(&mut bytes);
+    crate::random::os_fill(&mut bytes);
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
@@ -356,7 +355,7 @@ fn dates(name: &str, args: &[JValue]) -> Invocation {
 }
 
 fn random_f64() -> f64 {
-    (OsRng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    (crate::random::os_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 fn calc(name: &str, args: &[JValue]) -> Invocation {
@@ -370,7 +369,7 @@ fn calc(name: &str, args: &[JValue]) -> Invocation {
                 return Some(Err(JError::new("java.lang.IllegalArgumentException", "bound must be greater than origin")));
             }
             let range = (max - min + 1) as u64;
-            ok(JValue::Int((min + (OsRng.next_u64() % range) as i64) as i32))
+            ok(JValue::Int((min + (crate::random::os_u64() % range) as i64) as i32))
         }
         ("randomDouble", 0) => ok(JValue::Double(random_f64())),
         ("randomDouble", 2) => {
