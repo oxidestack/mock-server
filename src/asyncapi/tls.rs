@@ -307,24 +307,19 @@ fn parse_pkcs12(data: &[u8], password: Option<&str>, key_password: Option<&str>)
         let unrecoverable_keys = pkcs12_key_bag_names(data).len();
         return Ok(KeyStore { pkcs12: true, unrecoverable_keys, ..KeyStore::default() });
     };
-    let parsed = p12_keystore::KeyStore::from_pkcs12(data, password, p12_keystore::Pkcs12ImportPolicy::Relaxed).map_err(|e| match e {
+    let entries = pkcs12_entries(data, password).map_err(|e| match e {
         p12_keystore::error::Error::DerError(_) => Error::new("Invalid keystore format"),
         _ => pkcs12_wrong_password(data),
     })?;
     let mut store = KeyStore { pkcs12: true, ..KeyStore::default() };
-    for (alias, entry) in parsed.entries() {
+    for (alias, entry) in entries {
         match entry {
-            p12_keystore::KeyStoreEntry::Certificate(c) => store.certificates.push(CertificateDer::from(c.as_der().to_vec())),
-            p12_keystore::KeyStoreEntry::PrivateKeyChain(chain) => {
-                let certs: Vec<CertificateDer<'static>> = chain.certs().iter().map(|c| CertificateDer::from(c.as_der().to_vec())).collect();
-                store.keys.push((PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.key().as_der().to_vec())), certs.clone()));
-                store.entries.push(KeyEntry {
-                    alias: alias.to_lowercase(),
-                    key: Some(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.key().as_der().to_vec()))),
-                    chain: certs,
-                });
+            Pkcs12Entry::Certificate(der) => store.certificates.push(der),
+            Pkcs12Entry::PrivateKey(key, certs) => {
+                store.keys.push((PrivateKeyDer::Pkcs8(key.clone_key()), certs.clone()));
+                store.entries.push(KeyEntry { alias: alias.to_lowercase(), key: Some(PrivateKeyDer::Pkcs8(key)), chain: certs });
             }
-            p12_keystore::KeyStoreEntry::Secret(_) => {}
+            Pkcs12Entry::Secret => {}
         }
     }
     // `PKCS12KeyStore` keeps its entries in a `LinkedHashMap`, in the order of the file's key bags.
@@ -338,6 +333,64 @@ fn parse_pkcs12(data: &[u8], password: Option<&str>, key_password: Option<&str>)
         store.entries.iter_mut().for_each(|e| e.key = None);
     }
     Ok(store)
+}
+
+enum Pkcs12Entry {
+    Certificate(CertificateDer<'static>),
+    PrivateKey(PrivatePkcs8KeyDer<'static>, Vec<CertificateDer<'static>>),
+    Secret,
+}
+
+/// A PKCS#12 file's entries by alias, a later bag taking an earlier one's alias over: every key with a local key ID,
+/// with the chain its certificate starts, and the trusted certificates. Built from the raw bags because
+/// `p12_keystore::KeyStore` keeps both of two entries of one alias, renaming the second.
+fn pkcs12_entries(data: &[u8], password: &str) -> Result<std::collections::BTreeMap<String, Pkcs12Entry>, p12_keystore::error::Error> {
+    // No cap on the file's total key derivation work: each part's own limits still hold, and the file is the operator's.
+    let limits = p12_keystore::Pkcs12Limits::default().max_kdf_cost(u64::MAX);
+    let p12_keystore::Pkcs12Archive { keys, certs, secrets } = p12_keystore::Pkcs12Archive::from_pkcs12_with_limits(data, password, &limits)?;
+    let der = |c: &p12_keystore::Certificate| CertificateDer::from(c.as_der().to_vec());
+    let mut entries = std::collections::BTreeMap::new();
+    for bag in keys {
+        let Some(id) = &bag.local_key_id else { continue };
+        let leaf = certs.iter().find(|c| c.local_key_id.as_deref() == Some(id.as_ref()));
+        let alias = match (bag.friendly_name, leaf) {
+            (Some(name), _) => name,
+            (None, Some(leaf)) => leaf.cert.subject().to_string(),
+            (None, None) => id.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+        };
+        let mut chain: Vec<&p12_keystore::Certificate> = Vec::new();
+        if let Some(leaf) = leaf {
+            chain.push(&leaf.cert);
+            let mut at = &leaf.cert;
+            while let Some(issuer) = certs.iter().find(|c| c.cert.subject() == at.issuer() && !c.trusted) {
+                // a cycle of issuers ends the chain
+                if chain.contains(&&issuer.cert) {
+                    break;
+                }
+                // a self-signed certificate of the leaf's name is the leaf again
+                if issuer.cert.subject() != leaf.cert.subject() {
+                    chain.push(&issuer.cert);
+                }
+                if issuer.cert.issuer() == issuer.cert.subject() {
+                    break;
+                }
+                at = &issuer.cert;
+            }
+        }
+        let key = PrivatePkcs8KeyDer::from(bag.key.as_der().to_vec());
+        entries.insert(alias, Pkcs12Entry::PrivateKey(key, chain.into_iter().map(der).collect()));
+    }
+    for bag in &certs {
+        if bag.local_key_id.is_none() && bag.trusted {
+            let alias = bag.friendly_name.clone().unwrap_or_else(|| bag.cert.subject().to_string());
+            entries.insert(alias, Pkcs12Entry::Certificate(der(&bag.cert)));
+        }
+    }
+    for bag in secrets {
+        let alias = bag.friendly_name.unwrap_or_else(|| bag.key.local_key_id().as_ref().iter().map(|b| format!("{b:02x}")).collect());
+        entries.insert(alias, Pkcs12Entry::Secret);
+    }
+    Ok(entries)
 }
 
 /// `PKCS12KeyStore.engineLoad` with a wrong password: an encrypted safe (keytool's certificates) fails to decrypt
