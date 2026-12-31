@@ -4,7 +4,7 @@
 [English](../../../guide/configuration.md) · **Русский** · [中文](../../zh/guide/configuration.md) ·
 [Español](../../es/guide/configuration.md)
 <!-- languages:end -->
-<!-- translation of docs/guide/configuration.md: d8b585d255ff -->
+<!-- translation of docs/guide/configuration.md: 018f46da5964 -->
 
 Каждая настройка сервера — это свойство вроде `mockserver.maxExpectations`. Его можно задать в командной строке, в
 окружении, в файле свойств или через REST API, пока сервер работает. Эта страница показывает, как задать свойство и
@@ -333,7 +333,9 @@ ClientAndServer mockServer = ClientAndServer.startClientAndServer(
   консоль.
 - **Расположения в class path.** Свойство, которое называет ресурс class path (сертификат, ключ, JSON-файл), ищется в
   каталогах и jar-файлах из `MOCK_SERVER_CLASS_PATH`, который Java-лаунчер задаёт равным class path тестовой JVM, а
-  затем в файловой системе. Встроенные ресурсы, например CA по умолчанию, вшиты в бинарный файл.
+  затем в файловой системе. Встроенные ресурсы, например CA по умолчанию, вшиты в бинарный файл. Образ контейнера
+  задаёт `/mockserver.jar:/libs/*:/extensions/*`, поэтому находятся ресурсы из jar-файлов, смонтированных в `/libs` или
+  `/extensions` (но не отдельные файлы оттуда); ваше значение заменяет этот список.
 
 ### Плагины
 

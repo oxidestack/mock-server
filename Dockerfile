@@ -41,6 +41,16 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo auditable build --profile image --locked ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \
     && cp target/image/mock-server /mock-server
 
+# The resources of MockServer's own jar that a user can name in a class-path lookup (its JSON schemas, CA files, JWK set
+# and OpenAPI model), as a jar: a lookup, and an error naming the jar, then answer as on MockServer's image.
+FROM build AS resources
+RUN apk add --no-cache zip
+COPY image/mockserver-jar /jar
+COPY spec/mockserver/schema /jar/org/mockserver/model/schema
+COPY src/tls/CertificateAuthorityCertificate.pem src/tls/PKCS8CertificateAuthorityPrivateKey.pem /jar/org/mockserver/socket/
+# fixed times, so that the jar is the same bytes in every build
+RUN cd /jar && find . -exec touch -d '2000-01-01 00:00:00' {} + && find org -type f | sort | TZ=UTC zip -q -X /mockserver.jar -@
+
 FROM scratch AS standard
 COPY --from=build /mock-server /mock-server
 COPY --from=build --chown=65532:65532 /tmp /config
@@ -58,6 +68,9 @@ COPY LICENSE NOTICE /licenses/
 COPY --from=ui /out/DASHBOARD-THIRD-PARTY-NOTICES.txt /licenses/
 USER 65532:65532
 ENV SERVER_PORT=1080
+# The class path as the oracle image's `-cp`: its own jar, then the jars mounted in /libs and /extensions.
+COPY --from=resources /mockserver.jar /mockserver.jar
+ENV MOCK_SERVER_CLASS_PATH=/mockserver.jar:/libs/*:/extensions/*
 # Callback plugins mount here, where MockServer's image takes callback jars (`/libs`) and extension jars
 # (`/extensions`); the static binary loads WASM ones and names a jar on stderr.
 ENV MOCKSERVER_CALLBACK_PLUGINS=/libs:/extensions

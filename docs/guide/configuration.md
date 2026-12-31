@@ -336,7 +336,9 @@ The server is not a JVM, so a few inputs that configure one have a meaning of th
 - **Class-path locations.** A property that names a class-path resource (a certificate, a key, a JSON file) is looked up
   in the directories and jars of `MOCK_SERVER_CLASS_PATH`, which the Java launcher sets to the test JVM's class path,
   then
-  on the file system. The bundled resources, such as the default CA, are built into the binary.
+  on the file system. The bundled resources, such as the default CA, are built into the binary. The container image sets
+  it to `/mockserver.jar:/libs/*:/extensions/*`, so resources of the jars mounted in `/libs` or `/extensions` are found
+  (not plain files there); a value of your own replaces that list.
 
 ### Plugins
 

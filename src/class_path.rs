@@ -1,8 +1,9 @@
 //! The class path the in-JVM server resolves resources on (`FileReader.openStreamToFileFromClassPathOrPath`,
 //! `ClasspathHelper.loadFileFromClasspath`, `FilePath.expandFilePathGlobs`' ClassGraph scan). The binary has no JVM:
 //! the mock-server startup property `mockServer.classPath` (or `MOCK_SERVER_CLASS_PATH`) lists its roots,
-//! directories and jars separated like `java.class.path` (`:`, `;` on Windows), and the Java launcher fills it from
-//! the test JVM's `java.class.path` (`docs/java-launcher.md`). The roots are swagger-parser-rs' `java::classpath`,
+//! directories, jars and `<dir>/*` wildcards separated like `java.class.path` (`:`, `;` on Windows). The image sets
+//! it to its own `/mockserver.jar` and the oracle image's jar directories, and the Java launcher fills it from the
+//! test JVM's `java.class.path` (`docs/java-launcher.md`). The roots are swagger-parser-rs' `java::classpath`,
 //! process-wide like a JVM's class path; without the property there are none, and every location is a file path.
 
 use crate::config::Config;
@@ -16,8 +17,30 @@ const SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 /// property leaves the class path as it is).
 pub fn install(config: &Config) {
     if let Some(list) = config.class_path() {
-        swagger_parser::java::classpath::set_classpath_roots(list.split(SEPARATOR).filter(|r| !r.trim().is_empty()).map(str::to_string).collect());
+        swagger_parser::java::classpath::set_classpath_roots(roots(&list));
     }
+}
+
+/// The roots a class path list names. A `<dir>/*` entry is the JVM launcher's wildcard (the image's `/libs/*`): every
+/// `.jar` or `.JAR` file of that directory, in name order (the launcher takes directory order, which is unspecified),
+/// and nothing when the directory is missing; the directory's own files are not on the path.
+fn roots(list: &str) -> Vec<String> {
+    let mut roots = Vec::new();
+    for entry in list.split(SEPARATOR).filter(|r| !r.trim().is_empty()) {
+        let Some(directory) = entry.strip_suffix("/*") else {
+            roots.push(entry.to_string());
+            continue;
+        };
+        let first = roots.len();
+        for file in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+            let path = file.path();
+            if path.extension().is_some_and(|x| x == "jar" || x == "JAR") && path.is_file() {
+                roots.push(path.display().to_string());
+            }
+        }
+        roots[first..].sort_unstable();
+    }
+    roots
 }
 
 /// `ClassLoader.getResourceAsStream(name)`: the resource's bytes, `None` when no root has it.
@@ -107,4 +130,22 @@ pub fn absolute_path(name: &str) -> String {
         return name.to_string();
     }
     std::env::current_dir().map_or_else(|_| name.to_string(), |dir| dir.join(path).display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{roots, SEPARATOR};
+
+    #[test]
+    fn wildcard_entries_expand_to_the_jars_of_a_directory() {
+        let dir = std::env::temp_dir().join(format!("class-path-wildcard-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub.jar")).unwrap();
+        for name in ["b.jar", "a.jar", "c.JAR", "d.txt", "e.Jar"] {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        let d = dir.display();
+        let list = ["/plain", &format!("{d}/*"), "/missing/*", "/last"].join(&SEPARATOR.to_string());
+        assert_eq!(roots(&list), ["/plain".to_string(), format!("{d}/a.jar"), format!("{d}/b.jar"), format!("{d}/c.JAR"), "/last".to_string()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
