@@ -1110,10 +1110,11 @@ async fn serve_connection(state: Arc<State>, mut conn: Connection, mut stream: T
             conn.client = header.source;
         }
     }
-    // `startServerFirstWait`: a client silent this long may be waiting for a server that speaks first
+    // `startServerFirstWait`: a client silent this long may be waiting for a server that speaks first. A peek, not
+    // `readable()`: tokio takes an accepted socket as readable until a read finds that it is not.
     if buf.is_empty()
         && let Some(wait) = crate::binary::server_first_wait(&state, &conn)
-        && tokio::time::timeout(wait, stream.readable()).await.is_err()
+        && tokio::time::timeout(wait, stream.peek(&mut [0])).await.is_err()
     {
         conn.idle.touch();
         let stream = conn.idle.wrap(WriteStallIo::new(&state, &conn.write_stall, conn.event_loop, stream));
