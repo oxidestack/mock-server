@@ -31,6 +31,7 @@ jgroups = "0.1"
 base64 = "0.23.1"
 bytes = "1.12.1"
 chrono = "0.4.45"
+# Held at 0.19: `matcher::java_pattern` is built on how this version parses and backtracks.
 fancy-regex = "0.19.2"
 flate2 = "1.1.10"
 form_urlencoded = "1.2.2"
@@ -40,7 +41,10 @@ http-body-util = "0.1.5"
 httparse = "1.10.1"
 hyper = { version = "1.11.1", features = ["http1", "http2", "server", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server-auto", "http1", "http2", "client-legacy"] }
+# Held at 0.57: 0.58 to 0.68 change which malformed schemas are refused and how references resolve, which a caller sees
+# in our answers. Move once those are compared with MockServer.
 jsonschema = "0.57.0"
+# Held at 0.12, which tokio and the Java-port libraries use: 0.13 would be a second copy.
 parking_lot = "0.12.5"
 concurrent-queue = "2.5.0"
 percent-encoding = "2.3.2"
@@ -100,6 +104,8 @@ idna = "1"
 # Bidi classes, general categories and NFC for networknt's `idn-hostname` format (already in the tree through idna).
 icu_properties = "2.3.0"
 icu_normalizer = "2.3.0"
+# Held at 0.0.8 (h3-quinn 0.0.10): 0.0.9 checks request headers more strictly than MockServer's Netty and handles
+# `:protocol` itself. Move once its refusals are compared with MockServer.
 h3 = "0.0.8"
 h3-quinn = "0.0.10"
 http = "1"
