@@ -83,6 +83,9 @@ time = "0.3.55"
 # runnable jar, so streamed output, error names and encoded frames are libzstd's. Held at 0.13, which builds libzstd
 # 1.5.7, as zstd-jni 1.5.7 in MockServer's jar: 0.14 builds libzstd 1.6.0. Move with the jar's zstd-jni.
 zstd = { version = "0.13.3", default-features = false }
+# Only to hold the libzstd that `zstd` builds: zstd-sys 2.2, which zstd 0.13.6 takes, is libzstd 1.6.0, whose decoder
+# refuses a frame whose empty last block leaves it short of the size it declares; zstd-jni 1.5.7 decodes it to nothing.
+zstd-sys = { version = "~2.1.2", default-features = false }
 # Console output: `src/log.rs` emits events; the binary installs the only subscriber.
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
