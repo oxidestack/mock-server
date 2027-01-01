@@ -725,16 +725,64 @@ pub fn compile(pattern: &str) -> Result<Arc<JavaRegex>, PatternSyntaxException> 
     compile_with_flags(pattern, 0)
 }
 
+/// The most patterns the cache holds, and the bytes they may come to keep between them ([`weight`]).
+const CACHE_ENTRIES: usize = 4096;
+const CACHE_BYTES: usize = 64 << 20;
+
+type Compiled = Result<Arc<JavaRegex>, PatternSyntaxException>;
+
+#[derive(Default)]
+struct Cache {
+    compiled: HashMap<(String, u32), Compiled>,
+    /// The [`weight`]s of what was put in since the last clearing.
+    bytes: usize,
+}
+
+impl Cache {
+    fn put(&mut self, key: (String, u32), compiled: Compiled, weight: usize) {
+        if self.compiled.len() >= CACHE_ENTRIES || self.bytes.saturating_add(weight) > CACHE_BYTES {
+            self.compiled.clear();
+            self.bytes = 0;
+        }
+        self.bytes += weight;
+        self.compiled.insert(key, compiled);
+    }
+}
+
+/// About the bytes the translations of `node` come to keep, their lazily built automata included: a counted
+/// repetition is written out that many times, and a set that reaches past ASCII takes an automaton over its UTF-8
+/// forms, some fifty bytes a range (`[\p{L}\p{Nd}_]{100}` keeps 5 MB).
+fn weight(node: &Node) -> usize {
+    const NODE: usize = 64;
+    let sum = |nodes: &[Node]| nodes.iter().fold(NODE, |sum, n| sum.saturating_add(weight(n)));
+    match node {
+        Node::Char(set) | Node::Nfc(set) => {
+            let ranges = set.ranges();
+            NODE + 48 * ranges.len() + if ranges.last().is_some_and(|r| !r.end().is_ascii()) { 1024 } else { 0 }
+        }
+        Node::Seq(nodes) | Node::Alt(nodes) => sum(nodes),
+        Node::Group { node, .. } | Node::Look { node, .. } | Node::Atomic(node) | Node::Ques { node, .. } => NODE + weight(node),
+        Node::Repeat { node, min, max, .. } => {
+            let times = if *max == MAX_REPS { min.saturating_add(1) } else { *max };
+            weight(node).saturating_mul((times.max(1) as u64).min(SIZED_LIMIT) as usize)
+        }
+        _ => NODE,
+    }
+}
+
 /// `Pattern.compile(pattern, flags)` ([`DOTALL`], [`CASE_INSENSITIVE`], [`UNICODE_CASE`]), cached like [`compile`].
 pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, PatternSyntaxException> {
-    type Cache = Mutex<HashMap<(String, u32), Result<Arc<JavaRegex>, PatternSyntaxException>>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     let key = (pattern.to_string(), flags);
-    if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+    if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).compiled.get(&key) {
         return hit.clone();
     }
+    // The entry itself, its strings and what is built for it whatever the pattern.
+    let mut bytes = 4096 + 4 * pattern.len();
     let compiled = parse_rooted(pattern, flags).map(|(node, groups, unit_starts)| {
+        // Twice: `matches()` builds its own translation.
+        bytes = bytes.saturating_add(weight(&node).saturating_mul(2));
         let mut source = String::new();
         emit(&node, groups, &mut source);
         let walked = node.any(&|n| {
@@ -768,11 +816,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
             flags,
         })
     });
-    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
-    if cache.len() >= 4096 {
-        cache.clear();
-    }
-    cache.insert(key, compiled.clone());
+    cache.lock().unwrap_or_else(|e| e.into_inner()).put(key, compiled.clone(), bytes);
     compiled
 }
 
