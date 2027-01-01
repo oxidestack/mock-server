@@ -38,8 +38,8 @@ pub struct Request<'a> {
     pub raw_stream: Option<Vec<u8>>,
     /// Bytes after the request's own on its stream.
     pub append_stream: Vec<u8>,
-    /// Bytes after the SETTINGS frame on the client's control stream.
-    pub append_control: Vec<u8>,
+    /// What follows the control stream's type, in place of the empty SETTINGS frame.
+    pub raw_control: Option<Vec<u8>>,
 }
 
 /// A reserved frame type, `0x1f * N + 0x21`, with no payload.
@@ -74,15 +74,22 @@ pub async fn exchange(port: u16, tls: rustls::ClientConfig, request: &Request<'_
     };
     // The client's control stream: its type, then an empty SETTINGS frame (no QPACK dynamic table).
     let mut control = connection.open_uni().await.expect("h3 step: control stream");
-    let _ = control.write_all(&[0x00, 0x04, 0x00]).await;
+    let _ = control.write_all(&[0x00]).await;
+    let _ = control.write_all(request.raw_control.as_deref().unwrap_or(&[0x04, 0x00])).await;
     let _ = control.write_all(&UNKNOWN_FRAME.repeat(request.unknown_frames)).await;
-    if !request.append_control.is_empty() {
-        let _ = control.write_all(&request.append_control).await;
+    if request.raw_control.is_some() {
         // ahead of the request, so the server has read it
         tokio::time::sleep(CONTROL_LEAD).await;
     }
     let settings = tokio::spawn(server_settings(connection.clone()));
-    let (mut send, mut recv) = connection.open_bi().await.expect("h3 step: request stream");
+    let Ok((mut send, mut recv)) = connection.open_bi().await else {
+        // closed over what the control stream said
+        let mut out = json!({"frames": [], "end": "connection closed", "settings": {}});
+        if let Some(closed) = connection.close_reason().as_ref().and_then(close_error) {
+            out["closed"] = closed;
+        }
+        return out;
+    };
     let _ = send.write_all(&request_bytes(request)).await;
     let _ = send.finish();
     let mut received = Vec::new();
@@ -211,7 +218,7 @@ pub const CONNECTION_STALL_STREAM_WINDOW: u32 = 1024 * 1024;
 /// what the connection's credit allows.
 const NEXT_STREAM_PAUSE: Duration = Duration::from_millis(50);
 
-/// How long `append_control` is given to arrive before the request is sent.
+/// How long `raw_control` is given to arrive before the request is sent.
 const CONTROL_LEAD: Duration = Duration::from_millis(200);
 
 /// Several requests on one QUIC connection, each sent [`NEXT_STREAM_PAUSE`] after the first bytes of the

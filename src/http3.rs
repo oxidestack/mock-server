@@ -28,6 +28,7 @@ use crate::state::State;
 use crate::udp_start::{UdpListener, UdpStartFailure};
 
 mod peer_grants;
+mod frame_rules;
 mod raw_headers;
 
 /// The running listener.
@@ -214,7 +215,7 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
     let raw_authorities = connect_udp.then(raw_headers::RawAuthorities::default);
     let refusals = raw_headers::Refusals::default();
     let asides = raw_headers::Asides::default();
-    let sections = raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone(), asides: asides.clone() };
+    let sections = raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone(), asides: asides.clone(), link: raw_headers::Link::new(quic.clone(), state.clone()) };
     let mut h3 = match builder.build::<_, Bytes>(raw_headers::Connection::new(connection, sections, state.clone())).await {
         Ok(h3) => h3,
         Err(_) => return,
@@ -224,10 +225,19 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
         let (raw_authorities, refusals, asides) = (raw_authorities.clone(), refusals.clone(), asides.clone());
         tokio::spawn(async move {
             let Ok((mut head, mut stream)) = resolver.resolve_request().await else { return };
-            // a header section over the limit: h3 resolved a stand-in, which is not served
+            // h3 resolved a stand-in, which is not served
             let refusal = refusals.lock().unwrap().remove(&stream.id().into_inner());
-            if let Some(refusal) = refusal {
-                return refuse_section(&state, &quic, &mut stream, refusal).await;
+            match refusal {
+                Some(raw_headers::Refusal::Section { trailers, reason }) => return refuse_section(&state, &quic, &mut stream, trailers, &reason).await,
+                Some(raw_headers::Refusal::Fault(fault)) => {
+                    log_handler_exception(&state, &fault.reason);
+                    return end_faulted(&quic, &mut stream, &fault).await;
+                }
+                Some(raw_headers::Refusal::Unfinished) => {
+                    quic.closed().await;
+                    return;
+                }
+                Some(raw_headers::Refusal::Cut) | None => {}
             }
             let raw_authority = raw_authorities.and_then(|raw| raw.lock().unwrap().remove(&stream.id().into_inner()));
             let aside = asides.lock().unwrap().remove(&stream.id().into_inner());
@@ -270,8 +280,7 @@ struct HostIsAuthority;
 /// A request Netty's codec refuses: the handler logs the exception at WARN and the stream ends with a FIN, nothing
 /// written and no request logged.
 async fn refused_request(state: &State, stream: &mut Stream, message: String) {
-    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
-    crate::log::warn_event(state, entry.args([serde_json::json!(message)]));
+    log_handler_exception(state, &message);
     let _ = stream.finish().await;
 }
 
@@ -301,11 +310,9 @@ impl Peer {
 
 /// `Http3MockServerHandler.exceptionCaught` for a header or trailer section over `maxHeaderSize`: one WARN naming the
 /// client, then, as Netty's codec has it, the request stream ended (`ctx.close()`: a FIN, nothing written) and the
-/// connection closed with `H3_EXCESSIVE_LOAD` and the codec's message. Quinn's close abandons stream data not yet
-/// transmitted, so the close waits (up to 100 ms) until the connection has sent a STREAM frame since the FIN, then
-/// 20 ms more, as in [`interim_then_reset`].
-async fn refuse_section<S: h3::quic::SendStream<Bytes>>(state: &State, quic: &quinn::Connection, stream: &mut h3::server::RequestStream<S, Bytes>, refusal: raw_headers::Refusal) {
-    let format = if refusal.trailers {
+/// connection closed with `H3_EXCESSIVE_LOAD` and the codec's message ([`finish_then_close`]).
+async fn refuse_section<S: h3::quic::SendStream<Bytes>>(state: &State, quic: &quinn::Connection, stream: &mut h3::server::RequestStream<S, Bytes>, trailers: bool, reason: &str) {
+    let format = if trailers {
         "closing HTTP/3 connection from:{}because a request's trailer section is larger than maxHeaderSize:{}"
     } else {
         "closing HTTP/3 connection from:{}because a request's header section is larger than maxHeaderSize:{}"
@@ -315,6 +322,13 @@ async fn refuse_section<S: h3::quic::SendStream<Bytes>>(state: &State, quic: &qu
     let limit = crate::config::max_header_size(&state.config);
     let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, format).args([crate::http1::socket_address_arg(remote), crate::recorded::Arg::from(serde_json::json!(limit))]);
     crate::log::warn_event(state, entry);
+    // H3_EXCESSIVE_LOAD
+    finish_then_close(quic, stream, 0x107, reason).await;
+}
+
+/// The stream's FIN, then the connection's close. Quinn's close abandons stream data not yet transmitted, so it waits
+/// (up to 100 ms) until the connection has sent a STREAM frame since the FIN, then 20 ms more.
+async fn finish_then_close<S: h3::quic::SendStream<Bytes>>(quic: &quinn::Connection, stream: &mut h3::server::RequestStream<S, Bytes>, code: u32, reason: &str) {
     let sent_before = quic.stats().frame_tx.stream;
     if stream.finish().await.is_ok() {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(100);
@@ -323,8 +337,24 @@ async fn refuse_section<S: h3::quic::SendStream<Bytes>>(state: &State, quic: &qu
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    // H3_EXCESSIVE_LOAD
-    quic.close(quinn::VarInt::from_u32(0x107), refusal.reason.as_bytes());
+    quic.close(quinn::VarInt::from_u32(code), reason.as_bytes());
+}
+
+/// `ctx.close()` on a request stream Netty's codec faulted: a FIN, nothing written, and the connection with it for a
+/// fault of the connection's.
+async fn end_faulted<S: h3::quic::SendStream<Bytes>>(quic: &quinn::Connection, stream: &mut h3::server::RequestStream<S, Bytes>, fault: &raw_headers::Fault) {
+    match fault.close {
+        Some(code) => finish_then_close(quic, stream, code, &fault.reason).await,
+        None => {
+            let _ = stream.finish().await;
+        }
+    }
+}
+
+/// `Http3MockServerHandler.exceptionCaught`.
+fn log_handler_exception(state: &State, message: &str) {
+    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
+    crate::log::warn_event(state, entry.args([serde_json::json!(message)]));
 }
 
 type Stream = h3::server::RequestStream<raw_headers::Peeked<crate::write_stall::Http3Bidi>, Bytes>;
@@ -385,20 +415,30 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
                 // WARN and `ctx.close()` ends the request stream with a FIN, nothing written.
                 if let Some((used, max)) = crate::config::netty_max_direct_memory(&state.config).and_then(|max| crate::client::h3_request_direct_memory_refusal(body.len(), max)) {
                     let message = format!("failed to allocate {} byte(s) of direct memory (used: {used}, max: {max})", crate::client::H3_DIRECT_MEMORY_BUFFER);
-                    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
-                    crate::log::warn_event(&state, entry.args([serde_json::json!(message)]));
+                    log_handler_exception(&state, &message);
                     let _ = stream.finish().await;
                     return;
                 }
             }
             Ok(None) => break,
+            // a DATA frame the stream's end cut short: `raw_headers` ends it so, h3 refusing an end there
+            Err(_) if matches!(peer.refusal(stream.id()), Some(raw_headers::Refusal::Cut)) => break,
             Err(_) => return,
         }
     }
-    // trailers over `maxHeaderSize`: `raw_headers` ended the body there, and the request is not served
-    if let Some(refusal) = peer.refusal(stream.id()) {
-        return refuse_section(&state, &quic, &mut stream, refusal).await;
-    }
+    // `raw_headers` ended the body: trailers over `maxHeaderSize`, or a frame Netty's codec faults
+    let faulted = match peer.refusal(stream.id()) {
+        // not served
+        Some(raw_headers::Refusal::Section { trailers, reason }) => return refuse_section(&state, &quic, &mut stream, trailers, &reason).await,
+        Some(raw_headers::Refusal::Fault(fault)) => {
+            log_handler_exception(&state, &fault.reason);
+            if !fault.serve {
+                return end_faulted(&quic, &mut stream, &fault).await;
+            }
+            Some(fault)
+        }
+        _ => None,
+    };
     let short = declared.filter(|n| *n != body.len()).map(|n| (n, body.len()));
     let mut request = to_request(&head, body.freeze(), &peer);
     if !decompress(&state, &mut request, max, &mut stream, head_only).await {
@@ -432,6 +472,10 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     handler::answered(&mut observed, &outcome, "HTTP_3");
     while let Outcome::GoAway { then, .. } = outcome {
         outcome = *then;
+    }
+    // the request was logged, and the stream is closed by now: nothing is answered
+    if let Some(fault) = faulted {
+        return end_faulted(&quic, &mut stream, &fault).await;
     }
     // The request is handled and logged before the codec refuses its length: nothing is answered.
     if overflowed || short.is_some() {
@@ -487,10 +531,9 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     }
 }
 
-/// The codec's `content-length` mismatch, as the handler's `exceptionCaught` logs it.
+/// The codec's `content-length` mismatch.
 fn log_content_length(state: &State, declared: usize, received: usize) {
-    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
-    crate::log::warn_event(state, entry.args([serde_json::json!(format!("Expected content-length {declared} != {received}."))]));
+    log_handler_exception(state, &format!("Expected content-length {declared} != {received}."));
 }
 
 /// `Http3MockServerHandler.decompress` with `Http3RequestBridge.headersAfterDecompression`: a `Content-Encoding` body
@@ -585,7 +628,7 @@ async fn serve_bidi(state: Arc<State>, quic: &quinn::Connection, peer: &Peer, st
         Fin,
         Reset,
         TooLarge,
-        Refused(raw_headers::Refusal, tokio::sync::mpsc::UnboundedSender<Bytes>),
+        Refused(bool, String, tokio::sync::mpsc::UnboundedSender<Bytes>),
     }
     let Outcome::Stream { head, chunks, trailers, .. } = outcome else { return };
     let id = stream.id();
@@ -616,8 +659,8 @@ async fn serve_bidi(state: Arc<State>, quic: &quinn::Connection, peer: &Peer, st
                     if !frame.is_empty() {
                         let _ = body.send(frame.split().freeze());
                     }
-                    if let Some(refusal) = peer.refusal(id) {
-                        return Inbound::Refused(refusal, body);
+                    if let Some(raw_headers::Refusal::Section { trailers, reason }) = peer.refusal(id) {
+                        return Inbound::Refused(trailers, reason, body);
                     }
                     return Inbound::Fin;
                 }
@@ -637,11 +680,11 @@ async fn serve_bidi(state: Arc<State>, quic: &quinn::Connection, peer: &Peer, st
                 let _ = send.finish().await;
                 return;
             }
-            Inbound::Refused(refusal, open_input) => {
+            Inbound::Refused(trailers, reason, open_input) => {
                 let _ = tokio::time::timeout(REFUSED_BIDI_GRACE, &mut writer).await;
                 drop(writer);
                 drop(open_input);
-                refuse_section(&state, quic, &mut send, refusal).await;
+                refuse_section(&state, quic, &mut send, trailers, &reason).await;
                 return;
             }
         },

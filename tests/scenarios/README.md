@@ -119,8 +119,8 @@ one, `end` one of `fin`, `reset <code>`, `connection closed` or `timeout` after 
   conflicting one can be sent.
 - `fields: [[name, value], …]` is the whole request field section as written, names in their own case: a
   pseudo-header can be left out or malformed. `rawStream` (hex) is the request stream's bytes in place of the request,
-  `appendStream` follows the request on it, `appendControl` follows the control stream's SETTINGS (and the request is
-  sent 200 ms later).
+  `appendStream` follows the request on it, `rawControl` follows the control stream's type in place of the empty
+  SETTINGS frame (and the request is sent 200 ms later).
 - `stallMillis: n` grants the stream 64 KiB and no more for n ms, then reads as usual, and leaves `body` out.
 - `trailers` (an object like `headers`) sends a trailer section after the body; `repeatHeader: [name, value, count]`
   adds that field count times; `closeError: true` waits up to 2 s after the stream ended and keeps how the server closed
