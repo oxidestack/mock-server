@@ -226,7 +226,7 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
         tokio::spawn(async move {
             let Ok((mut head, mut stream)) = resolver.resolve_request().await else { return };
             // h3 resolved a stand-in, which is not served
-            let refusal = refusals.lock().unwrap().remove(&stream.id().into_inner());
+            let refusal = refusals.take(stream.id().into_inner());
             match refusal {
                 Some(raw_headers::Refusal::Section { trailers, reason }) => return refuse_section(&state, &quic, &mut stream, trailers, &reason).await,
                 Some(raw_headers::Refusal::Fault(fault)) => {
@@ -239,8 +239,8 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
                 }
                 Some(raw_headers::Refusal::Cut) | None => {}
             }
-            let raw_authority = raw_authorities.and_then(|raw| raw.lock().unwrap().remove(&stream.id().into_inner()));
-            let aside = asides.lock().unwrap().remove(&stream.id().into_inner());
+            let raw_authority = raw_authorities.and_then(|raw| raw.take(stream.id().into_inner()));
+            let aside = asides.take(stream.id().into_inner());
             if let Some(mut aside) = aside {
                 if let Some(message) = aside.refused.take() {
                     refused_request(&state, &mut stream, message).await;
@@ -304,7 +304,7 @@ struct Peer {
 
 impl Peer {
     fn refusal(&self, id: h3::quic::StreamId) -> Option<raw_headers::Refusal> {
-        self.refusals.lock().unwrap().remove(&id.into_inner())
+        self.refusals.take(id.into_inner())
     }
 }
 

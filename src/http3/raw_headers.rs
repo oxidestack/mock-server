@@ -35,7 +35,7 @@
 //! A field section that refers to a QPACK dynamic table passes untouched.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, ready};
 
@@ -46,10 +46,43 @@ use super::frame_rules::{self, Control, FRAME_UNEXPECTED, Violation};
 use crate::write_stall::{Http3Bidi, Http3Send, Http3Stalls};
 
 /// Raw `:authority` values swapped out of CONNECT-UDP requests, by QUIC stream id.
-pub(super) type RawAuthorities = Arc<Mutex<HashMap<u64, String>>>;
+pub(super) type RawAuthorities = Arc<Notes<String>>;
+
+/// What the reading of a connection's streams leaves for their requests, by QUIC stream id. Nearly every request has
+/// nothing noted, and takes no lock to learn it.
+pub(super) struct Notes<T> {
+    held: AtomicUsize,
+    map: Mutex<HashMap<u64, T>>,
+}
+
+impl<T> Default for Notes<T> {
+    fn default() -> Self {
+        Notes { held: AtomicUsize::new(0), map: Mutex::default() }
+    }
+}
+
+impl<T> Notes<T> {
+    fn insert(&self, id: u64, note: T) {
+        let mut map = self.map.lock().unwrap();
+        map.insert(id, note);
+        self.held.store(map.len(), Ordering::Release);
+    }
+
+    /// The stream's note, if any. One is inserted by the stream's own reading, which its request's task has seen the
+    /// outcome of, so a count of none cannot hide it.
+    pub(super) fn take(&self, id: u64) -> Option<T> {
+        if self.held.load(Ordering::Acquire) == 0 {
+            return None;
+        }
+        let mut map = self.map.lock().unwrap();
+        let note = map.remove(&id);
+        self.held.store(map.len(), Ordering::Release);
+        note
+    }
+}
 
 /// The fields taken out of a request's header section, by QUIC stream id.
-pub(super) type Asides = Arc<Mutex<HashMap<u64, Aside>>>;
+pub(super) type Asides = Arc<Notes<Aside>>;
 
 /// What [`adapt`] took out of a header section, for the request h3 resolves.
 #[derive(Debug, Default, PartialEq)]
@@ -74,7 +107,7 @@ pub(super) struct Head {
 }
 
 /// Field sections refused for their size, by QUIC stream id.
-pub(super) type Refusals = Arc<Mutex<HashMap<u64, Refusal>>>;
+pub(super) type Refusals = Arc<Notes<Refusal>>;
 
 /// A request stream the server does not take as h3 read it.
 #[derive(Debug)]
@@ -591,11 +624,11 @@ impl Frames {
         let Some(adapted) = adapt(&frame[at..], self.sections.raw.is_some()) else { return frame };
         let id = self.id.into_inner();
         if let (Some(raw), Some(authority)) = (&self.sections.raw, adapted.authority) {
-            raw.lock().unwrap().insert(id, authority);
+            raw.insert(id, authority);
         }
         if adapted.aside != Aside::default() {
             self.aside = true;
-            self.sections.asides.lock().unwrap().insert(id, adapted.aside);
+            self.sections.asides.insert(id, adapted.aside);
         }
         adapted.section.map_or(frame, |section| headers_frame(&section))
     }
@@ -611,7 +644,7 @@ impl Frames {
     fn end(&mut self, id: StreamId, refusal: Refusal) -> Option<Bytes> {
         self.refused = true;
         self.buf.clear();
-        self.sections.refusals.lock().unwrap().insert(id.into_inner(), refusal);
+        self.sections.refusals.insert(id.into_inner(), refusal);
         if self.headers_seen {
             return None;
         }
@@ -627,7 +660,7 @@ impl Drop for Frames {
     fn drop(&mut self) {
         // still there when h3 refused the request, which `http3.rs` then never sees
         if self.aside {
-            self.sections.asides.lock().unwrap().remove(&self.id.into_inner());
+            self.sections.asides.take(self.id.into_inner());
         }
     }
 }
