@@ -366,6 +366,25 @@ fn grapheme_bound_after_a_look_ahead_to_the_end_throws_as_pattern_does() {
     assert_eq!(re.find_or_throw("abcd"), Ok(false));
 }
 
+/// A walked search makes no attempt where the pattern's first set, its run or its anchor rules one out, so a long
+/// input neither exhausts the step budget nor is read once for each count (`Pattern` has no such budget and finds
+/// each of these).
+#[test]
+fn a_walked_search_over_a_long_input_finds_what_pattern_does() {
+    let counted = compile("a{2000}").unwrap();
+    assert!(counted.find(&format!("{}{}", "b".repeat(4_000_000), "a".repeat(2000))));
+    let near = format!("{}\u{e9}", "a".repeat(1999)).repeat(200);
+    assert!(!counted.find(&near));
+    assert!(counted.find(&format!("{near}{}", "a".repeat(2000))));
+    // A set's members past ASCII count into a run as well.
+    let runs = format!("{}c", "\u{e9}".repeat(1999)).repeat(100);
+    assert!(compile("[\u{e9}a]{2000}b").unwrap().find(&format!("{runs}{}b", "\u{e9}".repeat(2000))));
+    // `\G` holds only where the last match ended, and `^` only at 0.
+    assert_eq!(compile("\\Ga").unwrap().replace_all(&format!("{}ba", "a".repeat(100_000)), "-").unwrap(), format!("{}ba", "-".repeat(100_000)));
+    assert!(!compile("^.{0,2000}x").unwrap().find(&"q".repeat(4_000_000)));
+    assert!(compile("(q){0}z").unwrap().find(&format!("{}z", "q".repeat(4_000_000))));
+}
+
 /// A walk is bounded by the bytes of stack it takes, on the caller's thread and on its large one: a
 /// walk deeper than the stack allows ends as `Stop::Depth` (a `StackOverflowError`), never as a stack overflow.
 #[test]

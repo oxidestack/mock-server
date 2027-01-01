@@ -297,9 +297,40 @@ class Gen:
         return "".join(self.r.choice(parts + ["$", "\\", "${", "}", "$10", "${x", "${}", "${1}"]) for _ in range(self.r.randint(0, 4)))
 
 
+# One character sets for the counted cases, with characters in and out of each.
+COUNTED = [("a", "a", "b "), ("[a-c]", "abc", "dA\n"), ("\\d", "0123", "a\u0663"), (".", "a \u00e9\U0001f600", "\n\u2028"),
+           ("[^b]", "a\u00e9\U0001f600\n", "b"), ("\\w", "a_1", " -\u00e9"), ("\\p{L}", "a\u00e9\U0001d538", "1 "),
+           ("[\u00e9\U0001f600]", "\u00e9\U0001f600", "a\U0001f601"), ("\U0001f600", "\U0001f600", "a\U0001f601")]
+
+
+def counted(r):
+    """A counted set, mostly with runs of about the count in the input: what a search skips or walks in one pass."""
+    atom, inside, outside = r.choice(COUNTED)
+    large = r.random() < 0.08
+    n = r.randint(1025, 1200) if large else r.choice([1, 2, 3, 4, 5, 8, 20, 65, 130])
+    count = r.choice(["{%d}" % n, "{%d,}" % n, "{%d,%d}" % (n, n + r.randint(0, 3)), "{0,%d}" % n])
+    body = atom + count + r.choice(["", "", "?", "+"])
+    body = r.choice([body, body, "(%s)" % body, "(?:%s)" % body, "(?>%s)" % body, "(%s%s){1,2}" % (body, r.choice(["", "x"])),
+                     "(?:%s%s)+" % (r.choice(inside), body)])
+    head = r.choice(["", "", "", "^", "\\A", "\\G", "(?m)^", "(?<=x)", "x?"])
+    # `(q){0}`, a lazy repeated group and a back reference ahead make the pattern walked.
+    tail = r.choice(["", "", "x", "$", "\\b", "(q){0}", "(q)*?x", "|(x)\\1", "(?<=x)"])
+    text = ""
+    for _ in range(r.randint(1, 2 if large else 6)):
+        run = max(0, r.choice([n - 1, n, n + 1, n // 2, 2 * n, 0, 1]))
+        text += "".join(r.choice(inside) for _ in range(run))
+        text += r.choice(["", "x", r.choice(outside), "xx", "q"])
+    return head + body + tail, text
+
+
 def case(seed, i):
     r = random.Random(seed * 1000003 + i)
     g = Gen(r, r.choice(list(THEMES)))
+    if r.random() < 0.06:
+        pattern, text = counted(r)
+        flags = r.choice([0, 0, 0, DOTALL, CI, CI | UC])
+        replacement = r.choice(["<$0>", "", "x"])
+        return "\t".join([str(i), str(flags), units(pattern), units(text), units(replacement), "counted"])
     flags = 0
     if r.random() < 0.3:
         flags = r.choice([DOTALL, CI, CI | UC, DOTALL | CI | UC, UC])
