@@ -2211,6 +2211,9 @@ fn schema_unbuilt_failure(error: &str) -> crate::recorded::Failure {
 /// reproduced).
 fn body_matcher_failure(state: &State, request: &HttpRequest, e: &Expectation, error: &str) -> Reply {
     if e.matcher.body_schema_unbuilt() {
+        if let Some(detail) = e.matcher.body_schema_unread() {
+            crate::log::error_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Error, format!("exception loading JSON Schema {detail}")));
+        }
         return unexpected_failure(state, request, &schema_unbuilt_failure(error));
     }
     let Some(schema_entry) = e.matcher.body_error_entry() else {
@@ -3021,6 +3024,10 @@ pub(crate) fn definition_matches_filter(http_request: &Value, filter: &RequestMa
 
 /// `logged`: the definition is a log line's (`LogEntry.matches`), not an expectation's.
 fn definition_matches(http_request: &Value, filter: &RequestMatcher, logged: bool) -> bool {
+    // a `JSON_SCHEMA` filter whose schema was not taken matches nothing
+    if filter.schema_refused() {
+        return false;
+    }
     let definition_not = http_request.get("not").and_then(Value::as_bool).unwrap_or(false);
     // `ConditionalRequestMatcher`: each branch judges the definition itself, then both `not`s apply once more.
     if let Some(conditional) = filter.conditional() {
@@ -3377,7 +3384,8 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
         let filter = matcher.as_ref().unwrap_or(&any);
         // an unfiltered read admits every definition without reading it
         let definitions = (!unfiltered).then_some(|d: &Value| definition_matches_filter(d, filter));
-        let entries = expectation_filter.page(state.log.log_entries_as(scope, |r| filter.matches(r, Mode::ControlPlane), definitions, port, &state.config));
+        // a refused schema filter admits no entry, those about no request included
+        let entries = if filter.schema_refused() { Vec::new() } else { expectation_filter.page(state.log.log_entries_as(scope, |r| filter.matches(r, Mode::ControlPlane), definitions, port, &state.config)) };
         if let Some(failure) = unwritable_log_entries(state, request, &entries) {
             return failure;
         }
@@ -3628,12 +3636,8 @@ fn retrieve(state: &State, request: &HttpRequest) -> Reply {
         }
         "LOGS" => {
             let filter = matcher.as_ref().unwrap_or(&any);
-            let lines: Vec<String> = state
-                .log
-                .messages(|r| filter.matches(r, Mode::ControlPlane), |d| admits_definition(d, filter))
-                .into_iter()
-                .map(|(ts, message)| format!("{} - {message}", ts.format("%Y-%m-%d %H:%M:%S%.3f")))
-                .collect();
+            let messages = if filter.schema_refused() { Vec::new() } else { state.log.messages(|r| filter.matches(r, Mode::ControlPlane), |d| admits_definition(d, filter)) };
+            let lines: Vec<String> = messages.into_iter().map(|(ts, message)| format!("{} - {message}", ts.format("%Y-%m-%d %H:%M:%S%.3f"))).collect();
             log_retrieved("retrieved logs that match:{}".to_string());
             retrieved_text(200, lines.join("\n------------------------------------\n") + "\n")
         }
@@ -3868,7 +3872,7 @@ fn clear(state: &State, request: &HttpRequest) -> Reply {
     }
     // An OpenAPI filter whose spec cannot be loaded: building its matcher (for the log or the expectations, whichever
     // comes first) throws the `IllegalArgumentException` `HttpState.clear` reports as a bad `type`.
-    if let Some(error) = matcher.as_ref().and_then(RequestMatcher::load_error) {
+    if let Some(error) = matcher.as_ref().and_then(|m| m.load_error().or_else(|| m.body_argument_error())) {
         return clear_failed(state, request, &correlation, error);
     }
     // `HttpState.clear`: the log first, then the expectations, each removal logged after the log was cleared.
@@ -3969,7 +3973,7 @@ fn clear_filtered(state: &State, request: &HttpRequest, filter: &Filter, expecta
     if let Some(error) = matcher.as_ref().filter(|m| m.body_schema_unbuilt()).and_then(RequestMatcher::body_error) {
         return unexpected_failure(state, request, &schema_unbuilt_failure(&error));
     }
-    if let Some(error) = matcher.as_ref().and_then(RequestMatcher::load_error) {
+    if let Some(error) = matcher.as_ref().and_then(|m| m.load_error().or_else(|| m.body_argument_error())) {
         return clear_failed(state, request, correlation, error);
     }
     let unfiltered = filter.unfiltered();

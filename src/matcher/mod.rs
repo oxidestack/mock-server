@@ -293,6 +293,34 @@ thread_local! {
     static RECEIVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The canonical body with each `JSON_SCHEMA` text as `input` gave it, `bodyAllOf` components alike: the canonical
+/// form holds the tree the serialiser reads leniently, where `new JsonSchemaValidator` refuses the text.
+fn with_schema_text<'a>(body: &'a Value, input: Option<&Value>) -> std::borrow::Cow<'a, Value> {
+    use std::borrow::Cow;
+    // a body given as JSON text is the object that text holds
+    let parsed = input.and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok());
+    let (Some(o), Some(given)) = (body.as_object(), parsed.as_ref().or(input).and_then(Value::as_object)) else { return Cow::Borrowed(body) };
+    match o.get("type").and_then(Value::as_str) {
+        Some("JSON_SCHEMA") => match canonical::field(given, "jsonSchema") {
+            Some(text @ Value::String(_)) => {
+                let mut o = o.clone();
+                o.insert("jsonSchema".into(), text.clone());
+                Cow::Owned(Value::Object(o))
+            }
+            _ => Cow::Borrowed(body),
+        },
+        Some("ALL_OF") => match (o.get("bodyAllOf").and_then(Value::as_array), canonical::field(given, "bodyAllOf").and_then(Value::as_array)) {
+            (Some(parts), Some(given)) if parts.len() == given.len() => {
+                let mut o = o.clone();
+                o.insert("bodyAllOf".into(), parts.iter().zip(given).map(|(p, g)| with_schema_text(p, Some(g)).into_owned()).collect());
+                Cow::Owned(Value::Object(o))
+            }
+            _ => Cow::Borrowed(body),
+        },
+        _ => Cow::Borrowed(body),
+    }
+}
+
 /// Runs `f`, collecting (when `on`) the TRACE differences of the control-plane matches it makes of received requests
 /// ([`as_received`]) and of verification diffs ([`RequestMatcher::note_fail_fast`]); [`take_received_trace`] takes
 /// them on the way, the rest is returned. Nested calls collect into the outermost.
@@ -494,7 +522,7 @@ impl RequestMatcher {
             // matcher compares in (the canonical echo sorts keys).
             query: o.get("queryStringParameters").map(|v| MultiMapMatcher::compile(v).in_order_of(input.get("queryStringParameters"))).unwrap_or_default(),
             headers: o.get("headers").map(|v| MultiMapMatcher::compile(v).for_headers().in_order_of(input.get("headers"))).unwrap_or_default(),
-            body: o.get("body").map(|b| BodyMatcher::compile(b).in_order_of(input.get("body"))),
+            body: o.get("body").map(|b| BodyMatcher::compile(&with_schema_text(b, input.get("body"))).in_order_of(input.get("body"))),
             rare: (!rare.is_empty()).then(|| Box::new(rare)),
             unsupported,
             definition: Arc::from(serde_json::to_string(&v).unwrap_or_default()),
@@ -567,6 +595,16 @@ impl RequestMatcher {
     /// Whether [`RequestMatcher::body_error`] is a `JSON_SCHEMA` body's schema networknt cannot build.
     pub fn body_schema_unbuilt(&self) -> bool {
         self.body.as_ref().is_some_and(BodyMatcher::schema_unbuilt)
+    }
+
+    /// [`BodyMatcher::schema_unread`] of the body.
+    pub fn body_schema_unread(&self) -> Option<&str> {
+        self.body.as_ref().and_then(BodyMatcher::schema_unread)
+    }
+
+    /// A `JSON_SCHEMA` body whose schema `new JsonSchemaValidator` did not take: as a filter it matches nothing.
+    pub fn schema_refused(&self) -> bool {
+        self.body_argument_error().is_some() || self.body_schema_unbuilt()
     }
 
     /// An `IllegalArgumentException` of the body matcher's constructor (see [`BodyMatcher::argument_error`]).
