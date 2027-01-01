@@ -698,3 +698,13 @@ fn a_repetition_that_failed_at_a_position_is_not_tried_there_again() {
         assert_eq!(found, Some((3, 4)), "{pattern}");
     }
 }
+
+/// A walk that takes long is started again off the worker, and answers what it would have.
+#[test]
+fn a_long_walk_answers_as_a_short_one() {
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).build().unwrap();
+    let regex = compile(r"^(a|a)*(c)?\2$|a+(!)").unwrap();
+    let input = format!("{}!", "a".repeat(18));
+    let found = runtime.block_on(async move { tokio::spawn(async move { regex.captures(&input).and_then(|c| c.get(3)).map(|g| g.start()) }).await.unwrap() });
+    assert_eq!(found, Some(18));
+}

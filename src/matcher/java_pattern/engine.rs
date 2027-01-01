@@ -16,6 +16,7 @@
 //! (`BehindS`) at a time, reading a lone low surrogate or the pair as `Character.codePointAt` does.
 
 use super::{grapheme, Assertion, Node, Qtype, MAX_REPS};
+use crate::blocking::off_worker;
 use regex_syntax::hir::ClassUnicode;
 use std::sync::{Arc, OnceLock};
 use unicode_normalization::UnicodeNormalization;
@@ -298,6 +299,10 @@ fn in_mask(mask: u128, byte: u8) -> bool {
 /// [`step_limit`].
 const STEP_LIMIT: u64 = 100_000_000;
 const STEPS_PER_BYTE: u64 = 1024;
+/// The steps a walk takes, and the characters it reads, on the caller's thread as it is, some milliseconds of it
+/// ([`off_worker`]): a step over a repeated set reads a run of any length.
+const HANDOVER_STEPS: u64 = 100_000;
+const HANDOVER_READS: u64 = 1_000_000;
 /// The most [`STEPS_PER_BYTE`] may add: some seconds of walking, as long as `regexMatchingTimeoutMillis` gives a
 /// match by default.
 const LONG_STEPS: u64 = 1_500_000_000;
@@ -589,7 +594,7 @@ impl Program {
     #[allow(clippy::too_many_arguments)]
     fn run_limited<T: Send>(&self, limits: Limits, inline: usize, thread: usize, input: &str, units: Option<&Units>, body: impl Fn(&mut Walk) -> Result<T, Stop> + Sync) -> Result<T, Stop> {
         let max_steps = step_limit(input.len() as u64);
-        let go = |max_stack| {
+        let go = |max_stack, max_steps, limits| {
             let mut walk = Walk {
                 input,
                 caps: vec![None; self.groups + 1],
@@ -607,19 +612,29 @@ impl Program {
             };
             body(&mut walk)
         };
-        match go(inline) {
-            Err(Stop::Depth) => {}
-            done => return done,
+        let deep = || {
+            std::thread::scope(|s| {
+                std::thread::Builder::new()
+                    .name("java-regex".into())
+                    .stack_size(thread)
+                    .spawn_scoped(s, || go(stack_use(thread), max_steps, limits))
+                    .map_err(|_| Stop::Depth)?
+                    .join()
+                    .map_err(|_| Stop::Depth)?
+            })
+        };
+        // A walk that turns out long is started again off the worker: what it did so far takes a few milliseconds. A
+        // budgeted one is bounded by its budget.
+        let handover = limits.reads == u64::MAX;
+        let first = if handover { go(inline, max_steps.min(HANDOVER_STEPS), Limits { reads: HANDOVER_READS, ..limits }) } else { go(inline, max_steps, limits) };
+        match first {
+            Err(Stop::Steps | Stop::Budget) if handover => off_worker(|| match go(inline, max_steps, limits) {
+                Err(Stop::Depth) => deep(),
+                done => done,
+            }),
+            Err(Stop::Depth) => off_worker(deep),
+            done => done,
         }
-        std::thread::scope(|s| {
-            std::thread::Builder::new()
-                .name("java-regex".into())
-                .stack_size(thread)
-                .spawn_scoped(s, || go(stack_use(thread)))
-                .map_err(|_| Stop::Depth)?
-                .join()
-                .map_err(|_| Stop::Depth)?
-        })
     }
 }
 
