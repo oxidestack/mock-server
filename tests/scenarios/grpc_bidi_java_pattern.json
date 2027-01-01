@@ -1,0 +1,472 @@
+{
+ "properties": {
+  "grpcBidiStreamingEnabled": "true"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/grpc/descriptors",
+   "bodyFile": "grpc/greeting.dsc"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*\"Al++ice\".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*\"Al++ice\".*' against 'Alice'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAcKBUFsaWNl"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*Al++lice.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*Al++lice.*' against 'Alllice'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAkKB0FsbGxpY2U="
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*[B&&[^Q]]ob.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*[B&&[^Q]]ob.*' against 'Bob'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAUKA0JvYg=="
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*\\Qc.d\\E.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*\\\\Qc.d\\\\E.*' against 'c.d'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAUKA2MuZA=="
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*e\\h++f.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*e\\\\h++f.*' against 'e f'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAUKA2UgZg=="
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*(?<n>g)\\k<n>.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*(?<n>g)\\\\k<n>.*' against 'gg'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAQKAmdn"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": "x)|(.*hh.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'x)|(.*hh.*' against 'hh'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAQKAmho"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*i{,2}.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*i{,2}.*' against 'ii'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAQKAmlp"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": "\\{\\R.*jj.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'\\\\{\\\\R.*jj.*' against 'jj'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAQKAmpq"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=EXPECTATIONS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/com.example.grpc.GreetingService/Chat"
+    },
+    "grpcBidiResponse": {
+     "statusName": "OK",
+     "rules": [
+      {
+       "matchJson": ".*\\p{javaLowerCase}{3}k.*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"matched\"}"
+        }
+       ]
+      },
+      {
+       "matchJson": ".*",
+       "responses": [
+        {
+         "json": "{\"greeting\": \"none\"}"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "note": "'.*\\\\p{javaLowerCase}{3}k.*' against 'abck'",
+   "h2": true,
+   "method": "POST",
+   "path": "/com.example.grpc.GreetingService/Chat",
+   "headers": {
+    "content-type": "application/grpc",
+    "te": "trailers"
+   },
+   "trailers": true,
+   "bodyBase64": "AAAAAAYKBGFiY2s="
+  }
+ ]
+}

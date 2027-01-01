@@ -243,6 +243,41 @@ impl JavaRegex {
         }
     }
 
+    /// The groups of `matcher(input).matches()`, or `None` when the whole input does not match; the exception
+    /// `Pattern` throws there when the match cannot be run.
+    pub fn matches_captures_or_throw<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
+        let thrown = |stop| match stop {
+            engine::Stop::Thrown(_) => Err(MatchFailure::from(stop)),
+            _ => Ok(None),
+        };
+        if let Some((units, program)) = self.by_units(input, false) {
+            return match program.matches_units(&units) {
+                Ok(spans) => Ok(spans.map(|spans| Groups { input, spans: units_back(&units, spans), names: program.names.clone() })),
+                Err(stop) => thrown(stop),
+            };
+        }
+        let walk = match self.run(input, Use::Matches) {
+            None => return Ok(None),
+            Some(Run::Walk(walk)) => walk,
+            // As [`JavaRegex::run_placed`]: the translation only says that there is nothing to place.
+            Some(Run::Regex(regex)) if self.placed_by_walk && !matches!(regex.is_match(input), Ok(false)) => match self.whole() {
+                Some(walk) => walk,
+                None => return Ok(None),
+            },
+            Some(Run::Regex(regex)) => match regex.captures(input) {
+                Ok(captures) => return Ok(captures.map(|captures| Groups::of(&regex, input, &captures))),
+                Err(_) => match self.whole() {
+                    Some(walk) => walk,
+                    None => return Ok(None),
+                },
+            },
+        };
+        match walk.matches(input) {
+            Ok(spans) => Ok(spans.map(|spans| Groups { input, spans, names: walk.names.clone() })),
+            Err(stop) => thrown(stop),
+        }
+    }
+
     /// [`JavaRegex::each_match`]'s matches, collected.
     #[cfg(test)]
     pub fn find_all<'t>(&self, input: &'t str) -> Result<Vec<Groups<'t>>, MatchFailure> {
@@ -610,7 +645,7 @@ impl<'t> Groups<'t> {
     }
 
     /// The number of groups, the whole match included (`groupCount() + 1`).
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.spans.len()
     }
 
@@ -620,10 +655,15 @@ impl<'t> Groups<'t> {
         Some(Group { input: self.input, start, end })
     }
 
+    /// The named group's number, when the pattern has it.
+    pub fn name_index(&self, name: &str) -> Option<usize> {
+        self.names.iter().find(|(n, _)| n == name).map(|&(_, i)| i)
+    }
+
     /// The named group, when the pattern has it and it took part in the match.
     #[cfg(test)]
     pub fn name(&self, name: &str) -> Option<Group<'t>> {
-        self.names.iter().find(|(n, _)| n == name).and_then(|&(_, i)| self.get(i))
+        self.name_index(name).and_then(|i| self.get(i))
     }
 
     /// [`Groups::expand_into`] as a string, as the tests read it.

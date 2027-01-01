@@ -1785,7 +1785,7 @@ fn bidi_rule_matches(rule: &serde_json::Value, inbound: &str) -> bool {
     if pattern.is_empty() {
         return true;
     }
-    let matched = inbound == pattern || crate::matcher::java_pattern::unrewritten(&format!("(?s)^(?:{pattern})$")).is_ok_and(|r| r.is_match(inbound).unwrap_or(false));
+    let matched = inbound == pattern || crate::matcher::java_pattern::compile_with_flags(&pattern, crate::matcher::java_pattern::DOTALL).is_ok_and(|r| r.matches(inbound));
     matched != not
 }
 

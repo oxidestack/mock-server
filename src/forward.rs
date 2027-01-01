@@ -791,8 +791,9 @@ impl Forward {
                 if let Some(o) = request_override {
                     apply_request_override(&mut target, o);
                 }
-                if let Some(m) = request_modifier {
-                    apply_request_modifier(&mut target, m);
+                // What `PathModifier.update` throws fails the action, before anything is sent.
+                if let Some(m) = request_modifier && let Err(message) = apply_request_modifier(&mut target, m) {
+                    return Ok(threw(request.clone(), message));
                 }
                 // `HttpForwardAction.sendRequest` checks `forwardProxyBlockPrivateNetworks` for every forward action,
                 // this one too: its socket address, else its `Host`.
@@ -2751,13 +2752,14 @@ fn apply_request_override(r: &mut HttpRequest, o: &Value) {
     }
 }
 
-fn apply_request_modifier(r: &mut HttpRequest, m: &Value) {
-    if let Some(p) = m.get("path") {
-        let regex = p.get("regex").and_then(Value::as_str).unwrap_or_default();
+/// `HttpRequest.update` with an `HttpRequestModifier`; the error is the message of what `PathModifier.update` throws
+/// (`Pattern.compile`'s or `Matcher.replaceAll`'s).
+fn apply_request_modifier(r: &mut HttpRequest, m: &Value) -> Result<(), String> {
+    // Without a `regex` the path stays; without a `substitution` the matches are removed.
+    if let Some(p) = m.get("path") && let Some(regex) = p.get("regex").and_then(Value::as_str) {
         let substitution = p.get("substitution").and_then(Value::as_str).unwrap_or_default();
-        if let Ok(re) = crate::matcher::java_pattern::unrewritten(regex) {
-            r.path = re.replace_all(&r.path, substitution).into_owned();
-        }
+        let pattern = crate::matcher::java_pattern::compile(regex).map_err(|e| e.to_string())?;
+        r.path = pattern.replace_all(&r.path, substitution).map_err(|e| e.message.unwrap_or_default())?;
     }
     if let Some(h) = m.get("headers") {
         r.headers.edit(|headers| modify_map(headers, h));
@@ -2769,6 +2771,7 @@ fn apply_request_modifier(r: &mut HttpRequest, m: &Value) {
     if let Some(c) = m.get("cookies") {
         modify_cookies(&mut r.cookies, c);
     }
+    Ok(())
 }
 
 /// `CookiesModifier.apply` on the request's cookies (a `LinkedHashMap`): `replaceEntryIfExists` removes and

@@ -1,0 +1,774 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "echo",
+    "priority": -1,
+    "httpRequest": {},
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "{\"body\": \"$request.path\"}"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f0",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f0/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(a)(bc)",
+       "substitution": "/out/$1abc"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f0/aaa-abc",
+   "note": "digits after a group reference: '(a)(bc)' -> '/out/$1abc'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f1",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f1/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(a)(bc)",
+       "substitution": "/out/$12"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f1/aaa-abc",
+   "note": "second digit past the group count: '(a)(bc)' -> '/out/$12'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f2",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f2/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(a)(bc)",
+       "substitution": "/out/$9"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f2/aaa-abc",
+   "note": "no such group: '(a)(bc)' -> '/out/$9'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f3",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f3/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "abc",
+       "substitution": "/out/x\\"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f3/aaa-abc",
+   "note": "trailing backslash: 'abc' -> '/out/x\\\\'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f4",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f4/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "abc",
+       "substitution": "/out/\\$1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f4/aaa-abc",
+   "note": "escaped dollar: 'abc' -> '/out/\\\\$1'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f5",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f5/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "abc",
+       "substitution": "/out/$$"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f5/aaa-abc",
+   "note": "doubled dollar: 'abc' -> '/out/$$'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f6",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f6/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "abc",
+       "substitution": "/out/$"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f6/aaa-abc",
+   "note": "dollar at the end: 'abc' -> '/out/$'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f7",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f7/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(?<w>abc)",
+       "substitution": "/out/${w}-"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f7/aaa-abc",
+   "note": "named reference: '(?<w>abc)' -> '/out/${w}-'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f8",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f8/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(?<w>abc)",
+       "substitution": "/out/${nope}"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f8/aaa-abc",
+   "note": "unknown name: '(?<w>abc)' -> '/out/${nope}'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f9",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f9/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(abc)",
+       "substitution": "/out/${1}"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f9/aaa-abc",
+   "note": "braced number: '(abc)' -> '/out/${1}'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f10",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f10/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "a+",
+       "substitution": "/out/$0-"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f10/aaa-abc",
+   "note": "whole match: 'a+' -> '/out/$0-'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f11",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f11/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "a++a",
+       "substitution": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f11/aaa-abc",
+   "note": "possessive: 'a++a' -> 'X'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f12",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f12/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "[a-c&&[^a]]",
+       "substitution": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f12/aaa-abc",
+   "note": "class intersection: '[a-c&&[^a]]' -> 'X'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f13",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f13/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "\\Qa-a\\E",
+       "substitution": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f13/aaa-abc",
+   "note": "quoted run: '\\\\Qa-a\\\\E' -> 'X'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f14",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f14/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "\\p{javaLowerCase}++-",
+       "substitution": "X-"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f14/aaa-abc",
+   "note": "java property: '\\\\p{javaLowerCase}++-' -> 'X-'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f15",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f15/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "a\\h*+b",
+       "substitution": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f15/aaa-abc",
+   "note": "horizontal space: 'a\\\\h*+b' -> 'X'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f16",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f16/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(?i)ABC",
+       "substitution": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f16/aaa-abc",
+   "note": "inline flag: '(?i)ABC' -> 'X'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f17",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f17/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "x*",
+       "substitution": "-"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f17/aaa-abc",
+   "note": "empty matches: 'x*' -> '-'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f18",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f18/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "(",
+       "substitution": "/out/x"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f18/aaa-abc",
+   "note": "invalid regex: '(' -> '/out/x'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f19",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f19/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "a{,2}",
+       "substitution": "/out/x"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f19/aaa-abc",
+   "note": "invalid only in Java: 'a{,2}' -> '/out/x'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f20",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f20/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "zzz",
+       "substitution": "$9"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f20/aaa-abc",
+   "note": "no match, bad replacement: 'zzz' -> '$9'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f21",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f21/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "substitution": "/out/none"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f21/aaa-abc",
+   "note": "no regex: None -> '/out/none'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "f22",
+    "times": {
+     "remainingTimes": 1
+    },
+    "httpRequest": {
+     "path": "/f22/.*"
+    },
+    "httpOverrideForwardedRequest": {
+     "requestOverride": {
+      "headers": {
+       "Host": [
+        "localhost:{{port}}"
+       ]
+      }
+     },
+     "requestModifier": {
+      "path": {
+       "regex": "a"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/f22/aaa-abc",
+   "note": "no substitution: 'a' -> None"
+  }
+ ]
+}
