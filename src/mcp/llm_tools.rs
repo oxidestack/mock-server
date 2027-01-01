@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use super::tools::{as_text, error};
 use crate::llm::analysis;
 use crate::matcher::RequestMatcher;
+use crate::matcher::string::{SchemaRefusal, UserSchema};
 use crate::request::HttpRequest;
 use crate::state::State;
 
@@ -618,28 +619,15 @@ fn parsed_response(provider: &str, response: &Value) -> Option<crate::telemetry:
     crate::llm::report::logged_completion(provider, response)
 }
 
-/// `new JsonSchemaValidator(logger, schema)`: a `*.json` name is read from the class path (MockServer's own
-/// `org/mockserver/model/schema/*.json`, embedded here) or else as a file, other text must end with `}`. A schema
-/// that does not parse logs Jackson's error.
-fn schema_validator(state: &State, schema: &str) -> Result<(jsonschema::Validator, Value), String> {
-    let trimmed = schema.trim();
-    let text = if trimmed.ends_with(".json") {
-        let bundled = schema.strip_prefix("org/mockserver/model/schema/").and_then(|n| n.strip_suffix(".json")).and_then(crate::schema_files::get);
-        match bundled {
-            Some(text) => text.to_string(),
-            None => String::from_utf8_lossy(&crate::templates::read_file(schema)?).into_owned(),
+/// [`UserSchema::load`] for the tool's `schema` argument; a schema Jackson does not read is logged.
+fn schema_validator(state: &State, schema: &str) -> Result<UserSchema, String> {
+    UserSchema::load(schema).map_err(|refusal| match refusal {
+        SchemaRefusal::Illegal(message) | SchemaRefusal::Unread(message) | SchemaRefusal::Build(message) => message,
+        SchemaRefusal::Json(message) => {
+            crate::log::error_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Error, format!("exception loading JSON Schema {message}")));
+            "Unable to parse JSON schema".into()
         }
-    } else if trimmed.ends_with('}') {
-        schema.to_string()
-    } else {
-        return Err("Schema must either be a path reference to a *.json file or a json string".into());
-    };
-    if let Err(e) = crate::jnode::read_tree(&text) {
-        crate::log::error_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Error, format!("exception loading JSON Schema {}", e.message)));
-        return Err("Unable to parse JSON schema".into());
-    }
-    let parsed = crate::json::parse_lenient(text.as_bytes()).map_err(|_| "Unable to parse JSON schema".to_string())?;
-    crate::matcher::string::validator(&parsed).map(|v| (v, parsed))
+    })
 }
 
 /// `handleVerifyStructuredOutput`.
@@ -649,7 +637,7 @@ pub fn verify_structured_output(state: &Arc<State>, args: &Value) -> Value {
         Err(e) => return e,
     };
     let Some(schema) = as_text(args, "schema").filter(|s| !s.trim().is_empty()) else { return error("'schema' is required and must not be blank") };
-    let (validator, schema_value) = match schema_validator(state, &schema) {
+    let schema = match schema_validator(state, &schema) {
         Ok(v) => v,
         Err(e) => return error(&format!("'schema' is not a valid JSON Schema: {e}")),
     };
@@ -665,7 +653,7 @@ pub fn verify_structured_output(state: &Arc<State>, args: &Value) -> Value {
             continue;
         };
         checked += 1;
-        let report = match crate::llm::checked_schema_report(&validator, &schema_value, &text) {
+        let report = match crate::llm::checked_schema_report(&schema, &text) {
             Ok(report) => report,
             Err(report) => {
                 crate::log::error_event(state, crate::recorded::LogEntry::at(crate::recorded::Level::Error, "exception validating JSON"));

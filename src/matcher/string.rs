@@ -187,6 +187,66 @@ pub fn validator(schema: &Value) -> Result<jsonschema::Validator, String> {
     }
 }
 
+/// A schema given as text to a `paramsSchema`, a `variablesSchema`, an `outputSchema` or the `verify_structured_output`
+/// tool: `new JsonSchemaValidator(logger, text)`, evaluated by networknt's rules ([`crate::networknt`]) like every
+/// other user schema.
+#[derive(Debug)]
+pub(crate) struct UserSchema {
+    pub schema: Value,
+    /// The `jsonschema` crate's build, made only when remote references are allowed: [`crate::schema::value_report`]
+    /// consults it for a remote document alone.
+    pub validator: Option<jsonschema::Validator>,
+}
+
+/// Why [`UserSchema::load`] refused a text, with the exception's message.
+#[derive(Debug)]
+pub(crate) enum SchemaRefusal {
+    /// Neither a `*.json` name nor text ending in `}`: an `IllegalArgumentException`.
+    Illegal(String),
+    /// A `*.json` file that does not read.
+    Unread(String),
+    /// Jackson does not read it.
+    Json(String),
+    /// `getSchema` throws.
+    Build(String),
+}
+
+impl UserSchema {
+    /// A `*.json` name is read from the class path (MockServer's own `org/mockserver/model/schema/*.json`, embedded
+    /// here) or else as a file, other text must end with `}`.
+    pub fn load(source: &str) -> Result<UserSchema, SchemaRefusal> {
+        let trimmed = source.trim();
+        let text: std::borrow::Cow<'_, str> = if trimmed.ends_with(".json") {
+            let bundled = source.strip_prefix("org/mockserver/model/schema/").and_then(|n| n.strip_suffix(".json")).and_then(crate::schema_files::get);
+            match bundled {
+                Some(text) => text.into(),
+                None => String::from_utf8_lossy(&crate::templates::read_file(source).map_err(SchemaRefusal::Unread)?).into_owned().into(),
+            }
+        } else if trimmed.ends_with('}') {
+            source.into()
+        } else {
+            return Err(SchemaRefusal::Illegal("Schema must either be a path reference to a *.json file or a json string".into()));
+        };
+        crate::jnode::read_tree(&text).map_err(|e| SchemaRefusal::Json(e.message))?;
+        // networknt reads the text again with a mapper of its own, which allows nothing and no trailing content
+        if let Some(message) = crate::networknt::text_failure(&text) {
+            return Err(SchemaRefusal::Build(message));
+        }
+        let schema: Value = serde_json::from_str(&text).map_err(|e| SchemaRefusal::Build(e.to_string()))?;
+        let remote = remote_refs_allowed();
+        if let Some(message) = crate::networknt::construction_error(&schema, crate::networknt::default_dialect(&schema), remote) {
+            return Err(SchemaRefusal::Build(message));
+        }
+        let validator = remote.then(|| validator(&schema).ok()).flatten();
+        Ok(UserSchema { schema, validator })
+    }
+
+    /// `JsonSchemaValidator.isValid`: the report, empty when `instance` is valid.
+    pub fn report(&self, instance: &Value) -> String {
+        crate::schema::value_report(self.validator.as_ref(), &self.schema, instance)
+    }
+}
+
 /// `schema` with its `$ref`s to the `http://json-schema.org/draft/…` meta-schemas (2019-09 and later, identified by
 /// their `https` address) moved to that address, as networknt maps them.
 fn https_meta_refs(schema: &Value) -> Value {

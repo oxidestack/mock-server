@@ -259,13 +259,13 @@ pub struct GraphQl {
     /// The Java replay of `pattern`, under `regexMatchingTimeoutMillis` (`matchesWithRegexTimeout`).
     java: Option<super::string::DescribedRegex>,
     variables_schema: Option<String>,
-    variables: Option<jsonschema::Validator>,
+    variables: Option<Box<super::string::UserSchema>>,
     mode: Option<Mode>,
     ast: Option<AstMatcher>,
 }
 
 impl GraphQl {
-    pub fn compile(o: &serde_json::Map<String, Value>) -> GraphQl {
+    pub(crate) fn compile(o: &serde_json::Map<String, Value>) -> Result<GraphQl, super::string::SchemaRefusal> {
         let text = |k: &str| o.get(k).and_then(Value::as_str).map(str::to_string);
         let raw_query = text("query");
         let operation_name = text("operationName").filter(|n| !n.trim().is_empty());
@@ -273,11 +273,11 @@ impl GraphQl {
         let pattern = operation_name.as_deref().filter(|n| !literal(n)).and_then(|n| super::java_pattern::compile(n).ok());
         let java = pattern.as_ref().and(operation_name.as_deref()).map(|n| super::string::DescribedRegex::compile("graphql operationName", n));
         let variables_schema = text("variablesSchema").filter(|s| !s.trim().is_empty());
-        let variables = variables_schema.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()).and_then(|s| super::string::validator(&s).ok());
+        let variables = variables_schema.as_deref().map(|s| super::string::UserSchema::load(s).map(Box::new)).transpose()?;
         let mode = Mode::parse(o.get("selectionSetMatchType").and_then(Value::as_str));
         let fields: Vec<String> = o.get("fields").and_then(Value::as_array).map(|f| f.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
         let ast = mode.filter(|m| *m != Mode::NormalisedString).map(|m| AstMatcher::new(raw_query.as_deref().unwrap_or_default(), m, &fields));
-        GraphQl { query: raw_query.map(|q| normalize_query(&q)), operation_name, pattern, java, variables_schema, variables, mode, ast }
+        Ok(GraphQl { query: raw_query.map(|q| normalize_query(&q)), operation_name, pattern, java, variables_schema, variables, mode, ast })
     }
 
     /// Whether the body matches, and the difference recorded when it does not.
@@ -326,10 +326,10 @@ impl GraphQl {
                 return false;
             }
         }
-        if let Some(validator) = &self.variables {
+        if let Some(schema) = &self.variables {
             let Some(variables) = node.get("variables") else { return false };
-            if !validator.is_valid(variables) {
-                let because = validator.iter_errors(variables).map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+            let because = schema.report(variables);
+            if !because.is_empty() {
                 *schema_failure = Some(super::format_log_message(
                     1,
                     "graphql variables schema validation failed expected:{}found:{}failed because:{}",
