@@ -114,6 +114,9 @@ server's `http3Port` (`:authority` `localhost:<port>`, or the step's `authority`
 `{"frames": ["HEADERS", "DATA", …], "status", "headers", "body", "trailers", "end"}`, consecutive DATA frames counted as
 one, `end` one of `fin`, `reset <code>`, `connection closed` or `timeout` after `maxMillis`.
 
+- `unknownFrames: n` sends n empty frames of a reserved type after the control stream's SETTINGS and ahead of the
+  request's HEADERS. A `headers` entry named `host` or a pseudo-header goes out as written, so a repeated or
+  conflicting one can be sent.
 - `stallMillis: n` grants the stream 64 KiB and no more for n ms, then reads as usual, and leaves `body` out.
 - `trailers` (an object like `headers`) sends a trailer section after the body; `repeatHeader: [name, value, count]`
   adds that field count times; `closeError: true` waits up to 2 s after the stream ended and keeps how the server closed

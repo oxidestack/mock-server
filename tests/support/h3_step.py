@@ -7,6 +7,8 @@
 #                megabytes outgrows the argument list)
 # stdout:  JSON {"frames": [{"headers": [[name, value], ...]} | {"data": base64} | {"frame": type}], "end": text}
 #
+# "unknownFrames": n sends n empty frames of a reserved type after the control stream's SETTINGS and ahead of the
+# request's HEADERS.
 # "trailers": [[name, value], ...] sends a trailer section after the body, and "repeat": [name, value,
 # count] adds that field count times after "headers"; the answer also carries "settings" ({"<id>": value}, the server's
 # SETTINGS frame) and, when the server closed the connection (waiting up to "closeWait" seconds after the stream ended),
@@ -285,7 +287,8 @@ async def main(spec):
         quic = client._quic
         loop = asyncio.get_running_loop()
         control = quic.get_next_available_stream_id(is_unidirectional=True)
-        quic.send_stream_data(control, b"\x00" + frame(0x04, b""))
+        unknown = frame(0x21, b"") * (spec.get("unknownFrames") or 0)
+        quic.send_stream_data(control, b"\x00" + frame(0x04, b"") + unknown)
         if stall:
             # aioquic raises MAX_STREAM_DATA and MAX_DATA as data arrives, not as it is read: those grants are held back
             quic._write_stream_limits = lambda *args, **kwargs: None
@@ -304,7 +307,7 @@ async def main(spec):
                 fields += [(name.encode(), value.encode())] * count
             block = field_section(fields)
             body = base64.b64decode(request["body"])
-            payload = frame(0x01, block) + (frame(0x00, body) if body else b"")
+            payload = unknown + frame(0x01, block) + (frame(0x00, body) if body else b"")
             if request.get("trailers"):
                 trailers = field_section([(k.encode(), v.encode()) for k, v in request["trailers"]])
                 payload += frame(0x01, trailers)
