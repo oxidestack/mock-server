@@ -29,6 +29,7 @@ use crate::udp_start::{UdpListener, UdpStartFailure};
 
 mod peer_grants;
 mod frame_rules;
+mod push_promise;
 mod raw_headers;
 
 /// The running listener.
@@ -230,7 +231,7 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
             match refusal {
                 Some(raw_headers::Refusal::Section { trailers, reason }) => return refuse_section(&state, &quic, &mut stream, trailers, &reason).await,
                 Some(raw_headers::Refusal::Fault(fault)) => {
-                    log_handler_exception(&state, &fault.reason);
+                    fault.reasons.iter().for_each(|reason| log_handler_exception(&state, reason));
                     return end_faulted(&quic, &mut stream, &fault).await;
                 }
                 Some(raw_headers::Refusal::Unfinished) => {
@@ -343,8 +344,8 @@ async fn finish_then_close<S: h3::quic::SendStream<Bytes>>(quic: &quinn::Connect
 /// `ctx.close()` on a request stream Netty's codec faulted: a FIN, nothing written, and the connection with it for a
 /// fault of the connection's.
 async fn end_faulted<S: h3::quic::SendStream<Bytes>>(quic: &quinn::Connection, stream: &mut h3::server::RequestStream<S, Bytes>, fault: &raw_headers::Fault) {
-    match fault.close {
-        Some(code) => finish_then_close(quic, stream, code, &fault.reason).await,
+    match &fault.close {
+        Some((code, reason)) => finish_then_close(quic, stream, *code, reason).await,
         None => {
             let _ = stream.finish().await;
         }
@@ -431,7 +432,7 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         // not served
         Some(raw_headers::Refusal::Section { trailers, reason }) => return refuse_section(&state, &quic, &mut stream, trailers, &reason).await,
         Some(raw_headers::Refusal::Fault(fault)) => {
-            log_handler_exception(&state, &fault.reason);
+            fault.reasons.iter().for_each(|reason| log_handler_exception(&state, reason));
             if !fault.serve {
                 return end_faulted(&quic, &mut stream, &fault).await;
             }

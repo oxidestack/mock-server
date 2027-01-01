@@ -42,7 +42,8 @@ use std::task::{Context, Poll, ready};
 use bytes::{Buf, Bytes, BytesMut};
 use h3::quic::{self, ConnectionErrorIncoming, StreamErrorIncoming, StreamId};
 
-use super::frame_rules::{self, Control, FRAME_UNEXPECTED, Violation};
+use super::frame_rules::{self, Control, FRAME_UNEXPECTED, Untaken, Violation};
+use super::push_promise::{self, Push};
 use crate::write_stall::{Http3Bidi, Http3Send, Http3Stalls};
 
 /// Raw `:authority` values swapped out of CONNECT-UDP requests, by QUIC stream id.
@@ -125,11 +126,27 @@ pub(super) enum Refusal {
 /// What the handler logs, then the FIN that ends the stream.
 #[derive(Debug)]
 pub(super) struct Fault {
-    pub(super) reason: String,
-    /// The connection is closed too, with this code.
-    pub(super) close: Option<u32>,
+    /// One entry each, in the order the codec came to them.
+    pub(super) reasons: Vec<String>,
+    /// The connection is closed too, with this code and reason.
+    pub(super) close: Option<(u32, String)>,
     /// The request had arrived whole, and is handled without an answer.
     pub(super) serve: bool,
+}
+
+/// What the codec has read past without giving the stream up, as nearly no stream has.
+#[derive(Default)]
+struct Past {
+    /// What the handler is to log of a request stream.
+    reasons: Vec<String>,
+    /// One of them closed the connection.
+    closed: bool,
+    /// The decoder still holds this frame, by its type and length: what comes next is its payload.
+    held: Option<(u64, u64)>,
+    /// On the control stream, nothing more has arrived since the decoder failed.
+    waiting: bool,
+    /// The decoder failed a second time, as the stream's end was read: the request is not handed on.
+    unserved: bool,
 }
 
 /// What h3 sees in place of an `:authority` it would reject.
@@ -138,6 +155,9 @@ const PLACEHOLDER_AUTHORITY: &str = "raw-authority.invalid:1";
 /// What h3 sees in place of a refused header section: `GET https://refused.invalid/` (static-table lines, then
 /// `:authority` by name reference), which h3 resolves as a request and `http3.rs` never serves.
 const REFUSED_SECTION: &[u8] = b"\x00\x00\xd1\xd7\xc1\x50\x0frefused.invalid";
+
+/// `Http3FrameValidationUtils.frameTypeUnexpected`.
+const UNEXPECTED: &str = "Frame type unexpected";
 
 /// The HEADERS frame type.
 const HEADERS: u64 = 0x01;
@@ -150,6 +170,9 @@ const MAX_CONTROL_FRAME: u64 = 4096;
 
 /// The longest HEADERS frame h3 takes (`MAX_ENCODED_FIELD_FRAME`).
 const H3_MAX_FIELD_FRAME: u64 = 1024 * 1024;
+
+/// Entries for one request stream's frames read past, before the stream is given up.
+const MAX_PAST_REASONS: usize = 16;
 
 /// Reads of dropped frames in one poll before the task yields.
 const READS_PER_POLL: u32 = 32;
@@ -196,7 +219,7 @@ fn invalid_field(name: &[u8], value: &[u8]) -> Option<String> {
 }
 
 /// What `Http3HeadersSink` and the codec refuse a header section for, in the order the fields are read.
-fn refusal(fields: &[(&[u8], &[u8])]) -> Option<String> {
+pub(super) fn refusal(fields: &[(&[u8], &[u8])]) -> Option<String> {
     let (mut seen, mut regular, mut authority, mut host, mut method) = (0u8, false, None::<&[u8]>, None::<&[u8]>, None::<&[u8]>);
     for &(name, value) in fields {
         if name.first() == Some(&b':') {
@@ -319,12 +342,27 @@ impl Link {
         Arc::new(Link { quic, state, opened: AtomicU8::new(0) })
     }
 
+    /// The client's address as the handlers name it: none once the connection is gone, as a channel of Netty's then
+    /// has no parent to ask.
+    fn peer(&self) -> crate::recorded::Arg {
+        if self.quic.close_reason().is_some() {
+            return crate::recorded::Arg::from(String::new());
+        }
+        let remote = self.quic.remote_address();
+        crate::http1::socket_address_arg(std::net::SocketAddr::new(remote.ip().to_canonical(), remote.port()))
+    }
+
+    /// `Http3ExceptionHandler` for an exception out of the codec on a unidirectional stream.
+    fn decoder_fault(&self, reason: String) {
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "SSL or decoder fault on stream of HTTP/3 connection from:{}:{}:{}");
+        let class = "shaded_package.io.netty.handler.codec.DecoderException".to_string();
+        crate::log::warn_event(&self.state, entry.args([self.peer(), crate::recorded::Arg::from(class), crate::recorded::Arg::from(reason)]));
+    }
+
     fn close(&self, violation: Violation) {
         if let Some(name) = violation.logged {
-            let remote = self.quic.remote_address();
-            let remote = std::net::SocketAddr::new(remote.ip().to_canonical(), remote.port());
             let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "closing HTTP/3 connection from:{}for connection error:{}");
-            crate::log::warn_event(&self.state, entry.args([crate::http1::socket_address_arg(remote), crate::recorded::Arg::from(name.to_string())]));
+            crate::log::warn_event(&self.state, entry.args([self.peer(), crate::recorded::Arg::from(name.to_string())]));
         }
         self.quic.close(quinn::VarInt::from_u32(violation.code), violation.reason.as_bytes());
     }
@@ -447,8 +485,7 @@ struct Frames {
     refused: bool,
     /// The client's control stream, and what it has said.
     control: Option<Control>,
-    /// A `DATA` frame came ahead of the request's headers, which Netty reads on to before the connection closes.
-    data_first: bool,
+    past: Option<Box<Past>>,
 }
 
 /// Why [`Frames::next`] has nothing to hand on.
@@ -466,7 +503,7 @@ enum Stop {
 
 impl Frames {
     fn new(sections: Sections, id: StreamId, role: Role) -> Self {
-        Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false, control: None, data_first: false }
+        Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false, control: None, past: None }
     }
 
     /// The next bytes to hand h3 (`None`: the end of the stream), or why there are none.
@@ -475,9 +512,6 @@ impl Frames {
         loop {
             if self.refused {
                 return Ok(None);
-            }
-            if self.data_first && self.headers_seen {
-                return Err(Stop::Fault(Fault { reason: "Frame type unexpected".into(), close: Some(FRAME_UNEXPECTED), serve: false }));
             }
             if self.skip > 0 && !self.buf.is_empty() {
                 let n = self.buf.len().min(usize::try_from(self.skip).unwrap_or(usize::MAX));
@@ -490,9 +524,19 @@ impl Frames {
                 self.pass -= n as u64;
                 return Ok(Some(self.buf.split_to(n).freeze()));
             }
+            if let Some(past) = &self.past {
+                // the connection is closed by now: a client that sends such frames on and on is not listened to
+                if past.reasons.len() >= MAX_PAST_REASONS {
+                    return Err(Stop::Fault(self.fault(None)));
+                }
+                if past.waiting {
+                    return Err(Stop::Read);
+                }
+            }
             if self.buf.is_empty() {
                 return match self.role {
                     _ if !self.ended => Err(Stop::Read),
+                    Role::Request if self.faulted() => Err(Stop::Fault(self.fault(None))),
                     Role::Request if !self.headers_seen => Err(Stop::Unfinished),
                     Role::Request if self.pass > 0 => Err(Stop::Cut),
                     Role::Control if self.control.is_some() => Err(Stop::Close(Violation { code: 0x104, reason: "Critical stream closed.".into(), logged: None })),
@@ -511,7 +555,11 @@ impl Frames {
                 (self.role, self.pass) = (Role::Control, if kind == CONTROL_STREAM { at as u64 } else { u64::MAX });
                 continue;
             }
-            let header = varint(&self.buf, 0).and_then(|(kind, at)| varint(&self.buf, at).map(|(length, at)| (kind, length, at)));
+            let held = self.past.as_ref().and_then(|past| past.held);
+            let header = match held {
+                Some((kind, length)) => Some((kind, length, 0)),
+                None => varint(&self.buf, 0).and_then(|(kind, at)| varint(&self.buf, at).map(|(length, at)| (kind, length, at))),
+            };
             let Some((kind, length, at)) = header else {
                 // a misplaced type is faulted as soon as it is read, its frame whole or not
                 if self.ended
@@ -519,7 +567,10 @@ impl Frames {
                     && self.role == Role::Request
                     && let Some((code, reason)) = varint(&self.buf, 0).and_then(|(kind, _)| frame_rules::misplaced(kind, 1, true))
                 {
-                    return Err(Stop::Fault(Fault { reason, close: Some(code), serve: false }));
+                    return Err(Stop::Fault(self.fault(Some((reason, Some(code))))));
+                }
+                if let Some((kind, _)) = varint(&self.buf, 0) {
+                    self.control_refusal(kind)?;
                 }
                 return self.cut_short();
             };
@@ -529,15 +580,23 @@ impl Frames {
                 continue;
             }
             if self.role == Role::Request {
-                // with the request behind it: dropped, and faulted once the headers have been handed on
-                if kind == frame_rules::DATA && !self.headers_seen && usize::try_from(length).ok().and_then(|n| self.buf.get(at.checked_add(n)?)) == Some(&(HEADERS as u8)) {
-                    (self.data_first, self.skip) = (true, at as u64 + length);
+                // refused by the stream's validation, which the codec reads on past
+                if kind == frame_rules::DATA && !self.headers_seen {
+                    self.unexpected();
+                    self.skip = (at as u64).saturating_add(length);
                     continue;
                 }
                 if let Some((code, reason)) = frame_rules::misplaced(kind, length, self.headers_seen) {
-                    return Err(Stop::Fault(Fault { reason, close: Some(code), serve: false }));
+                    return Err(Stop::Fault(self.fault(Some((reason, Some(code))))));
                 }
-            } else if let Some(control) = &mut self.control
+                if kind == frame_rules::PUSH_PROMISE {
+                    self.push_promise(length, at)?;
+                    continue;
+                }
+            } else if held.is_none() {
+                self.control_refusal(kind)?;
+            }
+            if let Some(control) = &mut self.control
                 && frame_rules::control_type(kind)
                 && length <= MAX_CONTROL_FRAME
             {
@@ -545,11 +604,25 @@ impl Frames {
                 if self.buf.len() < end {
                     return self.cut_short();
                 }
-                let frame = self.buf.split_to(end);
-                match control.frame(kind, &frame[at..]) {
-                    Ok(Some(handed)) => return Ok(Some(handed)),
-                    Ok(None) => continue,
-                    Err(violation) => return Err(Stop::Close(violation)),
+                match control.frame(kind, &self.buf[at..end]) {
+                    Ok(handed) => {
+                        self.buf.advance(end);
+                        if let Some(past) = &mut self.past {
+                            past.held = None;
+                        }
+                        match handed {
+                            Some(handed) => return Ok(Some(handed)),
+                            None => continue,
+                        }
+                    }
+                    Err(Untaken::Violation(violation)) => return Err(Stop::Close(violation)),
+                    Err(Untaken::Decoder { reason, read }) => {
+                        self.buf.advance(at + read);
+                        let past = self.past.get_or_insert_default();
+                        (past.held, past.waiting) = (Some((kind, length)), true);
+                        self.sections.link.decoder_fault(reason);
+                        return Err(Stop::Read);
+                    }
                 }
             }
             if kind != HEADERS || self.role != Role::Request {
@@ -559,7 +632,8 @@ impl Frames {
             let limit = self.sections.limit;
             if length > limit {
                 // `Http3FrameCodec.enforceMaxPayloadLength`, before the frame is read
-                return Ok(self.refuse(id, format!("Received an invalid frame len {length} for frame of type 1.")));
+                let reason = format!("Received an invalid frame len {length} for frame of type 1.");
+                return Ok(self.refuse(id, reason));
             }
             let end = at + length as usize;
             if self.buf.len() < end {
@@ -572,7 +646,9 @@ impl Frames {
                 return Ok(self.refuse(id, format!("Header size exceeded max allowed size ({limit})")));
             }
             if self.headers_seen && lines(&frame[at..]).is_some_and(|(_, lines)| lines.iter().any(|l| l.field.as_ref().is_some_and(|(n, _)| n.first() == Some(&b':')))) {
-                return Err(Stop::Fault(Fault { reason: "Pseudo-header(s) included in trailers.".into(), close: None, serve: true }));
+                let mut fault = self.fault(Some(("Pseudo-header(s) included in trailers.".into(), None)));
+                fault.serve = true;
+                return Err(Stop::Fault(fault));
             }
             let first = !self.headers_seen;
             self.headers_seen = true;
@@ -592,11 +668,87 @@ impl Frames {
         }
     }
 
+    /// The control stream's frame of a type the validator refuses, whatever of it has arrived.
+    fn control_refusal(&self, kind: u64) -> Result<(), Stop> {
+        match self.control.as_ref().filter(|_| frame_rules::control_type(kind)).and_then(|control| control.refused_type(kind)) {
+            Some(violation) => Err(Stop::Close(violation)),
+            None => Ok(()),
+        }
+    }
+
+    /// A `PUSH_PROMISE` with a payload on a request stream, which starts at `at` in the buffer.
+    fn push_promise(&mut self, length: u64, at: usize) -> Result<(), Stop> {
+        let outcome = match push_promise::too_long(length, self.sections.limit) {
+            Some(refused) => refused,
+            None => {
+                let end = at + length as usize;
+                if self.buf.len() < end {
+                    // nothing to hand on, whichever way the stream is cut
+                    return match self.cut_short() {
+                        Err(stop) => Err(stop),
+                        Ok(_) => Ok(()),
+                    };
+                }
+                push_promise::decode(&self.buf[at..], length as usize, self.sections.limit)
+            }
+        };
+        match outcome {
+            Push::Decoded => {
+                self.buf.advance(at + length as usize);
+                self.unexpected().held = None;
+            }
+            Push::Raised { reason, read } => {
+                self.buf.advance(at + read);
+                let past = self.past.get_or_insert_default();
+                past.unserved = past.held.is_some();
+                past.held = Some((frame_rules::PUSH_PROMISE, length));
+                past.reasons.push(reason);
+                if past.unserved {
+                    return Err(Stop::Fault(self.fault(None)));
+                }
+            }
+            Push::Refused { reason, close } => return Err(Stop::Fault(self.fault(Some((reason, close))))),
+        }
+        Ok(())
+    }
+
+    /// A frame the request stream's validation refuses, closing the connection, as the codec reads on.
+    fn unexpected(&mut self) -> &mut Past {
+        let past = self.past.get_or_insert_default();
+        past.closed = true;
+        past.reasons.push(UNEXPECTED.into());
+        past
+    }
+
+    /// There is something to log of the request stream.
+    fn faulted(&self) -> bool {
+        self.past.as_ref().is_some_and(|past| !past.reasons.is_empty())
+    }
+
+    /// The connection was closed over a frame read past.
+    fn closing(&self) -> bool {
+        self.past.as_ref().is_some_and(|past| past.closed)
+    }
+
+    /// The request stream's fault: what was read past, then what gives the stream up (`last`, with the code that
+    /// closes the connection unless an earlier one has).
+    fn fault(&mut self, last: Option<(String, Option<u32>)>) -> Fault {
+        let past = self.past.get_or_insert_default();
+        let mut reasons = std::mem::take(&mut past.reasons);
+        let mut close = past.closed.then(|| (FRAME_UNEXPECTED, UNEXPECTED.into()));
+        if let Some((reason, code)) = last {
+            close = close.or_else(|| code.map(|code| (code, reason.clone())));
+            reasons.push(reason);
+        }
+        Fault { reasons, close, serve: false }
+    }
+
     /// A frame of which the buffer holds only the beginning. One the stream's end cuts short is nothing on a request
     /// stream, and h3's to refuse elsewhere.
     fn cut_short(&mut self) -> Result<Option<Bytes>, Stop> {
         match self.role {
             _ if !self.ended => Err(Stop::Read),
+            Role::Request if self.faulted() => Err(Stop::Fault(self.fault(None))),
             Role::Request if !self.headers_seen => Err(Stop::Unfinished),
             Role::Request => {
                 self.buf.clear();
@@ -658,6 +810,17 @@ impl Frames {
 
 impl Drop for Frames {
     fn drop(&mut self) {
+        // the control stream's held frame is decoded once more as the connection goes
+        if self.past.as_ref().is_some_and(|past| past.waiting) {
+            self.past.iter_mut().for_each(|past| past.waiting = false);
+            loop {
+                match self.next() {
+                    Ok(Some(_)) => {}
+                    Err(Stop::Close(violation)) => break self.sections.link.close(violation),
+                    _ => break,
+                }
+            }
+        }
         // still there when h3 refused the request, which `http3.rs` then never sees
         if self.aside {
             self.sections.asides.take(self.id.into_inner());
@@ -688,7 +851,8 @@ impl<S: quic::RecvStream> quic::RecvStream for Peeked<S> {
                 }
                 Err(Stop::Fault(mut fault)) => {
                     // served where the stream's end is here with it, as Netty reads both before the close
-                    fault.serve = frames.headers_seen && (fault.serve || frames.ended || matches!(self.inner.poll_data(cx), Poll::Ready(Ok(None))));
+                    let unserved = frames.past.as_ref().is_some_and(|past| past.unserved);
+                    fault.serve = !unserved && frames.headers_seen && (fault.serve || frames.ended || matches!(self.inner.poll_data(cx), Poll::Ready(Ok(None))));
                     return Poll::Ready(Ok(frames.end(id, Refusal::Fault(fault))));
                 }
                 Err(Stop::Close(violation)) => {
@@ -703,7 +867,19 @@ impl<S: quic::RecvStream> quic::RecvStream for Peeked<S> {
                 cx.waker().wake_by_ref();
                 return Poll::Pending;
             }
-            match ready!(self.inner.poll_data(cx))? {
+            let read = match self.inner.poll_data(cx) {
+                Poll::Ready(read) => read?,
+                // the connection is closed over a frame read past, whatever else the client has to send
+                Poll::Pending if frames.closing() => {
+                    let fault = frames.fault(None);
+                    return Poll::Ready(Ok(frames.end(id, Refusal::Fault(fault))));
+                }
+                Poll::Pending => return Poll::Pending,
+            };
+            if let Some(past) = &mut frames.past {
+                past.waiting = false;
+            }
+            match read {
                 Some(mut chunk) => {
                     // the middle of a frame passing through goes on as it came
                     if frames.buf.is_empty() && chunk.remaining() as u64 <= frames.pass {
@@ -975,7 +1151,7 @@ pub(super) type FieldLine = (Vec<u8>, Vec<u8>);
 /// One field line at `at` (RFC 9204 section 4.5): its name and value when it is static-table indexed or a literal
 /// (`None` for an index past the static table), and where the next line starts. `None` for a reference to
 /// the dynamic table or a malformed line.
-fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>, usize)> {
+pub(super) fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>, usize)> {
     let first = *section.get(at)?;
     if first & 0x80 != 0 {
         // indexed field line; T must say static
@@ -1003,6 +1179,16 @@ fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>, usize)> {
     None
 }
 
+/// A field line at `at` that ends where its value should begin.
+pub(super) fn value_missing(section: &[u8], at: usize) -> bool {
+    let next = match section.get(at) {
+        Some(&first) if first & 0xd0 == 0x50 => integer(section, at, 4).filter(|(index, _)| static_entry(*index).is_some()).map(|(_, next)| next),
+        Some(&first) if first & 0xe0 == 0x20 => string(section, at, 3).map(|(_, next)| next),
+        _ => None,
+    };
+    next == Some(section.len())
+}
+
 /// A static-table entry (RFC 9204 appendix A).
 fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
     STATIC.get(usize::try_from(index).ok()?).map(|(n, v)| (n.as_bytes(), v.as_bytes()))
@@ -1019,7 +1205,7 @@ fn string(section: &[u8], at: usize, prefix: u8) -> Option<(Vec<u8>, usize)> {
 }
 
 /// A prefixed integer (RFC 7541 section 5.1) in the low `prefix` bits of the byte at `at`.
-fn integer(buf: &[u8], at: usize, prefix: u8) -> Option<(u64, usize)> {
+pub(super) fn integer(buf: &[u8], at: usize, prefix: u8) -> Option<(u64, usize)> {
     let max = (1u64 << prefix) - 1;
     let mut value = u64::from(*buf.get(at)?) & max;
     let mut at = at + 1;
