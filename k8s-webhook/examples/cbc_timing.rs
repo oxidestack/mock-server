@@ -43,6 +43,10 @@ impl Rng {
             *b = (self.next() >> 32) as u8;
         }
     }
+
+    fn key(&mut self, len: usize) -> Vec<u8> {
+        (0..len).map(|_| (self.next() >> 32) as u8).collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -334,7 +338,7 @@ mod stages {
 fn run_stages(samples: usize, rng: &mut Rng) {
     use aes::cipher::BlockCipherDecrypt;
     let (mac_len, alg) = (20usize, &AES_128_CBC_SHA);
-    let keys = Keys { alg, mac_len, mac_key: vec![0x5a; mac_len], aes_key: vec![0xa5; 16] };
+    let keys = Keys { alg, mac_len, mac_key: rng.key(mac_len), aes_key: rng.key(16) };
     let c = Aes128::new_from_slice(&keys.aes_key).expect("16 bytes");
     let kinds = [("valid", [Kind::Valid(1), Kind::Valid(256)]), ("badmac", [Kind::BadMac(1), Kind::BadMac(256)])];
     for (kl, [k0, k1]) in kinds {
@@ -452,8 +456,8 @@ fn main() {
     }
     let mut failures = 0;
     for (suite, alg, mac_len) in suites {
-        let aes_key: Vec<u8> = if suite.starts_with("AES256") { vec![0xa5; 32] } else { vec![0xa5; 16] };
-        let keys = Keys { alg, mac_len, mac_key: vec![0x5a; mac_len], aes_key: aes_key.clone() };
+        let aes_key = rng.key(if suite.starts_with("AES256") { 32 } else { 16 });
+        let keys = Keys { alg, mac_len, mac_key: rng.key(mac_len), aes_key: aes_key.clone() };
         for (label, k0, k1) in pairs.iter().map(|(l, a, b)| (l.as_str(), *a, *b)) {
             let name = format!("{suite}: {label}");
             if !only.is_empty() && !name.contains(&only) {
@@ -487,7 +491,7 @@ fn main() {
 
     // positive control: the variable-time MAC over the data lengths of padding 1 and padding 256
     if only.is_empty() || "control".contains(&only) {
-        let keys = Keys { alg: &AES_128_CBC_SHA, mac_len: 20, mac_key: vec![0x5a; 20], aes_key: vec![0xa5; 16] };
+        let keys = Keys { alg: &AES_128_CBC_SHA, mac_len: 20, mac_key: rng.key(20), aes_key: rng.key(16) };
         let mut data = vec![0u8; PLAIN];
         rng.fill(&mut data);
         let aad = make_tls12_aad(SEQ, ContentType::ApplicationData, ProtocolVersion::TLSv1_2, 0);
@@ -504,7 +508,7 @@ fn main() {
     // the constant-time MAC alone (ct_hmac) over the data lengths of padding 1 and padding 256, same 2048-byte buffer
     if only.is_empty() || "ct_hmac".contains(&only) || only == "MAC-ONLY" {
         for (suite, alg, mac_len) in suites {
-            let mac_key = vec![0x5a; mac_len];
+            let mac_key = rng.key(mac_len);
             let mut data = vec![0u8; PLAIN];
             rng.fill(&mut data);
             let aad = make_tls12_aad(SEQ, ContentType::ApplicationData, ProtocolVersion::TLSv1_2, 0);

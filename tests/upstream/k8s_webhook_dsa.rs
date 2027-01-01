@@ -1028,6 +1028,10 @@ AWUDBAMCA0AAMD0CHHy80V8J+AGPF6VLMMMQXvQDM6K2delzEcMNbbICHQC5Rpge
 -----END CERTIFICATE-----
 ";
 
+fn random_key(len: usize) -> Vec<u8> {
+    (0..len).map(|_| getrandom::u32().expect("random bytes") as u8).collect()
+}
+
 /// The CBC record layer on its own: what one side seals the other opens, any tampering (a flipped ciphertext bit, a
 /// truncated or extended record, a wrong MAC, a wrong padding byte) is the one `DecryptError`, and a record of the
 /// largest fragment survives.
@@ -1054,7 +1058,7 @@ fn k8s_webhook_cbc_records_round_trip_and_reject_tampering_alike() {
     }
 
     for (alg, mac_len, key_len) in [(&AES_128_CBC_SHA, 20, 16), (&AES_256_CBC_SHA256, 32, 32)] {
-        let (mac_key, aes_key) = (vec![7u8; mac_len], vec![9u8; key_len]);
+        let (mac_key, aes_key) = (random_key(mac_len), random_key(key_len));
         // every length from empty across the block boundaries, and the largest fragment
         for len in (0..=70).chain([255, 256, 257, 16384]) {
             let body: Vec<u8> = (0..len).map(|i| i as u8).collect();
@@ -1097,7 +1101,7 @@ fn k8s_webhook_cbc_records_round_trip_and_reject_tampering_alike() {
 fn k8s_webhook_cbc_mac_compressions_do_not_depend_on_the_padding() {
     use k8s_webhook::cbc::{AES_128_CBC_SHA, AES_256_CBC_SHA256, compressions};
     let aad = [7u8; 13];
-    for (alg, key) in [(&AES_128_CBC_SHA, vec![3u8; 20]), (&AES_256_CBC_SHA256, vec![5u8; 32])] {
+    for (alg, key) in [(&AES_128_CBC_SHA, random_key(20)), (&AES_256_CBC_SHA256, random_key(32))] {
         // n is the record's plaintext length before the tag: data, padding; sizes around block edges of the inner hash
         for total in [48usize, 64 - 13, 64 - 12, 64 - 21, 64 - 22, 128 - 13, 128 - 21, 128 - 22, 300, 301, 1024 + 43, 1024 + 44] {
             let data: Vec<u8> = (0..total).map(|i| i as u8).collect();
