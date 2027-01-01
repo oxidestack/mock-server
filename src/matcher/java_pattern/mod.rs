@@ -789,8 +789,8 @@ pub(crate) enum Replay {
     /// `Pos` / `Neg`.
     Ahead { negative: bool, node: Box<Replay> },
     /// `Behind` / `NotBehind`, with the body's `TreeInfo` lengths.
-    /// `max` is `int`'s, negative when it overflowed.
-    Behind { negative: bool, min: usize, max: i32, node: Box<Replay> },
+    /// `max` is `int`'s, negative when it overflowed; `by_code_point` for `BehindS`/`NotBehindS`.
+    Behind { negative: bool, min: usize, max: i32, by_code_point: bool, node: Box<Replay> },
     /// `(?>X)`: `Ques` with `Qtype.INDEPENDENT`.
     Atomic(Box<Replay>),
     /// `^` without `MULTILINE`, `\A`, and `\G` (where the first search starts).
@@ -834,10 +834,11 @@ pub(crate) fn replay_tree(pattern: &str, flags: u32) -> Option<Replay> {
                 Replay::Group { index, node: inner(node, next)? }
             }
             Node::Look { behind: false, negative, node, .. } => Replay::Ahead { negative: *negative, node: inner(node, next)? },
-            Node::Look { behind: true, negative, node, .. } => {
+            Node::Look { behind: true, negative, by_code_point, node } => {
                 let mut info = TreeInfo::new();
                 study_chain(&[&**node], &mut info);
-                Replay::Behind { negative: *negative, min: info.min.max(0) as usize, max: info.max, node: inner(node, next)? }
+                let (min, max, by_code_point) = (info.min.max(0) as usize, info.max, *by_code_point);
+                Replay::Behind { negative: *negative, min, max, by_code_point, node: inner(node, next)? }
             }
             Node::Atomic(node) => Replay::Atomic(inner(node, next)?),
             Node::Ques { node: atom, kind: k, group } => {

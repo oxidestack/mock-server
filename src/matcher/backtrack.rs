@@ -66,7 +66,7 @@ enum Node {
     /// `Pos` / `Neg`: `body` ends at [`Node::Done`].
     Ahead { body: usize, negative: bool, next: usize },
     /// `Behind` / `NotBehind`: `body` ends at [`Node::BehindEnd`]; `min`/`max` its `TreeInfo` lengths.
-    Behind { body: usize, negative: bool, min: usize, max: i32, next: usize },
+    Behind { body: usize, negative: bool, min: usize, max: i32, by_code_point: bool, next: usize },
     /// `Ques(INDEPENDENT)`: `body` ends at [`Node::Done`], the rest continues where its first match ended.
     Atomic { body: usize, next: usize },
     /// `Curly`/`Ques` with `POSSESSIVE` over more than one character: each iteration is `body`'s first match.
@@ -400,10 +400,10 @@ impl Compiler {
                 let body = self.compile(node, self.done, nested)?;
                 self.push(Node::Ahead { body, negative: *negative, next })
             }
-            Replay::Behind { negative, min, max, node } => {
+            Replay::Behind { negative, min, max, by_code_point, node } => {
                 // `group0` clears the loops inside a look-behind from the memoised ones.
                 let body = self.compile(node, self.behind_end, true)?;
-                self.push(Node::Behind { body, negative: *negative, min: *min, max: *max, next })
+                self.push(Node::Behind { body, negative: *negative, min: *min, max: *max, by_code_point: *by_code_point, next })
             }
             Replay::Atomic(node) => {
                 let body = self.compile(node, self.done, nested)?;
@@ -744,17 +744,22 @@ impl Machine<'_> {
                 let found = self.matches(*body, i)?;
                 if found != *negative { self.matches(*next, i) } else { Ok(false) }
             }
-            Node::Behind { body, negative, min, max, next } => {
+            Node::Behind { body, negative, min, max, by_code_point, next } => {
                 let saved = self.behind_to;
                 self.behind_to = i;
                 let mut found = false;
                 // A `maxLength` that overflowed: `i - rmax` overflows too past `i32::MAX + rmax`, and the body is then
                 // tried back to the start; else it is above `i`, and nowhere.
+                // `BehindS` counts `-rmax` code points instead, which runs forward from `i`: the body is tried as
+                // many characters back as that took (none for `Integer.MIN_VALUE`, its own negation).
                 let max = match usize::try_from(*max) {
                     Ok(max) => Some(max),
+                    Err(_) if *by_code_point => Some((self.input.len() - i).min(max.checked_neg().map_or(0, |n| n as usize))),
                     Err(_) => (i as i64 - i64::from(*max) > i64::from(i32::MAX)).then_some(usize::MAX),
                 };
-                if let Some((max, mut j)) = max.zip(i.checked_sub(*min)) {
+                // `BehindS` stops at 0 where `Behind` would start before it.
+                let nearest = if *by_code_point { Some(i.saturating_sub(*min)) } else { i.checked_sub(*min) };
+                if let Some((max, mut j)) = max.zip(nearest).filter(|&(max, j)| i - j <= max) {
                     let from = i.saturating_sub(max);
                     while j >= from {
                         if self.matches(*body, j)? {
@@ -991,6 +996,15 @@ mod tests {
         assert_eq!(replay("(a|b)*\\R\\nc", "ab\r\nc", 2000), Some(Outcome::Finished(true)));
         assert_eq!(replay("(\\b.*a){25}", &"a".repeat(38), 2000), Some(Outcome::Finished(false)));
         assert_eq!(replay(".(\\B.*a){25}", &format!("{}!", "a".repeat(38)), 300), Some(Outcome::TimedOut));
+    }
+
+    /// `BehindS`, for a look-behind with a supplementary character in it, counts an overflowed `maxLength` in code
+    /// points forward from where it stands, where `Behind` finds nothing (the JVM's answer).
+    #[test]
+    fn a_look_behind_by_code_points_counts_an_overflowed_length_forward() {
+        let program = Program::compile("(?<=([a\u{1f600}]*b{2,})?+).\\w|c", 0).unwrap();
+        assert_eq!(program.run_find("iqe", Budget::millis(2000)), Some(Outcome::Finished(true)));
+        assert_eq!(program.run("iqe", Budget::millis(2000)), Some(Outcome::Finished(false)));
     }
 
     #[test]
