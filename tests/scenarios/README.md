@@ -160,6 +160,8 @@ Raw bytes to the server's port, e.g. a SOCKS handshake.
 - `stallMillis: n` reads nothing for n ms after the last chunk, as a client that stopped reading, then up to 10 s, and
   records `{"tcpHead": status line, "complete": whether the content-length body all arrived, "closed"}` of the last
   response read; past a complete one more bytes follow, e.g. a CONNECT's `200`.
+- `stallUntilMetric: regex`, with `stallMillis`: the stall ends as soon as `/mockserver/metrics` matches, `stallMillis`
+  being the longest it may take. Prefer it to a fixed stall when the server counts what the stall provokes.
 - An `"h2raw"` step has `readMillis` (how long it reads, default 2000; it never returns window), `dataLengths: true`
   (DATA frames by length, not payload), `openWindows: true` (SETTINGS_INITIAL_WINDOW_SIZE and the connection window at
   2^31-1, so only the socket holds a response back), `stallMillis: n` (reads nothing for n ms, then up to

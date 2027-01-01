@@ -1,13 +1,14 @@
 {
- "source": "WriteStallTimeoutHandler closes a WebSocket connection (httpWebSocketResponse) whose client took none of the frames waiting for it for responseWriteStallTimeoutMillis, and counts it in mock_server_response_write_stalls_total{protocol=websocket,scope=connection} (MetricsTest#countsResponseWriteStallsUnderTheirProtocolAndScope). maxRequestBodySize is raised for the 30 MB expectation. logLevel WARN keeps the tens of MB out of the event log, whose rendering starved the timed scenarios replayed in the same process",
+ "source": "WriteStallTimeoutHandler closes a WebSocket connection (httpWebSocketResponse) whose client took none of the frames waiting for it for responseWriteStallTimeoutMillis, and counts it in mock_server_response_write_stalls_total{protocol=websocket,scope=connection} (MetricsTest#countsResponseWriteStallsUnderTheirProtocolAndScope). maxRequestBodySize is raised for the 30 MB expectation. logLevel WARN keeps the tens of MB out of the event log, whose rendering starved the timed scenarios replayed in the same process. The timeout is five seconds because it also applies to the tens of MB echoed by step 0, whose reading client a loaded machine can starve for seconds",
  "properties": {
   "metricsEnabled": "true",
-  "responseWriteStallTimeoutMillis": "1000",
+  "responseWriteStallTimeoutMillis": "5000",
   "maxRequestBodySize": "104857600",
   "logLevel": "WARN"
  },
  "steps": [
   {
+   "maxMillis": 60000,
    "method": "PUT",
    "path": "/mockserver/expectation",
    "body": [
@@ -123,13 +124,14 @@
    ]
   },
   {
-   "note": "thirty 1 MB text messages to a WebSocket client that stops reading: cut after a second, before they are all sent (the socket stays open otherwise: closeConnection false)",
+   "note": "thirty 1 MB text messages to a WebSocket client that stops reading: cut after five seconds, before they are all sent (the socket stays open otherwise: closeConnection false)",
    "tcp": [
     {
      "text": "GET /ws HTTP/1.1\r\nHost: {{host}}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
     }
    ],
-   "stallMillis": 5000
+   "stallMillis": 60000,
+   "stallUntilMetric": "protocol=\"websocket\",scope=\"connection\"\\} 1\\.0"
   },
   {
    "note": "one WebSocket connection cut",
@@ -146,6 +148,7 @@
   },
   {
    "note": "the WARN, with the bytes waiting for the client when it was cut",
+   "maxMillis": 60000,
    "method": "PUT",
    "path": "/mockserver/retrieve?type=LOGS",
    "mask": [

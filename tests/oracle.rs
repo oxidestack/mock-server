@@ -738,7 +738,21 @@ async fn send_tcp(t: &Target, step: &Value) -> Value {
                 _ => break,
             }
         }
-        tokio::time::sleep(Duration::from_millis(stall)).await;
+        // `"stallUntilMetric": regex`: the stall ends once `/mockserver/metrics` matches, `stallMillis` being the longest it
+        // may take, so a loaded server has all the time it needs and an idle one costs none.
+        if let Some(pattern) = step.get("stallUntilMetric").and_then(Value::as_str) {
+            let until = cached_fancy_regex(pattern).expect("stallUntilMetric regex");
+            let deadline = tokio::time::Instant::now() + Duration::from_millis(stall);
+            while tokio::time::Instant::now() < deadline {
+                let metrics = Box::pin(send(t, &json!({"method": "GET", "path": "/mockserver/metrics"}))).await;
+                if metrics["body"].as_str().is_some_and(|body| until.is_match(body).unwrap_or(false)) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        } else {
+            tokio::time::sleep(Duration::from_millis(stall)).await;
+        }
         let closed = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut read)).await.is_ok();
         let mut start = 0;
         loop {
