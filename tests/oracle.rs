@@ -379,7 +379,7 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
             if let Some((name, value, count)) = &repeat {
                 headers.extend(std::iter::repeat_n((name.clone(), value.clone()), *count));
             }
-            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall, unknown_frames, fields, raw_stream, append_stream, raw_control };
+            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall: replay_stall(step, stall), unknown_frames, fields, raw_stream, append_stream, raw_control };
             h3_step::exchange(port, tls, &request, timeout).await
         }
         Udp::Container { id, port } => {
@@ -427,6 +427,11 @@ fn h3_sidecar(id: &str, image: &str, spec: &Value) -> std::process::Output {
     })
 }
 
+/// How long the replay client of an `"h3"` step stalls: `replayStallMillis` where given, else `stallMillis`.
+fn replay_stall(step: &Value, stall: Option<Duration>) -> Option<Duration> {
+    step.get("replayStallMillis").and_then(Value::as_u64).map(Duration::from_millis).or(stall)
+}
+
 /// An `"h3"` step with `"streams": [{"method", "path", "headers", "body"}, …]`: each request on one QUIC
 /// connection, the next sent 50 ms after the first bytes of the one before (see `h3_step::exchange_streams`);
 /// `stallMillis` makes the client grant the connection 96 KiB and each stream 1 MiB and no more for that long, timed
@@ -458,7 +463,7 @@ async fn send_h3_streams(t: &Target, step: &Value, streams: &[Value], timeout: D
                 .iter()
                 .map(|(method, path, headers, body)| h3_step::Request { method, path, authority: &authority, headers: headers.clone(), body: body.clone(), trailers: Vec::new(), close_wait: Duration::ZERO, stall: None, unknown_frames: 0, fields: None, raw_stream: None, append_stream: Vec::new(), raw_control: None })
                 .collect();
-            h3_step::exchange_streams(port, tls, &requests, stall, timeout).await
+            h3_step::exchange_streams(port, tls, &requests, replay_stall(step, stall), timeout).await
         }
         Udp::Container { id, port } => {
             let spec = json!({

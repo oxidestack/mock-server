@@ -108,7 +108,12 @@ pub async fn exchange(port: u16, tls: rustls::ClientConfig, request: &Request<'_
                     Err(_) => return stalled_end = Some("connection closed".to_string()),
                 }
             }
-            std::future::pending::<()>().await;
+            // nothing more is read, but a reset ends the stall
+            match recv.received_reset().await {
+                Ok(Some(code)) => stalled_end = Some(format!("reset {}", code.into_inner())),
+                Ok(None) => std::future::pending().await,
+                Err(_) => stalled_end = Some("connection closed".to_string()),
+            }
         })
         .await;
     }
@@ -285,7 +290,12 @@ async fn read_stream(mut recv: quinn::RecvStream, mut received: Vec<u8>, early_e
                     Err(e) => return stalled_end = Some(read_error(e)),
                 }
             }
-            std::future::pending::<()>().await;
+            // nothing more is read, but a reset ends the stall
+            match recv.received_reset().await {
+                Ok(Some(code)) => stalled_end = Some(format!("reset {}", code.into_inner())),
+                Ok(None) => std::future::pending().await,
+                Err(_) => stalled_end = Some("connection closed".to_string()),
+            }
         })
         .await;
     }
