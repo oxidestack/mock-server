@@ -1,8 +1,8 @@
 {
- "source": "WriteStallTimeoutHandler closes a connection that is not HTTP (a binary expectation's answer, BinaryRequestProxyingHandler) whose client took none of the bytes waiting for it for responseWriteStallTimeoutMillis, and counts it in mock_server_response_write_stalls_total{protocol=other,scope=connection} (MetricsTest#countsResponseWriteStallsUnderTheirProtocolAndScope). maxRequestBodySize is raised for the 40 MB expectation. logLevel WARN keeps the tens of MB out of the event log, whose rendering starved the timed scenarios replayed in the same process. The 40 MB expectation step opts into a 60 s maxMillis: parsing the body and echoing it back through the unoptimised test build's JSON printer took 3-6 s alone at load ~150, past the 10 s default under the full suite, the large-body allowance replay_body_cap takes",
+ "source": "WriteStallTimeoutHandler closes a connection that is not HTTP (a binary expectation's answer, BinaryRequestProxyingHandler) whose client took none of the bytes waiting for it for responseWriteStallTimeoutMillis, and counts it in mock_server_response_write_stalls_total{protocol=other,scope=connection} (MetricsTest#countsResponseWriteStallsUnderTheirProtocolAndScope). maxRequestBodySize is raised for the 40 MB expectation. logLevel WARN keeps the tens of MB out of the event log, whose rendering starved the timed scenarios replayed in the same process. The 40 MB expectation step opts into a 60 s maxMillis: parsing the body and echoing it back through the unoptimised test build's JSON printer took 3-6 s alone at load ~150, past the 10 s default under the full suite, the large-body allowance replay_body_cap takes. The timeout is five seconds because it also applies to the tens of MB echoed by step 0, whose reading client a loaded machine can starve for seconds",
  "properties": {
   "metricsEnabled": "true",
-  "responseWriteStallTimeoutMillis": "1000",
+  "responseWriteStallTimeoutMillis": "5000",
   "maxRequestBodySize": "104857600",
   "logLevel": "WARN"
  },
@@ -30,11 +30,12 @@
    ]
   },
   {
-   "note": "a 30 MB binary answer its client stops reading: cut after a second, before it is all sent",
+   "note": "a 30 MB binary answer its client stops reading: cut after five seconds, before it is all sent",
    "tcp": [
     "CQgHBgUEAwIBAA=="
    ],
-   "stallMillis": 5000
+   "stallMillis": 60000,
+   "stallUntilMetric": "protocol=\"other\",scope=\"connection\"\\} 1\\.0"
   },
   {
    "note": "one connection of another kind cut",
@@ -51,6 +52,7 @@
   },
   {
    "note": "the WARN, with the bytes waiting for the client when it was cut",
+   "maxMillis": 60000,
    "method": "PUT",
    "path": "/mockserver/retrieve?type=LOGS",
    "mask": [
