@@ -13,7 +13,8 @@
 //! A pattern with a case-insensitive back reference, an inline `(?c)`, `\X` or `\b{g}` is not translated: [`engine`]
 //! walks its tree (`CIBackRef`, `NFCCharProperty`, and JDK 26's `Grapheme` in [`grapheme`]).
 //! So is a pattern whose groups, `\G` or look-behinds a translation cannot follow (the `walk` condition in
-//! [`compile_with_flags`]). `conformance/java-regex-fuzz` compares all of it with the oracle's JVM.
+//! [`compile_with_flags`]); the walk also takes over where a translation gives up backtracking, as `Pattern` has no
+//! such limit. `conformance/java-regex-fuzz` compares all of it with the oracle's JVM.
 
 #[cfg(test)]
 mod diff;
@@ -88,9 +89,8 @@ pub struct JavaRegex {
     anchored: OnceLock<Option<Arc<fancy_regex::Regex>>>,
     /// Translations of `tree` by repetition bound and use.
     by_size: Mutex<HashMap<(u64, Use), Option<Translated>>>,
-    /// The walk of the pattern for [`JavaRegex::matches_budgeted`], whatever else runs it; built on first use.
-    budgeted: OnceLock<Option<engine::Program>>,
-    /// `tree` walked whole, for an input no sized translation of it can be built for; built on first use.
+    /// The pattern walked whole, whatever else runs it: where no translation runs (none builds for the input, or one
+    /// gives up backtracking) and for [`JavaRegex::matches_budgeted`]; built on first use.
     whole: OnceLock<Option<engine::Program>>,
     /// Whether the pattern holds a look-behind, which reads UTF-16 units ([`JavaRegex::by_units`]).
     look_behind: bool,
@@ -138,16 +138,19 @@ impl JavaRegex {
         self.try_find(input).unwrap_or(false)
     }
 
-    /// `matcher(input).find()`, or `None` when the match cannot be run (no translation even sized to `input`, or the
-    /// engine's backtracking limit).
+    /// `matcher(input).find()`, or `None` when the match cannot be run (the walk's backtracking limit).
     pub fn try_find(&self, input: &str) -> Option<bool> {
         if let Some((units, program)) = self.by_units(input, true) {
             return program.find_units(&units, 0, Some(0), 0).ok().map(|m| m.is_some());
         }
-        match self.run(input, Use::Find)? {
-            Run::Walk(walk) => walk.find(input, 0, Some(0), 0).ok().map(|m| m.is_some()),
-            Run::Regex(regex) => regex.is_match(input).ok(),
-        }
+        let walk = match self.run(input, Use::Find)? {
+            Run::Walk(walk) => walk,
+            Run::Regex(regex) => match regex.is_match(input) {
+                Ok(found) => return Some(found),
+                Err(_) => self.whole()?,
+            },
+        };
+        walk.find(input, 0, Some(0), 0).ok().map(|m| m.is_some())
     }
 
     /// `matcher(input).find()`, or the exception `Pattern` throws there (`GraphemeBound`'s); a match that cannot be
@@ -175,7 +178,7 @@ impl JavaRegex {
         }
         match self.run(input, Use::Matches) {
             Some(Run::Walk(walk)) => walk.matches(input).ok().flatten().is_some(),
-            Some(Run::Regex(regex)) => regex.is_match(input).unwrap_or(false),
+            Some(Run::Regex(regex)) => regex.is_match(input).unwrap_or_else(|_| self.whole().is_some_and(|walk| walk.matches(input).ok().flatten().is_some())),
             None => false,
         }
     }
@@ -185,11 +188,10 @@ impl JavaRegex {
     /// the recursion went deeper than `depth` walk levels (see `lint.rs`), and the characters read are returned either
     /// way. Always the walk, which reads as `Pattern` does; a pattern that cannot be walked answers `None`.
     pub fn matches_budgeted(&self, input: &str, reads: u64, depth: usize) -> (Option<bool>, u64) {
-        let program = self.budgeted.get_or_init(|| parse(&self.pattern, self.flags).ok().map(|(node, groups)| engine::Program::new(&node, groups)));
         if let Some((units, program)) = self.by_units(input, false) {
             return program.matches_budgeted(units.text(), Some(&units), reads, depth);
         }
-        match program {
+        match self.whole() {
             Some(program) => program.matches_budgeted(input, None, reads, depth),
             None => (None, 0),
         }
@@ -214,13 +216,20 @@ impl JavaRegex {
                 Err(stop) => thrown(stop),
             };
         }
-        match self.run(input, Use::Find) {
-            None => Ok(None),
-            Some(Run::Walk(walk)) => match walk.find(input, 0, Some(0), 0) {
-                Ok(spans) => Ok(spans.map(|spans| Groups { input, spans, names: walk.names.clone() })),
-                Err(stop) => thrown(stop),
+        let walk = match self.run(input, Use::Find) {
+            None => return Ok(None),
+            Some(Run::Walk(walk)) => walk,
+            Some(Run::Regex(regex)) => match regex.captures(input) {
+                Ok(captures) => return Ok(captures.map(|captures| Groups::of(&regex, input, &captures))),
+                Err(_) => match self.whole() {
+                    Some(walk) => walk,
+                    None => return Ok(None),
+                },
             },
-            Some(Run::Regex(regex)) => Ok(regex.captures(input).ok().flatten().map(|captures| Groups::of(&regex, input, &captures))),
+        };
+        match walk.find(input, 0, Some(0), 0) {
+            Ok(spans) => Ok(spans.map(|spans| Groups { input, spans, names: walk.names.clone() })),
+            Err(stop) => thrown(stop),
         }
     }
 
@@ -263,7 +272,7 @@ impl JavaRegex {
             }
             return Ok(());
         }
-        let Some(run) = self.run(input, Use::Find) else {
+        let Some(mut run) = self.run(input, Use::Find) else {
             return Ok(());
         };
         let names = match &run {
@@ -301,15 +310,18 @@ impl JavaRegex {
                 }
             }
             let spans = match &run {
-                Run::Walk(walk) => match walk.find(input, next, Some(old_last), last).map_err(MatchFailure::from)? {
-                    Some(spans) => spans,
-                    None => break,
-                },
-                Run::Regex(regex) => match regex.captures_input(fancy_regex::RegexInput::new(input).from_pos(next)).map_err(MatchFailure::from)? {
-                    Some(captures) => (0..captures.len()).map(|i| captures.get(i).map(|m| (m.start(), m.end()))).collect(),
-                    None => break,
+                Run::Walk(walk) => walk.find(input, next, Some(old_last), last).map_err(MatchFailure::from)?,
+                Run::Regex(regex) => match regex.captures_input(fancy_regex::RegexInput::new(input).from_pos(next)) {
+                    Ok(captures) => captures.map(|captures| (0..captures.len()).map(|i| captures.get(i).map(|m| (m.start(), m.end()))).collect()),
+                    // The translation gave up: the walk goes on from here.
+                    Err(e) => {
+                        let walk = self.whole().ok_or_else(|| MatchFailure::from(e))?;
+                        run = Run::Walk(walk);
+                        walk.find(input, next, Some(old_last), last).map_err(MatchFailure::from)?
+                    }
                 },
             };
+            let Some(spans) = spans else { break };
             let (start, end) = spans[0].expect("group 0");
             (first, last, old_last) = (Some(start), end, end);
             take(names(spans))?;
@@ -409,8 +421,12 @@ impl JavaRegex {
         if let Some(regex) = self.engine(input, use_) {
             return Some(Run::Regex(regex));
         }
-        let (tree, groups) = self.tree.as_ref()?;
-        self.whole.get_or_init(|| Some(engine::Program::new(tree, *groups))).as_ref().map(Run::Walk)
+        self.tree.as_ref()?;
+        self.whole().map(Run::Walk)
+    }
+
+    fn whole(&self) -> Option<&engine::Program> {
+        self.whole.get_or_init(|| parse(&self.pattern, self.flags).ok().map(|(node, groups)| engine::Program::new(&node, groups))).as_ref()
     }
 
     fn engine(&self, input: &str, use_: Use) -> Option<Arc<fancy_regex::Regex>> {
@@ -744,7 +760,6 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
             anchored: OnceLock::new(),
             by_size: Mutex::default(),
             whole: OnceLock::new(),
-            budgeted: OnceLock::new(),
             look_behind,
             unit_starts,
             units: Mutex::default(),

@@ -592,3 +592,19 @@ fn a_walked_search_skips_starts_without_changing_what_it_finds() {
     let groups = compile(r"(?!(a)x)b|c").unwrap();
     assert_eq!(groups.replace_all("ax c", "[$1]").unwrap(), "ax [a]");
 }
+
+/// A body long enough that the search gives up without the answer the JVM has at once: a look-behind tried at every
+/// start, and a translation past `fancy_regex`'s backtracking limit, which the walk takes over.
+#[test]
+fn long_bodies_are_searched_to_the_end() {
+    let digits = "1".repeat(2 << 20);
+    assert_eq!(compile(r"(?<=^a{0,3})\d{2}x").unwrap().try_find(&format!("{digits}x")), Some(false));
+    let text = "the quick brown fox jumps over the lazy dog. ".repeat(40_000);
+    let pattern = compile(r"(a)\1\1zzz").unwrap();
+    assert_eq!(pattern.try_find(&text), Some(false));
+    let found = format!("{text}aaazzz");
+    assert_eq!(pattern.try_find(&found), Some(true));
+    assert!(pattern.find(&found));
+    assert_eq!(pattern.replace_all(&found, "!").unwrap(), format!("{text}!"));
+    assert_eq!(pattern.captures(&found).unwrap().get(1).unwrap().as_str(), "a");
+}

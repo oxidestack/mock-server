@@ -289,9 +289,20 @@ fn in_mask(mask: u128, byte: u8) -> bool {
     byte < 128 && (mask >> byte) & 1 != 0
 }
 
-/// The steps one search may take, besides those its input's length allows it ([`Walk::max_steps`]), before it gives
-/// up (`fancy_regex`'s backtrack limit, for the same reason).
-const STEP_LIMIT: u64 = 10_000_000;
+/// The steps one search may take before it gives up, and those its input's length allows it besides: a walk that
+/// fails at every start takes a few for each byte, more for a look-around or a look-behind it tries there.
+/// `Pattern` has no such limit, so they are set past what it gets through in a second, short of a hang: together
+/// [`step_limit`].
+const STEP_LIMIT: u64 = 100_000_000;
+const STEPS_PER_BYTE: u64 = 1024;
+/// The most [`STEPS_PER_BYTE`] may add: some seconds of walking, as long as `regexMatchingTimeoutMillis` gives a
+/// match by default.
+const LONG_STEPS: u64 = 1_500_000_000;
+
+fn step_limit(bytes: u64) -> u64 {
+    // A search of any body takes one pass over it at least.
+    STEP_LIMIT + (STEPS_PER_BYTE * bytes).min(LONG_STEPS).max(8 * bytes)
+}
 /// The stack a walk may take of the caller's thread (a test or tokio worker thread of 2 MiB, partly used already);
 /// a deeper walk starts again on a thread with a large stack. It is counted in bytes, not levels: a level's frames
 /// differ with the architecture and the build (measured on both).
@@ -574,7 +585,7 @@ impl Program {
     /// [`Program::run_sized`] under `limits`.
     #[allow(clippy::too_many_arguments)]
     fn run_limited<T: Send>(&self, limits: Limits, inline: usize, thread: usize, input: &str, units: Option<&Units>, body: impl Fn(&mut Walk) -> Result<T, Stop> + Sync) -> Result<T, Stop> {
-        let max_steps = STEP_LIMIT.saturating_add(8 * input.len() as u64);
+        let max_steps = step_limit(input.len() as u64);
         let go = |max_stack| {
             let mut walk = Walk {
                 input,
@@ -765,7 +776,7 @@ struct Walk<'a> {
     /// `GraphemeBound`, never restored on backtracking.
     last: usize,
     steps: u64,
-    /// [`STEP_LIMIT`] and 8 for each byte of the input, which a search that fails at every start takes.
+    /// [`step_limit`] of the input.
     max_steps: u64,
     depth: usize,
     /// The address of a local in the outermost recursion level (the stack grows down from it).
