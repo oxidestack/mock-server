@@ -1641,16 +1641,27 @@ fn debug_mismatch(state: &State, request: &HttpRequest) -> Reply {
         Reply::api_body(400, "application/json", json::pretty(&body))
     };
     // `HttpState.debugMismatch` logs what reading the definition throws, under this answer's correlation id.
-    let thrown = |message: String| {
+    let threw = |message: String, failure: Option<&crate::recorded::Failure>| {
         if crate::log::error_enabled(state) {
             let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Error, "exception handling debugMismatch request:{}error:{}")
                 .correlation(&correlation_id)
                 .args([crate::recorded::Arg::from(crate::recorded::logged(request)), message.as_str().into()]);
-            crate::log::entry_as(state, crate::recorded::Level::Error, &entry);
-            state.log.message(entry);
+            match failure {
+                Some(failure) => {
+                    let trace = crate::log::throwable_text(&failure.classes, &failure.bean);
+                    let entry = entry.throwable(&trace).throwable_bean(failure.bean.clone());
+                    crate::log::error_with_throwable(state, &entry, Some(request), &trace);
+                    state.log.message(entry);
+                }
+                None => {
+                    crate::log::entry_as(state, crate::recorded::Level::Error, &entry);
+                    state.log.message(entry);
+                }
+            }
         }
         error(format!("failed to debug request mismatch: {message}"))
     };
+    let thrown = |message: String| threw(message, None);
     let raw = request.body_json_or_xml_str().into_owned();
     let definition = if raw.trim().is_empty() {
         json!({})
@@ -1695,6 +1706,10 @@ fn debug_mismatch(state: &State, request: &HttpRequest) -> Reply {
             let printed = |k: &str| http_request.get(k).and_then(Value::as_str).map(|s| s.trim_start_matches('!').to_string()).unwrap_or_default();
             result.insert("expectationPath".into(), printed("path").into());
             result.insert("expectationMethod".into(), printed("method").into());
+        }
+        // every field is compared here, so a matcher that can throw does whatever fails before
+        if e.has(crate::store::Rare::RefusedName) && let (_, Some(failure)) = crate::matcher::catch_refusal(|| e.matcher.split_every_field(&probe)) {
+            return threw(failure.message.clone(), Some(&failure));
         }
         // the probe is a request definition: a `!value` in its maps is a negated value
         let matches = crate::matcher::with_definition_values(|| e.matcher.matches(&probe, Mode::DataPlane));

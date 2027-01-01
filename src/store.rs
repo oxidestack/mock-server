@@ -147,6 +147,9 @@ fn canonical_of(input: &Value, id: &str) -> Value {
     }
 }
 
+/// What a scan for a request's expectation comes to: the match if any, or the exception a matcher threw.
+pub type Scanned = Result<Option<Found>, Box<crate::recorded::Failure>>;
+
 /// The [`Rare`] fields an expectation given as `input` (canonical form `canonical`) has.
 fn rare_fields(input: &Value, canonical: &Value) -> u16 {
     let present = |key: &str| input.get(key).is_some_and(|v| !v.is_null());
@@ -199,6 +202,8 @@ pub enum Rare {
     GraphQl = 256,
     /// a `WASM` request body matcher, whose module may shape the response
     WasmBody = 512,
+    /// a styled parameter name `Pattern` refuses ([`RequestMatcher::refuses_a_name`])
+    RefusedName = 1024,
 }
 
 impl Expectation {
@@ -269,7 +274,8 @@ impl Expectation {
             weight = weight.saturating_sub(crate::shared_spec::MARKER.encode_utf16().count() as u64) + spec.weight();
         }
         let early = input.pointer("/httpRequest/respondBeforeBody").and_then(Value::as_bool) == Some(true);
-        let rare = rare_fields(&input, &canonical);
+        let refused_name = if matcher.refuses_a_name() { Rare::RefusedName as u16 } else { 0 };
+        let rare = rare_fields(&input, &canonical) | refused_name;
         let metrics_action = crate::metrics::action_index(&canonical);
         let primary_error = input.as_object().and_then(|o| crate::side_actions::primary(o).err());
         let unwritable = input.as_object().is_some_and(crate::canonical::unwritable_json_body);
@@ -1820,6 +1826,13 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
     /// [`Store::first_match_traced`], the evaluations listed only when `trace` (nothing logs them below INFO, and
     /// listing each held a reference to its expectation, shared with every other request worker).
     pub fn first_match_traced_if(&self, request: &HttpRequest, namespace: Option<&str>, trace: bool) -> (Option<Found>, Vec<Evaluated>) {
+        let (found, evaluated) = self.first_match_or_throw(request, namespace, trace, || true);
+        (found.unwrap_or_default(), evaluated)
+    }
+
+    /// [`Store::first_match_traced_if`], or the exception an expectation's matcher threw: the scan ends there, and
+    /// `evaluated` lists those before it. `fail_fast` (`matchersFailFast`) is asked only of a matcher that can throw.
+    pub fn first_match_or_throw(&self, request: &HttpRequest, namespace: Option<&str>, trace: bool, fail_fast: impl Fn() -> bool) -> (Scanned, Vec<Evaluated>) {
         let now = self.clock.now_millis();
         let mut evaluated = Vec::new();
         // The scan runs over a snapshot, with no lock of this store held: a matcher may take seconds (a WASM module
@@ -1827,18 +1840,18 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         // `wasm_slow_module_concurrency`); clustered, consuming a limited `Times` is a backend round trip, which a
         // remote node's listener may need this store to answer.
         let snapshot = self.view().shared();
-        let (found, prune) = self.scan(admissible(snapshot.candidates(&request.path), namespace), request, now, trace.then_some(&mut evaluated));
+        let (found, prune) = self.scan(admissible(snapshot.candidates(&request.path), namespace), request, now, trace.then_some(&mut evaluated), fail_fast);
         if prune {
             self.drop_lazily(now);
         }
         (found, evaluated)
     }
 
-    /// The scan of [`Store::first_match_traced`] over `candidates`, in match order: whether one matched, and whether
+    /// The scan of [`Store::first_match_traced`] over `candidates`, in match order: whether one matched or threw, and whether
     /// a used-up or expired expectation was met that the caller should drop.
-    fn scan<'a>(&self, candidates: impl Iterator<Item = &'a Arc<Expectation>>, request: &HttpRequest, now: i64, mut evaluated: Option<&mut Vec<Evaluated>>) -> (Option<Found>, bool) {
+    fn scan<'a>(&self, candidates: impl Iterator<Item = &'a Arc<Expectation>>, request: &HttpRequest, now: i64, mut evaluated: Option<&mut Vec<Evaluated>>, fail_fast: impl Fn() -> bool) -> (Scanned, bool) {
         let mut prune = false;
-        let mut found = None;
+        let mut found = Ok(None);
         for e in candidates {
             // A used-up or expired expectation is still evaluated, as not matching; unless a request it serves
             // is in flight (`postProcess` removes it then), this scan drops it (`scheduleLazyRemoval`).
@@ -1851,7 +1864,21 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
             }
             // Logged as it was when matched, before this match is counted.
             let remaining = Some(e.remaining_now());
-            let matched = e.matcher.matches(request, Mode::DataPlane);
+            let matched = if e.has(Rare::RefusedName) {
+                let (matched, refusal) = crate::matcher::catch_refusal(|| {
+                    if !fail_fast() {
+                        e.matcher.split_every_field(request);
+                    }
+                    e.matcher.matches(request, Mode::DataPlane)
+                });
+                if let Some(refusal) = refusal {
+                    found = Err(refusal);
+                    break;
+                }
+                matched
+            } else {
+                e.matcher.matches(request, Mode::DataPlane)
+            };
             // Logged as matched by the request matcher, even when the conversation predicates then reject it.
             if let Some(evaluated) = evaluated.as_deref_mut() {
                 evaluated.push(Evaluated { expectation: e.clone(), remaining, matched, active: true, warning: None });
@@ -1866,7 +1893,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
                 last.warning = warning;
             }
             if committed {
-                found = Some(Found { rotation: e.rotate(request), match_count: e.record_match(), expectation: e.clone() });
+                found = Ok(Some(Found { rotation: e.rotate(request), match_count: e.record_match(), expectation: e.clone() }));
                 break;
             }
         }
@@ -2010,7 +2037,7 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
     /// its body is read; with every such expectation evaluated on the way when `record` is set (the caller logs them for
     /// a request served, the others are skipped unevaluated). Control-plane requests never are (the caller's check). A used-up or expired one met is evaluated as not
     /// matching but not dropped: the early scan schedules no lazy removal.
-    pub fn first_early_match(&self, request: &HttpRequest, namespace: Option<&str>, record: bool) -> (Option<Found>, Vec<Evaluated>) {
+    pub fn first_early_match(&self, request: &HttpRequest, namespace: Option<&str>, record: bool) -> (Scanned, Vec<Evaluated>) {
         let mut evaluated = Vec::new();
         let now = self.clock.now_millis();
         let early = |e: &&Arc<Expectation>| {
@@ -2018,10 +2045,11 @@ pub(crate) const MAX_LLM_CONVERSATION_BODY: usize = 1_048_576;
         };
         // As `first_match_traced`: over a snapshot, no lock of this store held while matching.
         let snapshot = self.view().shared();
-        let (found, _) = self.scan(admissible(snapshot.candidates(&request.path), namespace).filter(early), request, now, record.then_some(&mut evaluated));
+        // a head-only scan that throws is logged and given up, whatever `matchersFailFast` says
+        let (found, _) = self.scan(admissible(snapshot.candidates(&request.path), namespace).filter(early), request, now, record.then_some(&mut evaluated), || true);
         // The served expectation's matched entry is written once its use is taken (`logMatched`), so it shows the
         // remaining count after it.
-        if let (Some(found), Some(last)) = (&found, evaluated.last_mut()) {
+        if let (Ok(Some(found)), Some(last)) = (&found, evaluated.last_mut()) {
             last.remaining = Some(found.expectation.remaining_now());
         }
         (found, evaluated)

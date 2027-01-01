@@ -93,6 +93,24 @@ impl BodyMatcher {
         self
     }
 
+    /// Whether matching can meet a styled parameter name `Pattern` refuses.
+    pub(super) fn refuses_a_name(&self) -> bool {
+        match &self.kind {
+            Kind::Parameters(m) => m.refuses_a_name(),
+            Kind::AllOf(parts) => parts.iter().any(BodyMatcher::refuses_a_name),
+            _ => false,
+        }
+    }
+
+    /// Splits a form body's styled parameters, as matching it does.
+    pub(super) fn split_parameters(&self, request: &HttpRequest) {
+        match &self.kind {
+            Kind::Parameters(m) => drop(m.split_values(&request::parse_query(&request.body_str()))),
+            Kind::AllOf(parts) => parts.iter().for_each(|p| p.split_parameters(request)),
+            _ => {}
+        }
+    }
+
     pub fn compile(v: &Value) -> BodyMatcher {
         let exact_case = super::exact_case();
         let positive = |kind| BodyMatcher { kind, not: false, optional: false, exact_case };
@@ -4010,5 +4028,36 @@ mod jayway_tests {
             "$[?(@.method == 'tasks/send' && match(@.params.message.parts[0].text, 'translate.*'))]"
         );
         assert_eq!(super::jayway_regex_filters("$.a[?(@.b =~ /x\\/y/i)]"), "$.a[?(match(@.b, '(?i)x/y'))]");
+    }
+}
+
+#[cfg(test)]
+mod xpath_hand_over_tests {
+    use std::time::{Duration, Instant};
+
+    /// An evaluation that takes long is waited for off the runtime's worker: on a one-worker runtime a timer set
+    /// just before it fires on time.
+    #[test]
+    fn a_slow_evaluation_leaves_the_timers_running() {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (lag, answer) = runtime.block_on(async {
+            let (done, timer_done) = tokio::sync::oneshot::channel();
+            tokio::spawn(async move {
+                let started = Instant::now();
+                let timer = tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    started.elapsed()
+                });
+                // every element against every element, three deep
+                let body = format!("<a>{}</a>", "<b/>".repeat(300));
+                let answer = super::xpath_evaluate("//b[//b[//b[.='x']]]", &body, 800, &None);
+                done.send((timer.await.unwrap(), answer)).unwrap();
+            })
+            .await
+            .unwrap();
+            timer_done.await.unwrap()
+        });
+        assert_eq!(answer, None, "the evaluation ended within its time, so it held nothing for long");
+        assert!(lag < Duration::from_millis(500), "{lag:?}");
     }
 }

@@ -1,0 +1,1033 @@
+{
+ "isolated": true,
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "before",
+     "httpRequest": {
+      "path": "/p",
+      "method": "PUT"
+     },
+     "httpResponse": {
+      "body": "before"
+     }
+    },
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     },
+     "times": {
+      "remainingTimes": 1
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "an expectation before did not match, the refused name throws, the one after is not tried"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "received, the one before not matched, the exception; nothing about the one after, no hint"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+   "note": "the exception's bean",
+   "mask": [
+    {
+     "regex": "\"stackTrace\"\\s*:\\s*\\[[^\\]]*\\]",
+     "replace": "\"stackTrace\" : []",
+     "reason": "JVM frames"
+    },
+    {
+     "regex": "\"epochTime\"\\s*:\\s*\\d+",
+     "replace": "\"epochTime\" : 0",
+     "reason": "clock"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUEST_RESPONSES"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "note": "no use was taken"
+  },
+  {
+   "method": "GET",
+   "path": "/p",
+   "note": "no parameter, nothing thrown"
+  },
+  {
+   "method": "GET",
+   "path": "/p?i(d=a",
+   "note": "only the parameter of that very name"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "before",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "before"
+     }
+    },
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "matched before the refused name is reached"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "headers": {
+       "h": [
+        "1"
+       ]
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "the headers fail first"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "method": "POST"
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "the method fails first"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "secure": true
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "a field compared later does not save the request"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "not": true
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "a negated definition throws too"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "FORM_EXPLODED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "FORM_EXPLODED"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "DEEP_OBJECT",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "DEEP_OBJECT"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "MATRIX_EXPLODED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "MATRIX_EXPLODED"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "LABEL_EXPLODED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "LABEL_EXPLODED"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "SPACE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "SPACE_DELIMITED"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "pp",
+     "httpRequest": {
+      "path": "/pp/{id}",
+      "pathParameters": {
+       "i(d": {
+        "parameterStyle": "SIMPLE",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "pp"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/pp/.*"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/pp/1",
+   "note": "a path parameter's name"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "form",
+     "httpRequest": {
+      "path": "/p",
+      "body": {
+       "type": "PARAMETERS",
+       "parameters": {
+        "i(d": {
+         "parameterStyle": "PIPE_DELIMITED",
+         "values": [
+          "a"
+         ]
+        }
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "form"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/p",
+   "headers": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "note": "no form parameters"
+  },
+  {
+   "method": "POST",
+   "path": "/p",
+   "body": "x=1",
+   "headers": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "note": "a form parameter's name"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "any",
+     "httpRequest": {
+      "anyOf": [
+       {
+        "path": "/nope"
+       },
+       {
+        "path": "/p",
+        "queryStringParameters": {
+         "i(d": {
+          "parameterStyle": "PIPE_DELIMITED",
+          "values": [
+           "a"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "httpResponse": {
+      "body": "any"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "inside anyOf"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1&i(d=a"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verify",
+   "body": {
+    "httpRequest": {
+     "path": "/p",
+     "queryStringParameters": {
+      "i(d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a"
+       ]
+      }
+     }
+    },
+    "times": {
+     "atLeast": 1
+    }
+   },
+   "note": "a filter splits nothing"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/verifySequence",
+   "body": {
+    "httpRequests": [
+     {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS",
+   "body": {
+    "path": "/p",
+    "queryStringParameters": {
+     "i(d": {
+      "parameterStyle": "PIPE_DELIMITED",
+      "values": [
+       "a"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=ACTIVE_EXPECTATIONS",
+   "body": {
+    "path": "/p",
+    "queryStringParameters": {
+     "i(d": {
+      "parameterStyle": "PIPE_DELIMITED",
+      "values": [
+       "a"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear",
+   "body": {
+    "path": "/p",
+    "queryStringParameters": {
+     "i(d": {
+      "parameterStyle": "PIPE_DELIMITED",
+      "values": [
+       "a"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/other",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "method": "POST"
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/debugMismatch",
+   "body": {
+    "method": "GET",
+    "path": "/p",
+    "queryStringParameters": {
+     "x": [
+      "1"
+     ]
+    }
+   },
+   "note": "debugMismatch compares every field",
+   "compare": "json",
+   "mask": [
+    "\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "the debugMismatch error"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/debugMismatch",
+   "body": {
+    "path": "/p"
+   },
+   "note": "no parameter in the probe",
+   "compare": "json",
+   "mask": [
+    "\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z"
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p",
+      "respondBeforeBody": true
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/clear?type=LOG"
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "the head-only scan throws, then the standard one"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=LOGS",
+   "note": "the early WARN, then the exception"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "matchersFailFast": false
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "q",
+     "httpRequest": {
+      "path": "/q"
+     },
+     "httpResponse": {
+      "body": "q"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/q?x=1",
+   "note": "matchersFailFast off: another path throws too"
+  },
+  {
+   "method": "GET",
+   "path": "/q",
+   "note": "no parameter"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "bad",
+     "httpRequest": {
+      "path": "/p",
+      "queryStringParameters": {
+       "i(d": {
+        "parameterStyle": "PIPE_DELIMITED",
+        "values": [
+         "a"
+        ]
+       }
+      },
+      "method": "POST",
+      "headers": {
+       "h": [
+        "1"
+       ]
+      }
+     },
+     "httpResponse": {
+      "body": "bad"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/p?x=1",
+   "note": "method and headers failed, still thrown"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": [
+    {
+     "id": "form",
+     "httpRequest": {
+      "path": "/nope",
+      "body": {
+       "type": "PARAMETERS",
+       "parameters": {
+        "i(d": {
+         "parameterStyle": "PIPE_DELIMITED",
+         "values": [
+          "a"
+         ]
+        }
+       }
+      }
+     },
+     "httpResponse": {
+      "body": "form"
+     }
+    },
+    {
+     "id": "after",
+     "httpRequest": {
+      "path": "/p"
+     },
+     "httpResponse": {
+      "body": "after"
+     }
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/p",
+   "body": "x=1",
+   "headers": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "note": "a form body under another path"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/configuration",
+   "body": {
+    "matchersFailFast": true
+   }
+  }
+ ]
+}

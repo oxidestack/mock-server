@@ -304,10 +304,15 @@ where
                     || !crate::auth::has_data_plane_credentials_if_required(&state.config, &early)
                     || (!proxy_ok && crate::dataplane::proxy_credentials_required(&state, &early))
                 {
-                    (None, Vec::new())
+                    (Ok(None), Vec::new())
                 } else {
                     state.store.first_early_match(&early, crate::namespace::of_request(&state, &early).as_deref(), state.info_enabled())
                 };
+                // a scan that throws leaves the request to the standard pipeline
+                let found = found.unwrap_or_else(|failure| {
+                    crate::dataplane::log_early_failure(&state, &failure);
+                    None
+                });
                 crate::dataplane::log_early_evaluations(&state, &early, &evaluated, found.is_some());
                 if let Some(found) = found {
                     let head_only = early.method.eq_ignore_ascii_case("HEAD");
