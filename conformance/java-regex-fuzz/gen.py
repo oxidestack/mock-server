@@ -2,7 +2,7 @@
 """Seeded cases for the differential fuzz of java_pattern against java.util.regex.
 
 One line per case: id, flags, pattern, input, replacement (strings as UTF-16 hex), then the constructs the pattern
-holds, tab separated. Usage: gen.py SEED COUNT, or gen.py sweep SEED
+holds, tab separated. Usage: gen.py SEED COUNT (COUNT cases of the grammar and COUNT / 5 of the repeat shapes), or gen.py sweep SEED
 """
 import os
 import random
@@ -323,6 +323,52 @@ def counted(r):
     return head + body + tail, text
 
 
+# Atoms for the repeat shapes an engine is tempted to rewrite, each with characters it takes.
+REPEATED = [("a", "a"), ("\\d", "01"), (".", "a1/."), ("[ab]", "ab"), ("\\w", "a1_"), ("(a)", "a"), ("(?:ab|a)", "ab"),
+            ("(?:a|ab)", "ab"), ("(a|b)", "ab"), ("(?:a|b|ab)", "ab")]
+BETWEEN = ["\\.", "/", "a", "b", "x", "\\.", "/", "-", "[./]", "\\d", "(x)", "(?:ab)"]
+
+
+def repeats(r):
+    """`X+ Y? X+` and what is near it (bounded, lazy, repeated as a whole), and a repetition of a repeated group:
+    shapes a regex engine rewrites, where the rewrite has to keep every answer `Pattern` gives."""
+    atom, inside = r.choice(REPEATED)
+
+    def quantifier(choices=("+", "+", "+", "*", "*", "{2,}", "?", "{1,3}", "{0,2}", "{2}", "+?", "*?", "++")):
+        return r.choice(choices)
+
+    if r.random() < 0.65:
+        between = r.choice([atom, r.choice(BETWEEN), r.choice(BETWEEN)])
+        parts = [atom + quantifier(), between + r.choice(["?", "?", "?", "*", "{0,2}", "??", "{0}", ""]), atom + quantifier()]
+        if r.random() < 0.15:
+            parts += [between + "?", atom + quantifier()]
+        body = "".join(parts)
+        body = r.choice([body, body, body, "(?:%s)*" % body, "(?:%s)+" % body, "(%s){2,}" % body, "(?:%s)?" % body])
+    else:
+        between = r.choice(BETWEEN)
+        inner = atom + quantifier(("+", "+?", "*", "*?", "?", "??", "{1,}?", "{2,}", "++"))
+        group = r.choice(["(%s)", "(%s)", "(?:%s)", "((?:%s))", "(?>%s)", "(?:(%s))"]) % inner
+        body = group + quantifier(("*", "*", "+", "?", "{0,}", "{1,}", "{2,}", "*?", "{0,2}"))
+        if r.random() < 0.2:
+            body = "(?:%s)%s" % (body, r.choice("*+?"))
+        if r.random() < 0.1 and group[:2] != "(?":
+            body += "\\1"
+    head = r.choice(["", "", "", "^", "/v", "x?"])
+    tail = r.choice(["", "", "", "$", "b", "(?=b)", "\\b"])
+    between = {"\\.": ".", "[./]": "/", "\\d": "1", "(x)": "x", "(?:ab)": "ab"}.get(between, between if between != atom else inside[0])
+    pieces = list(inside) * 2 + [between, between, "b", "x"]
+    text = ("/v" if head == "/v" else "") + "".join(r.choice(pieces) for _ in range(r.choice([0, 1, 1, 2, 2, 3, 4, 5, 7, 10])))
+    return head + body + tail, text
+
+
+def repeat_case(seed, i):
+    r = random.Random(seed * 1000003 + i)
+    pattern, text = repeats(r)
+    flags = r.choice([0, 0, DOTALL, CI, DOTALL | CI | UC])
+    replacement = r.choice(["<$0>", "<$0>", "", "x"])
+    return "\t".join([str(i), str(flags), units(pattern), units(text), units(replacement), "repeats"])
+
+
 def case(seed, i):
     r = random.Random(seed * 1000003 + i)
     g = Gen(r, r.choice(list(THEMES)))
@@ -417,6 +463,9 @@ def main():
     seed, count = int(sys.argv[1]), int(sys.argv[2])
     for i in range(count):
         print(case(seed, i))
+    # A fifth as many again of the repeat shapes, after the grammar's cases so that theirs keep their numbers.
+    for i in range(count, count + count // 5):
+        print(repeat_case(seed, i))
 
 
 if __name__ == "__main__":
