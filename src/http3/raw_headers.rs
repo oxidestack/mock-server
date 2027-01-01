@@ -29,15 +29,20 @@
 //! Frames of unknown types, on request streams and the control stream, are dropped here: Netty skips any number of
 //! them, where h3 closes the connection with `H3_EXCESSIVE_LOAD` past 4096 or 16 MiB a second.
 //!
+//! The other frames h3 takes otherwise than Netty ([`frame_rules`]): the control stream's are checked and answered
+//! here, a request stream's misplaced ones end it as Netty ends it, and one the stream's end cuts short is no error.
+//!
 //! A field section that refers to a QPACK dynamic table passes untouched.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, ready};
 
 use bytes::{Buf, Bytes, BytesMut};
 use h3::quic::{self, ConnectionErrorIncoming, StreamErrorIncoming, StreamId};
 
+use super::frame_rules::{self, Control, FRAME_UNEXPECTED, Violation};
 use crate::write_stall::{Http3Bidi, Http3Send, Http3Stalls};
 
 /// Raw `:authority` values swapped out of CONNECT-UDP requests, by QUIC stream id.
@@ -71,13 +76,27 @@ pub(super) struct Head {
 /// Field sections refused for their size, by QUIC stream id.
 pub(super) type Refusals = Arc<Mutex<HashMap<u64, Refusal>>>;
 
-/// A request's header or trailer section over `maxHeaderSize`.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Refusal {
-    /// A section after the request's headers: its trailers.
-    pub(super) trailers: bool,
-    /// Netty's message, the reason the connection is closed with.
+/// A request stream the server does not take as h3 read it.
+#[derive(Debug)]
+pub(super) enum Refusal {
+    /// A header or trailer section larger than `maxHeaderSize`.
+    Section { trailers: bool, reason: String },
+    /// A frame or trailer section Netty's codec refuses.
+    Fault(Fault),
+    /// The stream ended before a whole HEADERS frame: Netty leaves it open.
+    Unfinished,
+    /// The stream ended inside a DATA frame: what arrived of it is the body.
+    Cut,
+}
+
+/// What the handler logs, then the FIN that ends the stream.
+#[derive(Debug)]
+pub(super) struct Fault {
     pub(super) reason: String,
+    /// The connection is closed too, with this code.
+    pub(super) close: Option<u32>,
+    /// The request had arrived whole, and is handled without an answer.
+    pub(super) serve: bool,
 }
 
 /// What h3 sees in place of an `:authority` it would reject.
@@ -92,6 +111,9 @@ const HEADERS: u64 = 0x01;
 
 /// The type of a control stream (RFC 9114 section 6.2.1).
 const CONTROL_STREAM: u64 = 0x00;
+
+/// A control frame longer than this is h3's to read.
+const MAX_CONTROL_FRAME: u64 = 4096;
 
 /// The longest HEADERS frame h3 takes (`MAX_ENCODED_FIELD_FRAME`).
 const H3_MAX_FIELD_FRAME: u64 = 1024 * 1024;
@@ -233,9 +255,10 @@ fn plain_pseudo(name: &[u8], value: &[u8]) -> bool {
     }
 }
 
-/// A frame type h3 has no reading for (RFC 9114 section 7.2), the reserved HTTP/2 types and WebTransport's aside.
+/// A frame type neither h3 nor Netty has a reading for (RFC 9114 section 7.2), the reserved HTTP/2 types aside.
+/// WebTransport's 0x41 is one: h3 reads it, Netty does not.
 fn unknown_frame(kind: u64) -> bool {
-    !matches!(kind, 0x0..=0x9 | 0xd | 0x41)
+    !matches!(kind, 0x0..=0x9 | 0xd)
 }
 
 /// What every request stream of a connection checks its field sections against, and where it notes what it finds.
@@ -247,6 +270,31 @@ pub(super) struct Sections {
     pub(super) raw: Option<RawAuthorities>,
     pub(super) refusals: Refusals,
     pub(super) asides: Asides,
+    pub(super) link: Arc<Link>,
+}
+
+/// The connection itself, for what its unidirectional streams end it over.
+pub(super) struct Link {
+    pub(super) quic: quinn::Connection,
+    pub(super) state: Arc<crate::state::State>,
+    /// The critical streams the client has opened, one bit for each type.
+    opened: AtomicU8,
+}
+
+impl Link {
+    pub(super) fn new(quic: quinn::Connection, state: Arc<crate::state::State>) -> Arc<Link> {
+        Arc::new(Link { quic, state, opened: AtomicU8::new(0) })
+    }
+
+    fn close(&self, violation: Violation) {
+        if let Some(name) = violation.logged {
+            let remote = self.quic.remote_address();
+            let remote = std::net::SocketAddr::new(remote.ip().to_canonical(), remote.port());
+            let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "closing HTTP/3 connection from:{}for connection error:{}");
+            crate::log::warn_event(&self.state, entry.args([crate::http1::socket_address_arg(remote), crate::recorded::Arg::from(name.to_string())]));
+        }
+        self.quic.close(quinn::VarInt::from_u32(violation.code), violation.reason.as_bytes());
+    }
 }
 
 /// `h3_quinn::Connection` whose client-opened streams pass through [`Peeked`], their send sides watched for write stalls
@@ -362,21 +410,41 @@ struct Frames {
     headers_seen: bool,
     /// The stream has ended.
     ended: bool,
-    /// A section was refused: nothing more is handed on.
+    /// The stream was refused: nothing more is handed on.
     refused: bool,
+    /// The client's control stream, and what it has said.
+    control: Option<Control>,
+    /// A `DATA` frame came ahead of the request's headers, which Netty reads on to before the connection closes.
+    data_first: bool,
+}
+
+/// Why [`Frames::next`] has nothing to hand on.
+enum Stop {
+    /// More must be read first.
+    Read,
+    /// The stream ended inside a DATA frame.
+    Cut,
+    /// The stream ended before a whole HEADERS frame.
+    Unfinished,
+    Fault(Fault),
+    /// The connection ends.
+    Close(Violation),
 }
 
 impl Frames {
     fn new(sections: Sections, id: StreamId, role: Role) -> Self {
-        Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false }
+        Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false, control: None, data_first: false }
     }
 
-    /// The next bytes to hand h3 (`None`: the end of the stream), or `Err` when more must be read first.
-    fn next(&mut self) -> Result<Option<Bytes>, ()> {
+    /// The next bytes to hand h3 (`None`: the end of the stream), or why there are none.
+    fn next(&mut self) -> Result<Option<Bytes>, Stop> {
         let id = self.id;
         loop {
             if self.refused {
                 return Ok(None);
+            }
+            if self.data_first && self.headers_seen {
+                return Err(Stop::Fault(Fault { reason: "Frame type unexpected".into(), close: Some(FRAME_UNEXPECTED), serve: false }));
             }
             if self.skip > 0 && !self.buf.is_empty() {
                 let n = self.buf.len().min(usize::try_from(self.skip).unwrap_or(usize::MAX));
@@ -390,25 +458,66 @@ impl Frames {
                 return Ok(Some(self.buf.split_to(n).freeze()));
             }
             if self.buf.is_empty() {
-                return if self.ended { Ok(None) } else { Err(()) };
+                return match self.role {
+                    _ if !self.ended => Err(Stop::Read),
+                    Role::Request if !self.headers_seen => Err(Stop::Unfinished),
+                    Role::Request if self.pass > 0 => Err(Stop::Cut),
+                    Role::Control if self.control.is_some() => Err(Stop::Close(Violation { code: 0x104, reason: "Critical stream closed.".into(), logged: None })),
+                    _ => Ok(None),
+                };
             }
             if self.role == Role::UniUnread {
                 let Some((kind, at)) = varint(&self.buf, 0) else {
-                    return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
+                    return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(Stop::Read) };
                 };
+                if let Some(reason) = self.refused_uni(kind) {
+                    return Err(Stop::Close(Violation { code: 0x103, reason: reason.into(), logged: None }));
+                }
                 // any other stream (QPACK's, unknown ones) is not made of frames: it passes whole
-                (self.role, self.pass) = if kind == CONTROL_STREAM { (Role::Control, at as u64) } else { (Role::Control, u64::MAX) };
+                self.control = (kind == CONTROL_STREAM).then(Control::default);
+                (self.role, self.pass) = (Role::Control, if kind == CONTROL_STREAM { at as u64 } else { u64::MAX });
                 continue;
             }
             let header = varint(&self.buf, 0).and_then(|(kind, at)| varint(&self.buf, at).map(|(length, at)| (kind, length, at)));
             let Some((kind, length, at)) = header else {
-                // a frame header cut short by the stream's end is h3's to refuse
-                return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
+                // a misplaced type is faulted as soon as it is read, its frame whole or not
+                if self.ended
+                    && self.headers_seen
+                    && self.role == Role::Request
+                    && let Some((code, reason)) = varint(&self.buf, 0).and_then(|(kind, _)| frame_rules::misplaced(kind, 1, true))
+                {
+                    return Err(Stop::Fault(Fault { reason, close: Some(code), serve: false }));
+                }
+                return self.cut_short();
             };
             // Netty refuses a longer one with `H3_EXCESSIVE_LOAD`, as h3 does when it is left to it
             if unknown_frame(kind) && length <= i32::MAX as u64 {
                 self.skip = at as u64 + length;
                 continue;
+            }
+            if self.role == Role::Request {
+                // with the request behind it: dropped, and faulted once the headers have been handed on
+                if kind == frame_rules::DATA && !self.headers_seen && usize::try_from(length).ok().and_then(|n| self.buf.get(at.checked_add(n)?)) == Some(&(HEADERS as u8)) {
+                    (self.data_first, self.skip) = (true, at as u64 + length);
+                    continue;
+                }
+                if let Some((code, reason)) = frame_rules::misplaced(kind, length, self.headers_seen) {
+                    return Err(Stop::Fault(Fault { reason, close: Some(code), serve: false }));
+                }
+            } else if let Some(control) = &mut self.control
+                && frame_rules::control_type(kind)
+                && length <= MAX_CONTROL_FRAME
+            {
+                let end = at + length as usize;
+                if self.buf.len() < end {
+                    return self.cut_short();
+                }
+                let frame = self.buf.split_to(end);
+                match control.frame(kind, &frame[at..]) {
+                    Ok(Some(handed)) => return Ok(Some(handed)),
+                    Ok(None) => continue,
+                    Err(violation) => return Err(Stop::Close(violation)),
+                }
             }
             if kind != HEADERS || self.role != Role::Request {
                 self.pass = at as u64 + length;
@@ -421,13 +530,16 @@ impl Frames {
             }
             let end = at + length as usize;
             if self.buf.len() < end {
-                return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
+                return self.cut_short();
             }
             let frame = self.buf.split_to(end).freeze();
             let measure = measure(&frame[at..], limit);
             if measure.is_some_and(|m| m.size > limit) {
                 // `Http3HeadersSink.finish`
                 return Ok(self.refuse(id, format!("Header size exceeded max allowed size ({limit})")));
+            }
+            if self.headers_seen && lines(&frame[at..]).is_some_and(|(_, lines)| lines.iter().any(|l| l.field.as_ref().is_some_and(|(n, _)| n.first() == Some(&b':')))) {
+                return Err(Stop::Fault(Fault { reason: "Pseudo-header(s) included in trailers.".into(), close: None, serve: true }));
             }
             let first = !self.headers_seen;
             self.headers_seen = true;
@@ -447,6 +559,32 @@ impl Frames {
         }
     }
 
+    /// A frame of which the buffer holds only the beginning. One the stream's end cuts short is nothing on a request
+    /// stream, and h3's to refuse elsewhere.
+    fn cut_short(&mut self) -> Result<Option<Bytes>, Stop> {
+        match self.role {
+            _ if !self.ended => Err(Stop::Read),
+            Role::Request if !self.headers_seen => Err(Stop::Unfinished),
+            Role::Request => {
+                self.buf.clear();
+                Ok(None)
+            }
+            _ => Ok(Some(self.buf.split().freeze())),
+        }
+    }
+
+    /// Why a unidirectional stream of type `kind` ends the connection: a push stream, or a second critical one.
+    fn refused_uni(&self, kind: u64) -> Option<&'static str> {
+        let (bit, again) = match kind {
+            CONTROL_STREAM => (1, "Received multiple control streams."),
+            0x1 => return Some("Server received push stream."),
+            0x2 => (2, "Received multiple QPACK encoder streams."),
+            0x3 => (4, "Received multiple QPACK decoder streams."),
+            _ => return None,
+        };
+        (self.sections.link.opened.fetch_or(bit, Ordering::Relaxed) & bit != 0).then_some(again)
+    }
+
     /// A request's first HEADERS frame (its section starting at `at`) as h3 is to read it, what [`adapt`] took out of
     /// it noted for `http3.rs`.
     fn adapted(&mut self, frame: Bytes, at: usize) -> Bytes {
@@ -462,14 +600,19 @@ impl Frames {
         adapted.section.map_or(frame, |section| headers_frame(&section))
     }
 
-    /// Notes the refusal, and what h3 is handed instead: a stand-in request for a header section, the stream's end
-    /// for its trailers.
+    /// A section over `maxHeaderSize`: [`Frames::end`].
     fn refuse(&mut self, id: StreamId, reason: String) -> Option<Bytes> {
+        let trailers = self.headers_seen;
+        self.end(id, Refusal::Section { trailers, reason })
+    }
+
+    /// Notes why the stream is not taken further, and what h3 is handed instead: a stand-in request for a header
+    /// section, the stream's end once one has been handed on.
+    fn end(&mut self, id: StreamId, refusal: Refusal) -> Option<Bytes> {
         self.refused = true;
         self.buf.clear();
-        let trailers = self.headers_seen;
-        self.sections.refusals.lock().unwrap().insert(id.into_inner(), Refusal { trailers, reason });
-        if trailers {
+        self.sections.refusals.lock().unwrap().insert(id.into_inner(), refusal);
+        if self.headers_seen {
             return None;
         }
         let mut out = BytesMut::new();
@@ -499,8 +642,27 @@ impl<S: quic::RecvStream> quic::RecvStream for Peeked<S> {
         };
         let mut reads = 0;
         loop {
-            if let Ok(out) = frames.next() {
-                return Poll::Ready(Ok(out));
+            let id = frames.id;
+            match frames.next() {
+                Ok(out) => return Poll::Ready(Ok(out)),
+                Err(Stop::Read) => {}
+                Err(Stop::Unfinished) => return Poll::Ready(Ok(frames.end(id, Refusal::Unfinished))),
+                Err(Stop::Cut) => {
+                    // an end of the stream h3 would refuse, a reset it does not: the body is what arrived
+                    frames.pass = 0;
+                    frames.end(id, Refusal::Cut);
+                    return Poll::Ready(Err(StreamErrorIncoming::StreamTerminated { error_code: 0x100 }));
+                }
+                Err(Stop::Fault(mut fault)) => {
+                    // served where the stream's end is here with it, as Netty reads both before the close
+                    fault.serve = frames.headers_seen && (fault.serve || frames.ended || matches!(self.inner.poll_data(cx), Poll::Ready(Ok(None))));
+                    return Poll::Ready(Ok(frames.end(id, Refusal::Fault(fault))));
+                }
+                Err(Stop::Close(violation)) => {
+                    frames.refused = true;
+                    frames.sections.link.close(violation);
+                    return Poll::Pending;
+                }
             }
             // nothing came of these reads: a flood of dropped frames must not keep the worker
             reads += 1;
@@ -870,7 +1032,7 @@ fn literal(out: &mut Vec<u8>, name: &[u8], value: &[u8]) {
 }
 
 /// A QUIC variable-length integer (RFC 9000 section 16).
-fn varint(buf: &[u8], at: usize) -> Option<(u64, usize)> {
+pub(super) fn varint(buf: &[u8], at: usize) -> Option<(u64, usize)> {
     let first = *buf.get(at)?;
     let size = 1usize << (first >> 6);
     let bytes = buf.get(at..at + size)?;
@@ -878,7 +1040,7 @@ fn varint(buf: &[u8], at: usize) -> Option<(u64, usize)> {
     Some((value, at + size))
 }
 
-fn put_varint(out: &mut BytesMut, n: u64) {
+pub(super) fn put_varint(out: &mut BytesMut, n: u64) {
     match n {
         0..0x40 => out.extend_from_slice(&[n as u8]),
         0x40..0x4000 => out.extend_from_slice(&((n as u16) | 0x4000).to_be_bytes()),

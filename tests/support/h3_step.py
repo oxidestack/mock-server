@@ -29,7 +29,7 @@ from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.events import ConnectionTerminated, StreamDataReceived, StreamReset
 from pylsqpack import Decoder
 
-# how long `appendControl` is given to arrive before the request is sent
+# how long `rawControl` is given to arrive before the request is sent
 CONTROL_LEAD = 0.2
 NEXT_STREAM_PAUSE = 0.05
 
@@ -291,9 +291,9 @@ async def main(spec):
         loop = asyncio.get_running_loop()
         control = quic.get_next_available_stream_id(is_unidirectional=True)
         unknown = frame(0x21, b"") * (spec.get("unknownFrames") or 0)
-        quic.send_stream_data(control, b"\x00" + frame(0x04, b"") + unknown)
-        if spec.get("appendControl"):
-            quic.send_stream_data(control, base64.b64decode(spec["appendControl"]))
+        raw_control = spec.get("rawControl")
+        quic.send_stream_data(control, b"\x00" + (frame(0x04, b"") if raw_control is None else base64.b64decode(raw_control)) + unknown)
+        if raw_control is not None:
             client.transmit()
             # ahead of the request, so the server has read it
             await asyncio.sleep(CONTROL_LEAD)
@@ -308,6 +308,9 @@ async def main(spec):
             stream_id = quic.get_next_available_stream_id()
             ids.append(stream_id)
             stream = client.streams[stream_id] = Stream()
+            # closed already, over what the control stream said
+            if client.closed is not None:
+                stream.finish("connection closed")
             fields = [(b":method", request["method"].encode()), (b":scheme", b"https"), (b":authority", request["authority"].encode()), (b":path", request["path"].encode())]
             fields += [(k.encode(), v.encode()) for k, v in request["headers"]]
             if request.get("repeat"):
