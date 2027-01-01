@@ -19,6 +19,8 @@
 //!   the Certificate when it lists a scheme the JDK knows (the signer fails, and `server::handshake` writes the flight
 //!   and the alert rustls cannot send), `handshake_failure` before the ServerHello otherwise (no suite is usable with the key).
 
+use crate::modp::{Modulus, ffdhe_power, significant};
+use crypto_bigint::{BoxedUint, CtLt, NonZero};
 use num_bigint::BigUint;
 use rustls::crypto::{ActiveKeyExchange, CryptoProvider, SharedSecret, SupportedKxGroup};
 use rustls::sign::{CertifiedKey, Signer, SigningKey};
@@ -32,13 +34,21 @@ pub const DSA_SHA224: SignatureScheme = SignatureScheme::Unknown(0x0302);
 pub const DSA_SHA256: SignatureScheme = SignatureScheme::Unknown(0x0402);
 
 /// A DSA private key with its domain parameters.
+///
+/// Signing takes a time that depends on the public parameters only (the key's and the nonce's values do not show in
+/// it); everything else here is on public numbers and uses `num-bigint`.
 #[derive(Clone)]
 pub struct DsaKey {
     p: BigUint,
     q: BigUint,
     g: BigUint,
     y: BigUint,
-    x: BigUint,
+    /// of `mod_q`'s width, as every number signing computes modulo q
+    x: BoxedUint,
+    mod_p: Modulus,
+    mod_q: Modulus,
+    /// `g` of `mod_p`'s width
+    g_p: BoxedUint,
 }
 
 impl std::fmt::Debug for DsaKey {
@@ -68,9 +78,7 @@ impl DsaKey {
             let (_, g) = tlv(params, 0x02)?;
             let (_, octets) = tlv(rest, 0x04)?;
             let (_, x) = tlv(octets, 0x02)?;
-            let (p, q, g, x) = (BigUint::from_bytes_be(p), BigUint::from_bytes_be(q), BigUint::from_bytes_be(g), BigUint::from_bytes_be(x));
-            let y = g.modpow(&x, &p);
-            return DsaKey::checked(p, q, g, y, x);
+            return DsaKey::checked(p, q, g, None, x);
         }
         let (rest, p) = tlv(rest, 0x02)?;
         let (rest, q) = tlv(rest, 0x02)?;
@@ -80,18 +88,28 @@ impl DsaKey {
         if !rest.is_empty() {
             return None;
         }
-        DsaKey::checked(
-            BigUint::from_bytes_be(p),
-            BigUint::from_bytes_be(q),
-            BigUint::from_bytes_be(g),
-            BigUint::from_bytes_be(y),
-            BigUint::from_bytes_be(x),
-        )
+        DsaKey::checked(p, q, g, Some(y), x)
     }
 
-    fn checked(p: BigUint, q: BigUint, g: BigUint, y: BigUint, x: BigUint) -> Option<DsaKey> {
-        let one = BigUint::from(1u8);
-        (q > one && p > q && g > one && g < p && x > BigUint::from(0u8) && x < q).then_some(DsaKey { p, q, g, y, x })
+    /// The key of these big-endian numbers (`y` computed when the form does not carry it), or `None` when they are
+    /// not a DSA key's: `p` and `q` odd (as the primes they are), `1 < q < p`, `1 < g < p`, `0 < x < q`.
+    fn checked(p: &[u8], q: &[u8], g: &[u8], y: Option<&[u8]>, x: &[u8]) -> Option<DsaKey> {
+        let (mod_p, mod_q) = (Modulus::new(p)?, Modulus::new(q)?);
+        let g_p = mod_p.uint(g)?;
+        let (p, q, g) = (BigUint::from_bytes_be(p), BigUint::from_bytes_be(q), BigUint::from_bytes_be(g));
+        if !(p > q && g > BigUint::from(1u8) && g < p) {
+            return None;
+        }
+        let x = mod_q.uint(x)?;
+        let modulus_q = mod_q.uint(&q.to_bytes_be())?;
+        if !bool::from(!x.is_zero() & x.ct_lt(&modulus_q)) {
+            return None;
+        }
+        let y = match y {
+            Some(y) => BigUint::from_bytes_be(y),
+            None => BigUint::from_bytes_be(&mod_p.pow(&g_p, &x, u32::try_from(q.bits()).ok()?).to_be_bytes()),
+        };
+        Some(DsaKey { p, q, g, y, x, mod_p, mod_q, g_p })
     }
 
     /// `sign` with the ring provider's randomness.
@@ -109,32 +127,45 @@ impl DsaKey {
     /// A DER `Dss-Sig-Value` over `message` hashed with the scheme's digest (FIPS 186-4: the digest's leftmost
     /// `bits(q)` bits).
     fn sign(&self, scheme: SignatureScheme, message: &[u8], random: &dyn Fn(&mut [u8])) -> Vec<u8> {
-        let digest: Vec<u8> = if scheme == DSA_SHA224 { Sha224::digest(message).to_vec() } else { Sha256::digest(message).to_vec() };
-        let mut z = BigUint::from_bytes_be(&digest);
-        let digest_bits = digest.len() as u64 * 8;
-        if digest_bits > self.q.bits() {
-            z >>= digest_bits - self.q.bits();
-        }
-        let one = BigUint::from(1u8);
-        let q_minus_1 = &self.q - &one;
-        let q_minus_2 = &self.q - BigUint::from(2u8);
+        let z = self.digest(scheme, message).to_bytes_be();
+        let q_bits = self.q.bits() as u32;
+        // `z` is no longer than q, and q - 1 and q - 2 are public
+        let public = |n: &BigUint| self.mod_q.uint(&n.to_bytes_be()).expect("no wider than q");
+        let z = self.mod_q.element(self.mod_q.uint(&z).expect("no longer than q"));
+        let q = NonZero::new(self.mod_q.uint(&self.q.to_bytes_be()).expect("q's own width")).expect("q is above one");
+        let q_minus_1 = NonZero::new(public(&(&self.q - 1u8))).expect("q is above one");
+        let q_minus_2 = public(&(&self.q - 2u8));
+        let one = BoxedUint::one_with_precision(q_minus_2.bits_precision());
+        let x = self.mod_q.element(self.x.clone());
+        // 64 bits beyond q's, so that reducing leaves no bias to speak of (FIPS 186-4 B.2.1); nothing is rejected
+        let mut buf = vec![0u8; (q_bits as usize + 64).div_ceil(8)];
         loop {
-            let mut buf = vec![0u8; (self.q.bits() as usize + 64).div_ceil(8)];
             random(&mut buf);
-            let k = BigUint::from_bytes_be(&buf) % &q_minus_1 + &one;
-            let r = self.g.modpow(&k, &self.p) % &self.q;
-            if r == BigUint::from(0u8) {
+            let wide = BoxedUint::from_be_slice(&buf, buf.len() as u32 * 8).expect("the buffer's own width");
+            // crypto-bigint's `rem` (not `rem_vartime`): the time does not depend on the random number
+            let k = wide.rem(&q_minus_1).wrapping_add(&one);
+            let r = self.mod_p.pow(&self.g_p, &k, q_bits).rem(&q);
+            // r and s are the signature, which is public: drawing again when one is zero shows nothing of a nonce used
+            if bool::from(r.is_zero()) {
                 continue;
             }
-            let k_inv = k.modpow(&q_minus_2, &self.q);
-            let s = k_inv * ((&z + &self.x * &r) % &self.q) % &self.q;
-            if s == BigUint::from(0u8) {
+            let k_inv = self.mod_q.element(k).pow_bounded_exp(&q_minus_2, q_bits);
+            let s = k_inv.mul(&z.add(&x.mul(&self.mod_q.element(r.clone())))).retrieve();
+            if bool::from(s.is_zero()) {
                 continue;
             }
-            let mut body = der_integer(&r);
-            body.extend(der_integer(&s));
+            let mut body = der_integer(&r.to_be_bytes());
+            body.extend(der_integer(&s.to_be_bytes()));
             return der_wrap(0x30, &body);
         }
+    }
+
+    /// The scheme's digest of `message`, cut to q's length in bits.
+    fn digest(&self, scheme: SignatureScheme, message: &[u8]) -> BigUint {
+        let digest: Vec<u8> = if scheme == DSA_SHA224 { Sha224::digest(message).to_vec() } else { Sha256::digest(message).to_vec() };
+        let z = BigUint::from_bytes_be(&digest);
+        let digest_bits = digest.len() as u64 * 8;
+        if digest_bits > self.q.bits() { z >> (digest_bits - self.q.bits()) } else { z }
     }
 
     /// Whether `signature` (a DER `Dss-Sig-Value`) is this key's over `message` (tests, and clients that check it).
@@ -147,12 +178,7 @@ impl DsaKey {
         if r == zero || s == zero || r >= self.q || s >= self.q {
             return false;
         }
-        let digest: Vec<u8> = if scheme == DSA_SHA224 { Sha224::digest(message).to_vec() } else { Sha256::digest(message).to_vec() };
-        let mut z = BigUint::from_bytes_be(&digest);
-        let digest_bits = digest.len() as u64 * 8;
-        if digest_bits > self.q.bits() {
-            z >>= digest_bits - self.q.bits();
-        }
+        let z = self.digest(scheme, message);
         let w = s.modpow(&(&self.q - BigUint::from(2u8)), &self.q);
         let u1 = z * &w % &self.q;
         let u2 = &r * &w % &self.q;
@@ -331,7 +357,7 @@ pub fn forget_client_schemes() {
 /// The key store's entry for a DSA key whose certificate is a DSA one.
 pub struct DsaKeyEntry {
     chain: Vec<rustls_pki_types::CertificateDer<'static>>,
-    key: DsaKey,
+    key: Arc<DsaKey>,
 }
 
 impl std::fmt::Debug for DsaKeyEntry {
@@ -342,7 +368,7 @@ impl std::fmt::Debug for DsaKeyEntry {
 
 impl DsaKeyEntry {
     pub fn new(chain: Vec<rustls_pki_types::CertificateDer<'static>>, key: DsaKey) -> DsaKeyEntry {
-        DsaKeyEntry { chain, key }
+        DsaKeyEntry { chain, key: Arc::new(key) }
     }
 }
 
@@ -357,7 +383,7 @@ impl rustls::server::ResolvesServerCert for DsaKeyEntry {
 
 #[derive(Debug)]
 struct DsaSigningKey {
-    key: DsaKey,
+    key: Arc<DsaKey>,
     schemes: ClientSchemes,
 }
 
@@ -394,7 +420,7 @@ impl Signer for FailingSigner {
 
 #[derive(Debug)]
 struct DsaSigner {
-    key: DsaKey,
+    key: Arc<DsaKey>,
     scheme: SignatureScheme,
 }
 
@@ -427,13 +453,11 @@ static FFDHE_GROUPS: [Ffdhe2048; 5] = [
 impl SupportedKxGroup for Ffdhe2048 {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, rustls::Error> {
         let group = rustls::ffdhe_groups::FFDHE2048;
-        let p = BigUint::from_bytes_be(group.p);
-        let g = BigUint::from_bytes_be(group.g);
-        let mut buf = [0u8; 40];
-        rustls::crypto::ring::default_provider().secure_random.fill(&mut buf).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
-        let x = BigUint::from_bytes_be(&buf) | BigUint::from(1u8);
-        let public = pad(&g.modpow(&x, &p), group.p.len());
-        Ok(Box::new(ActiveFfdhe { p, x, public, name: self.0 }))
+        let mut x = [0u8; 40];
+        rustls::crypto::ring::default_provider().secure_random.fill(&mut x).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
+        x[39] |= 1;
+        let public = ffdhe_power(&group, group.g, &x).ok_or_else(ffdhe_failed)?;
+        Ok(Box::new(ActiveFfdhe { x, public, name: self.0 }))
     }
 
     fn ffdhe_group(&self) -> Option<rustls::ffdhe_groups::FfdheGroup<'static>> {
@@ -446,19 +470,19 @@ impl SupportedKxGroup for Ffdhe2048 {
 }
 
 struct ActiveFfdhe {
-    p: BigUint,
-    x: BigUint,
+    x: [u8; 40],
     public: Vec<u8>,
     name: NamedGroup,
 }
 
 impl ActiveKeyExchange for ActiveFfdhe {
     fn complete(self: Box<Self>, peer_pub_key: &[u8]) -> Result<SharedSecret, rustls::Error> {
+        let group = rustls::ffdhe_groups::FFDHE2048;
         let y = BigUint::from_bytes_be(peer_pub_key);
-        if y < BigUint::from(2u8) || y > &self.p - BigUint::from(2u8) {
+        if y < BigUint::from(2u8) || y > BigUint::from_bytes_be(group.p) - 2u8 {
             return Err(rustls::Error::General("invalid Diffie-Hellman public value".to_string()));
         }
-        let secret = pad(&y.modpow(&self.x, &self.p), self.public.len());
+        let secret = ffdhe_power(&group, peer_pub_key, &self.x).ok_or_else(ffdhe_failed)?;
         Ok(SharedSecret::from(secret.as_slice()))
     }
 
@@ -475,11 +499,9 @@ impl ActiveKeyExchange for ActiveFfdhe {
     }
 }
 
-fn pad(n: &BigUint, len: usize) -> Vec<u8> {
-    let bytes = n.to_bytes_be();
-    let mut out = vec![0u8; len.saturating_sub(bytes.len())];
-    out.extend(bytes);
-    out
+/// Not reached: the group's prime is odd, and the base is checked to be below it.
+fn ffdhe_failed() -> rustls::Error {
+    rustls::Error::General("Diffie-Hellman exponentiation failed".to_string())
 }
 
 // ---- the provider ----
@@ -627,10 +649,125 @@ fn der_wrap(tag: u8, body: &[u8]) -> Vec<u8> {
     out
 }
 
-fn der_integer(n: &BigUint) -> Vec<u8> {
-    let mut bytes = n.to_bytes_be();
+/// The DER `INTEGER` of a public big-endian number.
+fn der_integer(be: &[u8]) -> Vec<u8> {
+    let mut bytes = significant(be).to_vec();
     if bytes.first().is_none_or(|b| b & 0x80 != 0) {
         bytes.insert(0, 0);
     }
     der_wrap(0x02, &bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    fn random(len: usize) -> Vec<u8> {
+        let mut out = vec![0u8; len];
+        rustls::crypto::ring::default_provider().secure_random.fill(&mut out).unwrap();
+        out
+    }
+
+    /// A random odd number of exactly `bits` bits. The arithmetic of signing is defined for any odd moduli, so the
+    /// tests of it need no primes.
+    fn odd(bits: u64) -> BigUint {
+        let n = BigUint::from_bytes_be(&random(bits as usize / 8));
+        n | (BigUint::from(1u8) << (bits - 1)) | BigUint::from(1u8)
+    }
+
+    /// What `sign` is to answer for these random bytes, computed with num-bigint; `None` when it is to draw again.
+    fn reference(key: &DsaKey, x: &BigUint, z: &BigUint, bytes: &[u8]) -> Option<Vec<u8>> {
+        let (p, q, g) = (&key.p, &key.q, &key.g);
+        let zero = BigUint::from(0u8);
+        let k = BigUint::from_bytes_be(bytes) % (q - 1u8) + 1u8;
+        let r = g.modpow(&k, p) % q;
+        let s = k.modpow(&(q - 2u8), q) * ((z + x * &r) % q) % q;
+        if r == zero || s == zero {
+            return None;
+        }
+        let mut body = der_integer(&r.to_bytes_be());
+        body.extend(der_integer(&s.to_bytes_be()));
+        Some(der_wrap(0x30, &body))
+    }
+
+    /// Signs with the given random bytes first, then fresh ones, and holds every answer to the reference.
+    fn check(key: &DsaKey, x: &BigUint, message: &[u8], first: Option<Vec<u8>>) {
+        for scheme in [DSA_SHA224, DSA_SHA256] {
+            let first = RefCell::new(first.clone());
+            let drawn = RefCell::new(Vec::new());
+            let signature = key.sign(scheme, message, &|buf| {
+                match first.borrow_mut().take() {
+                    Some(bytes) => buf.copy_from_slice(&bytes),
+                    None => buf.copy_from_slice(&random(buf.len())),
+                }
+                drawn.borrow_mut().push(buf.to_vec());
+            });
+            let z = key.digest(scheme, message);
+            let expected = drawn.borrow().iter().find_map(|bytes| reference(key, x, &z, bytes));
+            assert_eq!(Some(signature), expected, "p {} q {}", key.p.bits(), key.q.bits());
+        }
+    }
+
+    fn key_of(p: &BigUint, q: &BigUint, g: &BigUint, x: &BigUint) -> DsaKey {
+        let key = DsaKey::checked(&p.to_bytes_be(), &q.to_bytes_be(), &g.to_bytes_be(), None, &x.to_bytes_be()).unwrap();
+        assert_eq!(key.y, g.modpow(x, p));
+        key
+    }
+
+    #[test]
+    fn signing_matches_num_bigint() {
+        for (p_bits, q_bits) in [(1024, 160), (2048, 224), (2048, 256), (3072, 256), (520, 136), (256, 248)] {
+            let (p, q) = (odd(p_bits), odd(q_bits));
+            let g = BigUint::from_bytes_be(&random(p_bits as usize / 8)) % (&p - 2u8) + 2u8;
+            let one = BigUint::from(1u8);
+            let random_x = BigUint::from_bytes_be(&random(q_bits as usize / 8 + 8)) % (&q - 1u8) + 1u8;
+            let bytes = (q_bits as usize + 64).div_ceil(8);
+            let padded = |n: BigUint| {
+                let n = n.to_bytes_be();
+                [vec![0; bytes - n.len()], n].concat()
+            };
+            for x in [one.clone(), &q - 1u8, random_x] {
+                let key = key_of(&p, &q, &g, &x);
+                // k = 1, k = q - 1, the widest number, and a fresh one
+                for first in [Some(vec![0; bytes]), Some(padded(&q - 2u8)), Some(vec![0xff; bytes]), None] {
+                    check(&key, &x, &random(48), first);
+                }
+            }
+            // a small g
+            check(&key_of(&p, &q, &BigUint::from(2u8), &one), &one, b"", Some(vec![0; bytes]));
+        }
+    }
+
+    /// Many signatures with a small key: r and s with leading zero bytes and with the top bit set come up.
+    #[test]
+    fn signature_integers_are_minimal() {
+        let (p, q) = (odd(192), odd(72));
+        let (g, x) = (BigUint::from(3u8), &q - 2u8);
+        let key = key_of(&p, &q, &g, &x);
+        for i in 0..2000u32 {
+            check(&key, &x, &i.to_be_bytes(), None);
+        }
+    }
+
+    #[test]
+    fn numbers_that_are_no_dsa_key_are_refused() {
+        let (p, q) = (odd(256), odd(160));
+        let g = BigUint::from(2u8);
+        let refused = |p: &BigUint, q: &BigUint, g: &BigUint, x: &BigUint| {
+            DsaKey::checked(&p.to_bytes_be(), &q.to_bytes_be(), &g.to_bytes_be(), None, &x.to_bytes_be()).is_none()
+        };
+        let x = BigUint::from(1u8);
+        assert!(!refused(&p, &q, &g, &x));
+        assert!(refused(&p, &q, &g, &BigUint::from(0u8)));
+        assert!(refused(&p, &q, &g, &q));
+        assert!(refused(&p, &q, &g, &(&q + 1u8)));
+        assert!(refused(&p, &q, &g, &(BigUint::from(1u8) << 1000)));
+        assert!(refused(&p, &q, &p, &x));
+        assert!(refused(&p, &q, &x, &x));
+        assert!(refused(&q, &p, &g, &x));
+        assert!(refused(&(&p - 1u8), &q, &g, &x));
+        assert!(refused(&p, &(&q - 1u8), &g, &x));
+        assert!(refused(&p, &BigUint::from(1u8), &g, &x));
+    }
 }

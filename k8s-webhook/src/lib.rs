@@ -10,6 +10,7 @@ pub mod config;
 pub mod dsa;
 pub mod java;
 pub mod log;
+mod modp;
 pub mod patch;
 pub mod server;
 pub mod tls;

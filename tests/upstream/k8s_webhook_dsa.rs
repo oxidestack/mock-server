@@ -952,6 +952,38 @@ fn k8s_webhook_dsa_key_forms_sign_and_verify() {
     assert!(DsaKey::from_der(&key_der(&rcgen::KeyPair::generate().unwrap().serialize_pem())).is_none());
 }
 
+/// `openssl <args>`, which must succeed; its standard output.
+fn openssl(args: &[&str]) -> Vec<u8> {
+    let out = Command::new("openssl").args(args).output().unwrap();
+    assert!(out.status.success(), "openssl {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    out.stdout
+}
+
+/// OpenSSL verifies what freshly drawn keys of each size sign (the signing arithmetic works in whole limbs, so the
+/// lengths of p and q matter to it).
+#[test]
+fn k8s_webhook_dsa_signatures_of_fresh_keys_verify_with_openssl() {
+    use k8s_webhook::dsa::{DSA_SHA224, DSA_SHA256};
+    let dir = std::env::temp_dir().join(format!("mock-server-webhook-dsa-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = |name: &str| dir.join(name).to_str().unwrap().to_string();
+    let (params, key_file, public, signed, signature) = (path("params"), path("key"), path("public"), path("message"), path("signature"));
+    for (p_bits, q_bits) in [(1024, 160), (2048, 224), (2048, 256), (3072, 256)] {
+        let (p_bits, q_bits) = (format!("dsa_paramgen_bits:{p_bits}"), format!("dsa_paramgen_q_bits:{q_bits}"));
+        openssl(&["genpkey", "-genparam", "-algorithm", "DSA", "-pkeyopt", &p_bits, "-pkeyopt", &q_bits, "-out", &params]);
+        openssl(&["genpkey", "-paramfile", &params, "-out", &key_file]);
+        openssl(&["pkey", "-in", &key_file, "-pubout", "-out", &public]);
+        let key = DsaKey::from_der(&key_der(&std::fs::read_to_string(&key_file).unwrap())).unwrap();
+        for (i, (scheme, digest)) in [(DSA_SHA224, "-sha224"), (DSA_SHA256, "-sha256")].into_iter().cycle().take(20).enumerate() {
+            let message = format!("message {i}");
+            std::fs::write(&signed, &message).unwrap();
+            std::fs::write(&signature, key.sign_with_system_random(scheme, message.as_bytes()).unwrap()).unwrap();
+            openssl(&["dgst", digest, "-verify", &public, "-signature", &signature, &signed]);
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 const KEY_1024: &str = "-----BEGIN DSA PRIVATE KEY-----
 MIIBygIBAAKBgQD1rBoR+/buicyJjyzbwH2yUOvLt4Vo8/FFl8CCA+VNZ0RNNm7J
 McoZiZ+1Li4y3kQjSs9NfqCM4zA/wYLUw2HA0Ng4oCrW4Z3iqc1F5KRPP4oLF5z5
