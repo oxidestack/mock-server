@@ -1,4 +1,4 @@
-//! What sits between quinn and h3 on each request stream, reading its frames before h3 does.
+//! What sits between quinn and h3 on the streams a client opens, reading their frames before h3 does.
 //!
 //! Field section limits: `Http3Server` advertises `maxHeaderSize` as `SETTINGS_MAX_FIELD_SECTION_SIZE`,
 //! and Netty's `Http3FrameCodec` closes the whole connection with `H3_EXCESSIVE_LOAD` for a HEADERS frame longer than
@@ -15,8 +15,21 @@
 //! into `http::uri::Authority`, and resets the stream with `H3_MESSAGE_ERROR` on anything else. So in an extended
 //! CONNECT whose `:protocol` is `connect-udp` in any case, the protocol is lower-cased, and an `:authority` h3 would
 //! reject is swapped for [`PLACEHOLDER_AUTHORITY`] while the raw value waits in [`RawAuthorities`] under the stream's
-//! id for `connect_udp`. Every other request, and any field section that refers to a QPACK dynamic table, passes
-//! untouched.
+//! id for `connect_udp`.
+//!
+//! What Netty hands on and h3 would not. Netty reads `:protocol` for CONNECT-UDP alone, so any other is taken out of
+//! the section. It accepts `host` fields that agree with each other and with `:authority`, case aside, and hands all of
+//! them on, where h3 takes one, spelled as `:authority` is; and it takes a field section of any length up to
+//! `maxHeaderSize`, where h3 closes the connection for one over 1 MiB. Such fields are taken out of the section before
+//! h3 reads it and wait in [`Asides`] under the stream's id, for `http3.rs` to put back into the request.
+//!
+//! Netty's codec ends a request it refuses with a FIN, h3 with a reset, so a pseudo-header or `host` field Netty
+//! refuses is reported here, h3 handed a request `http3.rs` never serves.
+//!
+//! Frames of unknown types, on request streams and the control stream, are dropped here: Netty skips any number of
+//! them, where h3 closes the connection with `H3_EXCESSIVE_LOAD` past 4096 or 16 MiB a second.
+//!
+//! A field section that refers to a QPACK dynamic table passes untouched.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -29,6 +42,21 @@ use crate::write_stall::{Http3Bidi, Http3Send, Http3Stalls};
 
 /// Raw `:authority` values swapped out of CONNECT-UDP requests, by QUIC stream id.
 pub(super) type RawAuthorities = Arc<Mutex<HashMap<u64, String>>>;
+
+/// The fields taken out of a request's header section, by QUIC stream id.
+pub(super) type Asides = Arc<Mutex<HashMap<u64, Aside>>>;
+
+/// What [`adapt`] took out of a header section, for the request h3 resolves.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Aside {
+    /// Fields to append to the request's, in the order they were sent.
+    pub(super) fields: Vec<FieldLine>,
+    /// No `:authority` was sent: the authority h3 gives the request is its first `host` field, which is among the
+    /// request's fields already.
+    pub(super) host_only: bool,
+    /// The `Http3HeadersValidationException` Netty refuses the section with: nothing is served.
+    pub(super) refused: Option<String>,
+}
 
 /// Field sections refused for their size, by QUIC stream id.
 pub(super) type Refusals = Arc<Mutex<HashMap<u64, Refusal>>>;
@@ -52,6 +80,59 @@ const REFUSED_SECTION: &[u8] = b"\x00\x00\xd1\xd7\xc1\x50\x0frefused.invalid";
 /// The HEADERS frame type.
 const HEADERS: u64 = 0x01;
 
+/// The type of a control stream (RFC 9114 section 6.2.1).
+const CONTROL_STREAM: u64 = 0x00;
+
+/// The longest HEADERS frame h3 takes (`MAX_ENCODED_FIELD_FRAME`).
+const H3_MAX_FIELD_FRAME: u64 = 1024 * 1024;
+
+/// Reads of dropped frames in one poll before the task yields.
+const READS_PER_POLL: u32 = 32;
+
+/// The pseudo-headers of a request.
+const PSEUDO_HEADERS: [&[u8]; 5] = [b":method", b":scheme", b":authority", b":path", b":protocol"];
+
+/// What `Http3HeadersSink` refuses a section for, among what h3 would end differently or serve: a pseudo-header after
+/// a regular field, repeated or unknown, `host` fields that differ, and an `:authority` that differs from them.
+fn refusal(fields: &[(&[u8], &[u8])]) -> Option<String> {
+    let (mut seen, mut regular, mut authority, mut host) = (0u8, false, None::<&[u8]>, None::<&[u8]>);
+    for &(name, value) in fields {
+        if name.first() == Some(&b':') {
+            let name_text = String::from_utf8_lossy(name);
+            if regular {
+                return Some(format!("Pseudo-header field '{name_text}' found after regular header."));
+            }
+            let Some(bit) = PSEUDO_HEADERS.iter().position(|p| *p == name).map(|i| 1u8 << i) else {
+                return Some("Not all mandatory pseudo-headers included.".into());
+            };
+            if seen & bit != 0 {
+                return Some(format!("Pseudo-header field '{name_text}' exists already."));
+            }
+            seen |= bit;
+            if name == b":authority" {
+                authority = Some(value);
+            }
+        } else {
+            regular = true;
+            if name == b"host" {
+                if host.is_some_and(|first| !first.eq_ignore_ascii_case(value)) {
+                    return Some("Conflicting 'host' header fields.".into());
+                }
+                host = Some(value);
+            }
+        }
+    }
+    match (authority, host) {
+        (Some(authority), Some(host)) if !authority.eq_ignore_ascii_case(host) => Some("Conflicting ':authority' pseudo-header and 'host' header field.".into()),
+        _ => None,
+    }
+}
+
+/// A frame type h3 has no reading for (RFC 9114 section 7.2), the reserved HTTP/2 types and WebTransport's aside.
+fn unknown_frame(kind: u64) -> bool {
+    !matches!(kind, 0x0..=0x9 | 0xd | 0x41)
+}
+
 /// What every request stream of a connection checks its field sections against, and where it notes what it finds.
 #[derive(Clone)]
 pub(super) struct Sections {
@@ -60,9 +141,10 @@ pub(super) struct Sections {
     /// `None` with CONNECT-UDP disabled: nothing is rewritten.
     pub(super) raw: Option<RawAuthorities>,
     pub(super) refusals: Refusals,
+    pub(super) asides: Asides,
 }
 
-/// `h3_quinn::Connection` whose request streams pass through [`Peeked`], their send sides watched for write stalls
+/// `h3_quinn::Connection` whose client-opened streams pass through [`Peeked`], their send sides watched for write stalls
 /// (`write_stall::Http3Bidi`).
 pub(super) struct Connection {
     inner: h3_quinn::Connection,
@@ -81,16 +163,18 @@ impl Connection {
 }
 
 impl quic::Connection<Bytes> for Connection {
-    type RecvStream = h3_quinn::RecvStream;
+    type RecvStream = Peeked<h3_quinn::RecvStream>;
     type OpenStreams = Opener;
 
     fn poll_accept_recv(&mut self, cx: &mut Context<'_>) -> Poll<Result<Self::RecvStream, ConnectionErrorIncoming>> {
-        quic::Connection::<Bytes>::poll_accept_recv(&mut self.inner, cx)
+        let stream = ready!(quic::Connection::<Bytes>::poll_accept_recv(&mut self.inner, cx))?;
+        let frames = Frames::new(self.sections.clone(), quic::RecvStream::recv_id(&stream), Role::UniUnread);
+        Poll::Ready(Ok(Peeked { inner: stream, frames: Some(frames) }))
     }
 
     fn poll_accept_bidi(&mut self, cx: &mut Context<'_>) -> Poll<Result<Self::BidiStream, ConnectionErrorIncoming>> {
         let stream = ready!(quic::Connection::<Bytes>::poll_accept_bidi(&mut self.inner, cx))?;
-        let frames = Frames::new(self.sections.clone(), quic::RecvStream::recv_id(&stream));
+        let frames = Frames::new(self.sections.clone(), quic::RecvStream::recv_id(&stream), Role::Request);
         let (state, stalls) = (&self.state, &self.stalls);
         Poll::Ready(Ok(Peeked { inner: Http3Bidi::new(stream, |id| stalls.stream(state, id)), frames: Some(frames) }))
     }
@@ -145,10 +229,24 @@ pub(super) struct Peeked<S> {
     frames: Option<Frames>,
 }
 
-/// A request stream's frames as they pass: each HEADERS frame is collected whole and checked (the first maybe
-/// rewritten), any other frame passes through as it arrives.
+/// What a stream the client opened is, as its frames are read.
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    Request,
+    /// A unidirectional stream whose type has not arrived yet.
+    UniUnread,
+    Control,
+}
+
+/// A client's stream's frames as they pass: a request's HEADERS frames are collected whole and checked (the first maybe
+/// rewritten), frames of unknown types are dropped, any other frame passes through as it arrives.
 struct Frames {
     sections: Sections,
+    role: Role,
+    /// What is left of the unknown frame being dropped (its header included).
+    skip: u64,
+    /// [`Sections::asides`] holds an entry of this stream, which goes with the stream.
+    aside: bool,
     /// The stream's id, read once: h3-quinn's stream has none to give while a read is in progress.
     id: StreamId,
     /// Bytes read from the stream and not yet handed on.
@@ -164,8 +262,8 @@ struct Frames {
 }
 
 impl Frames {
-    fn new(sections: Sections, id: StreamId) -> Self {
-        Frames { sections, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false }
+    fn new(sections: Sections, id: StreamId, role: Role) -> Self {
+        Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false }
     }
 
     /// The next bytes to hand h3 (`None`: the end of the stream), or `Err` when more must be read first.
@@ -175,6 +273,12 @@ impl Frames {
             if self.refused {
                 return Ok(None);
             }
+            if self.skip > 0 && !self.buf.is_empty() {
+                let n = self.buf.len().min(usize::try_from(self.skip).unwrap_or(usize::MAX));
+                self.skip -= n as u64;
+                self.buf.advance(n);
+                continue;
+            }
             if self.pass > 0 && !self.buf.is_empty() {
                 let n = self.buf.len().min(usize::try_from(self.pass).unwrap_or(usize::MAX));
                 self.pass -= n as u64;
@@ -183,12 +287,25 @@ impl Frames {
             if self.buf.is_empty() {
                 return if self.ended { Ok(None) } else { Err(()) };
             }
+            if self.role == Role::UniUnread {
+                let Some((kind, at)) = varint(&self.buf, 0) else {
+                    return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
+                };
+                // any other stream (QPACK's, unknown ones) is not made of frames: it passes whole
+                (self.role, self.pass) = if kind == CONTROL_STREAM { (Role::Control, at as u64) } else { (Role::Control, u64::MAX) };
+                continue;
+            }
             let header = varint(&self.buf, 0).and_then(|(kind, at)| varint(&self.buf, at).map(|(length, at)| (kind, length, at)));
             let Some((kind, length, at)) = header else {
                 // a frame header cut short by the stream's end is h3's to refuse
                 return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
             };
-            if kind != HEADERS {
+            // Netty refuses a longer one with `H3_EXCESSIVE_LOAD`, as h3 does when it is left to it
+            if unknown_frame(kind) && length <= i32::MAX as u64 {
+                self.skip = at as u64 + length;
+                continue;
+            }
+            if kind != HEADERS || self.role != Role::Request {
                 self.pass = at as u64 + length;
                 continue;
             }
@@ -202,17 +319,42 @@ impl Frames {
                 return if self.ended { Ok(Some(self.buf.split().freeze())) } else { Err(()) };
             }
             let frame = self.buf.split_to(end).freeze();
-            if section_size(&frame[at..], limit).is_some_and(|size| size > limit) {
+            let measure = measure(&frame[at..], limit);
+            if measure.is_some_and(|m| m.size > limit) {
                 // `Http3HeadersSink.finish`
                 return Ok(self.refuse(id, format!("Header size exceeded max allowed size ({limit})")));
             }
             let first = !self.headers_seen;
             self.headers_seen = true;
-            return Ok(Some(match &self.sections.raw {
-                Some(raw) if first => connect_udp_frame(frame, at, raw, id),
+            let long = length > H3_MAX_FIELD_FRAME;
+            return Ok(Some(match measure {
+                // trailers are not read; one h3 would refuse for its length goes on empty
+                _ if !first => {
+                    if long {
+                        headers_frame(&[0, 0])
+                    } else {
+                        frame
+                    }
+                }
+                Some(m) if m.host || m.protocol || m.misplaced || long => self.adapted(frame, at),
                 _ => frame,
             }));
         }
+    }
+
+    /// A request's first HEADERS frame (its section starting at `at`) as h3 is to read it, what [`adapt`] took out of
+    /// it noted for `http3.rs`.
+    fn adapted(&mut self, frame: Bytes, at: usize) -> Bytes {
+        let Some(adapted) = adapt(&frame[at..], self.sections.raw.is_some()) else { return frame };
+        let id = self.id.into_inner();
+        if let (Some(raw), Some(authority)) = (&self.sections.raw, adapted.authority) {
+            raw.lock().unwrap().insert(id, authority);
+        }
+        if adapted.aside != Aside::default() {
+            self.aside = true;
+            self.sections.asides.lock().unwrap().insert(id, adapted.aside);
+        }
+        adapted.section.map_or(frame, |section| headers_frame(&section))
     }
 
     /// Notes the refusal, and what h3 is handed instead: a stand-in request for a header section, the stream's end
@@ -233,6 +375,15 @@ impl Frames {
     }
 }
 
+impl Drop for Frames {
+    fn drop(&mut self) {
+        // still there when h3 refused the request, which `http3.rs` then never sees
+        if self.aside {
+            self.sections.asides.lock().unwrap().remove(&self.id.into_inner());
+        }
+    }
+}
+
 impl<S: quic::RecvStream> quic::RecvStream for Peeked<S> {
     type Buf = Bytes;
 
@@ -241,9 +392,16 @@ impl<S: quic::RecvStream> quic::RecvStream for Peeked<S> {
             let chunk = ready!(self.inner.poll_data(cx))?;
             return Poll::Ready(Ok(chunk.map(|mut c| c.copy_to_bytes(c.remaining()))));
         };
+        let mut reads = 0;
         loop {
             if let Ok(out) = frames.next() {
                 return Poll::Ready(Ok(out));
+            }
+            // nothing came of these reads: a flood of dropped frames must not keep the worker
+            reads += 1;
+            if reads > READS_PER_POLL {
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
             }
             match ready!(self.inner.poll_data(cx))? {
                 Some(mut chunk) => {
@@ -311,36 +469,55 @@ impl quic::BidiStream<Bytes> for Peeked<Http3Bidi> {
     }
 }
 
-/// A request's first HEADERS frame (its section starting at `at`), rewritten when it is a CONNECT-UDP request.
-fn connect_udp_frame(frame: Bytes, at: usize, raw: &RawAuthorities, id: StreamId) -> Bytes {
-    let Some((section, authority)) = rewrite(&frame[at..]) else { return frame };
-    if let Some(authority) = authority {
-        raw.lock().unwrap().insert(id.into_inner(), authority);
-    }
+/// A HEADERS frame around `section`.
+fn headers_frame(section: &[u8]) -> Bytes {
     let mut out = BytesMut::new();
     put_varint(&mut out, HEADERS);
     put_varint(&mut out, section.len() as u64);
-    out.extend_from_slice(&section);
+    out.extend_from_slice(section);
     out.freeze()
 }
 
-/// A field section's size as RFC 9114 section 4.2.2 counts it (`QpackHeaderField.sizeOf` summed), counted until it
-/// passes `limit`; `None` for a section that refers to the dynamic table (never advertised, so h3's to refuse) or is
-/// malformed.
-fn section_size(section: &[u8], limit: u64) -> Option<u64> {
+/// What a header section's fields ask of it.
+#[derive(Clone, Copy)]
+struct Measure {
+    /// Its size as RFC 9114 section 4.2.2 counts it (`QpackHeaderField.sizeOf` summed), counted until it passes the
+    /// limit.
+    size: u64,
+    /// It has a `host` field.
+    host: bool,
+    /// It has a `:protocol`.
+    protocol: bool,
+    /// It has a pseudo-header Netty may refuse where it is: repeated, after a regular field, or not a request's.
+    misplaced: bool,
+}
+
+/// [`Measure`] of a field section; `None` for a section that refers to the dynamic table (never advertised, so h3's to
+/// refuse) or is malformed.
+fn measure(section: &[u8], limit: u64) -> Option<Measure> {
     let (required_insert_count, at) = integer(section, 0, 8)?;
     if required_insert_count != 0 {
         return None;
     }
     let (_delta_base, mut at) = integer(section, at, 7)?;
-    let mut size = 0u64;
-    while at < section.len() && size <= limit {
+    let mut measure = Measure { size: 0, host: false, protocol: false, misplaced: false };
+    let (mut seen, mut regular) = (0u8, false);
+    while at < section.len() && measure.size <= limit {
         let (field, next) = field_line(section, at)?;
         let (name, value) = field?;
-        size += (name.len() + value.len()) as u64 + 32;
+        measure.size += (name.len() + value.len()) as u64 + 32;
+        measure.host |= name == b"host";
+        measure.protocol |= name == b":protocol";
+        if name.first() == Some(&b':') {
+            let bit = PSEUDO_HEADERS.iter().position(|p| *p == name).map_or(0, |i| 1 << i);
+            measure.misplaced |= regular || bit == 0 || seen & bit != 0;
+            seen |= bit;
+        } else {
+            regular = true;
+        }
         at = next;
     }
-    Some(size)
+    Some(measure)
 }
 
 /// One field line of a field section: where it lies, and its name and value when this shim can tell them.
@@ -349,9 +526,84 @@ struct Line {
     field: Option<(Vec<u8>, Vec<u8>)>,
 }
 
-/// The field section of a CONNECT-UDP request with `:protocol` lower-cased and an `:authority` h3 would reject
-/// swapped for the placeholder (with that raw value); `None` for any other section, left as it was.
-fn rewrite(section: &[u8]) -> Option<(Vec<u8>, Option<String>)> {
+/// A header section as h3 is to read it (`None`: as sent), the raw `:authority` of a CONNECT-UDP request swapped out
+/// of it, and what was taken out of it.
+#[derive(Debug, Default)]
+struct Adapted {
+    section: Option<Vec<u8>>,
+    authority: Option<String>,
+    aside: Aside,
+}
+
+/// [`Adapted`] for a header section, CONNECT-UDP served or not; `None` for one to leave to h3 as it is, which cannot
+/// be read here.
+fn adapt(section: &[u8], connect_udp: bool) -> Option<Adapted> {
+    let (start, lines) = lines(section)?;
+    let fields: Vec<(&[u8], &[u8])> = lines.iter().map(|l| l.field.as_ref().map(|(n, v)| (n.as_slice(), v.as_slice()))).collect::<Option<_>>()?;
+    if let Some(message) = refusal(&fields) {
+        return Some(Adapted { section: Some(REFUSED_SECTION.to_vec()), authority: None, aside: Aside { refused: Some(message), ..Aside::default() } });
+    }
+    let regular = fields.iter().position(|(n, _)| n.first() != Some(&b':')).unwrap_or(fields.len());
+    let find = |name: &[u8]| fields.iter().position(|(n, _)| *n == name);
+    let mut out = Adapted::default();
+    // lines left out of the section, and lines written anew
+    let mut dropped = vec![false; fields.len()];
+    let mut replaced = HashMap::new();
+
+    let connect = find(b":method").is_some_and(|i| fields[i].1.eq_ignore_ascii_case(b"CONNECT"));
+    let protocol = find(b":protocol");
+    match protocol {
+        Some(protocol) if connect_udp && connect && fields[protocol].1.eq_ignore_ascii_case(b"connect-udp") => {
+            if fields[protocol].1 != b"connect-udp" {
+                replaced.insert(protocol, (":protocol", "connect-udp"));
+            }
+            if let Some(authority) = find(b":authority") {
+                let text = std::str::from_utf8(fields[authority].1).ok();
+                if text.and_then(|t| t.parse::<http::uri::Authority>().ok()).is_none() {
+                    out.authority = Some(String::from_utf8_lossy(fields[authority].1).into_owned());
+                    replaced.insert(authority, (":authority", PLACEHOLDER_AUTHORITY));
+                }
+            }
+        }
+        Some(protocol) => dropped[protocol] = true,
+        None => {}
+    }
+
+    let long = section.len() as u64 > H3_MAX_FIELD_FRAME;
+    // a field h3 refuses stays, for it to refuse the request
+    let taken = |n: &[u8], v: &[u8]| long && http::HeaderName::from_lowercase(n).is_ok() && http::HeaderValue::from_bytes(v).is_ok();
+    let authority = find(b":authority").map(|i| fields[i].1);
+    let first_host = find(b"host");
+    out.aside.host_only = first_host.is_some() && authority.is_none();
+    for (i, (name, value)) in fields.iter().enumerate().skip(regular) {
+        let host = *name == b"host";
+        // without `:authority`, h3 reads it from the first `host`, which stays
+        if host && authority.is_none() && first_host == Some(i) {
+            continue;
+        }
+        if host || taken(name, value) {
+            dropped[i] = true;
+            out.aside.fields.push((name.to_vec(), value.to_vec()));
+        }
+    }
+
+    if !replaced.is_empty() || dropped.contains(&true) {
+        let mut written = section[..start].to_vec();
+        for (i, line) in lines.iter().enumerate() {
+            match replaced.get(&i) {
+                Some((name, value)) => literal(&mut written, name.as_bytes(), value.as_bytes()),
+                None if dropped[i] => {}
+                None => written.extend_from_slice(&section[line.span.clone()]),
+            }
+        }
+        out.section = Some(written);
+    }
+    Some(out)
+}
+
+/// A field section's lines, and where the first one starts; `None` for one that refers to the dynamic table or is
+/// malformed.
+fn lines(section: &[u8]) -> Option<(usize, Vec<Line>)> {
     let (required_insert_count, at) = integer(section, 0, 8)?;
     if required_insert_count != 0 {
         return None;
@@ -364,40 +616,11 @@ fn rewrite(section: &[u8]) -> Option<(Vec<u8>, Option<String>)> {
         lines.push(Line { span: at..next, field });
         at = next;
     }
-    let find = |name: &[u8]| lines.iter().position(|l| l.field.as_ref().is_some_and(|(n, _)| n == name));
-    let value = |i: usize| lines[i].field.as_ref().map(|(_, v)| v.as_slice()).unwrap_or_default();
-    let method = find(b":method")?;
-    let protocol = find(b":protocol")?;
-    if !value(method).eq_ignore_ascii_case(b"CONNECT") || !value(protocol).eq_ignore_ascii_case(b"connect-udp") {
-        return None;
-    }
-    let mut replace = HashMap::new();
-    if value(protocol) != b"connect-udp" {
-        replace.insert(protocol, (":protocol", "connect-udp"));
-    }
-    let mut raw = None;
-    if let Some(authority) = find(b":authority") {
-        let text = std::str::from_utf8(value(authority)).ok();
-        if text.and_then(|t| t.parse::<http::uri::Authority>().ok()).is_none() {
-            raw = Some(String::from_utf8_lossy(value(authority)).into_owned());
-            replace.insert(authority, (":authority", PLACEHOLDER_AUTHORITY));
-        }
-    }
-    if replace.is_empty() {
-        return None;
-    }
-    let mut out = section[..start].to_vec();
-    for (i, line) in lines.iter().enumerate() {
-        match replace.get(&i) {
-            Some((name, value)) => literal(&mut out, name.as_bytes(), value.as_bytes()),
-            None => out.extend_from_slice(&section[line.span.clone()]),
-        }
-    }
-    Some((out, raw))
+    Some((start, lines))
 }
 
 /// A field line's name and value.
-type FieldLine = (Vec<u8>, Vec<u8>);
+pub(super) type FieldLine = (Vec<u8>, Vec<u8>);
 
 /// One field line at `at` (RFC 9204 section 4.5): its name and value when it is static-table indexed or a literal
 /// (`None` for an index past the static table), and where the next line starts. `None` for a reference to
@@ -640,7 +863,7 @@ mod tests {
     #[test]
     fn upper_case_protocol_is_lower_cased() {
         let s = section(&[(":method", "CONNECT"), (":scheme", "https"), (":authority", "h:53"), (":path", "/"), (":protocol", "CONNECT-UDP")]);
-        let (out, raw) = rewrite(&s).unwrap();
+        let Adapted { section: Some(out), authority: raw, .. } = adapt(&s, true).unwrap() else { panic!() };
         assert_eq!(raw, None);
         assert_eq!(fields(&out)[4], (":protocol".into(), "connect-udp".into()));
         assert_eq!(fields(&out)[2], (":authority".into(), "h:53".into()));
@@ -650,7 +873,7 @@ mod tests {
     fn an_authority_h3_rejects_is_swapped() {
         for authority in ["bad host:53", "host:80:90", "::1:53", ""] {
             let s = section(&[(":method", "CONNECT"), (":authority", authority), (":protocol", "connect-udp")]);
-            let (out, raw) = rewrite(&s).unwrap();
+            let Adapted { section: Some(out), authority: raw, .. } = adapt(&s, true).unwrap() else { panic!() };
             assert_eq!(raw.as_deref(), Some(authority));
             assert_eq!(fields(&out)[1], (":authority".into(), PLACEHOLDER_AUTHORITY.into()));
         }
@@ -658,16 +881,68 @@ mod tests {
 
     #[test]
     fn other_requests_pass_untouched() {
-        assert!(rewrite(&section(&[(":method", "CONNECT"), (":authority", "h:53"), (":protocol", "connect-udp")])).is_none());
-        assert!(rewrite(&section(&[(":method", "GET"), (":authority", "a b"), (":protocol", "CONNECT-UDP")])).is_none());
-        assert!(rewrite(&section(&[(":method", "CONNECT"), (":authority", "a b"), (":protocol", "websocket")])).is_none());
+        let untouched = |fields: &[(&str, &str)]| {
+            let adapted = adapt(&section(fields), true).unwrap();
+            adapted.section.is_none() && adapted.authority.is_none() && adapted.aside == Aside::default()
+        };
+        assert!(untouched(&[(":method", "CONNECT"), (":authority", "h:53"), (":protocol", "connect-udp")]));
+        assert!(untouched(&[(":method", "GET"), (":authority", "a b"), ("x", "y")]));
         // a static-table `:method CONNECT` and a Huffman-coded `:protocol` value (`connect-udp` upper-cased)
         let mut s = vec![0, 0, 0xc0 | 15];
         // `CONNECT-UDP` Huffman-coded (RFC 7541 appendix B)
         let encoded = [0xbd, 0xab, 0x4e, 0x9c, 0x17, 0xb7, 0xad, 0xc2, 0xfe, 0xbf];
         literal_name_huffman_value(&mut s, b":protocol", &encoded);
-        let (out, _) = rewrite(&s).unwrap();
+        let out = adapt(&s, true).unwrap().section.unwrap();
         assert_eq!(fields(&out), vec![(":method".into(), "CONNECT".into()), (":protocol".into(), "connect-udp".into())]);
+    }
+
+    #[test]
+    fn a_protocol_netty_does_not_read_is_taken_out() {
+        for (method, connect_udp) in [("CONNECT", false), ("GET", true)] {
+            let s = section(&[(":method", method), (":protocol", "connect-udp")]);
+            assert_eq!(fields(&adapt(&s, connect_udp).unwrap().section.unwrap()), [(":method".into(), method.into())]);
+        }
+    }
+
+    #[test]
+    fn host_fields_that_agree_are_taken_out() {
+        let host = |v: &str| (b"host".to_vec(), v.as_bytes().to_vec());
+        let s = section(&[(":authority", "a.test"), ("host", "A.test"), ("x", "y"), ("host", "a.test")]);
+        let adapted = adapt(&s, false).unwrap();
+        assert_eq!(adapted.aside, Aside { fields: vec![host("A.test"), host("a.test")], ..Aside::default() });
+        assert_eq!(fields(&adapted.section.unwrap()), [(":authority".into(), "a.test".into()), ("x".into(), "y".into())]);
+        // without `:authority` the first stays
+        let s = section(&[(":method", "GET"), ("host", "a.test"), ("host", "A.test")]);
+        let adapted = adapt(&s, false).unwrap();
+        assert_eq!(adapted.aside, Aside { fields: vec![host("A.test")], host_only: true, refused: None });
+        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into()), ("host".into(), "a.test".into())]);
+    }
+
+    #[test]
+    fn what_netty_refuses_is_handed_to_h3_as_a_request_never_served() {
+        for (fields, message) in [
+            (&[(":authority", "a.test"), ("host", "b.test")][..], "Conflicting ':authority' pseudo-header and 'host' header field."),
+            (&[("host", "a.test"), ("host", "b.test")], "Conflicting 'host' header fields."),
+            (&[(":method", "GET"), (":method", "GET")], "Pseudo-header field ':method' exists already."),
+            (&[("x", "1"), (":path", "/")], "Pseudo-header field ':path' found after regular header."),
+            (&[(":status", "200")], "Not all mandatory pseudo-headers included."),
+        ] {
+            let adapted = adapt(&section(fields), false).unwrap();
+            assert_eq!(adapted.section.as_deref(), Some(REFUSED_SECTION));
+            assert_eq!(adapted.aside.refused.as_deref(), Some(message));
+        }
+    }
+
+    #[test]
+    fn a_section_too_long_for_h3_keeps_its_pseudo_headers() {
+        let big = "a".repeat(H3_MAX_FIELD_FRAME as usize);
+        let s = section(&[(":method", "GET"), ("x-big", &big)]);
+        let adapted = adapt(&s, false).unwrap();
+        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into())]);
+        assert_eq!(adapted.aside.fields.len(), 1);
+        // a name h3 refuses stays for it to refuse
+        let adapted = adapt(&section(&[(":method", "GET"), ("X-Bad", "1"), ("x-big", &big)]), false).unwrap();
+        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into()), ("X-Bad".into(), "1".into())]);
     }
 
     fn literal_name_huffman_value(out: &mut Vec<u8>, name: &[u8], encoded: &[u8]) {

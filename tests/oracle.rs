@@ -354,6 +354,8 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
     let close_wait = if step.get("closeError").and_then(Value::as_bool) == Some(true) { Duration::from_secs(2) } else { Duration::ZERO };
     // `stallMillis`: the client grants the stream 64 KiB and no more for that long, then reads as usual
     let stall = step.get("stallMillis").and_then(Value::as_u64).map(Duration::from_millis);
+    // `unknownFrames`: that many frames of a reserved type ahead, on the control stream and on the request's
+    let unknown_frames = step.get("unknownFrames").and_then(Value::as_u64).unwrap_or(0) as usize;
     let started = std::time::Instant::now();
     let exchange = match t.http3.as_ref().expect("an h3 step needs a server with an HTTP/3 listener (\"quic\": true and http3Port)") {
         Udp::Local(addr) => {
@@ -364,7 +366,7 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
             if let Some((name, value, count)) = &repeat {
                 headers.extend(std::iter::repeat_n((name.clone(), value.clone()), *count));
             }
-            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall };
+            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall, unknown_frames };
             h3_step::exchange(port, tls, &request, timeout).await
         }
         Udp::Container { id, port } => {
@@ -376,6 +378,7 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
                 "trailers": trailers.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>(),
                 "repeat": repeat.as_ref().map(|(n, v, c)| json!([n, v, c])),
                 "closeWait": close_wait.as_secs_f64(),
+                "unknownFrames": unknown_frames,
             });
             let image = h3_image();
             let out = h3_sidecar(id, &image, &spec);
@@ -436,7 +439,7 @@ async fn send_h3_streams(t: &Target, step: &Value, streams: &[Value], timeout: D
             let authority = format!("localhost:{port}");
             let requests: Vec<_> = requests
                 .iter()
-                .map(|(method, path, headers, body)| h3_step::Request { method, path, authority: &authority, headers: headers.clone(), body: body.clone(), trailers: Vec::new(), close_wait: Duration::ZERO, stall: None })
+                .map(|(method, path, headers, body)| h3_step::Request { method, path, authority: &authority, headers: headers.clone(), body: body.clone(), trailers: Vec::new(), close_wait: Duration::ZERO, stall: None, unknown_frames: 0 })
                 .collect();
             h3_step::exchange_streams(port, tls, &requests, stall, timeout).await
         }

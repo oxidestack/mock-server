@@ -28,7 +28,13 @@ pub struct Request<'a> {
     /// The client grants the request stream [`STALL_WINDOW`] bytes and reads nothing (so grants no more)
     /// for this long, as a client that stopped reading; then it reads as usual.
     pub stall: Option<Duration>,
+    /// How many empty frames of a reserved type (RFC 9114 section 7.2.8) go after the control stream's SETTINGS and
+    /// ahead of the request's HEADERS.
+    pub unknown_frames: usize,
 }
+
+/// A reserved frame type, `0x1f * N + 0x21`, with no payload.
+const UNKNOWN_FRAME: [u8; 2] = [0x21, 0x00];
 
 /// The stream credit a stalling client grants (`Http3ResponseWriteStallTimeoutIntegrationTest.STREAM_CREDIT_BYTES`).
 pub const STALL_WINDOW: u32 = 64 * 1024;
@@ -60,6 +66,7 @@ pub async fn exchange(port: u16, tls: rustls::ClientConfig, request: &Request<'_
     // The client's control stream: its type, then an empty SETTINGS frame (no QPACK dynamic table).
     let mut control = connection.open_uni().await.expect("h3 step: control stream");
     let _ = control.write_all(&[0x00, 0x04, 0x00]).await;
+    let _ = control.write_all(&UNKNOWN_FRAME.repeat(request.unknown_frames)).await;
     let settings = tokio::spawn(server_settings(connection.clone()));
     let (mut send, mut recv) = connection.open_bi().await.expect("h3 step: request stream");
     let _ = send.write_all(&request_bytes(request)).await;
@@ -300,7 +307,8 @@ async fn connect(port: u16, mut tls: rustls::ClientConfig, transport: quinn::Tra
 fn request_bytes(request: &Request<'_>) -> Vec<u8> {
     let pseudo = [(":method", request.method), (":scheme", "https"), (":authority", request.authority), (":path", request.path)];
     let fields: Vec<(String, String)> = pseudo.iter().map(|(n, v)| (n.to_string(), v.to_string())).chain(request.headers.iter().cloned()).collect();
-    let mut bytes = frame(0x01, &field_section(&fields));
+    let mut bytes = UNKNOWN_FRAME.repeat(request.unknown_frames);
+    bytes.extend(frame(0x01, &field_section(&fields)));
     if !request.body.is_empty() {
         bytes.extend(frame(0x00, &request.body));
     }

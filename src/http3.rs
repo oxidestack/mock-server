@@ -209,25 +209,35 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
     // `raw_headers` enforces it as Netty does, before h3's own check (a `431`) is reached.
     let limit = crate::config::max_header_size(&state.config) as u64;
     builder.max_field_section_size(limit);
-    // CONNECT-UDP reads `:protocol` and `:authority` as sent, which h3 alone would refuse (`raw_headers`).
+    // `raw_headers` also hands h3 what it can take of a request Netty accepts whole; CONNECT-UDP reads `:protocol` and
+    // `:authority` as sent, which h3 alone would refuse.
     let raw_authorities = connect_udp.then(raw_headers::RawAuthorities::default);
     let refusals = raw_headers::Refusals::default();
-    let sections = raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone() };
+    let asides = raw_headers::Asides::default();
+    let sections = raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone(), asides: asides.clone() };
     let mut h3 = match builder.build::<_, Bytes>(raw_headers::Connection::new(connection, sections, state.clone())).await {
         Ok(h3) => h3,
         Err(_) => return,
     };
     while let Ok(Some(resolver)) = h3.accept().await {
         let (state, quic, client_certificates) = (state.clone(), quic.clone(), client_certificates.clone());
-        let (raw_authorities, refusals) = (raw_authorities.clone(), refusals.clone());
+        let (raw_authorities, refusals, asides) = (raw_authorities.clone(), refusals.clone(), asides.clone());
         tokio::spawn(async move {
-            let Ok((head, mut stream)) = resolver.resolve_request().await else { return };
+            let Ok((mut head, mut stream)) = resolver.resolve_request().await else { return };
             // a header section over the limit: h3 resolved a stand-in, which is not served
             let refusal = refusals.lock().unwrap().remove(&stream.id().into_inner());
             if let Some(refusal) = refusal {
                 return refuse_section(&state, &quic, &mut stream, refusal).await;
             }
             let raw_authority = raw_authorities.and_then(|raw| raw.lock().unwrap().remove(&stream.id().into_inner()));
+            let aside = asides.lock().unwrap().remove(&stream.id().into_inner());
+            if let Some(mut aside) = aside {
+                if let Some(message) = aside.refused.take() {
+                    refused_request(&state, &mut stream, message).await;
+                    return;
+                }
+                restore(&mut head, aside);
+            }
             let remote = quic.remote_address();
             let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
             let peer = Peer { client_certificates, refusals, remote };
@@ -236,6 +246,40 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
     }
     // Wait for the peer's close so the connection counts as open until then.
     quic.closed().await;
+}
+
+/// The head of a request with what `raw_headers` took out of its header section.
+fn restore(head: &mut http::Request<()>, aside: raw_headers::Aside) {
+    for (name, value) in aside.fields {
+        if let (Ok(name), Ok(value)) = (http::HeaderName::from_bytes(&name), http::HeaderValue::from_bytes(&value)) {
+            head.headers_mut().append(name, value);
+        }
+    }
+    if aside.host_only {
+        head.extensions_mut().insert(HostIsAuthority);
+    }
+}
+
+/// The request's authority is its `host` field, no `:authority` having been sent.
+#[derive(Clone, Copy)]
+struct HostIsAuthority;
+
+/// A request Netty's codec refuses: the handler logs the exception at WARN and the stream ends with a FIN, nothing
+/// written and no request logged.
+async fn refused_request(state: &State, stream: &mut Stream, message: String) {
+    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
+    crate::log::warn_event(state, entry.args([serde_json::json!(message)]));
+    let _ = stream.finish().await;
+}
+
+/// `Http3HeadersValidationException` for a connection-specific field (RFC 9114 section 4.2), which Netty's codec
+/// refuses and h3 takes.
+fn connection_specific(headers: &http::HeaderMap) -> Option<String> {
+    headers.iter().find_map(|(name, value)| match name.as_str() {
+        name @ ("connection" | "keep-alive" | "proxy-connection" | "transfer-encoding" | "upgrade") => Some(format!("Illegal connection-specific header '{name}' encountered.")),
+        "te" if !value.as_bytes().eq_ignore_ascii_case(b"trailers") => Some("Illegal value specified for the 'TE' header (only 'trailers' is allowed).".to_string()),
+        _ => None,
+    })
 }
 
 /// The TLS client's certificate chain, as `clientCertificateChain` entries (`captureClientCertificates`).
@@ -301,13 +345,11 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     {
         return connect_udp(state, quic, head, stream, raw_authority).await;
     }
-    // Netty 4.2.21's HTTP/3 header validation (upstream e0da04fbf): a request carrying the connection-specific `upgrade`
-    // header (a WebSocket upgrade) fails in the codec, the handler logs it at WARN and the stream ends with a FIN, nothing
-    // written and no request logged.
-    if head.headers().contains_key(http::header::UPGRADE) {
-        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
-        crate::log::warn_event(&state, entry.args([serde_json::json!("Illegal connection-specific header 'upgrade' encountered.")]));
-        let _ = stream.finish().await;
+    // Netty 4.2.21's HTTP/3 header validation (upstream e0da04fbf): a request carrying a connection-specific header (a
+    // WebSocket's `upgrade` among them) fails in the codec, the handler logs it at WARN and the stream ends with a FIN,
+    // nothing written and no request logged.
+    if let Some(message) = connection_specific(head.headers()) {
+        refused_request(&state, &mut stream, message).await;
         return;
     }
     // A response to `HEAD` is its header section alone (upstream cb56f3115, after 8.0.0): no DATA, no trailers.
@@ -643,7 +685,9 @@ fn client_closed(error: &h3::error::StreamError) -> bool {
 /// The `Debug` text of a connection error that is the client leaving: an application close, or a transport
 /// `CONNECTION_CLOSE` with `NO_ERROR`, which is how Netty's QUIC codec (quiche) closes a connection.
 fn is_client_close(text: &str) -> bool {
-    text.contains("Remote(ApplicationClose(") || text.contains("Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: NO_ERROR,")
+    text.contains("Remote(ApplicationClose(")
+        || text.contains("Remote(ConnectionClosed(0x0))")
+        || text.contains("Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: NO_ERROR,")
 }
 
 #[cfg(test)]
@@ -654,6 +698,8 @@ mod client_close_tests {
     fn a_client_close_is_an_application_close_or_a_transport_close_without_error() {
         assert!(is_client_close("ConnectionError(Remote(ApplicationClose(ApplicationClose { error_code: 0, reason: b\"\" })))"));
         assert!(is_client_close("ConnectionError(Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: NO_ERROR, frame_type: None, reason: b\"\" }))))"));
+        assert!(is_client_close("ConnectionError(Remote(ConnectionClosed(0x0)))"));
+        assert!(!is_client_close("ConnectionError(Remote(ConnectionClosed(0xa)))"));
         assert!(!is_client_close("ConnectionError(Remote(Undefined(ConnectionClosed(ConnectionClose { error_code: PROTOCOL_VIOLATION, frame_type: None, reason: b\"\" }))))"));
         assert!(!is_client_close("ConnectionError(Remote(Undefined(TimedOut)))"));
         assert!(!is_client_close("ConnectionError(Local { error: Application { code: H3_STREAM_CREATION_ERROR, reason: \"x\" } })"));
@@ -690,7 +736,7 @@ fn to_request(head: &http::Request<()>, body: Bytes, peer: &Peer) -> HttpRequest
         None => (target, None),
     };
     let mut headers = request::Headers::new();
-    if let Some(authority) = head.uri().authority() {
+    if let Some(authority) = head.uri().authority().filter(|_| head.extensions().get::<HostIsAuthority>().is_none()) {
         headers.push_merged("host", authority.as_str());
     }
     for (name, value) in head.headers() {
