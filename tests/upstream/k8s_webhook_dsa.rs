@@ -559,6 +559,94 @@ async fn k8s_webhook_dsa_pair_answers_the_client_hello_matrix_as_the_image_does(
     assert!(wrong.is_empty(), "{} of {total} differ from the image:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// `key_shares.txt`'s packed hex: pieces joined by `+`, a piece `xx*n` for a run of n bytes `xx`, `-` for no bytes.
+fn unpacked(data: &str) -> Vec<u8> {
+    let hex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+    data.split('+')
+        .filter(|piece| *piece != "-")
+        .flat_map(|piece| match piece.split_once('*') {
+            Some((byte, n)) => vec![hex(byte)[0]; n.parse().unwrap()],
+            None => hex(piece),
+        })
+        .collect()
+}
+
+/// The ClientHello of a `key_shares.txt` line (`share_hello` in `probe.py`): `data` as the `key_share` extension's data,
+/// `issued` the cookie a second ClientHello echoes unless a flag names another.
+fn share_hello(flags: &[&str], data: &[u8], issued: &[u8]) -> Vec<u8> {
+    let sized = |items: &[u8]| [&(items.len() as u16).to_be_bytes()[..], items].concat();
+    let list = |items: &[u16]| sized(&items.iter().flat_map(|i| i.to_be_bytes()).collect::<Vec<u8>>());
+    let flag = |name: &str| flags.contains(&name);
+    let mut extensions = ext(0x002b, &[2, 3, 4]);
+    extensions.extend(ext(0x000a, &list(if flag("groups-empty") { &[] } else { &[29, 30, 23, 24, 25, 0x11ec, 256] })));
+    extensions.extend(ext(0x000d, &list(&[if flag("scheme") { 0x0401 } else { 0x0804 }])));
+    extensions.extend(ext(0x0033, data));
+    let cookie = if flag("cookie") {
+        Some(sized(&[b'x'; 9]))
+    } else if flag("cookie-cut") {
+        Some(vec![0, 5, b'a'])
+    } else if flag("cookie-empty") {
+        Some(sized(&[]))
+    } else {
+        (!issued.is_empty()).then(|| sized(issued))
+    };
+    if let Some(cookie) = cookie {
+        extensions.extend(ext(0x002c, &cookie));
+    }
+    let mut body = vec![0x03, 0x03];
+    body.extend_from_slice(&[0x22; 32]);
+    body.push(32);
+    body.extend_from_slice(&[0x11; 32]);
+    body.extend_from_slice(&list(&[if flag("suite") { 0x1304 } else { 0x1302 }]));
+    body.extend_from_slice(&[1, 0]);
+    body.extend_from_slice(&sized(&extensions));
+    let mut message = vec![1, 0, (body.len() >> 8) as u8, body.len() as u8];
+    message.extend_from_slice(&body);
+    record_of(22, &message)
+}
+
+/// How the image reads key shares (`tests/files/k8s-webhook-tls13/key_shares.txt`, recorded by `probe.py` from
+/// `mockserver-webhook` 9.2.0): x25519 and x448 values reduced modulo the prime (a multiple of it is a low-order point),
+/// shares longer or shorter than the group's, NIST points by their length, what is refused while the extension is read
+/// (whichever share would be used) and which alert wins over which.
+#[tokio::test]
+async fn k8s_webhook_dsa_pair_reads_key_shares_as_the_image_does() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let server = serve(CERT_2048, KEY_2048_PKCS8).await;
+    let (mut wrong, mut total) = (Vec::new(), 0);
+    for line in include_str!("../files/k8s-webhook-tls13/key_shares.txt").lines() {
+        let (case, expected) = line.split_once(" => ").unwrap();
+        let mut words = case.split(' ');
+        let (_name, flags, data) = (words.next().unwrap(), words.next().unwrap(), unpacked(words.next().unwrap()));
+        let flags: Vec<&str> = flags.split(',').collect();
+        let mut tcp = tokio::net::TcpStream::connect(("127.0.0.1", server.port())).await.unwrap();
+        let mut issued = Vec::new();
+        if flags.contains(&"second") {
+            tcp.write_all(&share_hello(&[], &[0, 0], &[])).await.unwrap();
+            let mut head = vec![0u8; 5 + 193 + 6];
+            tcp.read_exact(&mut head).await.unwrap();
+            issued = retry_cookie(&head);
+            tcp.write_all(&[0x14, 3, 3, 0, 1, 1]).await.unwrap();
+        }
+        tcp.write_all(&share_hello(&flags, &data, &issued)).await.unwrap();
+        let mut got = Vec::new();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(30), tcp.read_to_end(&mut got)).await;
+        let (mut records, mut rest) = (Vec::new(), &got[..]);
+        while rest.len() >= 5 {
+            let len = u16::from_be_bytes([rest[3], rest[4]]) as usize;
+            records.push(if rest[0] == 21 { format!("alert{}", rest[6]) } else { len.to_string() });
+            rest = &rest[(5 + len).min(rest.len())..];
+        }
+        total += 1;
+        let actual = records.join(",");
+        if actual != expected {
+            wrong.push(format!("{case}: image {expected}, ours {actual}"));
+        }
+    }
+    server.stop(std::time::Duration::ZERO).await;
+    assert!(wrong.is_empty(), "{} of {total} differ from the image:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// The image's suite order, TLS_AES_256_GCM_SHA384 > TLS_AES_128_GCM_SHA256 > TLS_CHACHA20_POLY1305_SHA256 whatever the client's;
 /// a client with only another suite, or only the schemes TLS 1.2 has, gets the plain alert; a TLS 1.2 DHE-DSS suite listed
 /// beside TLS 1.3 does not bring the TLS 1.2 handshake back; every scheme TLS 1.3 allows brings the encrypted one.

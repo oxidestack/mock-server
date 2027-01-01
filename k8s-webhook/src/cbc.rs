@@ -19,8 +19,9 @@
 //! - The received tag is picked out of the last `mac_len + 256` bytes with selects, not by a slice at a secret
 //!   offset, and compared with `ConstantTimeEq`.
 //!
-//! What is not claimed: no timing measurement was made; the AES, `subtle` and compiler behaviour (a select may be
-//! compiled to a branch) are taken on trust, and the encryption side is not hardened (it works on public lengths).
+//! Measured (`examples/cbc_timing.rs`, Apple silicon, a loaded machine): decryption time is flat against padding and MAC
+//! but for the one signal noted at the decryption pass below. Not covered: other CPUs and targets (a select may be
+//! compiled to a branch), a quiet machine, and the encryption side, which is not hardened (it works on public lengths).
 
 use aes::cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use aes::{Aes128, Aes256};
