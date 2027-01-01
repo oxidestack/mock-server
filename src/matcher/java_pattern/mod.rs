@@ -106,6 +106,9 @@ pub struct JavaRegex {
     unit_starts: bool,
     /// The input length from which a match runs off the runtime's worker ([`hand_over_at`]).
     hand_over_at: usize,
+    /// The translations that backtrack, by [`Attempt`], built to give up after [`INLINE_BACKTRACKS`]: what a
+    /// shorter input is tried with on the worker. Built on first use.
+    inline: [OnceLock<Option<Arc<fancy_regex::Regex>>>; 3],
     /// The walks of the pattern parsed with the surrogates' places taken by stand-ins, by the stand-ins' first code
     /// point ([`parse_units`]).
     units: Mutex<HashMap<u32, Option<Arc<engine::Program>>>>,
@@ -116,6 +119,22 @@ pub struct JavaRegex {
 /// since an automaton that large builds (or fails to build) and searches slowly enough to stall a request
 /// (`a{100000}` over 200000 characters), where `Pattern`'s `Curly` iterates.
 const SIZED_LIMIT: u64 = 1024;
+
+/// The backtracks a translation takes on the runtime's worker before the match moves off it. With an input shorter
+/// than [`hand_over_at`]'s 2 KiB the first attempt then stays under 50 ms, also where each backtrack scans the rest
+/// of the input (a look-ahead), where `fancy_regex`'s own million hold a thread for seconds.
+const INLINE_BACKTRACKS: usize = 2048;
+
+/// Which translation an inline attempt runs.
+#[derive(Clone, Copy)]
+enum Attempt {
+    /// `find()`'s, whose matches are read.
+    Find,
+    /// [`JavaRegex::found`], for `find()` where only whether there is a match is asked.
+    Found,
+    /// `matches()`'s.
+    Matches,
+}
 
 /// What runs one match: a translation, or a walk of the tree.
 enum Run<'a> {
@@ -156,13 +175,51 @@ impl JavaRegex {
 
     /// `matcher(input).find()`, or `None` when the match cannot be run (the walk's backtracking limit).
     pub fn try_find(&self, input: &str) -> Option<bool> {
-        self.bounded(input, || self.try_find_here(input))
+        let attempt = if self.found.is_some() { Attempt::Found } else { Attempt::Find };
+        match self.inline_attempt(input, attempt) {
+            Some(Ok(found)) => Some(found),
+            Some(Err(())) => off_worker(|| self.try_find_here(input)),
+            None => self.bounded(input, || self.try_find_here(input)),
+        }
     }
 
     /// Runs `run`, a match over `input`, off the runtime's worker when the input is long enough for it to take long;
     /// one that is long over a short input gets there by the walk's step count.
     fn bounded<R>(&self, input: &str, run: impl FnOnce() -> R) -> R {
         if input.len() >= self.hand_over_at { off_worker(run) } else { run() }
+    }
+
+    /// [`JavaRegex::bounded`] for a match whose groups `run` reads: a backtracking translation is asked first whether
+    /// there is one, and `run` looks for it only when there is.
+    fn groups_bounded<'t>(&self, input: &'t str, attempt: Attempt, run: impl FnOnce() -> Result<Option<Groups<'t>>, MatchFailure>) -> Result<Option<Groups<'t>>, MatchFailure> {
+        match self.inline_attempt(input, attempt) {
+            Some(Ok(false)) => Ok(None),
+            Some(Ok(true)) => run(),
+            Some(Err(())) => off_worker(run),
+            None => self.bounded(input, run),
+        }
+    }
+
+    /// For a backtracking translation over an input [`JavaRegex::bounded`] would keep on the worker, whether there
+    /// is a match, found in [`INLINE_BACKTRACKS`]; `Err` when the match must leave the worker, `None` for what is
+    /// not such a translation (a walk counts its own steps).
+    fn inline_attempt(&self, input: &str, attempt: Attempt) -> Option<Result<bool, ()>> {
+        if self.hand_over_at >= LARGE_BODY || input.len() >= self.hand_over_at || self.walk.is_some() {
+            return None;
+        }
+        // Walked over UTF-16 units, or through a translation sized to this input, neither kept to be tried.
+        if self.tree.is_some() || ((self.look_behind || self.unit_starts) && has_supplementary(input)) {
+            return Some(Err(()));
+        }
+        let translation = match attempt {
+            Attempt::Find => self.regex.clone(),
+            Attempt::Found => self.found.clone(),
+            Attempt::Matches => self.engine(input, Use::Matches),
+        }?;
+        let inline = self.inline[attempt as usize].get_or_init(|| {
+            fancy_regex::RegexBuilder::new(translation.as_str()).optimize(false).backtrack_limit(INLINE_BACKTRACKS).build().ok().map(Arc::new)
+        });
+        Some(inline.as_ref().ok_or(()).and_then(|regex| regex.is_match(input).map_err(drop)))
     }
 
     fn try_find_here(&self, input: &str) -> Option<bool> {
@@ -182,7 +239,11 @@ impl JavaRegex {
     /// `matcher(input).find()`, or the exception `Pattern` throws there (`GraphemeBound`'s); a match that cannot be
     /// run is none, as [`JavaRegex::find`].
     pub fn find_or_throw(&self, input: &str) -> Result<bool, MatchFailure> {
-        self.bounded(input, || self.find_or_throw_here(input))
+        match self.inline_attempt(input, Attempt::Find) {
+            Some(Ok(found)) => Ok(found),
+            Some(Err(())) => off_worker(|| self.find_or_throw_here(input)),
+            None => self.bounded(input, || self.find_or_throw_here(input)),
+        }
     }
 
     fn find_or_throw_here(&self, input: &str) -> Result<bool, MatchFailure> {
@@ -203,7 +264,11 @@ impl JavaRegex {
 
     /// `matcher(input).matches()`: the whole input, with backtracking into alternatives until it is consumed.
     pub fn matches(&self, input: &str) -> bool {
-        self.bounded(input, || self.matches_here(input))
+        match self.inline_attempt(input, Attempt::Matches) {
+            Some(Ok(matches)) => matches,
+            Some(Err(())) => off_worker(|| self.matches_here(input)),
+            None => self.bounded(input, || self.matches_here(input)),
+        }
     }
 
     fn matches_here(&self, input: &str) -> bool {
@@ -240,7 +305,7 @@ impl JavaRegex {
     /// The groups of `matcher(input).find()`'s match; Java's capturing groups keep their numbers and names. `None`
     /// when nothing matches; the exception `Pattern` throws there (`GraphemeBound`'s) when the match cannot be run.
     pub fn captures_or_throw<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
-        self.bounded(input, || self.captures_here(input))
+        self.groups_bounded(input, Attempt::Find, || self.captures_here(input))
     }
 
     fn captures_here<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
@@ -274,7 +339,7 @@ impl JavaRegex {
     /// The groups of `matcher(input).matches()`, or `None` when the whole input does not match; the exception
     /// `Pattern` throws there when the match cannot be run.
     pub fn matches_captures_or_throw<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
-        self.bounded(input, || self.matches_captures_here(input))
+        self.groups_bounded(input, Attempt::Matches, || self.matches_captures_here(input))
     }
 
     fn matches_captures_here<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
@@ -328,7 +393,8 @@ impl JavaRegex {
     /// and its match's bounds there are byte 2 of the character (see [`slice`]). The error is the engine's (its
     /// backtracking limit).
     fn each_match<'t, E: From<MatchFailure>>(&self, input: &'t str, take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
-        self.bounded(input, || self.each_match_here(input, take))
+        // one attempt for each match, so no single one bounds them: a backtracking pattern's all leave the worker
+        if self.hand_over_at < LARGE_BODY { off_worker(|| self.each_match_here(input, take)) } else { self.bounded(input, || self.each_match_here(input, take)) }
     }
 
     fn each_match_here<'t, E: From<MatchFailure>>(&self, input: &'t str, mut take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
@@ -788,7 +854,7 @@ fn capture_names(regex: &fancy_regex::Regex) -> Vec<(String, usize)> {
 fn hand_over_at(source: &str, walked: bool) -> usize {
     let backtracks = walked || ["(?=", "(?!", "(?<=", "(?<!", "(?>", "\\k"].iter().any(|feature| source.contains(feature))
         || source.as_bytes().windows(2).any(|pair| pair[0] == b'\\' && matches!(pair[1], b'1'..=b'9'));
-    if backtracks { LARGE_BODY / 16 } else { LARGE_BODY }
+    if backtracks { LARGE_BODY / 128 } else { LARGE_BODY }
 }
 
 /// `X(?=Y)` as `X(?:Y)`: there is a match of one where there is one of the other, and `fancy_regex` runs the second
@@ -940,6 +1006,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
             found,
             walk,
             anchored: OnceLock::new(),
+            inline: Default::default(),
             by_size: Mutex::default(),
             whole: OnceLock::new(),
             look_behind,
