@@ -682,3 +682,19 @@ fn matches_and_groups_are_placed_as_pattern_places_them() {
     let captures = compile(r"((a)+a(a)?){2,}").unwrap();
     assert_eq!(captures.captures("aaaaaxa").unwrap().get(2).unwrap().start(), 1);
 }
+
+/// `Pattern`'s `Loop` does not try its body again where it failed, so a group that a later start would have set over
+/// keeps what the last try left (JDK 26).
+#[test]
+fn a_repetition_that_failed_at_a_position_is_not_tried_there_again() {
+    let cases = [(r"((x)?(b)++)*b", "xbxb", 3, (1, 2)), (r"((a|)++.)*(b)", "ab", 2, (1, 1))];
+    for (pattern, input, group, span) in cases {
+        let found = compile(pattern).unwrap().captures(input).and_then(|c| c.get(group)).map(|g| (g.start(), g.end()));
+        assert_eq!(found, Some(span), "{pattern} over {input}");
+    }
+    // A repetition under a quantifier forgets nothing, nor does a pattern with a back reference.
+    for pattern in [r"(?:((x)?(b)++)*b){1}", r"((x)?(b)++)*b\4?()"] {
+        let found = compile(pattern).unwrap().captures("xbxb").and_then(|c| c.get(3)).map(|g| (g.start(), g.end()));
+        assert_eq!(found, Some((3, 4)), "{pattern}");
+    }
+}

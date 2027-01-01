@@ -49,7 +49,8 @@ enum M {
     Possessive { node: Box<M>, min: usize, max: usize },
     /// `accept`: the operand ends at `Pattern.accept` (`Ques`, `Curly`, `GroupCurly`), which writes `Matcher.last`
     /// at the end of each iteration; not for `CharPropertyGreedy`, a group's `Branch` or `Loop`.
-    Repeat { node: Box<M>, min: usize, max: usize, kind: Qtype, accept: bool },
+    /// `memo`: the repetition's place in [`Walk::failed`], for one of `Pattern`'s `topClosureNodes`.
+    Repeat { node: Box<M>, min: usize, max: usize, kind: Qtype, accept: bool, memo: Option<u32> },
     /// `GroupCurly`: a greedy or lazy repetition of a group whose body `study` finds deterministic.
     /// `node` is the group's body, which ends at its `GroupTail` reached with no start to set (`Pattern.accept`).
     GroupCurly { index: Option<usize>, node: Box<M>, min: usize, max: usize, greedy: bool },
@@ -64,6 +65,8 @@ enum M {
 pub(super) struct Program {
     root: M,
     groups: usize,
+    /// The repetitions that remember where their body failed.
+    memos: usize,
     /// The fewest UTF-16 units a match takes (`TreeInfo.minLength`): `Start` tries no index with fewer left.
     min_length: usize,
     /// Group names by number.
@@ -351,9 +354,9 @@ pub(super) type Spans = Vec<Option<(usize, usize)>>;
 
 impl Program {
     pub(super) fn new(node: &Node, groups: usize) -> Program {
-        let mut next = 1;
-        let mut names = Vec::new();
-        let root = convert(node, &mut next, &mut names);
+        let mut built = Converting { next: 1, names: Vec::new(), memos: 0, quantified: 0, back_refs: node.any(&|n| matches!(n, Node::BackRef { .. })) };
+        let root = convert(node, &mut built);
+        let (names, memos) = (built.names, built.memos);
         let mut info = super::TreeInfo::new();
         super::study_chain(&[node], &mut info);
         // `\b{g}` reads the `Matcher.last` the skipped attempts would write, and can throw at a start that holds none
@@ -367,7 +370,7 @@ impl Program {
             let literal = (!best.is_empty()).then(|| Box::new(memchr::memmem::Finder::new(&best).into_owned()));
             (search_lead(&root), literal)
         };
-        Program { root, groups, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false, lead, literal }
+        Program { root, groups, memos: memos as usize, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false, lead, literal }
     }
 
     /// Whether the input from `from` lacks the literal every match takes.
@@ -590,6 +593,7 @@ impl Program {
             let mut walk = Walk {
                 input,
                 caps: vec![None; self.groups + 1],
+                failed: vec![Vec::new(); self.memos],
                 last_match: None,
                 last: 0,
                 steps: 0,
@@ -619,37 +623,57 @@ impl Program {
     }
 }
 
-fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M {
-    let inner = |n: &Node, next: &mut usize, names: &mut Vec<(String, usize)>| Box::new(convert(n, next, names));
+/// What [`convert`] carries down the tree.
+struct Converting {
+    /// The next capturing group's number.
+    next: usize,
+    names: Vec<(String, usize)>,
+    memos: u32,
+    /// The quantified nodes and look-behinds around the node being converted: `Pattern` drops the `topClosureNodes`
+    /// found inside them.
+    quantified: usize,
+    /// `hasGroupRef`: a pattern with a back reference remembers nothing.
+    back_refs: bool,
+}
+
+fn convert(node: &Node, built: &mut Converting) -> M {
+    let inner = |n: &Node, built: &mut Converting| Box::new(convert(n, built));
+    // An operand of a quantifier, or a look-behind's body.
+    let quantified = |n: &Node, built: &mut Converting| {
+        built.quantified += 1;
+        let m = convert(n, built);
+        built.quantified -= 1;
+        m
+    };
     let count = |n: i32| if n == MAX_REPS { usize::MAX } else { n as usize };
     match node {
         Node::Empty => M::Empty,
         Node::Char(c) => M::Set(c.ranges().iter().map(|r| (r.start(), r.end())).collect()),
         Node::Nfc(c) => M::Nfc(c.ranges().iter().map(|r| (r.start(), r.end())).collect()),
-        Node::Seq(nodes) => M::Seq(nodes.iter().map(|n| convert(n, next, names)).collect()),
-        Node::Alt(nodes) => M::Alt(nodes.iter().map(|n| convert(n, next, names)).collect()),
+        Node::Seq(nodes) => M::Seq(nodes.iter().map(|n| convert(n, built)).collect()),
+        Node::Alt(nodes) => M::Alt(nodes.iter().map(|n| convert(n, built)).collect()),
         Node::Group { capture, name, node } => {
             let index = capture.then(|| {
-                *next += 1;
-                *next - 1
+                built.next += 1;
+                built.next - 1
             });
             if let (Some(name), Some(index)) = (name, index) {
-                names.push((name.clone(), index));
+                built.names.push((name.clone(), index));
             }
-            M::Group { index, node: inner(node, next, names) }
+            M::Group { index, node: inner(node, built) }
         }
-        Node::Look { behind: false, negative, node, .. } => M::Ahead { negative: *negative, node: inner(node, next, names) },
+        Node::Look { behind: false, negative, node, .. } => M::Ahead { negative: *negative, node: inner(node, built) },
         Node::Look { behind: true, negative, by_code_point, node } => {
             let mut info = super::TreeInfo::new();
             super::study_chain(&[&**node], &mut info);
             let (min, max) = (info.min.max(0) as usize, info.max);
-            M::Behind { negative: *negative, min, max, by_code_point: *by_code_point, node: inner(node, next, names) }
+            M::Behind { negative: *negative, min, max, by_code_point: *by_code_point, node: Box::new(quantified(node, built)) }
         }
-        Node::Atomic(node) => M::Atomic(inner(node, next, names)),
+        Node::Atomic(node) => M::Atomic(inner(node, built)),
         // `Ques`/`Curly` over anything but a character set take each iteration as the operand's first match, so they
         // walk as `GroupCurly` does, with no group of their own.
         Node::Ques { node: atom, kind, group } if first_match_operand(atom, *group, *kind) => {
-            let node = Box::new(convert(atom, next, names));
+            let node = Box::new(quantified(atom, built));
             match kind {
                 Qtype::Greedy => M::Ques { node, greedy: true },
                 Qtype::Lazy => M::Ques { node, greedy: false },
@@ -657,11 +681,11 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
             }
         }
         Node::Repeat { node: atom, min, max, kind, group } if first_match_operand(atom, *group, *kind) => {
-            curly(convert(atom, next, names), count(*min), count(*max), *kind)
+            curly(quantified(atom, built), count(*min), count(*max), *kind)
         }
         Node::Ques { node: atom, kind, group } => {
             let accept = !*group || *kind == Qtype::Possessive || super::self_terminal(atom);
-            M::Repeat { node: inner(atom, next, names), min: 0, max: 1, kind: *kind, accept }
+            M::Repeat { node: Box::new(quantified(atom, built)), min: 0, max: 1, kind: *kind, accept, memo: None }
         }
         // `group0`: a repetition of a group, neither possessive nor of a look-around or independent group, whose body
         // is deterministic.
@@ -670,9 +694,9 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
                 && !super::self_terminal(atom)
                 && super::study_chain(&[&**atom], &mut super::TreeInfo::new()) =>
         {
-            match convert(atom, next, names) {
+            match quantified(atom, built) {
                 M::Group { index, node } => M::GroupCurly { index, node, min: count(*min), max: count(*max), greedy: *kind == Qtype::Greedy },
-                other => M::Repeat { node: Box::new(other), min: count(*min), max: count(*max), kind: *kind, accept: true },
+                other => M::Repeat { node: Box::new(other), min: count(*min), max: count(*max), kind: *kind, accept: true, memo: None },
             }
         }
         Node::Repeat { node: atom, min, max, kind, group } => {
@@ -681,7 +705,13 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
             } else {
                 *kind == Qtype::Possessive || super::self_terminal(atom) || super::study_chain(&[&**atom], &mut super::TreeInfo::new())
             };
-            M::Repeat { node: inner(atom, next, names), min: count(*min), max: count(*max), kind: *kind, accept }
+            // A greedy `Loop` with no maximum, not under another quantifier (`closure` adds it to `topClosureNodes`).
+            let top = *group && *kind == Qtype::Greedy && *max == MAX_REPS && !super::self_terminal(atom) && built.quantified == 0 && !built.back_refs;
+            let memo = top.then(|| {
+                built.memos += 1;
+                built.memos - 1
+            });
+            M::Repeat { node: Box::new(quantified(atom, built)), min: count(*min), max: count(*max), kind: *kind, accept, memo }
         }
         Node::Assert(a) => M::Assert(*a),
         Node::BackRef { group, ci, unicode } => M::BackRef { group: *group, ci: ci.then_some(*unicode) },
@@ -702,6 +732,16 @@ fn curly(node: M, min: usize, max: usize, kind: Qtype) -> M {
         Qtype::Possessive => M::Possessive { node, min, max },
         _ => M::GroupCurly { index: None, node, min, max, greedy: kind == Qtype::Greedy },
     }
+}
+
+/// A repetition's bounds and how it backtracks, as [`M::Repeat`] holds them.
+#[derive(Clone, Copy)]
+struct Bounds {
+    min: usize,
+    max: usize,
+    greedy: bool,
+    accept: bool,
+    memo: Option<u32>,
 }
 
 type Next<'k> = dyn FnMut(&mut Walk, usize) -> Result<bool, Stop> + 'k;
@@ -771,6 +811,9 @@ struct Walk<'a> {
     /// For a walk over UTF-16 units, the input it stands for (`input` is its text).
     units: Option<&'a Units<'a>>,
     caps: Vec<Option<(usize, usize)>>,
+    /// `Matcher.localsPos`: by repetition, a bit for each position its body failed at, empty until the first; kept
+    /// from one start of a search to the next.
+    failed: Vec<Vec<u64>>,
     last_match: Option<usize>,
     /// `Matcher.last`: where the previous match ended, then wherever `Pattern.accept` was last reached; read by
     /// `GraphemeBound`, never restored on backtracking.
@@ -1093,9 +1136,9 @@ impl Walk<'_> {
             }
             // `Curly`/`Ques` `POSSESSIVE`: the operand ends at `Pattern.accept`, so the groups it set are kept when the
             // next node fails.
-            M::Repeat { node, min, max, kind: Qtype::Possessive, accept } => {
+            M::Repeat { node, min, max, kind: Qtype::Possessive, accept, .. } => {
                 let mut end = None;
-                if self.repeat(node, *min, *max, true, *accept, i, &mut |_, j| {
+                if self.repeat(node, Bounds { min: *min, max: *max, greedy: true, accept: *accept, memo: None }, i, &mut |_, j| {
                     end = Some(j);
                     Ok(true)
                 })? {
@@ -1103,7 +1146,7 @@ impl Walk<'_> {
                 }
                 Ok(false)
             }
-            M::Repeat { node, min, max, kind, accept } => self.repeat(node, *min, *max, *kind == Qtype::Greedy, *accept, i, k),
+            M::Repeat { node, min, max, kind, accept, memo } => self.repeat(node, Bounds { min: *min, max: *max, greedy: *kind == Qtype::Greedy, accept: *accept, memo: *memo }, i, k),
             M::GroupCurly { index, node, min, max, greedy } => self.group_curly(*index, node, *min, *max, *greedy, i, k),
             M::Assert(a) => {
                 // Between a pair's surrogates (a walk over units) is no boundary, and reads nothing.
@@ -1170,8 +1213,8 @@ impl Walk<'_> {
     /// `X{min,max}` from `i`: a single-character set as `Curly` (greedy takes all, then gives back one at a time),
     /// anything else as `Prolog`/`Loop` (`LazyLoop` when not greedy).
     /// `accept`: each iteration that matched writes `Matcher.last` where it ended.
-    #[allow(clippy::too_many_arguments)]
-    fn repeat(&mut self, node: &M, min: usize, max: usize, greedy: bool, accept: bool, i: usize, k: &mut Next) -> Result<bool, Stop> {
+    fn repeat(&mut self, node: &M, bounds: Bounds, i: usize, k: &mut Next) -> Result<bool, Stop> {
+        let Bounds { min, max, greedy, accept, .. } = bounds;
         if let M::Set(ranges) = node {
             // Where each iteration ended: `i + n` for the first `ascii` of them, then `rest`.
             let limit = if greedy { max } else { min };
@@ -1229,9 +1272,9 @@ impl Walk<'_> {
         }
         // `Loop.matchInit` / `LazyLoop.matchInit`.
         if min > 0 {
-            self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, min, max, greedy, accept, 1, i, j, k))
+            self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, bounds, 1, i, j, k))
         } else if greedy {
-            if max > 0 && self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, min, max, greedy, accept, 1, i, j, k))? {
+            if max > 0 && self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, bounds, 1, i, j, k))? {
                 return Ok(true);
             }
             k(self, i)
@@ -1242,13 +1285,13 @@ impl Walk<'_> {
             if max == 0 {
                 return Ok(false);
             }
-            self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, min, max, greedy, accept, 1, i, j, k))
+            self.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, bounds, 1, i, j, k))
         }
     }
 
     /// `Loop.match` / `LazyLoop.match` after iteration `count` took `begin..i`.
-    #[allow(clippy::too_many_arguments)]
-    fn iterate(&mut self, node: &M, min: usize, max: usize, greedy: bool, accept: bool, count: usize, begin: usize, i: usize, k: &mut Next) -> Result<bool, Stop> {
+    fn iterate(&mut self, node: &M, bounds: Bounds, count: usize, begin: usize, i: usize, k: &mut Next) -> Result<bool, Stop> {
+        let Bounds { min, max, greedy, accept, memo } = bounds;
         if accept {
             self.last = i;
         }
@@ -1256,13 +1299,20 @@ impl Walk<'_> {
             // Avoid an infinite loop in the zero-length case.
             return k(self, i);
         }
-        let again = |w: &mut Walk, k: &mut Next| w.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, min, max, greedy, accept, count + 1, i, j, k));
+        let again = |w: &mut Walk, k: &mut Next| w.m(node, i, &mut |w: &mut Walk, j| w.iterate(node, bounds, count + 1, i, j, k));
         if count < min {
             return again(self, k);
         }
         if greedy {
-            if count < max && again(self, k)? {
-                return Ok(true);
+            // `Loop.match`: a body that failed here before is not tried again, so it sets no group over what the
+            // tries since left.
+            if count < max && !memo.is_some_and(|memo| self.has_failed(memo, i)) {
+                if again(self, k)? {
+                    return Ok(true);
+                }
+                if let Some(memo) = memo {
+                    self.note_failed(memo, i);
+                }
             }
             k(self, i)
         } else {
@@ -1274,6 +1324,19 @@ impl Walk<'_> {
             }
             Ok(false)
         }
+    }
+
+    fn has_failed(&self, memo: u32, i: usize) -> bool {
+        self.failed[memo as usize].get(i / 64).is_some_and(|word| word & (1 << (i % 64)) != 0)
+    }
+
+    fn note_failed(&mut self, memo: u32, i: usize) {
+        let words = self.input.len() / 64 + 1;
+        let set = &mut self.failed[memo as usize];
+        if set.is_empty() {
+            set.resize(words, 0);
+        }
+        set[i / 64] |= 1 << (i % 64);
     }
 
     /// `GroupCurly.match`: `min` iterations, then `match0` (greedy) or `match1` (lazy); the group is restored when
