@@ -72,7 +72,7 @@ fn java_only_syntax_compiles() {
     for pattern in [
         "a*+", "a++b", "a?+", "a{2}+", "a{2,3}+", "\\p{javaLowerCase}", "\\p{javaUpperCase}+", "\\p{IsjavaLowerCase}", "\\p{javaWhitespace}",
         "\\p{javaMirrored}", "[a-z&&[^e]]", "[a-z&&[def]]", "[a-z&&]", "[&&a]", "[a&&&b]", "[[a-c][x-z]]", "[a-c[x-z]]", "(?<=a*)", "(?<=a+b)",
-        "(?<=a{1,3})", "\\N{LATIN SMALL LETTER A}", "[]a]", "[^]a]", "(?i)a", "(?u)(?U)(?d)(?x)(?s)(?m)(?c)", "\\R\\h\\H\\v\\V", "\\Ga",
+        "(?<=a{1,3})", "\\N{LATIN SMALL LETTER A}", "[]a]", "[^]a]", "(?i)a", "(?u)(?U)(?d)(?x)(?s)(?m)(?c)", "\\R\\h\\H\\v\\V",
         "a||b", "(a)\\2", "\\1", "x{1}{2}", "[\\Q]\\E]", "\\Qabc", "\\cA\\ca", "\\e\\a", "\\u0041", "\\uD83D\\uDE00", "[\\p{L}&&\\p{Lu}]",
         "\\p{Lu}\\p{IsLu}\\p{gc=Lu}\\p{general_category=Lu}\\p{IsLatin}\\p{script=Latin}\\p{InBasicLatin}\\p{block=BasicLatin}\\p{IsAlphabetic}\\p{Alpha}\\p{Punct}\\p{XDigit}\\p{L}\\P{L}\\pL",
         "\\p{IsEmoji}", "\\N{cjk unified ideographs 4E00}",
@@ -80,6 +80,8 @@ fn java_only_syntax_compiles() {
         assert_eq!(message(pattern), "OK", "{pattern}");
         assert!(compile(pattern).is_ok_and(|r| r.regex.is_some()), "{pattern}: {:?}", translate(pattern));
     }
+    // `\G` is `Matcher.oldLast` inside look-behinds and independent groups too: walked, not translated.
+    assert!(compile("\\Ga").is_ok_and(|r| r.walk.is_some()));
 }
 
 #[test]
@@ -405,4 +407,144 @@ fn budgeted_match_stops_where_the_jvm_stack_does() {
     assert_eq!(re.matches_budgeted(&input(3_995), 100_000, levels).0, None);
     // 12,001 characters: the process scenario `cli_lint_deep_regex`.
     assert_eq!(re.matches_budgeted(&input(12_001), 100_000, levels).0, None);
+}
+
+type Outcome16 = Result<&'static str, (&'static str, &'static str)>;
+
+/// `matches()`, every `find()` with its groups' UTF-16 spans, and `replaceAll`, each as the oracle's JVM (Temurin 27)
+/// answers (`conformance/java-regex-fuzz` found these). The timeout replay's verdicts, where it gives one, agree.
+#[test]
+fn edge_cases_match_find_and_replace_as_pattern_does() {
+    use super::compile_with_flags;
+    use crate::matcher::backtrack::{Budget, Outcome, Program};
+    for &(flags, pattern, input, replacement, matches, finds, ref replaced) in EDGE_CASES {
+        let case = format!("{flags:#x} {pattern:?} over {input:?}");
+        let regex = compile_with_flags(pattern, flags).unwrap();
+        assert_eq!(regex.matches(input), matches, "matches(): {case}");
+        // Between a supplementary character's surrogates the position is inside its UTF-8 bytes.
+        let utf16 = |at: usize| match input.is_char_boundary(at) {
+            true => input[..at].encode_utf16().count(),
+            false => input[..at - 2].encode_utf16().count() + 1,
+        };
+        let found = match regex.find_all(input) {
+            // A `find()` that throws is written as `!` and the exception.
+            Err(e) => format!("!{}", e.class.rsplit('.').next().unwrap()),
+            Ok(matches) => matches
+                .iter()
+                .map(|groups| {
+                    let spans: Vec<String> = (0..groups.len()).map(|i| groups.get(i).map_or_else(|| "-".into(), |g| format!("{}:{}", utf16(g.start()), utf16(g.end())))).collect();
+                    spans.join(",") + ";"
+                })
+                .collect(),
+        };
+        assert_eq!(found, finds, "find(): {case}");
+        match (regex.replace_all(input, replacement), replaced) {
+            (Ok(out), Ok(expected)) => assert_eq!(out, *expected, "replaceAll: {case}"),
+            (Err(e), Err((class, message))) => {
+                assert_eq!((e.class.rsplit('.').next().unwrap(), e.message.as_deref()), (*class, Some(*message)), "{case}")
+            }
+            (out, _) => panic!("replaceAll of {case}: {:?}", out.map_err(|e| e.class)),
+        }
+        if let Some(program) = Program::compile(pattern, flags) {
+            if let Some(Outcome::Finished(verdict)) = program.run(input, Budget::millis(5_000)) {
+                assert_eq!(verdict, matches, "replayed matches(): {case}");
+            }
+            if let Some(Outcome::Finished(verdict)) = program.run_find(input, Budget::millis(5_000))
+                && !finds.starts_with('!')
+            {
+                assert_eq!(verdict, !finds.is_empty(), "replayed find(): {case}");
+            }
+        }
+    }
+}
+
+/// Flags, pattern, input, replacement, `matches()`, the `find()`s, `replaceAll`.
+#[rustfmt::skip]
+const EDGE_CASES: &[(u32, &str, &str, &str, bool, &str, Outcome16)] = &[
+    (0, "x", "x", "${a}", true, "0:1;", Err(("IllegalArgumentException", "No group with name {a}"))),
+    (0, "x", "x", "${}", true, "0:1;", Err(("IllegalArgumentException", "named capturing group has 0 length name"))),
+    (0, "x", "x", "${a", true, "0:1;", Err(("IllegalArgumentException", "named capturing group is missing trailing '}'"))),
+    (0, "x", "x", "${1}", true, "0:1;", Err(("IllegalArgumentException", "capturing group name {1} starts with digit character"))),
+    (0, "x", "x", "$", true, "0:1;", Err(("IllegalArgumentException", "Illegal group reference: group index is missing"))),
+    (0, "x", "x", "$a", true, "0:1;", Err(("IllegalArgumentException", "Illegal group reference"))),
+    (0, "x", "x", "\\", true, "0:1;", Err(("IllegalArgumentException", "character to be escaped is missing"))),
+    (0, "(?<a>x)", "x", "${a}$1", true, "0:1,0:1;", Ok("xx")),
+    (0, "\\G", "", "-", true, "0:0;", Ok("-")),
+    (0, "\\Ga(?<=a)()\\b{g}", "a", "-", true, "0:1,1:1;", Ok("-")),
+    (0, "\\G\\X", "a", "-", true, "0:1;", Ok("-")),
+    (0, "a{0}", "\u{1f600}", "", false, "0:0;1:1;2:2;", Ok("\u{1f600}")),
+    (0, "(?:)", "\u{1f600}", "-", false, "0:0;1:1;2:2;", Ok("-?-?-")),
+    (0, "(?:)", "a\u{1f600}b", "", false, "0:0;1:1;2:2;3:3;4:4;", Ok("a\u{1f600}b")),
+    (0, "()*", "a", "$1", false, "0:0,-;1:1,-;", Ok("a")),
+    (0, "(){0}", "a", "$1", false, "0:0,-;1:1,-;", Ok("a")),
+    (0, "(a*){0}b", "b", "<$1>", true, "0:1,-;", Ok("<>")),
+    (0, "(a|b?)+", "a", "$1", true, "0:1,1:1;1:1,1:1;", Ok("")),
+    (0, "(?<n>){0}", "a", "${n}", false, "0:0,-;1:1,-;", Ok("a")),
+    (0, "(a*)*", "a", "$1", true, "0:1,1:1;1:1,1:1;", Ok("")),
+    (0x42, "i", "\u{130}\u{131}Ii", "", false, "0:1;1:2;2:3;3:4;", Ok("")),
+    (0x42, "\u{130}", "\u{130}\u{131}Ii", "", false, "0:1;1:2;2:3;3:4;", Ok("")),
+    (0x42, "\u{131}", "\u{130}\u{131}Ii", "", false, "0:1;1:2;2:3;3:4;", Ok("")),
+    (0x42, "[h-j]", "\u{130}\u{131}Ii", "", false, "0:1;1:2;2:3;3:4;", Ok("")),
+    (0x42, "[\u{130}]", "\u{130}\u{131}Ii", "", false, "0:1;1:2;2:3;3:4;", Ok("")),
+    (0, "[[b]&&]", "ab", "", false, "1:2;", Ok("a")),
+    (0, "[a&&]", "ab", "", false, "0:1;", Ok("b")),
+    (0, "\\R?\\n", "\r\n", "", false, "1:2;", Ok("\r")),
+    (0, "\\R{1}\\n", "\r\n", "", false, "", Ok("\r\n")),
+    (0, "\\R*+\\n", "\r\n", "", false, "", Ok("\r\n")),
+    (0, "(?=\\r)*\\R\\n", "\r\n", "", true, "0:2;", Ok("")),
+    (0, "\\R??\\n", "\r\n", "", false, "1:2;", Ok("\r")),
+    (0, "\\R+\\n", "\r\n", "", false, "", Ok("\r\n")),
+    (0, "\\R{2}", "\r\n", "", false, "", Ok("\r\n")),
+    (0, "a\\b{g}{2}", "ab", "", false, "", Ok("ab")),
+    (0, "a(?:\\b{g}){2}", "ab", "", false, "", Ok("ab")),
+    (0, "\\X\u{323}", "\u{1f3fd}\u{323}", "", false, "1:3;", Ok("?")),
+    (0, "\\X\\X", "\u{1f600}", "", false, "", Ok("\u{1f600}")),
+    (0, "\\b", "\u{10428}\u{301}", "-", false, "", Ok("\u{10428}\u{301}")),
+    (0, "\\b", "a\u{e0100}", "-", false, "0:0;", Ok("-a\u{e0100}")),
+    (0, "\\b", "\u{e1}", "-", false, "", Ok("\u{e1}")),
+    (0, "(?s).\\b.", "\u{10428}\u{301}", "-", false, "", Ok("\u{10428}\u{301}")),
+    (0, "(a\\2|(b))+", "bab", "", true, "0:3,1:3,0:1;", Ok("")),
+    (0, "(x|\\1+?-)*", "xx-", "<$1>", true, "0:2,1:2;2:2,-;3:3,-;", Ok("<x><>-<>")),
+    (0, "((a)|b\\2)*", "aba", "<$1>", true, "0:3,1:3,0:1;3:3,-,-;", Ok("<ba><>")),
+    (0, "\\b{g}{0}+x", "x", "", true, "0:1;", Ok("")),
+    (0, "a?+a", "aa", "", true, "0:2;", Ok("")),
+    (0, "(\\R)?+\\n", "\r\n", "<$1>", false, "", Ok("\r\n")),
+    (0, "(a|ab){2}+c", "aababc", "<$1>", false, "", Ok("aababc")),
+    (0, "(?:(a)b){2}+", "ababab", "<$1>", false, "0:4,2:3;", Ok("<a>ab")),
+    (0, "(a+){1,2}+a", "aaa", "<$1>", false, "", Ok("aaa")),
+    (0, "\u{1f1f8}?\\b{g}|\\1{0,2}+\u{c5}", "\u{1f1f8}\u{1f1f8}a", "-", false, "0:0;5:5;", Ok("-\u{1f1f8}\u{1f1f8}a-")),
+    (0, "\\P{IsCommon}??\\ud835|\\b{g}", "\u{1d7ce}\u{1d7ce}a", "-", false, "!StringIndexOutOfBoundsException", Err(("StringIndexOutOfBoundsException", "Index 5 out of bounds for length 5"))),
+    (0, "(?<=\\p{Nd}{0,2}\\d+)", "a\u{10428}aa1", "-", false, "6:6;", Ok("a\u{10428}aa1-")),
+    (0, "(?<=.{0,2}a+)x", "aax\u{10428}", "-", false, "2:3;", Ok("aa-\u{10428}")),
+    (0, "(?<=.{0,2}\\d*)", "\u{10428}a", "-", false, "1:1;2:2;3:3;", Ok("?-?-a-")),
+    (0, "(?<!x{1}\\d*)", "\u{10428}a", "-", false, "0:0;1:1;2:2;3:3;", Ok("-?-?-a-")),
+    (0, "(?<=a{0,2}\\d+)", "a1", "-", false, "2:2;", Ok("a1-")),
+    (0, "()*\\1", "a", "-", false, "", Ok("a")),
+    (0, "(){0,2}(x*?)\\1+$", "xx", "-", false, "", Ok("xx")),
+    (0, "(?=\\u2029*())??\\1b*", "", "-", true, "0:0,0:0;", Ok("-")),
+    (0x62, "\\1|(a*)++a", "\u{c5}", "-", false, "1:1,0:0;", Ok("\u{c5}-")),
+    (0, "(?<!\\G1)", "1", "-", false, "0:0;", Ok("-1")),
+    (0, "(?<!\\B0{0,})", "01", "-", false, "0:0;2:2;", Ok("-01-")),
+    (0, "(?<=\\Gb)", "bb", "-", false, "1:1;2:2;", Ok("b-b-")),
+    (0, "(?<!\\G\u{2028})", "\u{2028}", "-", false, "0:0;", Ok("-\u{2028}")),
+    (0, "(?!(?<!\\X))\u{10428}", "\u{10428}\u{1d7ce}\u{1d7ce}\u{10428}", "-", false, "", Ok("\u{10428}\u{1d7ce}\u{1d7ce}\u{10428}")),
+    (0x20, "(?<!}?(\u{1f600}{2,}))", "\u{1f600}\u{1f600}\u{1d538}\u{10428}", "-", false, "0:0,-;1:1,-;2:2,-;3:3,-;4:4,-;5:5,-;6:6,-;7:7,-;8:8,-;", Ok("-?-?-?-?-?-?-?-?-")),
+    (0, "(?<!.{0,2}+)+b\\w", "b\u{10400}bb", "-", false, "3:5;", Ok("b\u{10400}-")),
+    (0, "((\\X){2,}\\X)", "\u{1f1f8}\u{1f1f8}\u{1100}", "-", false, "1:5,1:5,2:4;", Ok("?-")),
+    (0, "\\ude00 ", "\u{1f600} ", "-", false, "1:3;", Ok("?-")),
+    (0x62, "\\x{dc28}\u{e9}", "\u{10428}\u{e9}", "-", false, "1:3;", Ok("?-")),
+    (0x2, "(?:\\w+){2}+", "1b", "-", false, "", Ok("1b")),
+    (0x62, "(?:\u{10400}\\S*){2}+", "\u{10400}\u{10400}", "-", false, "", Ok("\u{10400}\u{10400}")),
+    (0, "(()){1,}a+|\\2+", "", "-", true, "0:0,-,0:0;", Ok("-")),
+];
+
+#[test]
+fn class_intersections_are_refused_as_pattern_refuses_them() {
+    for (pattern, expected) in [
+        ("[[b]a&&]", "Bad intersection syntax near index 6\n[[b]a&&]\n      ^"),
+        ("[a[b]c&&]", "Bad intersection syntax near index 7\n[a[b]c&&]\n       ^"),
+        ("[^\\vBb&&]", "Bad intersection syntax near index 7\n[^\\vBb&&]\n       ^"),
+    ] {
+        assert_eq!(compile(pattern).unwrap_err().to_string(), expected, "{pattern}");
+    }
 }

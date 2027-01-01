@@ -436,23 +436,9 @@ fn regex(name: &str, args: &[JValue]) -> Invocation {
             _ => ok(JValue::Bool(false)),
         },
         ("replaceAll", 3) => match (arg(0), arg(1)) {
-            (Some(input), Some(pattern)) => Some(java_pattern(&pattern).and_then(|compiled| {
-                let replacement = arg(2).unwrap_or_default();
-                let mut out = String::new();
-                let mut last = 0;
-                let found = compiled.find_all(&input).map_err(|e| JError::new(e.class, e.message))?;
-                // A match may start or end between a supplementary character's surrogates; `slice` writes the lone
-                // halves the result then holds.
-                let slice = crate::matcher::java_pattern::slice;
-                for caps in found {
-                    let m = caps.get(0).expect("group 0");
-                    out.push_str(&slice(&input, last, m.start()));
-                    out.push_str(&caps.expand(&replacement)?);
-                    last = m.end();
-                }
-                out.push_str(&slice(&input, last, input.len()));
-                Ok(Some(JValue::str(out)))
-            })),
+            (Some(input), Some(pattern)) => {
+                Some(java_pattern(&pattern).and_then(|compiled| Ok(Some(JValue::str(compiled.replace_all(&input, &arg(2).unwrap_or_default())?)))))
+            }
             (input, _) => ok(JValue::str(input.unwrap_or_default())),
         },
         ("group", 3) => match (arg(0), arg(1), args.get(2).and_then(as_int)) {
