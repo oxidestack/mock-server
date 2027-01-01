@@ -105,8 +105,9 @@ serde_yaml = "0.9"
 socket2 = { version = "0.6", features = ["all"] }
 idna = "1"
 # Bidi classes, general categories and NFC for networknt's `idn-hostname` format (already in the tree through idna).
-icu_properties = "2.3.0"
-icu_normalizer = "2.3.0"
+# Held at 2.3, Unicode 17, as JDK 27 in MockServer's image: 2.4 carries Unicode 18. Move with the image's JDK.
+icu_properties = "~2.3.0"
+icu_normalizer = "~2.3.0"
 h3 = "0.0.9"
 h3-quinn = "0.0.12"
 http = "1"
@@ -168,6 +169,9 @@ mock-server-k8s-webhook = { path = "k8s-webhook" }
 rskafka = { version = "0.6.0", default-features = false }
 # The oracle harness assembles the hand-written WASM test modules from their text form (tests/files/wasm/units).
 wat = "1.259.0"
+# Only to hold it (through rskafka's SASL): 0.1.5 puts its tables under Unicode-3.0, which the CNCF allowlist does not
+# name.
+unicode-properties = "=0.1.4"
 tokio = { version = "1.53.1", features = ["full", "test-util"] }
 
 # Scrubbing megabytes of log text against thousands of credential values.
