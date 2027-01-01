@@ -23,13 +23,21 @@
 //!   it) gets `unexpected_message` once its signature schemes pass; an empty `supported_groups` or cookie is a
 //!   `decode_error`, a cookie declaring more than it holds an `internal_error`;
 //! * with no `key_share` extension at all, a `missing_extension` in the clear;
-//! * a share the JDK cannot decode is a plain `internal_error` (`decode_error` for an empty one); one it decodes but
-//!   cannot derive a secret from (x25519 zero, an ffdhe value of 0, 1, p-1 or p, a point off the curve) gets its
-//!   ServerHello and then a plain `internal_error`;
+//! * a `key_share` the JDK cannot read is refused before anything else is looked at, whichever share it would use: a
+//!   wrong list length or an empty share `decode_error`, an entry cut short or a NIST curve share that is no uncompressed
+//!   point (one byte too many is ignored) `internal_error`;
+//! * an x25519 or x448 share of any length is a number modulo the field's prime, the high bit of a 32-byte x25519 value
+//!   included;
+//! * a share the JDK reads but cannot derive a secret from (a low-order x25519 or x448 value, an ffdhe value of 0, 1,
+//!   p-1 or p, a point off the curve) gets its ServerHello and then a plain `internal_error`; a hybrid share with such an
+//!   x25519 value, or an ML-KEM key that does not decode, gets a plain `illegal_parameter` instead, and one of at most
+//!   1184 bytes an `internal_error`;
 //! * the encrypted records carry 16 bytes of zero padding.
 //!
 //! Key material (the shared secret, the traffic keys) lives in locals and is never logged.
 
+use crypto_bigint::modular::ConstMontyParams;
+use crypto_bigint::{Choice, CtSelect, U448};
 use num_bigint::BigUint;
 use ring::{aead, agreement, digest, hkdf, rand::SecureRandom, rand::SystemRandom};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -64,8 +72,9 @@ pub struct ClientHello {
     /// whether a `key_share` extension is present, even an empty one
     has_key_share: bool,
     shares: Vec<(u16, Vec<u8>)>,
-    /// the alert the JDK sends for the first extension it cannot decode: an empty `supported_groups` or cookie (50), a cookie
-    /// that declares more than it holds (80)
+    /// the alert the JDK sends for the extension it cannot decode, whatever the order in the message: an empty
+    /// `supported_groups` (50) before a cookie (empty 50, declaring more than it holds 80) before `key_share` (see
+    /// `key_share`)
     defect: Option<u8>,
 }
 
@@ -78,6 +87,47 @@ fn take<'a>(data: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
 fn len_prefixed<'a>(data: &mut &'a [u8], width: usize) -> Option<&'a [u8]> {
     let n = take(data, width)?.iter().fold(0usize, |a, b| (a << 8) | *b as usize);
     take(data, n)
+}
+
+/// The entries of a `key_share` extension, or the alert the JDK sends for it: every entry is read first (a list length
+/// that is not what follows it and an empty share are a `decode_error`, an entry cut short an `internal_error`), then
+/// every share of a NIST curve is decoded, used or not (`internal_error` for one that is no uncompressed point).
+fn key_share(data: &[u8]) -> Result<Vec<(u16, Vec<u8>)>, u8> {
+    let mut list = data;
+    let declared = take(&mut list, 2).ok_or(50u8)?;
+    if usize::from(u16::from_be_bytes([declared[0], declared[1]])) != list.len() {
+        return Err(50);
+    }
+    let mut shares = Vec::new();
+    while !list.is_empty() {
+        let group = take(&mut list, 2).ok_or(80u8)?;
+        let share = len_prefixed(&mut list, 2).ok_or(80u8)?;
+        if share.is_empty() {
+            return Err(50);
+        }
+        shares.push((u16::from_be_bytes([group[0], group[1]]), share.to_vec()));
+    }
+    if shares.iter().any(|(group, share)| point_len(*group).is_some_and(|len| point(share, len).is_none())) {
+        return Err(80);
+    }
+    Ok(shares)
+}
+
+/// The length of an uncompressed point of a NIST curve group.
+fn point_len(group: u16) -> Option<usize> {
+    match group {
+        0x0017 => Some(65),
+        0x0018 => Some(97),
+        0x0019 => Some(133),
+        _ => None,
+    }
+}
+
+/// The point of `len` bytes the JDK reads from a share: it halves what follows the 4, rounding down, so one byte too
+/// many is read and ignored.
+fn point(share: &[u8], len: usize) -> Option<&[u8]> {
+    let point = share.get(..len)?;
+    (share.len() <= len + 1 && point[0] == 4).then_some(point)
 }
 
 fn u16_list(data: &[u8]) -> Vec<u16> {
@@ -100,6 +150,7 @@ impl ClientHello {
         len_prefixed(&mut hello, 1)?;
         let mut out = ClientHello { handshake, random, session_id, cookie: None, suites, versions: Vec::new(), schemes: Vec::new(), groups: Vec::new(), has_key_share: false, shares: Vec::new(), defect: None };
         let mut extensions = len_prefixed(&mut hello, 2).unwrap_or_default();
+        let (mut groups_defect, mut cookie_defect, mut share_defect) = (None, None, None);
         while !extensions.is_empty() {
             let kind = take(&mut extensions, 2)?;
             let mut data = len_prefixed(&mut extensions, 2)?;
@@ -109,29 +160,28 @@ impl ClientHello {
                     let declared = data.get(..2).map(|n| u16::from_be_bytes([n[0], n[1]]) as usize);
                     match declared {
                         Some(n) if n > 0 && n <= data.len() - 2 => out.cookie = Some(data[2..2 + n].to_vec()),
-                        Some(n) if n > data.len() - 2 => out.defect = out.defect.or(Some(80)),
-                        _ => out.defect = out.defect.or(Some(50)),
+                        Some(n) if n > data.len() - 2 => cookie_defect = Some(80),
+                        _ => cookie_defect = Some(50),
                     }
                 }
                 0x000d => out.schemes = u16_list(len_prefixed(&mut data, 2)?),
                 0x000a => {
                     out.groups = u16_list(len_prefixed(&mut data, 2)?);
                     if out.groups.is_empty() {
-                        out.defect = out.defect.or(Some(50));
+                        groups_defect = Some(50);
                     }
                 }
                 0x0033 => {
                     out.has_key_share = true;
-                    let mut shares = len_prefixed(&mut data, 2)?;
-                    while !shares.is_empty() {
-                        let group = take(&mut shares, 2)?;
-                        let share = len_prefixed(&mut shares, 2)?;
-                        out.shares.push((u16::from_be_bytes([group[0], group[1]]), share.to_vec()));
+                    match key_share(data) {
+                        Ok(shares) => out.shares = shares,
+                        Err(alert) => share_defect = Some(alert),
                     }
                 }
                 _ => {}
             }
         }
+        out.defect = groups_defect.or(cookie_defect).or(share_defect);
         Some(out)
     }
 
@@ -244,8 +294,8 @@ fn random(buf: &mut [u8]) -> Option<()> {
 
 /// What the JDK makes of a client's key share.
 enum Agreement {
-    /// the share cannot be decoded: a plain alert (`decode_error` for an empty one, `internal_error` for a malformed one),
-    /// before any ServerHello
+    /// the share cannot be used: a plain alert before any ServerHello (`internal_error`; `illegal_parameter` for a hybrid
+    /// share whose ML-KEM key does not decode or whose x25519 value has a low order)
     Refused(u8),
     /// the JDK's ServerHello goes out, then the key derivation fails (a low-order or out-of-range value): a plain
     /// `internal_error`, no ChangeCipherSpec
@@ -255,59 +305,71 @@ enum Agreement {
 }
 
 /// The server's side of a key agreement for a client's share, the JDK's leniency included (probed with hand-made
-/// ClientHellos against `mockserver-webhook` 9.2.0): an x25519 or x448 value of any length is read as a little-endian
-/// number (here padded or cut to the group's size), an ffdhe value of any length as a number, a point must be an
-/// uncompressed one of its curve's length and a hybrid share exactly its 1216 bytes. `None` when no random bytes come.
+/// ClientHellos against `mockserver-webhook` 9.2.0): an x25519 or x448 value of any length is a little-endian number
+/// reduced modulo the field's prime (the high bit of a 32-byte x25519 value is not masked, unlike RFC 7748), an ffdhe
+/// value of any length a number, a point an uncompressed one (see `point`) and a hybrid share an ML-KEM-768 key followed
+/// by at least one byte of x25519 value. `None` when no random bytes come.
 fn agree(group: u16, client_share: &[u8]) -> Option<Agreement> {
     let rng = SystemRandom::new();
-    let sized = |size: usize| {
-        let mut value = client_share.to_vec();
-        value.resize(size, 0);
-        value
-    };
     Some(match group {
-        _ if client_share.is_empty() => Agreement::Refused(50),
-        0x001d => ring_agree(&agreement::X25519, &sized(32)),
-        0x0017 if client_share.len() == 65 && client_share[0] == 4 => ring_agree(&agreement::ECDH_P256, client_share),
-        0x0018 if client_share.len() == 97 && client_share[0] == 4 => ring_agree(&agreement::ECDH_P384, client_share),
-        0x0019 if client_share.len() == 133 && client_share[0] == 4 => agree_p521(client_share)?,
+        0x001d => ring_agree(&agreement::X25519, &reduced::<32>(client_share, &p25519())),
+        0x0017..=0x0019 => match point(client_share, point_len(group)?) {
+            Some(point) if group == 0x0017 => ring_agree(&agreement::ECDH_P256, point),
+            Some(point) if group == 0x0018 => ring_agree(&agreement::ECDH_P384, point),
+            Some(point) => agree_p521(point)?,
+            None => Agreement::Refused(80),
+        },
         0x001e => {
             let mut secret = [0u8; 56];
             rng.fill(&mut secret).ok()?;
             let public = x448(&secret, &X448_BASE).to_vec();
-            let shared = x448(&secret, &sized(56).try_into().ok()?);
+            let shared = x448(&secret, &reduced::<56>(client_share, &p448()));
             // RFC 7748: an all-zero output is a low-order point, which TLS 1.3 forbids
             if shared.iter().any(|b| *b != 0) { Agreement::Secret(public, shared.to_vec()) } else { Agreement::Failed(public) }
         }
         0x0100..=0x0104 => agree_ffdhe(group, client_share)?,
-        0x11ec if client_share.len() == 1184 + 32 => {
+        0x11ec if client_share.len() > 1184 => {
             // X25519MLKEM768: ML-KEM-768's encapsulation key then the X25519 share, answered with the ciphertext then the
             // X25519 share; the shared secrets joined the same way
             let (ek, x) = client_share.split_at(1184);
             let Ok(key) = ml_kem::Key::<ml_kem::EncapsulationKey<ml_kem::MlKem768>>::try_from(ek) else {
-                return Some(Agreement::Refused(80));
+                return Some(Agreement::Refused(47));
             };
             let Ok(ek) = ml_kem::EncapsulationKey::<ml_kem::MlKem768>::new(&key) else {
-                return Some(Agreement::Refused(80));
+                return Some(Agreement::Refused(47));
             };
             let (ct, kem_secret) = ml_kem::kem::Encapsulate::encapsulate(&ek);
             let mut share = ct.as_slice().to_vec();
-            match ring_agree(&agreement::X25519, x) {
+            match ring_agree(&agreement::X25519, &reduced::<32>(x, &p25519())) {
                 Agreement::Secret(x_public, x_secret) => {
                     share.extend_from_slice(&x_public);
                     let mut secret = kem_secret.as_slice().to_vec();
                     secret.extend_from_slice(&x_secret);
                     Agreement::Secret(share, secret)
                 }
-                Agreement::Failed(x_public) => {
-                    share.extend_from_slice(&x_public);
-                    Agreement::Failed(share)
-                }
+                // unlike a plain x25519 share, no ServerHello goes out
+                Agreement::Failed(_) => Agreement::Refused(47),
                 refused => refused,
             }
         }
         _ => Agreement::Refused(80),
     })
+}
+
+fn p25519() -> BigUint {
+    (BigUint::from(1u8) << 255) - BigUint::from(19u8)
+}
+
+fn p448() -> BigUint {
+    (BigUint::from(1u8) << 448) - (BigUint::from(1u8) << 224) - BigUint::from(1u8)
+}
+
+/// The little-endian number `value` modulo the prime `p` of `N` bytes. The value is the client's, so not a secret.
+fn reduced<const N: usize>(value: &[u8], p: &BigUint) -> [u8; N] {
+    let bytes = (BigUint::from_bytes_le(value) % p).to_bytes_le();
+    let mut out = [0u8; N];
+    out[..bytes.len()].copy_from_slice(&bytes);
+    out
 }
 
 fn ring_agree(algorithm: &'static agreement::Algorithm, client_share: &[u8]) -> Agreement {
@@ -377,52 +439,48 @@ const X448_BASE: [u8; 56] = {
     base
 };
 
-/// RFC 7748 section 5 `X448(k, u)` on big integers: the Montgomery ladder, with the scalar clamped. Not constant time;
-/// the scalar is an ephemeral key of a handshake that never completes, and the ladder has no vetted crate under the
-/// project's licence list that is not a pre-release.
+crypto_bigint::const_monty_params!(P448, U448, "fffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+
+crypto_bigint::const_monty_form!(Fe, P448);
+
+/// RFC 7748 section 5 `X448(k, u)`: the Montgomery ladder, with the scalar clamped, in constant time for the scalar
+/// (crypto-bigint's Montgomery arithmetic, swaps by mask, the inversion by a fixed exponent).
 pub fn x448(scalar: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
-    let p = (BigUint::from(1u8) << 448) - (BigUint::from(1u8) << 224) - BigUint::from(1u8);
-    let a24 = BigUint::from(39081u32);
     let mut k = *scalar;
     k[0] &= 252;
     k[55] |= 128;
-    let k = BigUint::from_bytes_le(&k);
-    let x1: BigUint = BigUint::from_bytes_le(u) % &p;
-    let (mut x2, mut z2, mut x3, mut z3) = (BigUint::from(1u8), BigUint::from(0u8), x1.clone(), BigUint::from(1u8));
-    let mut swap = false;
-    let sub = |a: &BigUint, b: &BigUint| (a + &p - b) % &p;
+    let element = |bytes: &[u8; 56]| Fe::new(&U448::from_le_slice(bytes));
+    let (one, zero) = (Fe::ONE, Fe::ZERO);
+    let a24 = Fe::new(&U448::from_u32(39081));
+    let x1 = element(u);
+    let (mut x2, mut z2, mut x3, mut z3) = (one, zero, x1, one);
+    let mut swap = 0u8;
     for t in (0..448).rev() {
-        let bit = k.bit(t);
-        if swap != bit {
-            std::mem::swap(&mut x2, &mut x3);
-            std::mem::swap(&mut z2, &mut z3);
-        }
+        let bit = (k[t / 8] >> (t % 8)) & 1;
+        let flip = Choice::from_u8_lsb(swap ^ bit);
+        x2.ct_swap(&mut x3, flip);
+        z2.ct_swap(&mut z3, flip);
         swap = bit;
-        let a = (&x2 + &z2) % &p;
-        let aa = &a * &a % &p;
-        let b = sub(&x2, &z2);
-        let bb = &b * &b % &p;
-        let e = sub(&aa, &bb);
-        let c = (&x3 + &z3) % &p;
-        let d = sub(&x3, &z3);
-        let da = &d * &a % &p;
-        let cb = &c * &b % &p;
-        let sum = (&da + &cb) % &p;
-        x3 = &sum * &sum % &p;
-        let diff = sub(&da, &cb);
-        z3 = &x1 * (&diff * &diff % &p) % &p;
-        x2 = &aa * &bb % &p;
-        z2 = &e * ((&aa + &a24 * &e) % &p) % &p;
+        let a = x2.add(&z2);
+        let aa = a.square();
+        let b = x2.sub(&z2);
+        let bb = b.square();
+        let e = aa.sub(&bb);
+        let c = x3.add(&z3);
+        let d = x3.sub(&z3);
+        let da = d.mul(&a);
+        let cb = c.mul(&b);
+        x3 = da.add(&cb).square();
+        z3 = x1.mul(&da.sub(&cb).square());
+        x2 = aa.mul(&bb);
+        z2 = e.mul(&aa.add(&a24.mul(&e)));
     }
-    if swap {
-        std::mem::swap(&mut x2, &mut x3);
-        std::mem::swap(&mut z2, &mut z3);
-    }
-    let inverse = z2.modpow(&(&p - BigUint::from(2u8)), &p);
-    let result = (x2 * inverse % &p).to_bytes_le();
-    let mut out = [0u8; 56];
-    out[..result.len()].copy_from_slice(&result);
-    out
+    let flip = Choice::from_u8_lsb(swap);
+    x2.ct_swap(&mut x3, flip);
+    z2.ct_swap(&mut z3, flip);
+    // z2^(p-2): p - 2 is public, and zero stays zero
+    let inverse = z2.pow(&P448::PARAMS.modulus().wrapping_sub(&U448::from_u32(2)));
+    x2.mul(&inverse).retrieve().to_le_bytes().into()
 }
 
 // ---- key schedule and records ----
