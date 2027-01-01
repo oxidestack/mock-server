@@ -322,7 +322,7 @@ impl JavaRegex {
     /// while two that meet again (nothing was put between them) are the character.
     pub fn replace_all(&self, input: &str, replacement: &str) -> Result<String, java_compat::lang::JError> {
         // Where a half may be left alone, it is carried as its stand-in ([`parse_units`]) until the result is whole.
-        let halves = if input.chars().any(|c| c.len_utf16() == 2) { stand_in_base(input) } else { None };
+        let halves = if has_supplementary(input) { stand_in_base(input) } else { None };
         let mut split = false;
         let mut out = String::new();
         let mut last = 0;
@@ -378,7 +378,7 @@ impl JavaRegex {
     /// by code points, reading a pair from its high surrogate even when the search started between them. Also, for a
     /// `search` by a pattern rooted at `Start` whose match can begin between surrogates ([`JavaRegex::unit_starts`]).
     fn by_units<'t>(&self, input: &'t str, search: bool) -> Option<(engine::Units<'t>, Arc<engine::Program>)> {
-        if !(self.look_behind || search && self.unit_starts) || input.chars().all(|c| c.len_utf16() == 1) {
+        if !(self.look_behind || search && self.unit_starts) || !has_supplementary(input) {
             return None;
         }
         let base = stand_in_base(input)?;
@@ -417,8 +417,14 @@ impl JavaRegex {
         if let Some((tree, groups)) = &self.tree {
             // No repetition of an operand that takes a character can run more times than `input` has characters, so
             // counts past a bound at least that long change nothing; the bound is rounded up to share translations.
-            let bound = (input.chars().count() as u64).next_power_of_two().max(64);
-            if bound > SIZED_LIMIT {
+            // (A character takes at most 4 bytes, so a long input is not counted.)
+            if input.len() as u64 > 4 * SIZED_LIMIT {
+                return None;
+            }
+            let chars = input.chars().count() as u64;
+            let bound = chars.next_power_of_two().max(64);
+            // Too few characters for any match: the walk says so at once, where a translation tries every start.
+            if bound > SIZED_LIMIT || min_chars(tree) > chars {
                 return None;
             }
             let mut by_size = self.by_size.lock().unwrap_or_else(|e| e.into_inner());
@@ -477,6 +483,12 @@ impl From<fancy_regex::Error> for MatchFailure {
 fn stand_in_base(input: &str) -> Option<u32> {
     let used: Vec<u32> = input.chars().map(u32::from).filter(|&c| c >= 0xF0000).map(|c| (c - 0xF0000) / SURROGATES).collect();
     (0..32).find(|k| !used.contains(k)).map(|k| 0xF0000 + k * SURROGATES)
+}
+
+/// Whether `input` holds a supplementary character: UTF-8 leads only those with a byte from `F0` (a scan the
+/// compiler vectorizes, made for every search of a pattern that cares).
+fn has_supplementary(input: &str) -> bool {
+    input.as_bytes().chunks(64).any(|chunk| chunk.iter().fold(0, |most, &b| most.max(b)) >= 0xF0)
 }
 
 /// Spans in a walk's text mapped back to its input.

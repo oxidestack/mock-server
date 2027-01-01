@@ -70,9 +70,54 @@ pub(super) struct Program {
     /// `Start` rather than `StartS` over [`Units`]: a search goes on one UTF-16 unit at a time, between a
     /// supplementary character's surrogates too.
     unit_starts: bool,
+    /// What every match begins with, so a search skips the starts that fail there.
+    lead: Lead,
 }
 
-/// The steps one search may take before it gives up (`fancy_regex`'s backtrack limit, for the same reason).
+/// What `root` must pass before anything else: an attempt that fails there leaves no trace (no group set, no
+/// `Matcher.last` a later attempt would read), so a search need not make it. `Pattern` makes them all.
+#[derive(Debug)]
+enum Lead {
+    Any,
+    /// `^` without `MULTILINE`, `\A`.
+    Begin,
+    /// `\G`.
+    LastMatch,
+    /// At least `min` characters of a set; `ascii` is its ASCII members, a bit each.
+    Set { ranges: Vec<(char, char)>, ascii: u128, min: usize },
+}
+
+fn lead(node: &M) -> Lead {
+    let set = |ranges: &[(char, char)], min| Lead::Set { ranges: ranges.to_vec(), ascii: ascii_mask(ranges), min };
+    match node {
+        M::Assert(Assertion::Begin) => Lead::Begin,
+        M::Assert(Assertion::LastMatch) => Lead::LastMatch,
+        M::Set(ranges) => set(ranges, 1),
+        M::Seq(nodes) => nodes.iter().find(|n| !matches!(n, M::Empty)).map_or(Lead::Any, lead),
+        M::Group { node, .. } | M::Atomic(node) | M::First(node) => lead(node),
+        M::Repeat { node, min: min @ 1.., .. } | M::GroupCurly { node, min: min @ 1.., .. } => match &**node {
+            M::Set(ranges) => set(ranges, *min),
+            body => lead(body),
+        },
+        _ => Lead::Any,
+    }
+}
+
+/// The ASCII members of a set, a bit each.
+fn ascii_mask(ranges: &[(char, char)]) -> u128 {
+    ranges.iter().take_while(|r| r.0.is_ascii()).fold(0, |mask, &(lo, hi)| {
+        let (lo, hi) = (u32::from(lo), u32::from(hi).min(127));
+        mask | ((u128::MAX >> (127 - (hi - lo))) << lo)
+    })
+}
+
+/// Whether the byte is ASCII and in `mask` ([`ascii_mask`]).
+fn in_mask(mask: u128, byte: u8) -> bool {
+    byte < 128 && (mask >> byte) & 1 != 0
+}
+
+/// The steps one search may take, besides those its input's length allows it ([`Walk::max_steps`]), before it gives
+/// up (`fancy_regex`'s backtrack limit, for the same reason).
 const STEP_LIMIT: u64 = 10_000_000;
 /// The stack a walk may take of the caller's thread (a test or tokio worker thread of 2 MiB, partly used already);
 /// a deeper walk starts again on a thread with a large stack. It is counted in bytes, not levels: a level's frames
@@ -127,7 +172,8 @@ impl Program {
         let root = convert(node, &mut next, &mut names);
         let mut info = super::TreeInfo::new();
         super::study_chain(&[node], &mut info);
-        Program { root, groups, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false }
+        let lead = lead(&root);
+        Program { root, groups, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false, lead }
     }
 
     /// This program rooted at `Start` (`yes`) or `StartS` over [`Units`].
@@ -209,15 +255,17 @@ impl Program {
 
     fn find_in(&self, input: &str, units: Option<&Units>, from: usize, last_match: Option<usize>, last: usize) -> Result<Option<Spans>, Stop> {
         self.run(input, units, |walk| {
-            let left = walk.units(from, walk.input.len());
             walk.last_match = last_match;
             walk.last = last;
-            let (mut start, mut left) = (from, left);
+            let mut start = from;
+            let Some(limit) = walk.last_start(self.min_length) else { return Ok(None) };
             // `Matcher.search` clears the groups once: what a `GroupCurly` that failed at one start left in the groups
             // inside it is still there at the next.
             walk.reset();
             loop {
-                if left < self.min_length {
+                let Some(next) = self.candidate(walk, start) else { return Ok(None) };
+                start = next;
+                if start > limit {
                     return Ok(None);
                 }
                 let mut end = None;
@@ -233,7 +281,6 @@ impl Program {
                     match walk.input[start..].chars().next() {
                         Some(c) => {
                             start += c.len_utf8();
-                            left -= 1;
                             continue;
                         }
                         None => return Ok(None),
@@ -241,14 +288,52 @@ impl Program {
                 }
                 // `StartS`: on by a code point, the pair from a high surrogate.
                 match walk.read(start) {
-                    Some((_, bytes, units)) => {
-                        start += bytes;
-                        left -= units;
-                    }
+                    Some((_, bytes, _)) => start += bytes,
                     None => return Ok(None),
                 }
             }
         })
+    }
+
+    /// The first start at or after `start` that [`Program::lead`] does not rule out.
+    fn candidate(&self, walk: &Walk, mut start: usize) -> Option<usize> {
+        match &self.lead {
+            Lead::Any => Some(start),
+            Lead::Begin => (start == 0).then_some(0),
+            // `\G` holds at one position, never past the start of the search.
+            Lead::LastMatch => walk.last_match.filter(|&at| at == start),
+            Lead::Set { ranges, ascii, min } => {
+                let bytes = walk.input.as_bytes();
+                loop {
+                    while bytes.get(start).is_some_and(|&b| b < 128 && !in_mask(*ascii, b)) {
+                        start += 1;
+                    }
+                    let (c, len, _) = walk.read_unmetered(start)?;
+                    if !in_set(ranges, c) {
+                        // Not ASCII: one character on, as `Start` or `StartS` steps.
+                        start += if self.unit_starts && walk.units.is_some() { walk.input[start..].chars().next()?.len_utf8() } else { len };
+                        continue;
+                    }
+                    // A run of the set shorter than `min` is shorter from each of its later characters too.
+                    let (mut end, mut count) = (start + len, 1);
+                    while count < *min {
+                        match bytes.get(end) {
+                            Some(&b) if in_mask(*ascii, b) => end += 1,
+                            Some(&b) if b >= 128 => match walk.read_unmetered(end) {
+                                Some((c, len, _)) if in_set(ranges, c) => end += len,
+                                _ => break,
+                            },
+                            _ => break,
+                        }
+                        count += 1;
+                    }
+                    if count >= *min {
+                        return Some(start);
+                    }
+                    start = end;
+                }
+            }
+        }
     }
 
     /// The match a search from `at` in `units` finds there and nowhere else, if any: from a low surrogate's stand-in,
@@ -259,7 +344,7 @@ impl Program {
         self.run(&units.text, Some(units), |walk| {
             walk.last_match = Some(last_match);
             walk.last = last;
-            if walk.units(at, walk.input.len()) < self.min_length {
+            if walk.last_start(self.min_length).is_none_or(|limit| at > limit) {
                 return Ok(Err(last));
             }
             walk.reset();
@@ -285,6 +370,7 @@ impl Program {
     /// [`Program::run_sized`] under `limits`.
     #[allow(clippy::too_many_arguments)]
     fn run_limited<T: Send>(&self, limits: Limits, inline: usize, thread: usize, input: &str, units: Option<&Units>, body: impl Fn(&mut Walk) -> Result<T, Stop> + Sync) -> Result<T, Stop> {
+        let max_steps = STEP_LIMIT.saturating_add(8 * input.len() as u64);
         let go = |max_stack| {
             let mut walk = Walk {
                 input,
@@ -292,6 +378,7 @@ impl Program {
                 last_match: None,
                 last: 0,
                 steps: 0,
+                max_steps,
                 depth: 0,
                 stack_top: 0,
                 max_stack,
@@ -475,6 +562,8 @@ struct Walk<'a> {
     /// `GraphemeBound`, never restored on backtracking.
     last: usize,
     steps: u64,
+    /// [`STEP_LIMIT`] and 8 for each byte of the input, which a search that fails at every start takes.
+    max_steps: u64,
     depth: usize,
     /// The address of a local in the outermost recursion level (the stack grows down from it).
     stack_top: usize,
@@ -533,6 +622,23 @@ impl Walk<'_> {
         let mut spans = self.caps.clone();
         spans[0] = Some((start, end));
         spans
+    }
+
+    /// The last position with `min_length` UTF-16 units left after it (`Start`'s `guard`), if any has; only those
+    /// units are read, so a search that goes on from match to match does not count the rest of the input each time.
+    fn last_start(&self, min_length: usize) -> Option<usize> {
+        let (mut at, mut need) = (self.input.len(), min_length);
+        // A unit takes at least a byte.
+        if need > at {
+            return None;
+        }
+        let mut before = self.input.chars().rev();
+        while need > 0 {
+            let c = before.next()?;
+            at -= c.len_utf8();
+            need = need.saturating_sub(if self.units.is_some() { 1 } else { c.len_utf16() });
+        }
+        Some(at)
     }
 
     /// `Character.codePointAt` at `i`: the code point, and the bytes and UTF-16 units it takes. Over UTF-16 units, a
@@ -597,7 +703,7 @@ impl Walk<'_> {
     /// Matches `node` at `i`, then `k` from where it ended; backtracks into `node` while `k` fails.
     fn m(&mut self, node: &M, i: usize, k: &mut Next) -> Result<bool, Stop> {
         self.steps += 1;
-        if self.steps > STEP_LIMIT {
+        if self.steps > self.max_steps {
             return Err(Stop::Steps);
         }
         self.enter()?;
@@ -693,7 +799,8 @@ impl Walk<'_> {
                         self.units(i, end)
                     }
                     // `i - rmax` in `int`: past `i32::MAX` it is negative, below every index; else above `i`.
-                    Err(_) if self.units(0, i) as i64 - i64::from(*max) > i64::from(i32::MAX) => usize::MAX,
+                    // (`i` bytes are at least its units, so a short one is not counted.)
+                    Err(_) if i as i64 - i64::from(*max) > i64::from(i32::MAX) && self.units(0, i) as i64 - i64::from(*max) > i64::from(i32::MAX) => usize::MAX,
                     Err(_) => return if *negative { k(self, i) } else { Ok(false) },
                 };
                 let (mut j, mut units) = (i, 0);
@@ -848,34 +955,40 @@ impl Walk<'_> {
     #[allow(clippy::too_many_arguments)]
     fn repeat(&mut self, node: &M, min: usize, max: usize, greedy: bool, accept: bool, i: usize, k: &mut Next) -> Result<bool, Stop> {
         if let M::Set(ranges) = node {
-            let mut ends = vec![i];
-            let mut j = i;
-            while ends.len() <= max && (greedy || ends.len() <= min) {
+            // Where each iteration ended: `i + n` for the first `ascii` of them, then `rest`.
+            let limit = if greedy { max } else { min };
+            let mask = ascii_mask(ranges);
+            let ascii = self.input.as_bytes()[i..].iter().take(limit).take_while(|&&b| in_mask(mask, b)).count();
+            self.reads.set(self.reads.get() + ascii as u64);
+            let (mut rest, mut j, mut len) = (Vec::new(), i + ascii, ascii);
+            while len < limit {
                 match self.read(j) {
                     Some((c, bytes, _)) if in_set(ranges, c) => {
                         j += bytes;
-                        ends.push(j);
+                        len += 1;
+                        rest.push(j);
                     }
                     _ => break,
                 }
             }
+            let end = |n: usize| if n <= ascii { i + n } else { rest[n - ascii - 1] };
             self.check_reads()?;
-            if accept && ends.len() > 1 {
-                self.last = ends[ends.len() - 1];
+            if accept && len > 0 {
+                self.last = j;
             }
-            if ends.len() <= min {
+            if len < min {
                 return Ok(false);
             }
             if greedy {
-                for &j in ends[min..].iter().rev() {
-                    if k(self, j)? {
+                for n in (min..=len).rev() {
+                    if k(self, end(n))? {
                         return Ok(true);
                     }
                 }
                 return Ok(false);
             }
             // Lazy: the fewest first, taking one more each time the rest fails.
-            let mut j = ends[min];
+            let mut j = end(min);
             let mut count = min;
             loop {
                 if k(self, j)? {
