@@ -353,7 +353,7 @@ impl Check {
             },
             "CONTAINS" => matches!((observed, expected), (Some(o), Some(e)) if o.contains(e)),
             "MATCHES" => match (observed, expected) {
-                (Some(o), Some(e)) => fancy_regex::Regex::new(&format!("^(?:{e})$")).is_ok_and(|r| r.is_match(o).unwrap_or(false)),
+                (Some(o), Some(e)) => crate::matcher::java_pattern::unrewritten(&format!("^(?:{e})$")).is_ok_and(|r| r.is_match(o).unwrap_or(false)),
                 _ => false,
             },
             name => {
@@ -401,7 +401,7 @@ impl Response<'_> {
     pub fn regex_group(&self, pattern: Option<&str>) -> Option<String> {
         let pattern = pattern.filter(|p| !p.trim().is_empty())?;
         let body = self.text()?;
-        let captures = fancy_regex::Regex::new(pattern).ok()?.captures(&body).ok()??;
+        let captures = crate::matcher::java_pattern::unrewritten(pattern).ok()?.captures(&body).ok()??;
         captures.get(1).map(|m| m.as_str().to_string())
     }
 }

@@ -70,7 +70,7 @@ pub(super) fn cached(java: &str) -> Option<fancy_regex::Regex> {
     if cache.len() > 4096 {
         cache.clear();
     }
-    cache.entry(java.to_string()).or_insert_with(|| translate(java).and_then(|t| fancy_regex::Regex::new(&t).ok())).clone()
+    cache.entry(java.to_string()).or_insert_with(|| translate(java).and_then(|t| crate::matcher::java_pattern::unrewritten(&t).ok())).clone()
 }
 
 /// A user's `java.util.regex` pattern after the long-form property rewriting, compiled as `Pattern.compile` does
