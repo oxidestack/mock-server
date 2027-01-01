@@ -194,8 +194,9 @@ impl BodyMatcher {
                     Err(_) => Kind::UnreadableFile(path),
                 }
             }
-            "GRAPHQL" => Kind::GraphQl(Box::new(super::graphql::GraphQl::compile(o))),
-            "JSON_RPC" => Kind::JsonRpc(Box::new(JsonRpc::compile(&text("method"), canonical::field(o, "paramsSchema").and_then(Value::as_str)))),
+            "GRAPHQL" => super::graphql::GraphQl::compile(o).map_or_else(schema_refused, |m| Kind::GraphQl(Box::new(m))),
+            "JSON_RPC" => JsonRpc::compile(&text("method"), canonical::field(o, "paramsSchema").and_then(Value::as_str))
+                .map_or_else(schema_refused, |m| Kind::JsonRpc(Box::new(m))),
             _ => Kind::Unsupported,
         };
         let optional = o.get("optional").and_then(Value::as_bool).unwrap_or(false);
@@ -1844,6 +1845,15 @@ fn jaro_winkler(a: &str, b: &str) -> f64 {
     jaro + prefix as f64 * 0.1 * (1.0 - jaro)
 }
 
+/// The matcher of a `paramsSchema` or `variablesSchema` `new JsonSchemaValidator` throws for.
+fn schema_refused(refusal: super::string::SchemaRefusal) -> Kind {
+    use super::string::SchemaRefusal;
+    match refusal {
+        SchemaRefusal::Illegal(_) => Kind::JsonSchemaIllegal,
+        SchemaRefusal::Unread(message) | SchemaRefusal::Json(message) | SchemaRefusal::Build(message) => Kind::JsonSchemaUnbuilt(message),
+    }
+}
+
 /// `JsonRpcMatcher`.
 #[derive(Debug)]
 struct JsonRpc {
@@ -1854,17 +1864,17 @@ struct JsonRpc {
     /// The Java replay of `pattern`, under `regexMatchingTimeoutMillis` (`matchesWithRegexTimeout`).
     java: Option<super::string::DescribedRegex>,
     params_schema: Option<String>,
-    params: Option<jsonschema::Validator>,
+    params: Option<Box<super::string::UserSchema>>,
 }
 
 impl JsonRpc {
-    fn compile(method: &str, params_schema: Option<&str>) -> JsonRpc {
+    fn compile(method: &str, params_schema: Option<&str>) -> Result<JsonRpc, super::string::SchemaRefusal> {
         let literal = method.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '/' | '.' | '-'));
         let pattern = (!method.trim().is_empty() && !literal).then(|| super::java_pattern::compile(method).ok()).flatten();
         let java = pattern.as_ref().map(|_| super::string::DescribedRegex::compile("json-rpc method", method));
         let params_schema = params_schema.filter(|s| !s.trim().is_empty()).map(str::to_string);
-        let params = params_schema.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()).and_then(|s| super::string::validator(&s).ok());
-        JsonRpc { method: method.to_string(), pattern, java, params_schema, params }
+        let params = params_schema.as_deref().map(|s| super::string::UserSchema::load(s).map(Box::new)).transpose()?;
+        Ok(JsonRpc { method: method.to_string(), pattern, java, params_schema, params })
     }
 
     /// Whether the body matches, and the difference recorded when it does not.
@@ -1913,10 +1923,10 @@ impl JsonRpc {
         if !method_matches {
             return false;
         }
-        if let Some(validator) = &self.params {
+        if let Some(schema) = &self.params {
             let Some(params) = request.get("params") else { return false };
-            if !validator.is_valid(params) {
-                let because = validator.iter_errors(params).map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+            let because = schema.report(params);
+            if !because.is_empty() {
                 *schema_failure = Some(super::format_log_message(
                     1,
                     "json-rpc params schema validation failed expected:{}found:{}failed because:{}",

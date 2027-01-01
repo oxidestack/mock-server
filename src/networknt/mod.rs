@@ -35,6 +35,17 @@ use num::{Num, as_string, node_text, num};
 use refs::{Index, Target};
 
 pub use construct::{construction_error, construction_error_at};
+
+/// The message of the exception networknt's own mapper throws for a schema given as text, which allows no read
+/// feature and no trailing content (`readTree(String)`: no byte offset).
+pub fn text_failure(text: &str) -> Option<String> {
+    let stream_read::Read::Failed(failure) = stream_read::read(text.as_bytes()) else { return None };
+    let message = failure.split_once(" - ").map_or(failure.as_str(), |(_, message)| message);
+    Some(match message.rsplit_once("byte offset: #") {
+        Some((before, _)) => format!("{before}byte offset: #UNKNOWN]"),
+        None => message.to_string(),
+    })
+}
 pub use remote::prefetch as prefetch_remote;
 
 #[cfg(test)]
@@ -153,7 +164,7 @@ fn validate_with(schema: &Value, instance: &Value, default: Spec) -> Result<Vec<
 }
 
 fn evaluate(index: &Index<'_>, schema: &Value, spec: Spec, instance: &Value) -> Result<Vec<String>, Halt> {
-    let mut run = Run { index, errors: Vec::new(), ev_path: Vec::new(), annotations: Vec::new(), uneval_props: false, uneval_items: false, scope: Vec::new() };
+    let mut run = Run { index, errors: Vec::new(), ev_path: Vec::new(), annotations: Vec::new(), uneval_props: false, uneval_items: false, scope: Vec::new(), following: Vec::new() };
     run.eval(&Sch { node: schema, base: String::new(), spec }, instance, "$")?;
     Ok(run.errors)
 }
@@ -272,6 +283,8 @@ struct Run<'a, 'i> {
     uneval_items: bool,
     /// The evaluation schema stack (`ExecutionContext.evaluationSchema`): each schema's resource base IRI.
     scope: Vec<String>,
+    /// The references being followed: each target's schema and the instance it is evaluated against.
+    following: Vec<(*const Value, *const Value)>,
 }
 
 type Res = Result<(), Halt>;
@@ -771,7 +784,7 @@ impl<'a, 'i> Run<'a, 'i> {
             "$recursiveRef" => {
                 let target = self.recursive_target(sch);
                 if let Some(target) = target {
-                    self.eval(&target, inst, at)?;
+                    self.follow(&target, inst, at)?;
                 } else {
                     return Err(Halt::Unresolved(node_text(value)));
                 }
@@ -779,7 +792,7 @@ impl<'a, 'i> Run<'a, 'i> {
             "$dynamicRef" => {
                 if let Some(reference) = value.as_str() {
                     match self.dynamic_target(sch, reference) {
-                        Some(target) => self.eval(&target, inst, at)?,
+                        Some(target) => self.follow(&target, inst, at)?,
                         None => self.eval_ref(&sch.base, sch, reference, inst, at)?,
                     }
                 }
@@ -792,7 +805,20 @@ impl<'a, 'i> Run<'a, 'i> {
     /// `RefValidator`: the target of `reference` (relative to `base`), evaluated in place.
     fn eval_ref(&mut self, base: &str, sch: &Sch<'a>, reference: &str, inst: &Value, at: &str) -> Res {
         let target = self.resolve_ref(base, sch.spec, reference)?;
-        self.eval(&target, inst, at)
+        self.follow(&target, inst, at)
+    }
+
+    /// Evaluates a reference's target. One already being followed for the same instance recurses for ever: networknt
+    /// throws `StackOverflowError` there, where this would end the process.
+    fn follow(&mut self, target: &Sch<'a>, inst: &Value, at: &str) -> Res {
+        let frame = (std::ptr::from_ref(target.node), std::ptr::from_ref(inst));
+        if self.following.contains(&frame) {
+            return Err(Halt::Failed("StackOverflowError - null".into()));
+        }
+        self.following.push(frame);
+        let result = self.eval(target, inst, at);
+        self.following.pop();
+        result
     }
 
     fn resolve_ref(&self, base: &str, spec: Spec, reference: &str) -> Result<Sch<'a>, Halt> {

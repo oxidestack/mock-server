@@ -24,6 +24,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::action::SseEvent;
+use crate::matcher::string::UserSchema;
 
 /// An `httpLlmResponse` this server can answer.
 #[derive(Debug, Clone)]
@@ -178,12 +179,11 @@ impl Llm {
     fn structured_output_error(&self) -> Option<String> {
         let schema = self.completion.output_schema.as_deref().filter(|s| !s.trim().is_empty())?;
         let text = self.completion.text.as_deref()?;
-        let schema: Value = crate::json::parse_lenient(schema.as_bytes()).ok()?;
-        let validator = crate::matcher::string::validator(&schema).ok()?;
+        let schema = UserSchema::load(schema).ok()?;
         if text.trim().is_empty() {
             return None;
         }
-        let report = schema_report(&validator, &schema, text);
+        let report = schema_report(&schema, text);
         (!report.is_empty()).then_some(report)
     }
 
@@ -309,18 +309,18 @@ impl Llm {
 }
 
 /// `JsonSchemaValidator.isValid(text, false)`: the validation report for `text`, empty when it conforms.
-pub(crate) fn schema_report(validator: &jsonschema::Validator, schema: &Value, text: &str) -> String {
-    match checked_schema_report(validator, schema, text) {
+pub(crate) fn schema_report(schema: &UserSchema, text: &str) -> String {
+    match checked_schema_report(schema, text) {
         Ok(report) | Err(report) => report,
     }
 }
 
 /// [`schema_report`], `Err` where `text` does not parse (upstream then logs `exception validating JSON`).
-pub(crate) fn checked_schema_report(validator: &jsonschema::Validator, schema: &Value, text: &str) -> Result<String, String> {
+pub(crate) fn checked_schema_report(schema: &UserSchema, text: &str) -> Result<String, String> {
     let lenient = jackson::json::ReadFeatures { allow_unquoted_field_names: true, allow_single_quotes: true, allow_non_numeric_numbers: true, ..Default::default() };
     match (jackson::json::read_tree(text, lenient), crate::json::parse_lenient(text.as_bytes())) {
         (Err(e), _) => Err(format!("{} - {}", e.class.rsplit('.').next().unwrap_or_default(), e.message)),
-        (Ok(_), Ok(instance)) => Ok(crate::schema::value_report(Some(validator), schema, &instance)),
+        (Ok(_), Ok(instance)) => Ok(schema.report(&instance)),
         (Ok(_), Err(e)) => Err(format!("JsonParseException - {e}")),
     }
 }
