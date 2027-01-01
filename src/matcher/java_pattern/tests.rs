@@ -608,3 +608,19 @@ fn long_bodies_are_searched_to_the_end() {
     assert_eq!(pattern.replace_all(&found, "!").unwrap(), format!("{text}!"));
     assert_eq!(pattern.captures(&found).unwrap().get(1).unwrap().as_str(), "a");
 }
+
+/// The cache is bounded by what its entries may keep, not by their number alone.
+#[test]
+fn the_cache_is_bounded_by_bytes() {
+    let weigh = |pattern: &str| super::weight(&super::parse(pattern, 0).unwrap().0);
+    assert!(weigh("/users/[0-9]+") < 4096);
+    // Keeps 5 MB.
+    assert!(weigh(r"[\p{L}\p{Nd}_]{100}") > 3 << 20);
+    let mut cache = super::Cache::default();
+    let put = |cache: &mut super::Cache, name: &str, bytes| cache.put((name.into(), 0), compile(name), bytes);
+    put(&mut cache, "a", super::CACHE_BYTES / 2);
+    put(&mut cache, "b", super::CACHE_BYTES / 2);
+    assert_eq!(cache.compiled.len(), 2);
+    put(&mut cache, "c", 1);
+    assert_eq!((cache.compiled.len(), cache.bytes), (1, 1));
+}
