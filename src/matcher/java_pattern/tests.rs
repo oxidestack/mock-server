@@ -726,3 +726,18 @@ fn a_long_walk_answers_as_a_short_one() {
     let found = runtime.block_on(async move { tokio::spawn(async move { regex.captures(&input).and_then(|c| c.get(3)).map(|g| g.start()) }).await.unwrap() });
     assert_eq!(found, Some(18));
 }
+
+/// A backtracking translation that does not answer within the backtracks it takes on the worker is answered off it,
+/// the same, and one that does is answered by the first attempt.
+#[test]
+fn a_long_backtracking_match_over_a_short_input_leaves_the_worker() {
+    use super::Attempt;
+    let regex = compile(r"^(?:(?:a|a){0,12}(?=a*!#)|a+!)$").unwrap();
+    let input = format!("{}!", "a".repeat(100));
+    assert!(input.len() < regex.hand_over_at);
+    assert_eq!(regex.inline_attempt(&input, Attempt::Matches), Some(Err(())));
+    assert!(regex.matches(&input));
+    assert_eq!(regex.inline_attempt("aaa!", Attempt::Matches), Some(Ok(true)));
+    assert_eq!(regex.inline_attempt("b", Attempt::Matches), Some(Ok(false)));
+    assert_eq!(compile("a+b").unwrap().inline_attempt("aab", Attempt::Find), None);
+}
