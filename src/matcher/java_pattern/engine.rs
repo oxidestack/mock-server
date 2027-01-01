@@ -43,9 +43,10 @@ enum M {
         node: Box<M>,
         greedy: bool,
     },
-    /// A possessive `Curly`/`Ques`: the first match of the walk inside, never backtracked into; only its iterations
-    /// reach `Pattern.accept`, so it writes no `Matcher.last` of its own.
-    First(Box<M>),
+    /// A possessive `Curly`/`Ques` over an operand taken at its first match (`Curly.match2`): each iteration is
+    /// matched once, unlike the greedy walk, which matches one again where its length changes (and a back reference
+    /// inside then reads what the first try set); none is given back.
+    Possessive { node: Box<M>, min: usize, max: usize },
     /// `accept`: the operand ends at `Pattern.accept` (`Ques`, `Curly`, `GroupCurly`), which writes `Matcher.last`
     /// at the end of each iteration; not for `CharPropertyGreedy`, a group's `Branch` or `Loop`.
     Repeat { node: Box<M>, min: usize, max: usize, kind: Qtype, accept: bool },
@@ -94,7 +95,8 @@ fn lead(node: &M) -> Lead {
         M::Assert(Assertion::LastMatch) => Lead::LastMatch,
         M::Set(ranges) => set(ranges, 1),
         M::Seq(nodes) => nodes.iter().find(|n| !matches!(n, M::Empty)).map_or(Lead::Any, lead),
-        M::Group { node, .. } | M::Atomic(node) | M::First(node) => lead(node),
+        M::Group { node, .. } | M::Atomic(node) => lead(node),
+        M::Possessive { node, min: 1.., .. } => lead(node),
         M::Repeat { node, min: min @ 1.., .. } | M::GroupCurly { node, min: min @ 1.., .. } => match &**node {
             M::Set(ranges) => set(ranges, *min),
             body => lead(body),
@@ -438,7 +440,7 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
             match kind {
                 Qtype::Greedy => M::Ques { node, greedy: true },
                 Qtype::Lazy => M::Ques { node, greedy: false },
-                Qtype::Possessive => curly(*node, 0, 1, *kind),
+                Qtype::Possessive => M::Possessive { node, min: 0, max: 1 },
             }
         }
         Node::Repeat { node: atom, min, max, kind, group } if first_match_operand(atom, *group, *kind) => {
@@ -482,11 +484,10 @@ pub(super) fn first_match_operand(atom: &Node, group: bool, kind: Qtype) -> bool
 }
 
 fn curly(node: M, min: usize, max: usize, kind: Qtype) -> M {
-    let walk = M::GroupCurly { index: None, node: Box::new(node), min, max, greedy: kind != Qtype::Lazy };
-    if kind == Qtype::Possessive {
-        M::First(Box::new(walk))
-    } else {
-        walk
+    let node = Box::new(node);
+    match kind {
+        Qtype::Possessive => M::Possessive { node, min, max },
+        _ => M::GroupCurly { index: None, node, min, max, greedy: kind == Qtype::Greedy },
     }
 }
 
@@ -863,15 +864,19 @@ impl Walk<'_> {
                     Ok(false)
                 }
             }
-            M::First(node) => {
-                let mut end = None;
-                if self.m(node, i, &mut |_, j| {
-                    end = Some(j);
-                    Ok(true)
-                })? {
-                    return k(self, end.expect("end"));
+            M::Possessive { node, min, max } => {
+                let mut i = i;
+                for _ in 0..*min {
+                    let Some(j) = self.atom(node, i)? else { return Ok(false) };
+                    i = j;
                 }
-                Ok(false)
+                for _ in *min..*max {
+                    match self.atom(node, i)? {
+                        Some(j) if j != i => i = j,
+                        _ => break,
+                    }
+                }
+                k(self, i)
             }
             // `Curly`/`Ques` `POSSESSIVE`: the operand ends at `Pattern.accept`, so the groups it set are kept when the
             // next node fails.
