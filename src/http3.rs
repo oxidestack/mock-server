@@ -720,7 +720,7 @@ async fn send_encoded(stream: &mut Stream, head: &Reply, mut chunks: tokio::sync
 fn header_map(pairs: &[(String, String)]) -> http::HeaderMap {
     let mut map = http::HeaderMap::new();
     for (name, value) in pairs {
-        if let (Ok(n), Ok(v)) = (http::HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()), http::HeaderValue::from_str(value)) {
+        if let (Ok(n), Ok(v)) = (http::HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()), http::HeaderValue::from_bytes(value.as_bytes())) {
             map.append(n, v);
         }
     }
@@ -808,7 +808,7 @@ fn response(status: u32, fields: &[(String, String)]) -> http::Response<()> {
     let mut response = http::Response::new(());
     *response.status_mut() = u16::try_from(status).ok().and_then(|s| http::StatusCode::from_u16(s).ok()).unwrap_or(http::StatusCode::OK);
     for (name, value) in fields {
-        if let (Ok(name), Ok(value)) = (http::HeaderName::from_bytes(name.as_bytes()), http::HeaderValue::from_str(value)) {
+        if let (Ok(name), Ok(value)) = (http::HeaderName::from_bytes(name.as_bytes()), http::HeaderValue::from_bytes(value.as_bytes())) {
             response.headers_mut().append(name, value);
         }
     }
@@ -1045,6 +1045,14 @@ mod tests {
         let state = crate::state::State::new(crate::Config::for_tests(), Vec::new());
         let listener = bind_port(&state, 0).unwrap_or_else(|_| panic!("the listener binds"));
         assert_eq!(socket2::SockRef::from(&listener).recv_buffer_size().unwrap(), granted);
+    }
+
+    #[test]
+    fn a_header_value_beyond_ascii_goes_out_as_its_utf8_bytes() {
+        let pairs = [("x-note".to_string(), "caf\u{e9}".to_string())];
+        for headers in [header_map(&pairs), response(200, &pairs).headers().clone()] {
+            assert_eq!(headers.get("x-note").map(|v| v.as_bytes()), Some("caf\u{e9}".as_bytes()));
+        }
     }
 
     #[test]
