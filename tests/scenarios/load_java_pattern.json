@@ -1,0 +1,260 @@
+{
+ "properties": {
+  "loadGenerationEnabled": "true"
+ },
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/lv"
+    },
+    "httpResponse": {
+     "body": "{\"v\":\"aab\"}"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/lc/.*"
+    },
+    "httpResponse": {
+     "body": "ok"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario",
+   "body": {
+    "name": "re",
+    "templateType": "MUSTACHE",
+    "steps": [
+     {
+      "name": "first",
+      "request": {
+       "method": "GET",
+       "path": "/lv",
+       "socketAddress": {
+        "host": "localhost",
+        "port": "{{port}}",
+        "scheme": "HTTP"
+       },
+       "headers": {
+        "Host": [
+         "localhost:{{port}}"
+        ]
+       }
+      },
+      "captures": [
+       {
+        "name": "c0",
+        "source": "BODY_REGEX",
+        "expression": "\"v\":\"(a++b)\"",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c1",
+        "source": "BODY_REGEX",
+        "expression": "\"v\":\"([a-z&&[^a]])\"",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c2",
+        "source": "BODY_REGEX",
+        "expression": "\"v\":\"\\Qaab\\E()\"",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c3",
+        "source": "BODY_REGEX",
+        "expression": "(a)\\h*+(a)",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c4",
+        "source": "BODY_REGEX",
+        "expression": "a)|(b",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c5",
+        "source": "BODY_REGEX",
+        "expression": "(?<n>aab)",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c6",
+        "source": "BODY_REGEX",
+        "expression": "a{,3}(b)",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c7",
+        "source": "BODY_REGEX",
+        "expression": "\\p{javaLowerCase}\":\"(a)",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c8",
+        "source": "BODY_REGEX",
+        "expression": "(x)?+\"aab\"",
+        "defaultValue": "none"
+       },
+       {
+        "name": "c9",
+        "source": "BODY_REGEX",
+        "expression": "(a++)a",
+        "defaultValue": "none"
+       }
+      ],
+      "checks": [
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "a++a"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "a++b"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "[a-b&&[^a]]ab"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "\\Qaab\\E"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "a)|(b"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "aa\\h?+b"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "a{,3}b"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "\\p{javaLowerCase}++"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "aab$"
+       },
+       {
+        "source": "BODY_JSONPATH",
+        "jsonPath": "$.v",
+        "comparator": "MATCHES",
+        "value": "(?<n>a)\\k<n>b"
+       }
+      ]
+     },
+     {
+      "name": "second",
+      "request": {
+       "method": "GET",
+       "path": "/lc/{{iteration.captured.c0}}/{{iteration.captured.c1}}/{{iteration.captured.c2}}/{{iteration.captured.c3}}/{{iteration.captured.c4}}/{{iteration.captured.c5}}/{{iteration.captured.c6}}/{{iteration.captured.c7}}/{{iteration.captured.c8}}/{{iteration.captured.c9}}",
+       "socketAddress": {
+        "host": "localhost",
+        "port": "{{port}}",
+        "scheme": "HTTP"
+       },
+       "headers": {
+        "Host": [
+         "localhost:{{port}}"
+        ]
+       }
+      }
+     }
+    ],
+    "maxRequests": 100,
+    "profile": {
+     "stages": [
+      {
+       "vus": 1,
+       "durationMillis": 20000
+      }
+     ]
+    },
+    "feeder": {
+     "rows": [
+      {
+       "k": "1"
+      }
+     ],
+     "strategy": "SEQUENTIAL"
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/loadScenario/start",
+   "body": {
+    "name": "re"
+   }
+  },
+  {
+   "sleepMillis": 5000
+  },
+  {
+   "method": "GET",
+   "path": "/mockserver/loadScenario/re",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    {
+     "regex": "\"(startedAt|endedAt|elapsedMillis|p50Millis|p95Millis|p99Millis|p999Millis|observed|currentTarget)\" : [0-9.E-]+",
+     "replace": "\"${1}\" : <varies>"
+    },
+    {
+     "regex": "content-length: \\d+",
+     "replace": "content-length: <varies>"
+    }
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/retrieve?type=REQUESTS",
+   "body": {
+    "path": "/lc/.*"
+   },
+   "note": "the captured values",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    {
+     "regex": "\"(localAddress|remoteAddress)\" : \"[^\"]*\"",
+     "replace": "\"${1}\" : <address>"
+    }
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/mockserver/loadScenario"
+  }
+ ]
+}

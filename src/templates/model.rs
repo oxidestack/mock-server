@@ -573,7 +573,9 @@ pub struct PathMatch {
     pub parameters: Vec<(String, Vec<String>)>,
     /// Group 0 (the whole path) first; `None` for a group that did not participate.
     pub groups: Vec<Option<String>>,
-    pub named_groups: Vec<(String, String)>,
+    /// A declared name whose group took no part in the match is `null` (`PathGroupExtractor` puts what
+    /// `Matcher.group` answers).
+    pub named_groups: Vec<(String, Option<String>)>,
 }
 
 impl RequestObject {
@@ -838,7 +840,7 @@ impl JObject for ResponseObject {
 /// `HashMap` sizes its table for the source (`tableSizeFor(size / 0.75 + 1)`), not the default 16, so two entries
 /// share a 4-bucket table and keep the source's order where a 16-bucket one would separate them. The entries in that
 /// iteration order, as a map that keeps it.
-fn put_all_into_hash_map(entries: &[(String, String)]) -> JMap {
+fn put_all_into_hash_map(entries: &[(String, Option<String>)]) -> JMap {
     let wanted = (entries.len() as f32 / 0.75 + 1.0) as usize;
     let mut capacity = wanted.max(1).next_power_of_two();
     while entries.len() as f64 > capacity as f64 * 0.75 {
@@ -850,7 +852,7 @@ fn put_all_into_hash_map(entries: &[(String, String)]) -> JMap {
     };
     let mut ordered: Vec<(usize, usize)> = entries.iter().enumerate().map(|(i, (k, _))| (bucket(k), i)).collect();
     ordered.sort();
-    JMap::from_entries(MapKind::Linked, ordered.into_iter().map(|(_, i)| (JValue::str(entries[i].0.as_str()), JValue::str(entries[i].1.as_str()))))
+    JMap::from_entries(MapKind::Linked, ordered.into_iter().map(|(_, i)| (JValue::str(entries[i].0.as_str()), entries[i].1.as_deref().map_or(JValue::Null, JValue::str))))
 }
 
 #[cfg(test)]

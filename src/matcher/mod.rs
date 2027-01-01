@@ -839,18 +839,22 @@ impl RequestMatcher {
             _ => return out,
         };
         // `PathGroupExtractor`: `DOTALL` only under `matchExactCase`.
-        let flags = if self.path.as_ref().is_some_and(|p| p.exact_case) { "s" } else { "si" };
-        let Ok(regex) = java_pattern::unrewritten(&format!("(?{flags})^(?:{pattern})$")) else { return out };
-        let Ok(Some(caps)) = regex.captures(&request.path) else { return out };
+        let mut flags = java_pattern::DOTALL;
+        if !self.path.as_ref().is_some_and(|p| p.exact_case) {
+            flags |= java_pattern::CASE_INSENSITIVE | java_pattern::UNICODE_CASE;
+        }
+        let Ok(regex) = java_pattern::compile_with_flags(pattern, flags) else { return out };
+        let Ok(Some(caps)) = regex.matches_captures_or_throw(&request.path) else { return out };
         if caps.len() <= 1 {
             return out;
         }
-        out.groups = (0..caps.len()).map(|i| caps.get(i).map(|m| m.as_str().to_string())).collect();
+        out.groups = (0..caps.len()).map(|i| caps.get(i).map(|m| m.as_str().into_owned())).collect();
         let declared = fancy_regex::Regex::new(r"\(\?<([a-zA-Z][a-zA-Z0-9]*)>").expect("static regex");
         for d in declared.captures_iter(pattern).flatten() {
             let name = d.get(1).expect("group 1").as_str();
-            if let Some(m) = caps.name(name) {
-                out.named_groups.push((name.to_string(), m.as_str().to_string()));
+            // A name the pattern only seems to declare (inside a class, say) is no group.
+            if let Some(group) = caps.name_index(name) {
+                out.named_groups.push((name.to_string(), caps.get(group).map(|m| m.as_str().into_owned())));
             }
         }
         out

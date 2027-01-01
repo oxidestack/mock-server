@@ -1,0 +1,282 @@
+{
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n0",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "[a-z&&[^q]]d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 0"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n0?id=a%7Cb",
+   "note": "name '[a-z&&[^q]]d', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n1",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "i++d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 1"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n1?iid=a%7Cb",
+   "note": "name 'i++d', parameter 'iid'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n2",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "\\Qid\\E": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 2"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n2?id=a%7Cb",
+   "note": "name '\\\\Qid\\\\E', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n3",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "(?<g>i)d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 3"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n3?id=a%7Cb",
+   "note": "name '(?<g>i)d', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n4",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "\\p{javaLowerCase}d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 4"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n4?id=a%7Cb",
+   "note": "name '\\\\p{javaLowerCase}d', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n5",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "i\\h?+d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 5"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n5?id=a%7Cb",
+   "note": "name 'i\\\\h?+d', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n6",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "ID": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 6"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n6?id=a%7Cb",
+   "note": "name 'ID', parameter 'id'"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n7",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "i(d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 7"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n7?id=a%7Cb",
+   "note": "name 'i(d', parameter 'id'",
+   "diverge": {
+    "row": "A styled parameter name `Pattern` refuses",
+    "status": 404
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n8",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "a{,2}": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 8"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n8?id=a%7Cb",
+   "note": "name 'a{,2}', parameter 'id'",
+   "diverge": {
+    "row": "A styled parameter name `Pattern` refuses",
+    "status": 404
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "httpRequest": {
+     "path": "/n9",
+     "queryStringParameters": {
+      "keyMatchStyle": "MATCHING_KEY",
+      "i(d": {
+       "parameterStyle": "PIPE_DELIMITED",
+       "values": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    },
+    "httpResponse": {
+     "body": "split 9"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/n9?i%28d=a%7Cb",
+   "note": "name 'i(d', parameter 'i(d'"
+  }
+ ]
+}

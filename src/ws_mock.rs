@@ -908,7 +908,7 @@ fn frame_matches(matcher: &Value, message: &Message) -> bool {
     }
     let Message::Text(text) = message else { return false };
     let text = text.as_str();
-    let matched = text == pattern || crate::matcher::java_pattern::unrewritten(&format!("^(?:{pattern})$")).is_ok_and(|r| r.is_match(text).unwrap_or(false));
+    let matched = text == pattern || crate::matcher::java_pattern::compile(&pattern).is_ok_and(|r| r.matches(text));
     not != matched
 }
 
