@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::java_pattern::PatternSyntaxException;
 use super::string::StringMatcher;
 use crate::headers::Entries;
 use crate::request::MultiMap;
@@ -405,10 +406,18 @@ impl MultiMapMatcher {
             let name = &entry.name.value;
             let Some(delimiter) = style_delimiter(style, name) else { continue };
             // `String.matches`.
-            let full_name = super::java_pattern::compile(name).ok();
+            let full_name = super::java_pattern::compile(name);
             for (key, values) in out.iter_mut() {
-                if key.as_str() != &**name && !full_name.as_ref().is_some_and(|r| r.matches(key)) {
-                    continue;
+                if key.as_str() != &**name {
+                    match &full_name {
+                        Ok(regex) if regex.matches(key) => {}
+                        Ok(_) => continue,
+                        // upstream throws here, ending the matching
+                        Err(refusal) => {
+                            note_refusal(refusal);
+                            return out;
+                        }
+                    }
                 }
                 let split = split_on_delimiter(&delimiter, values);
                 let rebuilt = object.then(|| if style.ends_with("_EXPLODED") { exploded_object(&split) } else { alternating_object(&split) }).flatten();
@@ -420,6 +429,38 @@ impl MultiMapMatcher {
         }
         out
     }
+
+    /// Whether [`Self::split_values`] can meet a styled name `Pattern` refuses.
+    pub(super) fn refuses_a_name(&self) -> bool {
+        self.entries.iter().any(|e| {
+            let name = &e.name.value;
+            e.style.as_deref().is_some_and(|style| style_delimiter(style, name).is_some()) && super::java_pattern::compile(name).is_err()
+        })
+    }
+}
+
+thread_local! {
+    /// The first styled name refused on this thread since [`catch_refusal`] began: matching answers only yes or no,
+    /// so the exception upstream throws from inside it is left here.
+    static REFUSED: std::cell::RefCell<Option<PatternSyntaxException>> = const { std::cell::RefCell::new(None) };
+}
+
+fn note_refusal(refusal: &PatternSyntaxException) {
+    REFUSED.with(|r| {
+        r.borrow_mut().get_or_insert_with(|| refusal.clone());
+    });
+}
+
+/// Runs `f` (synchronous matching) and returns with it the `PatternSyntaxException` upstream would have thrown from
+/// it, in which case what `f` answered counts for nothing.
+pub(crate) fn catch_refusal<R>(f: impl FnOnce() -> R) -> (R, Option<Box<crate::recorded::Failure>>) {
+    REFUSED.with(|r| r.borrow_mut().take());
+    let result = f();
+    let failure = REFUSED.with(|r| r.borrow_mut().take()).map(|e| {
+        let fields = vec![("description", e.description.clone().into()), ("index", e.index.into()), ("pattern", e.pattern.clone().into())];
+        Box::new(crate::recorded::Failure::of("java.util.regex.PatternSyntaxException", e.to_string(), fields, &[]))
+    });
+    (result, failure)
 }
 
 /// `ParameterStyle.getRegex()` for the styles that split (`isExploded()`), `<name>` filled in.

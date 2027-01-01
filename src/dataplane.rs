@@ -49,6 +49,19 @@ pub fn log_early_evaluations(state: &State, head: &HttpRequest, evaluated: &[cra
     }
 }
 
+/// `EarlyMatchingHandler`'s catch around its head-only scan: the exception it threw, logged.
+pub(crate) fn log_early_failure(state: &State, failure: &crate::recorded::Failure) {
+    if matches!(state.log_level(), "OFF" | "ERROR") {
+        return;
+    }
+    let trace = crate::log::throwable_text(&failure.classes, &failure.bean);
+    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception during early header matching, falling back to standard pipeline")
+        .throwable(&trace)
+        .throwable_bean(failure.bean.clone());
+    crate::log::entry_with_throwable(state, crate::recorded::Level::Warn, &entry, None, &trace);
+    state.log.message(entry);
+}
+
 /// What an action's arm, entered through a function of its own so that its poll frame is not part of
 /// [`handle_inline`]'s, hands back: the response `handle_inline` goes on with (the response breakpoint,
 /// the writer headers, the response entry), or an outcome it returns as it is.
@@ -250,8 +263,17 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
     // is kept until the entries are written.
     let memo = crate::matcher::LargeBodyMemo::hold(request.body.len());
     let ((found, evaluated), scan_timeouts) = match early {
-        Some(found) => ((Some(found), Vec::new()), Vec::new()),
-        None => crate::matcher::regex_timeouts(regex_timeout_millis(state), || state.store.first_match_traced_if(&request, namespace.as_deref(), traced)),
+        Some(found) => ((Ok(Some(found)), Vec::new()), Vec::new()),
+        None => crate::matcher::regex_timeouts(regex_timeout_millis(state), || {
+            let fail_fast = || state.config.hot_bool(crate::config::Hot::MatchersFailFast, true);
+            state.store.first_match_or_throw(&request, namespace.as_deref(), traced, fail_fast)
+        }),
+    };
+    // upstream's scan throws out of `processAction`: nothing is matched, and nothing is said of the request not
+    // being matched either
+    let (found, thrown) = match found {
+        Ok(found) => (found, None),
+        Err(failure) => (None, Some(failure)),
     };
     let (matched, match_count, rotation) = match found {
         Some(f) => (Some(f.expectation), f.match_count, f.rotation),
@@ -302,17 +324,22 @@ async fn handle_inline(state: &Arc<State>, mut request: Arc<HttpRequest>) -> Out
         if traced {
             closest_scan = crate::blocking::off_worker_when_large(request.body.len(), || {
                 let subject = shown_is_request.then_some(&shown.request);
-                log_evaluations_logged(state, &request, shown, subject, unmatched.as_ref(), &evaluated, matched.is_none().then_some(namespace.as_deref()), true)
+                let missed = (matched.is_none() && thrown.is_none()).then_some(namespace.as_deref());
+                log_evaluations_logged(state, &request, shown, subject, unmatched.as_ref(), &evaluated, missed, true)
             });
         } else {
             log_regex_timeouts(state, scan_timeouts);
         }
-        if matched.is_none() {
+        if matched.is_none() && thrown.is_none() {
             log_namespace_silence(state, &request, namespace.as_deref());
         }
     }
     drop(memo);
     crate::control::log_lazy_removals(state, None);
+    if let Some(failure) = thrown {
+        let reply = crate::control::data_plane_failure(state, &request, &failure);
+        return Outcome::respond(reply.finalize(&request, &state.config));
+    }
     // `RequestMatchers.firstMatchingExpectation`'s counts.
     if crate::metrics::enabled(&state.config) {
         use crate::metrics::Count;

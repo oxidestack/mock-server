@@ -15,6 +15,7 @@ pub(crate) mod java_pattern;
 mod jayway_syntax;
 mod jwt;
 mod multimap;
+pub(crate) use multimap::catch_refusal;
 mod response;
 pub(crate) mod string;
 
@@ -651,6 +652,46 @@ impl RequestMatcher {
     /// parameters, an error when the path has a different number of parts; `None` when it declares none.
     pub(crate) fn extract_path_parameters(&self, request: &HttpRequest) -> Option<Result<MultiMap, String>> {
         self.path.as_ref()?.extract(&request.path, &request.path_parameters)
+    }
+
+    /// Whether data-plane matching can end in a `PatternSyntaxException`: a styled parameter name `Pattern`
+    /// refuses, here or in a branch or an OpenAPI operation.
+    pub fn refuses_a_name(&self) -> bool {
+        if let Some(conditional) = &self.rare().conditional {
+            return match &**conditional {
+                Conditional::IfThenElse { guard, then, otherwise } => [guard, then, otherwise].into_iter().flatten().any(|b| b.matcher.refuses_a_name()),
+                Conditional::AnyOf(branches) => branches.iter().any(|b| b.matcher.refuses_a_name()),
+            };
+        }
+        if let Some(alternatives) = self.alternatives() {
+            return alternatives.iter().any(RequestMatcher::refuses_a_name);
+        }
+        self.query.refuses_a_name() || self.rare().path_parameters.refuses_a_name() || self.body.as_ref().is_some_and(BodyMatcher::refuses_a_name)
+    }
+
+    /// Splits the styled parameters of every field, as upstream's matching does under `matchersFailFast=false`
+    /// whatever fails before them.
+    pub(crate) fn split_every_field(&self, request: &HttpRequest) {
+        let mut branch = |b: &RequestMatcher| {
+            b.split_every_field(request);
+            b.matches(request, Mode::DataPlane)
+        };
+        if let Some(conditional) = &self.rare().conditional {
+            conditional.evaluate(branch);
+            return;
+        }
+        if let Some(alternatives) = self.alternatives() {
+            alternatives.iter().any(&mut branch);
+            return;
+        }
+        if let Some(body) = &self.body {
+            body.split_parameters(request);
+        }
+        let path_parameters = &self.rare().path_parameters;
+        if !path_parameters.is_empty() && let Some(Ok(extracted)) = self.extract_path_parameters(request) {
+            path_parameters.split_values(&extracted);
+        }
+        self.query.split_values(&request.query);
     }
 
     pub fn matches(&self, request: &HttpRequest, mode: Mode) -> bool {
