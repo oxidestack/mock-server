@@ -593,7 +593,8 @@ impl Disposition {
 /// `verifyRequest`: one evaluation of a request count verification.
 fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, remote_matches: i64, correlation: &str, started: i64) -> Outcome {
     // SECURITY: carries the server's remote-`$ref` policy into the compile.
-    let filter = crate::matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || RequestMatcher::compile(filter_json));
+    // From the definition as sent where there is one: `filter_json` holds a schema text as its tree.
+    let filter = crate::matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || RequestMatcher::compile(v.get("httpRequest").unwrap_or(filter_json)));
     // By expectation id upstream counts the requests that expectation served, and lists only served requests.
     let by_id = v.get("expectationId").and_then(|e| e.get("id")).and_then(Value::as_str);
     // `Verification.withDisposition`: counts the requests mocked (`EXPECTATION_RESPONSE`) or forwarded
@@ -629,8 +630,8 @@ fn verify_request(state: &State, v: &Value, filter_json: &Value, times: Times, r
     let all = http_only(&received);
     // `verify` builds the failure message, closest match diff included (its regex timeouts too), before it logs.
     // Only for an HTTP request matcher (`verification.getHttpRequest() instanceof HttpRequest`): none for OpenAPI,
-    // a conditional or an anyOf.
-    let detailed = detailed(state);
+    // a conditional or an anyOf. A refused schema leaves upstream no matcher to compare with.
+    let detailed = detailed(state) && !filter.schema_refused();
     let closest = if all.is_empty() || !is_http_request(filter_json) || !detailed { String::new() } else { closest_match_diff(&filter, &all) };
     let summary = if detailed && is_http_request(filter_json) {
         // The summary's evaluation is no `RECEIVED_REQUEST` entry's match: its TRACE differences are the collect-all
@@ -807,14 +808,18 @@ fn verify_sequence_once(state: &State, v: &Value, requests: &[Value], verificati
     let mut failed_step = None;
     for (step, f) in filters.iter().enumerate() {
         // SECURITY: carries the server's remote-`$ref` policy into the compile.
-        let matcher = crate::matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || RequestMatcher::compile(f));
+        // From the definition as sent where there is one: `f` holds a schema text as its tree.
+        let given = v.get("httpRequests").and_then(|r| r.get(step)).unwrap_or(f);
+        let matcher = crate::matcher::string::with_remote_refs_policy(state.json_schema_allow_remote_refs(), || RequestMatcher::compile(given));
         // An OpenAPI filter whose spec cannot be loaded: `transformsToMatcher` throws inside the sequence's try,
-        // `verificationSequenceExceptionHandler` (harvested from HttpStateOpenAPISpecLoadThreadTest).
-        if let Some(error) = matcher.load_error() {
+        // `verificationSequenceExceptionHandler` (harvested from HttpStateOpenAPISpecLoadThreadTest). So does
+        // `new JsonSchemaValidator` for a schema it does not take.
+        let refused = || matcher.body_argument_error().map(str::to_string).or_else(|| matcher.body_schema_unbuilt().then(|| matcher.body_error()).flatten());
+        if let Some(error) = matcher.load_error().map(str::to_string).or_else(refused) {
             if state.info_enabled() && !quiet() {
                 let entry = recorded::LogEntry::new(Kind::Exception, "exception:{} while processing verification sequence:{}")
                     .correlation(correlation)
-                    .args([recorded::Arg::from(error), recorded::Arg::from(verification)]);
+                    .args([recorded::Arg::from(error.as_str()), recorded::Arg::from(verification)]);
                 state.log.message(entry);
             }
             return Outcome::Failed(format!("exception while processing verification sequence {error}"));

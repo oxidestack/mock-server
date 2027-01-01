@@ -32,6 +32,8 @@ enum Kind {
     JsonSchemaIllegal,
     /// A `JSON_SCHEMA` body whose schema networknt cannot build: the exception's message.
     JsonSchemaUnbuilt(String),
+    /// A `JSON_SCHEMA` text Jackson does not read, with its message: logged, then `Unable to parse JSON schema`.
+    JsonSchemaUnparsed(String),
     /// The compiled path and the path as written.
     JsonPath(JaywayPath, String),
     /// The parsed document and the document as written.
@@ -118,7 +120,14 @@ impl BodyMatcher {
                 numeric: o.get("matchNumbersAsStrings").and_then(Value::as_bool).unwrap_or(false),
             },
             "JSON_SCHEMA" => {
-                let schema = canonical::json_payload(canonical::field(o, "jsonSchema").unwrap_or(&Value::Null));
+                // a text is read as `new JsonSchemaValidator` reads it, a `*.json` name from its file
+                let (schema, refused) = match canonical::field(o, "jsonSchema").unwrap_or(&Value::Null) {
+                    Value::String(text) => match super::string::UserSchema::load(text) {
+                        Ok(read) => (read.schema, None),
+                        Err(refusal) => (Value::Null, Some(schema_refused(refusal))),
+                    },
+                    other => (other.clone(), None),
+                };
                 let styles = || {
                     o.get("parameterStyles")
                         .and_then(Value::as_object)
@@ -128,13 +137,13 @@ impl BodyMatcher {
                 // SECURITY: a blocked remote/file `$ref` is reported at match time, never fetched —
                 // see `Kind::JsonSchemaBlocked` and `super::string::validator`.
                 let blocked = (!super::string::remote_refs_allowed()).then(|| super::string::blocked_remote_ref(&schema)).flatten();
-                let illegal = schema.as_str().is_some_and(|s| !s.trim().ends_with(".json") && !s.trim().ends_with('}'));
                 // No schema read is `""` (a `bodyAllOf` component whose null schema was dropped).
-                let illegal = illegal || schema.is_boolean() || schema.is_null();
+                let illegal = schema.is_boolean() || schema.is_null() || schema.is_number() || schema.is_array();
                 let unbuilt = schema.is_object().then(|| {
                     crate::networknt::construction_error(&schema, crate::networknt::default_dialect(&schema), super::string::remote_refs_allowed())
                 });
                 match blocked {
+                    _ if refused.is_some() => refused.unwrap_or(Kind::Unsupported),
                     _ if illegal => Kind::JsonSchemaIllegal,
                     _ if unbuilt.as_ref().is_some_and(Option::is_some) => Kind::JsonSchemaUnbuilt(unbuilt.flatten().unwrap_or_default()),
                     Some(uri) => Kind::JsonSchemaBlocked(Box::new(schema), styles(), uri),
@@ -647,12 +656,23 @@ impl BodyMatcher {
         if let Kind::JsonSchemaUnbuilt(message) = &self.kind {
             return Some(message.clone());
         }
+        if let Kind::JsonSchemaUnparsed(_) = self.kind {
+            return Some("Unable to parse JSON schema".into());
+        }
         self.unreadable_schema().map(|schema| super::format_log_message(0, "exception parsing schema{}", &[schema]))
     }
 
     /// Whether [`BodyMatcher::load_error`] is a `JSON_SCHEMA` schema networknt cannot build.
     pub fn schema_unbuilt(&self) -> bool {
-        matches!(self.kind, Kind::JsonSchemaUnbuilt(_))
+        matches!(self.kind, Kind::JsonSchemaUnbuilt(_) | Kind::JsonSchemaUnparsed(_))
+    }
+
+    /// Why Jackson did not read a `JSON_SCHEMA` text, which MockServer logs before it throws.
+    pub fn schema_unread(&self) -> Option<&str> {
+        match &self.kind {
+            Kind::JsonSchemaUnparsed(detail) => Some(detail),
+            _ => None,
+        }
     }
 
     /// Whether a module the server holds decides (`WASM`, at any depth): a verdict that can change without the
@@ -799,7 +819,7 @@ impl BodyMatcher {
             // SECURITY: a blocked schema never matches — `JsonSchemaValidator.isValid` throws before
             // any instance-level check runs.
             Kind::JsonSchemaBlocked(..) => false,
-            Kind::UnreadableFile(_) | Kind::Unsupported | Kind::JsonSchemaIllegal | Kind::JsonSchemaUnbuilt(_) => false,
+            Kind::UnreadableFile(_) | Kind::Unsupported | Kind::JsonSchemaIllegal | Kind::JsonSchemaUnbuilt(_) | Kind::JsonSchemaUnparsed(_) => false,
         }
     }
 }
@@ -1850,7 +1870,8 @@ fn schema_refused(refusal: super::string::SchemaRefusal) -> Kind {
     use super::string::SchemaRefusal;
     match refusal {
         SchemaRefusal::Illegal(_) => Kind::JsonSchemaIllegal,
-        SchemaRefusal::Unread(message) | SchemaRefusal::Json(message) | SchemaRefusal::Build(message) => Kind::JsonSchemaUnbuilt(message),
+        SchemaRefusal::Unread(message) | SchemaRefusal::Build(message) => Kind::JsonSchemaUnbuilt(message),
+        SchemaRefusal::Json(message) => Kind::JsonSchemaUnparsed(message),
     }
 }
 

@@ -1036,7 +1036,11 @@ pub fn unwritable_json_body(expectation: &Map<String, Value>) -> bool {
     };
     let request = expectation.get("httpRequest").and_then(|r| r.get("body")).and_then(Value::as_object);
     let response = expectation.get("httpResponse").and_then(|r| r.get("body")).and_then(Value::as_object);
-    request.is_some_and(|o| body_type(o).as_deref() == Some("JSON") && unreadable(field(o, "json")))
+    // `JsonSchemaBodyDTOSerializer` reads the text the same way: a `*.json` name is not JSON
+    let schema_file = |o: &Map<String, Value>| {
+        body_type(o).as_deref() == Some("JSON_SCHEMA") && field(o, "jsonSchema").and_then(Value::as_str).is_some_and(|s| s.trim().ends_with(".json"))
+    };
+    request.is_some_and(|o| schema_file(o) || body_type(o).as_deref() == Some("JSON") && unreadable(field(o, "json")))
         || response.is_some_and(|o| matches!(response_body_type(o), Some(("JSON", payload)) if unreadable(payload)))
 }
 
