@@ -356,6 +356,19 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
     let stall = step.get("stallMillis").and_then(Value::as_u64).map(Duration::from_millis);
     // `unknownFrames`: that many frames of a reserved type ahead, on the control stream and on the request's
     let unknown_frames = step.get("unknownFrames").and_then(Value::as_u64).unwrap_or(0) as usize;
+    // `fields`: `[[name, value], …]`, the whole field section as written. `rawStream`, `appendStream`,
+    // `appendControl`: hex, the request stream's bytes in place of the request, bytes after it, and bytes after the
+    // control stream's SETTINGS.
+    let fields = step.get("fields").and_then(Value::as_array).map(|fields| {
+        fields.iter().map(|f| (f[0].as_str().expect("fields: names").to_string(), substitute(f[1].as_str().expect("fields: values"), t))).collect::<Vec<_>>()
+    });
+    let hex_of = |key: &str| {
+        step.get(key).and_then(Value::as_str).map(|s| {
+            let digits: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).map(|b| (b as char).to_digit(16).expect("hex") as u8).collect();
+            digits.chunks(2).map(|c| c[0] << 4 | c[1]).collect::<Vec<u8>>()
+        })
+    };
+    let (raw_stream, append_stream, append_control) = (hex_of("rawStream"), hex_of("appendStream").unwrap_or_default(), hex_of("appendControl").unwrap_or_default());
     let started = std::time::Instant::now();
     let exchange = match t.http3.as_ref().expect("an h3 step needs a server with an HTTP/3 listener (\"quic\": true and http3Port)") {
         Udp::Local(addr) => {
@@ -366,7 +379,7 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
             if let Some((name, value, count)) = &repeat {
                 headers.extend(std::iter::repeat_n((name.clone(), value.clone()), *count));
             }
-            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall, unknown_frames };
+            let request = h3_step::Request { method, path: &path, authority: &authority.unwrap_or_else(|| format!("localhost:{port}")), headers, body, trailers, close_wait, stall, unknown_frames, fields, raw_stream, append_stream, append_control };
             h3_step::exchange(port, tls, &request, timeout).await
         }
         Udp::Container { id, port } => {
@@ -379,6 +392,10 @@ async fn send_h3(t: &Target, step: &Value) -> Value {
                 "repeat": repeat.as_ref().map(|(n, v, c)| json!([n, v, c])),
                 "closeWait": close_wait.as_secs_f64(),
                 "unknownFrames": unknown_frames,
+                "fields": fields,
+                "rawStream": raw_stream.as_ref().map(|b| base64::engine::general_purpose::STANDARD.encode(b)),
+                "appendStream": base64::engine::general_purpose::STANDARD.encode(&append_stream),
+                "appendControl": base64::engine::general_purpose::STANDARD.encode(&append_control),
             });
             let image = h3_image();
             let out = h3_sidecar(id, &image, &spec);
@@ -439,7 +456,7 @@ async fn send_h3_streams(t: &Target, step: &Value, streams: &[Value], timeout: D
             let authority = format!("localhost:{port}");
             let requests: Vec<_> = requests
                 .iter()
-                .map(|(method, path, headers, body)| h3_step::Request { method, path, authority: &authority, headers: headers.clone(), body: body.clone(), trailers: Vec::new(), close_wait: Duration::ZERO, stall: None, unknown_frames: 0 })
+                .map(|(method, path, headers, body)| h3_step::Request { method, path, authority: &authority, headers: headers.clone(), body: body.clone(), trailers: Vec::new(), close_wait: Duration::ZERO, stall: None, unknown_frames: 0, fields: None, raw_stream: None, append_stream: Vec::new(), append_control: Vec::new() })
                 .collect();
             h3_step::exchange_streams(port, tls, &requests, stall, timeout).await
         }

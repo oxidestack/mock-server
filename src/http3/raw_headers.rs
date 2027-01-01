@@ -51,11 +51,21 @@ pub(super) type Asides = Arc<Mutex<HashMap<u64, Aside>>>;
 pub(super) struct Aside {
     /// Fields to append to the request's, in the order they were sent.
     pub(super) fields: Vec<FieldLine>,
+    /// The request's own pseudo-headers, where h3 was handed stand-ins for ones it cannot take.
+    pub(super) head: Option<Head>,
     /// No `:authority` was sent: the authority h3 gives the request is its first `host` field, which is among the
     /// request's fields already.
     pub(super) host_only: bool,
     /// The `Http3HeadersValidationException` Netty refuses the section with: nothing is served.
     pub(super) refused: Option<String>,
+}
+
+/// The pseudo-headers of a request as sent.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Head {
+    pub(super) method: Box<[u8]>,
+    pub(super) path: Box<[u8]>,
+    pub(super) authority: Option<Box<[u8]>>,
 }
 
 /// Field sections refused for their size, by QUIC stream id.
@@ -89,13 +99,50 @@ const H3_MAX_FIELD_FRAME: u64 = 1024 * 1024;
 /// Reads of dropped frames in one poll before the task yields.
 const READS_PER_POLL: u32 = 32;
 
-/// The pseudo-headers of a request.
-const PSEUDO_HEADERS: [&[u8]; 5] = [b":method", b":scheme", b":authority", b":path", b":protocol"];
+/// The pseudo-headers Netty knows; `:status` means nothing in a request and is not handed on.
+const PSEUDO_HEADERS: [&[u8]; 6] = [b":method", b":scheme", b":authority", b":path", b":protocol", b":status"];
+const METHOD: u8 = 1;
+const SCHEME: u8 = 1 << 1;
+const AUTHORITY: u8 = 1 << 2;
+const PATH: u8 = 1 << 3;
+const PROTOCOL: u8 = 1 << 4;
 
-/// What `Http3HeadersSink` refuses a section for, among what h3 would end differently or serve: a pseudo-header after
-/// a regular field, repeated or unknown, `host` fields that differ, and an `:authority` that differs from them.
+/// An RFC 9110 `tchar`.
+fn token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)
+}
+
+/// The first byte `HttpHeaderValidationUtil` refuses in a field value: a control other than a tab, DEL, or a space or
+/// tab that leads it. Anything past ASCII passes, as does trailing whitespace.
+fn prohibited(value: &[u8]) -> Option<(u8, usize)> {
+    let at = match value.first() {
+        Some(b' ' | b'\t') => Some(0),
+        _ => value.iter().position(|&b| (b < 0x20 && b != b'\t') || b == 0x7f),
+    }?;
+    Some((value[at], at))
+}
+
+/// What `DefaultHttp3Headers` refuses a field for, its name first.
+fn invalid_field(name: &[u8], value: &[u8]) -> Option<String> {
+    let text = crate::request::header_text;
+    if name.is_empty() {
+        return Some("empty headers are not allowed []".into());
+    }
+    if name[0] != b':' {
+        if name.iter().any(u8::is_ascii_uppercase) {
+            return Some(format!("invalid header name [{}]", text(name)));
+        }
+        if !name.iter().all(|&b| token_byte(b)) {
+            return Some(format!("Invalid header name '{}'.", text(name)));
+        }
+    }
+    let (byte, at) = prohibited(value)?;
+    Some(format!("Value of header '{}' contains prohibited character 0x{byte:02X} at index {at}.", text(name)))
+}
+
+/// What `Http3HeadersSink` and the codec refuse a header section for, in the order the fields are read.
 fn refusal(fields: &[(&[u8], &[u8])]) -> Option<String> {
-    let (mut seen, mut regular, mut authority, mut host) = (0u8, false, None::<&[u8]>, None::<&[u8]>);
+    let (mut seen, mut regular, mut authority, mut host, mut method) = (0u8, false, None::<&[u8]>, None::<&[u8]>, None::<&[u8]>);
     for &(name, value) in fields {
         if name.first() == Some(&b':') {
             let name_text = String::from_utf8_lossy(name);
@@ -103,28 +150,86 @@ fn refusal(fields: &[(&[u8], &[u8])]) -> Option<String> {
                 return Some(format!("Pseudo-header field '{name_text}' found after regular header."));
             }
             let Some(bit) = PSEUDO_HEADERS.iter().position(|p| *p == name).map(|i| 1u8 << i) else {
-                return Some("Not all mandatory pseudo-headers included.".into());
+                return Some(format!("Invalid HTTP/3 pseudo-header '{name_text}' encountered."));
             };
             if seen & bit != 0 {
                 return Some(format!("Pseudo-header field '{name_text}' exists already."));
             }
             seen |= bit;
-            if name == b":authority" {
-                authority = Some(value);
+            match bit {
+                METHOD => method = Some(value),
+                AUTHORITY => authority = Some(value),
+                _ => {}
             }
         } else {
             regular = true;
-            if name == b"host" {
-                if host.is_some_and(|first| !first.eq_ignore_ascii_case(value)) {
-                    return Some("Conflicting 'host' header fields.".into());
+            match name {
+                b"connection" | b"keep-alive" | b"proxy-connection" | b"transfer-encoding" | b"upgrade" => {
+                    return Some(format!("Illegal connection-specific header '{}' encountered.", String::from_utf8_lossy(name)));
                 }
-                host = Some(value);
+                b"te" if value != b"trailers" => return Some(format!("te header field included with invalid value: {}", crate::request::header_text(value))),
+                b"host" => {
+                    if host.is_some_and(|first| !first.eq_ignore_ascii_case(value)) {
+                        return Some("Conflicting 'host' header fields.".into());
+                    }
+                    host = Some(value);
+                }
+                _ => {}
             }
         }
+        if let Some(message) = invalid_field(name, value) {
+            return Some(message);
+        }
     }
-    match (authority, host) {
-        (Some(authority), Some(host)) if !authority.eq_ignore_ascii_case(host) => Some("Conflicting ':authority' pseudo-header and 'host' header field.".into()),
-        _ => None,
+    if let (Some(authority), Some(host)) = (authority, host)
+        && !authority.eq_ignore_ascii_case(host)
+    {
+        return Some("Conflicting ':authority' pseudo-header and 'host' header field.".into());
+    }
+    let connect = method.is_some_and(|m| m.eq_ignore_ascii_case(b"CONNECT"));
+    let complete = if !connect {
+        seen & (METHOD | SCHEME | PATH) == METHOD | SCHEME | PATH && (authority.is_some() || host.is_some())
+    } else if seen & PROTOCOL != 0 {
+        if seen & (SCHEME | AUTHORITY | PATH) != SCHEME | AUTHORITY | PATH {
+            return Some("Not all mandatory pseudo-headers included for Extended CONNECT.".into());
+        }
+        true
+    } else {
+        authority.is_some() && seen & (SCHEME | PATH) == 0
+    };
+    if !complete {
+        return Some("Not all mandatory pseudo-headers included.".into());
+    }
+    content_length(fields).err()
+}
+
+/// `HttpUtil.normalizeAndGetContentLength`: the one number the `content-length` fields give, each value split at
+/// commas; `None` without the field.
+fn content_length(fields: &[(&[u8], &[u8])]) -> Result<Option<u64>, String> {
+    let text = crate::request::header_text;
+    let mut values = fields.iter().filter(|(n, _)| *n == b"content-length").flat_map(|(_, v)| v.split(|&b| b == b',')).map(<[u8]>::trim_ascii);
+    let Some(first) = values.next() else { return Ok(None) };
+    if let Some(other) = values.find(|v| *v != first) {
+        return Err(format!("Multiple Content-Length values found: [{}, {}]", text(first), text(other)));
+    }
+    let digits = !first.is_empty() && first.iter().all(u8::is_ascii_digit);
+    let number = digits.then(|| std::str::from_utf8(first).ok()?.parse::<i64>().ok()).flatten();
+    match number {
+        Some(n) => Ok(Some(n as u64)),
+        None => Err(format!("Content-Length value is not a number: {}", text(first))),
+    }
+}
+
+/// Whether h3 takes a request pseudo-header's value and hands it on as sent; any other goes round it ([`Head`]).
+fn plain_pseudo(name: &[u8], value: &[u8]) -> bool {
+    match name {
+        b":method" => !value.is_empty() && value.iter().all(|&b| token_byte(b)),
+        b":scheme" => value == b"https" || value == b"http",
+        b":authority" => {
+            !value.is_empty() && value.iter().all(|&b| b.is_ascii_alphanumeric() || b".-_[]:".contains(&b)) && http::uri::Authority::try_from(value).is_ok()
+        }
+        b":path" => value.first() == Some(&b'/') && value.iter().all(|&b| b.is_ascii_graphic() && !b"\"#<>\\^`{|}".contains(&b)),
+        _ => true,
     }
 }
 
@@ -336,7 +441,7 @@ impl Frames {
                         frame
                     }
                 }
-                Some(m) if m.host || m.protocol || m.misplaced || long => self.adapted(frame, at),
+                Some(m) if m.unusual || long => self.adapted(frame, at),
                 _ => frame,
             }));
         }
@@ -484,12 +589,9 @@ struct Measure {
     /// Its size as RFC 9114 section 4.2.2 counts it (`QpackHeaderField.sizeOf` summed), counted until it passes the
     /// limit.
     size: u64,
-    /// It has a `host` field.
-    host: bool,
-    /// It has a `:protocol`.
-    protocol: bool,
-    /// It has a pseudo-header Netty may refuse where it is: repeated, after a regular field, or not a request's.
-    misplaced: bool,
+    /// It is not the plain request h3 reads as Netty does: something to take out, refuse or hand round h3
+    /// ([`adapt`] tells which).
+    unusual: bool,
 }
 
 /// [`Measure`] of a field section; `None` for a section that refers to the dynamic table (never advertised, so h3's to
@@ -500,23 +602,34 @@ fn measure(section: &[u8], limit: u64) -> Option<Measure> {
         return None;
     }
     let (_delta_base, mut at) = integer(section, at, 7)?;
-    let mut measure = Measure { size: 0, host: false, protocol: false, misplaced: false };
-    let (mut seen, mut regular) = (0u8, false);
+    let mut measure = Measure { size: 0, unusual: false };
+    let (mut seen, mut regular, mut length) = (0u8, false, false);
     while at < section.len() && measure.size <= limit {
         let (field, next) = field_line(section, at)?;
         let (name, value) = field?;
         measure.size += (name.len() + value.len()) as u64 + 32;
-        measure.host |= name == b"host";
-        measure.protocol |= name == b":protocol";
+        measure.unusual |= prohibited(&value).is_some();
         if name.first() == Some(&b':') {
-            let bit = PSEUDO_HEADERS.iter().position(|p| *p == name).map_or(0, |i| 1 << i);
-            measure.misplaced |= regular || bit == 0 || seen & bit != 0;
+            let bit = PSEUDO_HEADERS[..4].iter().position(|p| *p == name).map_or(0, |i| 1 << i);
+            measure.unusual |= regular || bit == 0 || seen & bit != 0 || !plain_pseudo(&name, &value) || (bit == METHOD && value.eq_ignore_ascii_case(b"CONNECT"));
             seen |= bit;
         } else {
             regular = true;
+            measure.unusual |= name.is_empty()
+                || !name.iter().all(|&b| token_byte(b) && !b.is_ascii_uppercase())
+                || match name.as_slice() {
+                    b"host" | b"connection" | b"keep-alive" | b"proxy-connection" | b"transfer-encoding" | b"upgrade" => true,
+                    b"te" => value != b"trailers",
+                    // anything but one number in its shortest form is refused or rewritten
+                    b"content-length" => {
+                        std::mem::replace(&mut length, true) || !(value == b"0" || value.first().is_some_and(|&b| b != b'0') && value.len() < 19 && value.iter().all(u8::is_ascii_digit))
+                    }
+                    _ => false,
+                };
         }
         at = next;
     }
+    measure.unusual |= seen & (METHOD | SCHEME | PATH) != METHOD | SCHEME | PATH || seen & AUTHORITY == 0;
     Some(measure)
 }
 
@@ -548,20 +661,51 @@ fn adapt(section: &[u8], connect_udp: bool) -> Option<Adapted> {
     let mut out = Adapted::default();
     // lines left out of the section, and lines written anew
     let mut dropped = vec![false; fields.len()];
-    let mut replaced = HashMap::new();
+    let mut replaced: HashMap<usize, (&str, String)> = HashMap::new();
+    let mut stand_ins = Vec::new();
 
-    let connect = find(b":method").is_some_and(|i| fields[i].1.eq_ignore_ascii_case(b"CONNECT"));
+    let value_of = |name: &[u8]| find(name).map(|i| fields[i].1);
+    let connect = value_of(b":method").is_some_and(|m| m.eq_ignore_ascii_case(b"CONNECT"));
     let protocol = find(b":protocol");
+    let relay = connect_udp && connect && protocol.is_some_and(|i| fields[i].1.eq_ignore_ascii_case(b"connect-udp"));
+    if let Some(status) = find(b":status") {
+        dropped[status] = true;
+    }
+    // pseudo-headers h3 cannot take as sent: it reads stand-ins, and `http3.rs` the request's own (a CONNECT-UDP
+    // request's `:authority` is swapped below)
+    if !relay && fields[..regular].iter().any(|(n, v)| !plain_pseudo(n, v)) {
+        let method = value_of(b":method").unwrap_or_default();
+        let stand_in: &[u8] = if connect { b"CONNECT" } else if method.eq_ignore_ascii_case(b"HEAD") { b"HEAD" } else { b"GET" };
+        out.aside.head = Some(Head { method: method.into(), path: value_of(b":path").unwrap_or_default().into(), authority: value_of(b":authority").map(Box::from) });
+        dropped[..regular].iter_mut().for_each(|d| *d = true);
+        literal(&mut stand_ins, b":method", stand_in);
+        if !connect {
+            literal(&mut stand_ins, b":scheme", b"https");
+            literal(&mut stand_ins, b":path", b"/");
+        }
+        literal(&mut stand_ins, b":authority", PLACEHOLDER_AUTHORITY.as_bytes());
+    }
+    // the `content-length` fields become one, in its shortest form
+    if let Ok(Some(number)) = content_length(&fields) {
+        let shortest = number.to_string();
+        let mut lengths = (0..fields.len()).filter(|&i| fields[i].0 == b"content-length");
+        if let Some(first) = lengths.next() {
+            if fields[first].1 != shortest.as_bytes() {
+                replaced.insert(first, ("content-length", shortest));
+            }
+            lengths.for_each(|i| dropped[i] = true);
+        }
+    }
     match protocol {
-        Some(protocol) if connect_udp && connect && fields[protocol].1.eq_ignore_ascii_case(b"connect-udp") => {
+        Some(protocol) if relay => {
             if fields[protocol].1 != b"connect-udp" {
-                replaced.insert(protocol, (":protocol", "connect-udp"));
+                replaced.insert(protocol, (":protocol", "connect-udp".into()));
             }
             if let Some(authority) = find(b":authority") {
                 let text = std::str::from_utf8(fields[authority].1).ok();
                 if text.and_then(|t| t.parse::<http::uri::Authority>().ok()).is_none() {
                     out.authority = Some(String::from_utf8_lossy(fields[authority].1).into_owned());
-                    replaced.insert(authority, (":authority", PLACEHOLDER_AUTHORITY));
+                    replaced.insert(authority, (":authority", PLACEHOLDER_AUTHORITY.into()));
                 }
             }
         }
@@ -572,13 +716,13 @@ fn adapt(section: &[u8], connect_udp: bool) -> Option<Adapted> {
     let long = section.len() as u64 > H3_MAX_FIELD_FRAME;
     // a field h3 refuses stays, for it to refuse the request
     let taken = |n: &[u8], v: &[u8]| long && http::HeaderName::from_lowercase(n).is_ok() && http::HeaderValue::from_bytes(v).is_ok();
-    let authority = find(b":authority").map(|i| fields[i].1);
+    let authority = value_of(b":authority");
     let first_host = find(b"host");
-    out.aside.host_only = first_host.is_some() && authority.is_none();
+    out.aside.host_only = first_host.is_some() && authority.is_none() && out.aside.head.is_none();
     for (i, (name, value)) in fields.iter().enumerate().skip(regular) {
         let host = *name == b"host";
-        // without `:authority`, h3 reads it from the first `host`, which stays
-        if host && authority.is_none() && first_host == Some(i) {
+        // without `:authority`, h3 reads it from the first `host`, which stays if h3 takes it
+        if host && authority.is_none() && first_host == Some(i) && out.aside.head.is_none() && plain_pseudo(b":authority", value) {
             continue;
         }
         if host || taken(name, value) {
@@ -587,8 +731,19 @@ fn adapt(section: &[u8], connect_udp: bool) -> Option<Adapted> {
         }
     }
 
-    if !replaced.is_empty() || dropped.contains(&true) {
+    // a `host` h3 cannot take, no `:authority` sent: a stand-in one, and the field goes with the rest
+    if out.aside.head.is_none() && authority.is_none() && first_host.is_some_and(|i| !plain_pseudo(b":authority", fields[i].1)) {
+        out.aside.host_only = false;
+        out.aside.head = Some(Head {
+            method: value_of(b":method").unwrap_or_default().into(),
+            path: value_of(b":path").unwrap_or_default().into(),
+            authority: None,
+        });
+        literal(&mut stand_ins, b":authority", PLACEHOLDER_AUTHORITY.as_bytes());
+    }
+    if !replaced.is_empty() || !stand_ins.is_empty() || dropped.contains(&true) {
         let mut written = section[..start].to_vec();
+        written.extend_from_slice(&stand_ins);
         for (i, line) in lines.iter().enumerate() {
             match replaced.get(&i) {
                 Some((name, value)) => literal(&mut written, name.as_bytes(), value.as_bytes()),
@@ -872,10 +1027,10 @@ mod tests {
     #[test]
     fn an_authority_h3_rejects_is_swapped() {
         for authority in ["bad host:53", "host:80:90", "::1:53", ""] {
-            let s = section(&[(":method", "CONNECT"), (":authority", authority), (":protocol", "connect-udp")]);
+            let s = section(&[(":method", "CONNECT"), (":scheme", "https"), (":authority", authority), (":path", "/"), (":protocol", "connect-udp")]);
             let Adapted { section: Some(out), authority: raw, .. } = adapt(&s, true).unwrap() else { panic!() };
             assert_eq!(raw.as_deref(), Some(authority));
-            assert_eq!(fields(&out)[1], (":authority".into(), PLACEHOLDER_AUTHORITY.into()));
+            assert_eq!(fields(&out)[2], (":authority".into(), PLACEHOLDER_AUTHORITY.into()));
         }
     }
 
@@ -885,50 +1040,86 @@ mod tests {
             let adapted = adapt(&section(fields), true).unwrap();
             adapted.section.is_none() && adapted.authority.is_none() && adapted.aside == Aside::default()
         };
-        assert!(untouched(&[(":method", "CONNECT"), (":authority", "h:53"), (":protocol", "connect-udp")]));
-        assert!(untouched(&[(":method", "GET"), (":authority", "a b"), ("x", "y")]));
+        let get = [(":method", "GET"), (":scheme", "https"), (":authority", "a.test"), (":path", "/")];
+        assert!(untouched(&get));
+        assert!(untouched(&[(":method", "CONNECT"), (":scheme", "https"), (":authority", "h:53"), (":path", "/"), (":protocol", "connect-udp")]));
+        assert!(!measure(&section(&[(":method", "GET"), (":scheme", "https"), (":authority", "a.test"), (":path", "/")]), 1 << 20).unwrap().unusual);
         // a static-table `:method CONNECT` and a Huffman-coded `:protocol` value (`connect-udp` upper-cased)
         let mut s = vec![0, 0, 0xc0 | 15];
         // `CONNECT-UDP` Huffman-coded (RFC 7541 appendix B)
         let encoded = [0xbd, 0xab, 0x4e, 0x9c, 0x17, 0xb7, 0xad, 0xc2, 0xfe, 0xbf];
+        literal(&mut s, b":scheme", b"https");
+        literal(&mut s, b":path", b"/");
+        literal(&mut s, b":authority", b"h:53");
         literal_name_huffman_value(&mut s, b":protocol", &encoded);
         let out = adapt(&s, true).unwrap().section.unwrap();
-        assert_eq!(fields(&out), vec![(":method".into(), "CONNECT".into()), (":protocol".into(), "connect-udp".into())]);
+        assert_eq!(fields(&out)[4], (":protocol".into(), "connect-udp".into()));
+    }
+
+    /// A whole request's fields, `extra` after them.
+    fn request<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        [&[(":method", "GET"), (":scheme", "https"), (":authority", "a.test"), (":path", "/")], extra].concat()
     }
 
     #[test]
     fn a_protocol_netty_does_not_read_is_taken_out() {
-        for (method, connect_udp) in [("CONNECT", false), ("GET", true)] {
-            let s = section(&[(":method", method), (":protocol", "connect-udp")]);
-            assert_eq!(fields(&adapt(&s, connect_udp).unwrap().section.unwrap()), [(":method".into(), method.into())]);
+        for connect_udp in [false, true] {
+            let adapted = adapt(&section(&request(&[(":protocol", "connect-udp")])), connect_udp).unwrap();
+            assert_eq!(fields(&adapted.section.unwrap()), fields(&section(&request(&[]))));
         }
     }
 
     #[test]
     fn host_fields_that_agree_are_taken_out() {
         let host = |v: &str| (b"host".to_vec(), v.as_bytes().to_vec());
-        let s = section(&[(":authority", "a.test"), ("host", "A.test"), ("x", "y"), ("host", "a.test")]);
+        let s = section(&request(&[("host", "A.test"), ("x", "y"), ("host", "a.test")]));
         let adapted = adapt(&s, false).unwrap();
         assert_eq!(adapted.aside, Aside { fields: vec![host("A.test"), host("a.test")], ..Aside::default() });
-        assert_eq!(fields(&adapted.section.unwrap()), [(":authority".into(), "a.test".into()), ("x".into(), "y".into())]);
+        assert_eq!(fields(&adapted.section.unwrap()), fields(&section(&request(&[("x", "y")]))));
         // without `:authority` the first stays
-        let s = section(&[(":method", "GET"), ("host", "a.test"), ("host", "A.test")]);
+        let s = section(&[(":method", "GET"), (":scheme", "https"), (":path", "/"), ("host", "a.test"), ("host", "A.test")]);
         let adapted = adapt(&s, false).unwrap();
-        assert_eq!(adapted.aside, Aside { fields: vec![host("A.test")], host_only: true, refused: None });
-        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into()), ("host".into(), "a.test".into())]);
+        assert_eq!(adapted.aside, Aside { fields: vec![host("A.test")], host_only: true, ..Aside::default() });
+        assert_eq!(fields(&adapted.section.unwrap())[3], ("host".into(), "a.test".into()));
+    }
+
+    #[test]
+    fn what_h3_cannot_take_goes_round_it() {
+        let s = section(&[(":method", "GE T"), (":scheme", "https"), (":authority", ""), (":path", "/h h")]);
+        let adapted = adapt(&s, false).unwrap();
+        let head = Head { method: b"GE T".as_slice().into(), path: b"/h h".as_slice().into(), authority: Some(Box::default()) };
+        assert_eq!(adapted.aside.head, Some(head));
+        assert_eq!(fields(&adapted.section.unwrap()), fields(&section(&[(":method", "GET"), (":scheme", "https"), (":path", "/"), (":authority", PLACEHOLDER_AUTHORITY)])));
+        // `content-length` fields that agree become one, in its shortest form
+        let adapted = adapt(&section(&request(&[("content-length", "00,0"), ("content-length", "00")])), false);
+        assert_eq!(adapted.unwrap().aside.refused.as_deref(), Some("Multiple Content-Length values found: [00, 0]"));
+        let adapted = adapt(&section(&request(&[("content-length", "0,0"), ("content-length", "0")])), false).unwrap();
+        assert_eq!(fields(&adapted.section.unwrap()), fields(&section(&request(&[("content-length", "0")]))));
     }
 
     #[test]
     fn what_netty_refuses_is_handed_to_h3_as_a_request_never_served() {
+        let bare = |fields: &[(&'static str, &'static str)]| fields.to_vec();
         for (fields, message) in [
-            (&[(":authority", "a.test"), ("host", "b.test")][..], "Conflicting ':authority' pseudo-header and 'host' header field."),
-            (&[("host", "a.test"), ("host", "b.test")], "Conflicting 'host' header fields."),
-            (&[(":method", "GET"), (":method", "GET")], "Pseudo-header field ':method' exists already."),
-            (&[("x", "1"), (":path", "/")], "Pseudo-header field ':path' found after regular header."),
-            (&[(":status", "200")], "Not all mandatory pseudo-headers included."),
+            (request(&[("host", "b.test")]), "Conflicting ':authority' pseudo-header and 'host' header field."),
+            (request(&[("host", "a.test"), ("host", "b.test")]), "Conflicting 'host' header fields."),
+            (bare(&[(":method", "GET"), (":method", "GET")]), "Pseudo-header field ':method' exists already."),
+            (bare(&[("x", "1"), (":path", "/")]), "Pseudo-header field ':path' found after regular header."),
+            (bare(&[(":foo", "1")]), "Invalid HTTP/3 pseudo-header ':foo' encountered."),
+            (bare(&[(":status", "200")]), "Not all mandatory pseudo-headers included."),
+            (bare(&[(":method", "CONNECT"), (":authority", "h:1"), (":path", "/")]), "Not all mandatory pseudo-headers included."),
+            (bare(&[(":method", "CONNECT"), (":protocol", "ws")]), "Not all mandatory pseudo-headers included for Extended CONNECT."),
+            (request(&[("X-Up", "1")]), "invalid header name [X-Up]"),
+            (request(&[("x a", "1")]), "Invalid header name 'x a'."),
+            (request(&[("", "1")]), "empty headers are not allowed []"),
+            (request(&[("x-a", " v")]), "Value of header 'x-a' contains prohibited character 0x20 at index 0."),
+            (request(&[("x-a", "a\r")]), "Value of header 'x-a' contains prohibited character 0x0D at index 1."),
+            (request(&[("upgrade", "h2c")]), "Illegal connection-specific header 'upgrade' encountered."),
+            (request(&[("te", "Trailers")]), "te header field included with invalid value: Trailers"),
+            (request(&[("content-length", "-1")]), "Content-Length value is not a number: -1"),
         ] {
-            let adapted = adapt(&section(fields), false).unwrap();
-            assert_eq!(adapted.section.as_deref(), Some(REFUSED_SECTION));
+            let adapted = adapt(&section(&fields), false).unwrap();
+            assert_eq!(adapted.section.as_deref(), Some(REFUSED_SECTION), "{fields:?}");
             assert_eq!(adapted.aside.refused.as_deref(), Some(message));
         }
     }
@@ -936,13 +1127,10 @@ mod tests {
     #[test]
     fn a_section_too_long_for_h3_keeps_its_pseudo_headers() {
         let big = "a".repeat(H3_MAX_FIELD_FRAME as usize);
-        let s = section(&[(":method", "GET"), ("x-big", &big)]);
+        let s = section(&request(&[("x-big", &big)]));
         let adapted = adapt(&s, false).unwrap();
-        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into())]);
+        assert_eq!(fields(&adapted.section.unwrap()), fields(&section(&request(&[]))));
         assert_eq!(adapted.aside.fields.len(), 1);
-        // a name h3 refuses stays for it to refuse
-        let adapted = adapt(&section(&[(":method", "GET"), ("X-Bad", "1"), ("x-big", &big)]), false).unwrap();
-        assert_eq!(fields(&adapted.section.unwrap()), [(":method".into(), "GET".into()), ("X-Bad".into(), "1".into())]);
     }
 
     fn literal_name_huffman_value(out: &mut Vec<u8>, name: &[u8], encoded: &[u8]) {

@@ -255,6 +255,9 @@ fn restore(head: &mut http::Request<()>, aside: raw_headers::Aside) {
             head.headers_mut().append(name, value);
         }
     }
+    if let Some(sent) = aside.head {
+        head.extensions_mut().insert(Arc::new(sent));
+    }
     if aside.host_only {
         head.extensions_mut().insert(HostIsAuthority);
     }
@@ -270,16 +273,6 @@ async fn refused_request(state: &State, stream: &mut Stream, message: String) {
     let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
     crate::log::warn_event(state, entry.args([serde_json::json!(message)]));
     let _ = stream.finish().await;
-}
-
-/// `Http3HeadersValidationException` for a connection-specific field (RFC 9114 section 4.2), which Netty's codec
-/// refuses and h3 takes.
-fn connection_specific(headers: &http::HeaderMap) -> Option<String> {
-    headers.iter().find_map(|(name, value)| match name.as_str() {
-        name @ ("connection" | "keep-alive" | "proxy-connection" | "transfer-encoding" | "upgrade") => Some(format!("Illegal connection-specific header '{name}' encountered.")),
-        "te" if !value.as_bytes().eq_ignore_ascii_case(b"trailers") => Some("Illegal value specified for the 'TE' header (only 'trailers' is allowed).".to_string()),
-        _ => None,
-    })
 }
 
 /// The TLS client's certificate chain, as `clientCertificateChain` entries (`captureClientCertificates`).
@@ -345,13 +338,6 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     {
         return connect_udp(state, quic, head, stream, raw_authority).await;
     }
-    // Netty 4.2.21's HTTP/3 header validation (upstream e0da04fbf): a request carrying a connection-specific header (a
-    // WebSocket's `upgrade` among them) fails in the codec, the handler logs it at WARN and the stream ends with a FIN,
-    // nothing written and no request logged.
-    if let Some(message) = connection_specific(head.headers()) {
-        refused_request(&state, &mut stream, message).await;
-        return;
-    }
     // A response to `HEAD` is its header section alone (upstream cb56f3115, after 8.0.0): no DATA, no trailers.
     let head_only = head.method().as_str().eq_ignore_ascii_case("HEAD");
     // `maxRequestBodySize`, as the aggregator caps the TCP paths.
@@ -360,10 +346,22 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         serve_bidi(state, &quic, &peer, stream, outcome, body, max).await;
         return;
     }
+    // the codec checks the DATA it reads against `content-length` (`raw_headers` leaves one, a number)
+    let declared = head.headers().get(http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
+    let mut overflowed = false;
     let mut body = BytesMut::new();
     loop {
         match stream.recv_data().await {
             Ok(Some(mut chunk)) => {
+                // DATA past `content-length` is refused as it arrives and is no part of the body
+                if let Some(declared) = declared.filter(|d| overflowed || body.len() + chunk.remaining() > *d) {
+                    if !overflowed {
+                        log_content_length(&state, declared, body.len() + chunk.remaining());
+                    }
+                    overflowed = true;
+                    chunk.advance(chunk.remaining());
+                    continue;
+                }
                 if max > 0 && body.len() + chunk.remaining() > max {
                     let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "HTTP/3 request body size {} exceeds maxRequestBodySize {} -- rejecting with 413");
                     crate::log::entry(&state, &entry.args([serde_json::json!(body.len() + chunk.remaining()), serde_json::json!(max)]));
@@ -401,6 +399,7 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     if let Some(refusal) = peer.refusal(stream.id()) {
         return refuse_section(&state, &quic, &mut stream, refusal).await;
     }
+    let short = declared.filter(|n| *n != body.len()).map(|n| (n, body.len()));
     let mut request = to_request(&head, body.freeze(), &peer);
     if !decompress(&state, &mut request, max, &mut stream, head_only).await {
         return;
@@ -433,6 +432,18 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
     handler::answered(&mut observed, &outcome, "HTTP_3");
     while let Outcome::GoAway { then, .. } = outcome {
         outcome = *then;
+    }
+    // The request is handled and logged before the codec refuses its length: nothing is answered.
+    if overflowed || short.is_some() {
+        if let Some((declared, received)) = short {
+            log_content_length(&state, declared, received);
+        }
+        if !overflowed && short.is_some_and(|(declared, received)| declared > received) {
+            stream.stop_stream(h3::error::Code::H3_MESSAGE_ERROR);
+        } else {
+            let _ = stream.finish().await;
+        }
+        return;
     }
     match outcome {
         // `FinalInformationalResponseWarning`: a 1xx (a 101 too, HTTP/3 has no upgrade) can only be an interim response
@@ -474,6 +485,12 @@ async fn serve_request(state: Arc<State>, quic: quinn::Connection, peer: Peer, h
         Outcome::Raw { .. } | Outcome::DropConnection | Outcome::WebSocketRelay { .. } | Outcome::WebSocket { .. } => stream.stop_stream(h3::error::Code::H3_REQUEST_CANCELLED),
         Outcome::GoAway { .. } => unreachable!("unwrapped above"),
     }
+}
+
+/// The codec's `content-length` mismatch, as the handler's `exceptionCaught` logs it.
+fn log_content_length(state: &State, declared: usize, received: usize) {
+    let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "exception in HTTP/3 request handler: {}");
+    crate::log::warn_event(state, entry.args([serde_json::json!(format!("Expected content-length {declared} != {received}."))]));
 }
 
 /// `Http3MockServerHandler.decompress` with `Http3RequestBridge.headersAfterDecompression`: a `Content-Encoding` body
@@ -549,7 +566,8 @@ async fn interim_then_reset(quic: &quinn::Connection, stream: &mut Stream, reply
 fn open_bidi(state: &Arc<State>, head: &http::Request<()>, peer: &Peer) -> Option<(Outcome, tokio::sync::mpsc::UnboundedSender<Bytes>)> {
     use crate::grpc_plane::BidiTransport;
     let content_type = head.headers().get("content-type").map(|v| request::header_text(v.as_bytes()));
-    let (body_tx, body_rx) = crate::grpc_plane::bidi_channel(state, BidiTransport::Http3, head.uri().path(), content_type.as_deref())?;
+    let path = head.extensions().get::<Arc<raw_headers::Head>>().map(|sent| request::header_text(&sent.path));
+    let (body_tx, body_rx) = crate::grpc_plane::bidi_channel(state, BidiTransport::Http3, path.as_deref().unwrap_or_else(|| head.uri().path()), content_type.as_deref())?;
     let outcome = crate::grpc_plane::open_bidi(state, &to_request(head, Bytes::new(), peer), body_rx, BidiTransport::Http3).ok()?;
     Some((outcome, body_tx))
 }
@@ -730,14 +748,28 @@ fn header_map(pairs: &[(String, String)]) -> http::HeaderMap {
 /// `Http3RequestBridge.toHttpRequest`: `:authority` becomes the first `host` header; the query string is split on `&`
 /// and `=` without decoding; no `content-length` is added, and nothing is decompressed.
 fn to_request(head: &http::Request<()>, body: Bytes, peer: &Peer) -> HttpRequest {
-    let target = head.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default();
+    // where h3 was handed stand-ins (`raw_headers::Head`), the request's own pseudo-headers
+    let sent = head.extensions().get::<Arc<raw_headers::Head>>();
+    let target = match sent {
+        Some(sent) => request::header_text(&sent.path).to_string(),
+        None => head.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default(),
+    };
     let (path, query) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), Some(q.to_string())),
         None => (target, None),
     };
     let mut headers = request::Headers::new();
-    if let Some(authority) = head.uri().authority().filter(|_| head.extensions().get::<HostIsAuthority>().is_none()) {
-        headers.push_merged("host", authority.as_str());
+    match sent {
+        Some(sent) => {
+            if let Some(authority) = sent.authority.as_deref().filter(|a| !a.is_empty()) {
+                headers.push_merged("host", &request::header_text(authority));
+            }
+        }
+        None => {
+            if let Some(authority) = head.uri().authority().filter(|_| head.extensions().get::<HostIsAuthority>().is_none()) {
+                headers.push_merged("host", authority.as_str());
+            }
+        }
     }
     for (name, value) in head.headers() {
         headers.push_merged(name.as_str(), &request::header_text(value.as_bytes()));
@@ -746,7 +778,10 @@ fn to_request(head: &http::Request<()>, body: Bytes, peer: &Peer) -> HttpRequest
     // (Basic throttles guesses per peer; upstream 29a26d650), whoever then serves it
     let remote_address = if crate::cors_origin::is_control_plane_path_candidate(&path) { crate::server::java_socket_address(peer.remote) } else { String::new() };
     HttpRequest {
-        method: head.method().as_str().into(),
+        method: match sent {
+            Some(sent) => request::header_text(&sent.method).into(),
+            None => head.method().as_str().into(),
+        },
         path: if path.is_empty() { "/".into() } else { path },
         query: query.as_deref().map(raw_query).unwrap_or_default(),
         raw_query: query.filter(|q| !q.is_empty()),
