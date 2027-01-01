@@ -555,6 +555,10 @@ const EDGE_CASES: &[(u32, &str, &str, &str, bool, &str, Outcome16)] = &[
     (0x2, "(?:\\w+){2}+", "1b", "-", false, "", Ok("1b")),
     (0x62, "(?:\u{10400}\\S*){2}+", "\u{10400}\u{10400}", "-", false, "", Ok("\u{10400}\u{10400}")),
     (0, "(()){1,}a+|\\2+", "", "-", true, "0:0,-,0:0;", Ok("-")),
+    // A possessive quantifier matches each iteration once (`Curly.match2`): a back reference in one does not read
+    // what a second try of the same iteration would have set.
+    (0, "(\\1.|\\d){0,2}+", "11.-1", "<$0>", false, "0:3,1:3;3:3,-;4:5,4:5;5:5,-;", Ok("<11.><>-<1><>")),
+    (0x62, "\\p{javaLetter}(\\e\\N{latin capital letter a}|\\1_*\\X*?.|\\p{IsDigit}{0,1}+){0,2}+$*", "b B11.-1__ - _", "<$0>", false, "0:1,1:1;2:6,4:6;", Ok("<b> <B11.>-1__ - _")),
 ];
 
 #[test]
