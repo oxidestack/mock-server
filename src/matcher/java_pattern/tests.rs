@@ -699,6 +699,24 @@ fn a_repetition_that_failed_at_a_position_is_not_tried_there_again() {
     }
 }
 
+/// A translation that ends in a look-ahead is found by one that runs in one pass, which answers as the pattern does.
+#[test]
+fn a_last_look_ahead_is_found_in_one_pass() {
+    let regex = compile("(?:a+)+(?=b)").unwrap();
+    for (input, found) in [("aab", true), ("ab", true), ("aa", false), ("b", false), ("ba", false), ("aacab", true)] {
+        assert_eq!(regex.find(input), found, "{input}");
+        assert_eq!(regex.captures(input).is_some(), found, "{input}");
+    }
+    // `matches()` and the match's bounds still stop before what the look-ahead takes.
+    assert!(!regex.matches("aab"));
+    assert_eq!(regex.replace_all("aab", "x").unwrap(), "xb");
+    // 1 MB no start matches: minutes in all from every start, were the look-ahead tried there.
+    let long = "a".repeat(1 << 20);
+    assert!(!regex.find(&long) && regex.captures(&long).is_none() && regex.replace_all(&long, "x").unwrap() == long);
+    // A back reference may read what the look-ahead set, so such a pattern is found as it is written.
+    assert!(compile(r"(a)\1(?=b)").unwrap().find("aab"));
+}
+
 /// A walk that takes long is started again off the worker, and answers what it would have.
 #[test]
 fn a_long_walk_answers_as_a_short_one() {

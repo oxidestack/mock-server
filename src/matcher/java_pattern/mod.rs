@@ -83,6 +83,9 @@ pub struct JavaRegex {
     /// size limit): such a pattern is matched through translations sized to the input ([`sized`]).
     tree: Option<(Node, usize)>,
     regex: Option<Arc<fancy_regex::Regex>>,
+    /// For a translation that ends in a look-ahead, one that answers only whether there is a match
+    /// ([`without_the_last_look_ahead`]).
+    found: Option<Arc<fancy_regex::Regex>>,
     /// For a pattern with a case-insensitive back reference, which `fancy_regex` compares otherwise: the tree to
     /// walk instead of any translation ([`engine`]).
     walk: Option<engine::Program>,
@@ -168,7 +171,7 @@ impl JavaRegex {
         }
         let walk = match self.run(input, Use::Find)? {
             Run::Walk(walk) => walk,
-            Run::Regex(regex) => match regex.is_match(input) {
+            Run::Regex(regex) => match self.found.as_ref().unwrap_or(&regex).is_match(input) {
                 Ok(found) => return Some(found),
                 Err(_) => self.whole()?,
             },
@@ -507,6 +510,10 @@ impl JavaRegex {
     /// translation places otherwise ([`placed_by_walk`]), unless the translation finds no match to place, which it
     /// tells in one pass where the walk may backtrack for long.
     fn run_placed(&self, input: &str) -> Option<Run<'_>> {
+        // Over a long input, a pass that finds there is nothing to place costs less than looking for it.
+        if input.len() >= self.hand_over_at && self.found.as_ref().is_some_and(|found| matches!(found.is_match(input), Ok(false))) {
+            return None;
+        }
         let run = self.run(input, Use::Find)?;
         if self.placed_by_walk
             && !matches!(&run, Run::Regex(regex) if matches!(regex.is_match(input), Ok(false)))
@@ -784,6 +791,23 @@ fn hand_over_at(source: &str, walked: bool) -> usize {
     if backtracks { LARGE_BODY / 16 } else { LARGE_BODY }
 }
 
+/// `X(?=Y)` as `X(?:Y)`: there is a match of one where there is one of the other, and `fancy_regex` runs the second
+/// through the `regex` crate, in one pass, when `X` and `Y` need no backtracking, where it tries the first from every
+/// start (`(?:a+)+(?=b)` over 1 MB of `a`). Its match ends elsewhere, so only `find()` asks it.
+fn without_the_last_look_ahead(node: &Node, groups: usize) -> Option<Arc<fancy_regex::Regex>> {
+    let Node::Seq(nodes) = node else { return None };
+    let (Node::Look { behind: false, negative: false, node: ahead, .. }, before) = nodes.split_last()? else { return None };
+    // A back reference reads what the look-ahead set.
+    if node.any(&|n| matches!(n, Node::BackRef { .. })) {
+        return None;
+    }
+    let mut nodes = before.to_vec();
+    nodes.push(Node::Group { capture: false, name: None, node: ahead.clone() });
+    let mut source = String::new();
+    translation(&Node::Seq(nodes), groups, &mut source);
+    Use::Find.build(&source)
+}
+
 /// `node` with every repetition of an operand that takes at least one character limited to `bound` iterations: one
 /// that needs more can never match (it keeps its operand, and so its groups' numbers, behind a failing look-ahead).
 fn sized(node: &Node, bound: u64) -> Node {
@@ -906,12 +930,14 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
         let large = |n: i32| n != MAX_REPS && n as u64 > SIZED_LIMIT;
         let counted = node.any(&|n| matches!(n, Node::Repeat { min, max, .. } if large(*min) || large(*max)));
         let regex = if walk.is_some() || counted { None } else { Use::Find.build(&source) };
+        let found = regex.as_ref().and_then(|_| without_the_last_look_ahead(&node, groups));
         let look_behind = node.any(&|n| matches!(n, Node::Look { behind: true, .. }));
         let node_placed_by_walk = node.any(&placed_by_walk);
         Arc::new(JavaRegex {
             hand_over_at: hand_over_at(&source, walk.is_some() || counted),
             tree: (regex.is_none() && walk.is_none()).then_some((node, groups)),
             regex,
+            found,
             walk,
             anchored: OnceLock::new(),
             by_size: Mutex::default(),
