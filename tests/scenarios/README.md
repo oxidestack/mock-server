@@ -131,6 +131,9 @@ one, `end` one of `fin`, `reset <code>`, `connection closed` or `timeout` after 
   next 50 ms after the first bytes of the one before, and answers `{"streams": [<result>, …]}`, `body` kept only for a
   stream that ended `fin`. With it `stallMillis: n` grants the connection 96 KiB and each stream 1 MiB and no more for
   n ms from the first request.
+- `replayStallMillis: n`, with `stallMillis`, is the stall's length on replay. The replay client sees a reset when it
+  comes and stops there, so where the stall provokes one this is only the longest wait for a loaded server; the
+  recording client keeps to `stallMillis`.
 - It needs the scenario option `"quic": true` and an `http3Port` in `"properties"`. Recording sends it from an aioquic
   sidecar, image `mock-server-h3client` built on first use or `MOCK_SERVER_H3_IMAGE`, in the oracle's network
   namespace. `tests/support/h3_step.rs` and `.py` are the two clients.
