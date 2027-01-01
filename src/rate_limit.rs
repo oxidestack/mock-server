@@ -94,7 +94,7 @@ fn try_acquire(counters: &Registry, clause: &Value, fallback_key: &str, max_quot
         *w = Window { start: now, count: 0 };
     }
     w.count += 1;
-    (w.count > limit).then(|| Rejected { limit, reset_epoch_second: (w.start + window) / 1000 })
+    (w.count > limit).then_some(Rejected { limit, reset_epoch_second: (w.start + window) / 1000 })
 }
 
 /// `rateLimitResponseOrNull`: the over-limit response for the expectation's clause, if this request is over it.
