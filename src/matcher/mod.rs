@@ -840,7 +840,7 @@ impl RequestMatcher {
         };
         // `PathGroupExtractor`: `DOTALL` only under `matchExactCase`.
         let flags = if self.path.as_ref().is_some_and(|p| p.exact_case) { "s" } else { "si" };
-        let Ok(regex) = fancy_regex::Regex::new(&format!("(?{flags})^(?:{pattern})$")) else { return out };
+        let Ok(regex) = java_pattern::unrewritten(&format!("(?{flags})^(?:{pattern})$")) else { return out };
         let Ok(Some(caps)) = regex.captures(&request.path) else { return out };
         if caps.len() <= 1 {
             return out;

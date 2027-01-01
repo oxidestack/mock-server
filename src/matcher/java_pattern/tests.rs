@@ -624,3 +624,46 @@ fn the_cache_is_bounded_by_bytes() {
     put(&mut cache, "c", 1);
     assert_eq!((cache.compiled.len(), cache.bytes), (1, 1));
 }
+
+/// `X+ Y? X+` needs its second `X`, as `Pattern`'s does: `fancy_regex`'s optimiser folds it into `X+(?:Y X+)?`.
+#[test]
+fn an_optional_between_two_repeats_leaves_both_required() {
+    for (pattern, no, yes) in [(r"\d+\.?\d+", "5", ["55", "5.5"]), (r"/v\d+/?\d+", "/v1", ["/v12", "/v1/2"]), (r"a+b?a+", "ab", ["aa", "aba"])] {
+        let regex = compile(pattern).unwrap();
+        assert!(!regex.matches(no), "{pattern} matches {no}");
+        assert!(!regex.find(no), "{pattern} found in {no}");
+        assert!(yes.iter().all(|input| regex.matches(input) && regex.find(input)), "{pattern} {yes:?}");
+        // The sites that compile a user's regex without the translation.
+        let unrewritten = super::unrewritten(&format!("^(?:{pattern})$")).unwrap();
+        assert!(!unrewritten.is_match(no).unwrap(), "{pattern} matches {no}");
+    }
+}
+
+/// `*` over a lazy group goes on repeating it: as `?` it would stop after the first, one character.
+#[test]
+fn a_star_over_a_lazy_group_repeats_it() {
+    let regex = compile("(a+?)*").unwrap();
+    assert_eq!(regex.replace_all("aa", "<$0>").unwrap(), "<aa><>");
+    assert_eq!(regex.find_all("aa").unwrap().len(), 2);
+    assert_eq!(compile(r"(\w+?)*b").unwrap().replace_all("aaab", "<$1>").unwrap(), "<a>");
+    let captures = super::unrewritten("(a+?)*").unwrap();
+    let whole = captures.captures("aa").unwrap().unwrap();
+    assert_eq!(whole.get(0).map(|m| m.as_str()), Some("aa"));
+}
+
+/// A `+` over a run repeated again is translated as the run alone: left nested it is exponential to fail, and a walk
+/// that gives up would pass a schema's `pattern`.
+#[test]
+fn a_repeated_run_is_translated_as_one() {
+    for (pattern, translated) in [("(?:a+)+", "(?:a+)"), ("(a+)+", "(a+)"), ("((?:ab)+)*", "((?:ab)+)?")] {
+        assert_eq!(translate(pattern).unwrap(), translated, "{pattern}");
+    }
+    // Kept as written: a back reference, a lazy run, a count the run may not fill, an empty iteration.
+    for (pattern, repeated) in [(r"(a+)+\1", "(a+)+"), ("(a+?)+", "(a+?)+"), ("(a+){2,}", "(a+){2,}"), ("(a*)+", "(a*)+")] {
+        assert!(translate(pattern).unwrap().starts_with(repeated), "{pattern}: {:?}", translate(pattern));
+    }
+    let input = format!("{}!", "a".repeat(40));
+    for pattern in ["(a+)+$", "(?:a+)+(?=b)", "((a+)+)+b"] {
+        assert_eq!(compile(pattern).unwrap().try_find(&input), Some(false), "{pattern}");
+    }
+}

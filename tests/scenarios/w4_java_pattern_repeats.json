@@ -1,0 +1,105 @@
+{
+ "source": "X+ Y? X+ needs its second X, and * over a lazy group repeats: java.util.regex rewrites neither",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+   ],
+   "body": {
+    "id": "repeat-point",
+    "httpRequest": {
+     "path": "/n/\\d+\\.?\\d+"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "number"
+    }
+   }
+  },
+  {
+   "note": "one digit: no",
+   "method": "GET",
+   "path": "/n/5"
+  },
+  {
+   "note": "no second digit: no",
+   "method": "GET",
+   "path": "/n/5."
+  },
+  {
+   "note": "two digits",
+   "method": "GET",
+   "path": "/n/55"
+  },
+  {
+   "note": "a point between",
+   "method": "GET",
+   "path": "/n/5.5"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+   ],
+   "body": {
+    "id": "repeat-slash",
+    "httpRequest": {
+     "path": "/v\\d+/?\\d+"
+    },
+    "httpResponse": {
+     "statusCode": 200,
+     "body": "version"
+    }
+   }
+  },
+  {
+   "note": "one digit: no",
+   "method": "GET",
+   "path": "/v1"
+  },
+  {
+   "note": "no second digit: no",
+   "method": "GET",
+   "path": "/v1/"
+  },
+  {
+   "note": "two digits",
+   "method": "GET",
+   "path": "/v12"
+  },
+  {
+   "note": "a slash between",
+   "method": "GET",
+   "path": "/v1/2"
+  },
+  {
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "mask": [
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+   ],
+   "body": {
+    "id": "repeat-lazy",
+    "httpRequest": {
+     "path": "/lazy"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($a = $regex.replaceAll('aa', '(a+?)*', '<$0>'))#set($g = $regex.replaceAll('aaab', '(\\w+?)*b', '<$1>'))#set($m = $regex.matches('5', '\\d+\\.?\\d+')){\"statusCode\": 200, \"body\": \"$!esc.java($a) $!esc.java($g) $m\"}"
+    }
+   }
+  },
+  {
+   "note": "a star over a lazy group keeps repeating; find() of \\d+\\.?\\d+ in 5",
+   "method": "GET",
+   "path": "/lazy"
+  }
+ ]
+}

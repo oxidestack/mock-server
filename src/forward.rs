@@ -2755,7 +2755,7 @@ fn apply_request_modifier(r: &mut HttpRequest, m: &Value) {
     if let Some(p) = m.get("path") {
         let regex = p.get("regex").and_then(Value::as_str).unwrap_or_default();
         let substitution = p.get("substitution").and_then(Value::as_str).unwrap_or_default();
-        if let Ok(re) = fancy_regex::Regex::new(regex) {
+        if let Ok(re) = crate::matcher::java_pattern::unrewritten(regex) {
             r.path = re.replace_all(&r.path, substitution).into_owned();
         }
     }

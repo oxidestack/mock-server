@@ -404,7 +404,7 @@ impl MultiMapMatcher {
             let object = entry.values.iter().filter_map(StringMatcher::schema).any(|s| s.type_.as_deref() == Some("object"));
             let name = &entry.name.value;
             let Some(delimiter) = style_delimiter(style, name) else { continue };
-            let full_name = fancy_regex::Regex::new(&format!("^(?:{name})$")).ok();
+            let full_name = super::java_pattern::unrewritten(&format!("^(?:{name})$")).ok();
             for (key, values) in out.iter_mut() {
                 if key.as_str() != &**name && !full_name.as_ref().is_some_and(|r| r.is_match(key).unwrap_or(false)) {
                     continue;

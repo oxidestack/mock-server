@@ -114,6 +114,13 @@ enum Run<'a> {
     Walk(&'a engine::Program),
 }
 
+/// `pattern` compiled by `fancy_regex` as written: every regex built from a string at run time goes through here.
+/// Its optimiser rewrites repetitions into ones that match otherwise (`\d+\.?\d+` into one that takes `5`, before 0.22
+/// `(a+?)*` into `(a+?)?`), so it is off.
+pub(crate) fn unrewritten(pattern: &str) -> fancy_regex::Result<fancy_regex::Regex> {
+    fancy_regex::RegexBuilder::new(pattern).optimize(false).build()
+}
+
 /// What a translation is built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Use {
@@ -124,8 +131,8 @@ enum Use {
 impl Use {
     fn build(self, source: &str) -> Option<Arc<fancy_regex::Regex>> {
         match self {
-            Use::Find => fancy_regex::Regex::new(source),
-            Use::Matches => fancy_regex::Regex::new(&format!(r"\A(?:{source})\z")),
+            Use::Find => unrewritten(source),
+            Use::Matches => unrewritten(&format!(r"\A(?:{source})\z")),
         }
         .ok()
         .map(Arc::new)
@@ -451,7 +458,7 @@ impl JavaRegex {
                 .entry((bound, use_))
                 .or_insert_with(|| {
                     let mut source = String::new();
-                    emit(&sized(tree, bound), *groups, &mut source);
+                    translation(&sized(tree, bound), *groups, &mut source);
                     use_.build(&source)
                 })
                 .clone();
@@ -784,7 +791,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
         // Twice: `matches()` builds its own translation.
         bytes = bytes.saturating_add(weight(&node).saturating_mul(2));
         let mut source = String::new();
-        emit(&node, groups, &mut source);
+        translation(&node, groups, &mut source);
         let walked = node.any(&|n| {
             matches!(n, Node::BackRef { ci: true, .. } | Node::Nfc(_) | Node::Grapheme | Node::Assert(Assertion::GraphemeBound))
                 || group_curly_with_inner_groups(n)
@@ -990,7 +997,7 @@ pub fn check(pattern: &str) -> Result<(), PatternSyntaxException> {
 pub fn translate(pattern: &str) -> Result<String, PatternSyntaxException> {
     let (node, groups) = parse(pattern, 0)?;
     let mut out = String::new();
-    emit(&node, groups, &mut out);
+    translation(&node, groups, &mut out);
     Ok(out)
 }
 
@@ -2861,6 +2868,39 @@ fn branch(alternatives: Vec<&Node>, rest: &[&Node], info: &mut TreeInfo) {
 
 // ---- emission ----
 
+/// What the emission of a node needs of its whole pattern.
+#[derive(Clone, Copy)]
+struct Shape {
+    /// The number of capturing groups.
+    groups: usize,
+    /// A back reference reads what an iteration of a group captured.
+    back_refs: bool,
+}
+
+/// [`emit`] of a whole pattern, which has `groups` capturing groups.
+fn translation(node: &Node, groups: usize, out: &mut String) {
+    emit(node, Shape { groups, back_refs: node.any(&|n| matches!(n, Node::BackRef { .. })) }, out);
+}
+
+/// Whether `node` is a greedy `+` over a piece that matches in one way only (or over such a run again), in any number
+/// of groups: repeating it takes the whole run in its first iteration, with the same ends in the same order and the
+/// same captures. A capturing group stays as written under a back reference.
+fn one_run(node: &Node, back_refs: bool) -> bool {
+    fn one_way(node: &Node) -> bool {
+        match node {
+            Node::Char(_) => true,
+            Node::Seq(nodes) => !nodes.is_empty() && nodes.iter().all(one_way),
+            Node::Group { capture: false, node, .. } => one_way(node),
+            _ => false,
+        }
+    }
+    match node {
+        Node::Group { capture, node, .. } => !(*capture && back_refs) && one_run(node, back_refs),
+        Node::Repeat { node, min: 1, max: MAX_REPS, kind: Qtype::Greedy, .. } => one_way(node) || one_run(node, back_refs),
+        _ => false,
+    }
+}
+
 fn class_text(c: &ClassUnicode, out: &mut String) {
     use std::fmt::Write;
     match c.ranges() {
@@ -2923,18 +2963,18 @@ fn assertion_text(a: Assertion) -> String {
     }
 }
 
-fn emit(node: &Node, groups: usize, out: &mut String) {
+fn emit(node: &Node, shape: Shape, out: &mut String) {
     match node {
         Node::Empty => {}
         Node::Char(c) => class_text(c, out),
-        Node::Seq(nodes) => nodes.iter().for_each(|n| emit(n, groups, out)),
+        Node::Seq(nodes) => nodes.iter().for_each(|n| emit(n, shape, out)),
         Node::Alt(alternatives) => {
             out.push_str("(?:");
             for (i, a) in alternatives.iter().enumerate() {
                 if i > 0 {
                     out.push('|');
                 }
-                emit(a, groups, out);
+                emit(a, shape, out);
             }
             out.push(')');
         }
@@ -2943,7 +2983,7 @@ fn emit(node: &Node, groups: usize, out: &mut String) {
                 Some(name) => out.push_str(&format!("(?P<{name}>")),
                 None => out.push_str(if *capture { "(" } else { "(?:" }),
             }
-            emit(node, groups, out);
+            emit(node, shape, out);
             out.push(')');
         }
         Node::Look { behind, negative, node, .. } => {
@@ -2953,19 +2993,25 @@ fn emit(node: &Node, groups: usize, out: &mut String) {
                 (true, false) => "(?<=",
                 (true, true) => "(?<!",
             });
-            emit(node, groups, out);
+            emit(node, shape, out);
             out.push(')');
         }
         Node::Atomic(node) => {
             out.push_str("(?>");
-            emit(node, groups, out);
+            emit(node, shape, out);
             out.push(')');
         }
-        Node::Ques { node, kind, .. } => quantified(node, 0, 1, *kind, groups, out),
-        Node::Repeat { node, min, max, kind, .. } => quantified(node, *min, *max, *kind, groups, out),
+        Node::Ques { node, kind, .. } => quantified(node, 0, 1, *kind, shape, out),
+        // `(X+)+` is the one run `(X+)`, and `(X+)*` that run or nothing: the translation has them as such, or it
+        // backtracks exponentially over the ways to cut the run, where `Pattern` does not try one twice.
+        Node::Repeat { node, min: min @ (0 | 1), max: MAX_REPS, kind: Qtype::Greedy, .. } if one_run(node, shape.back_refs) => match min {
+            0 => quantified(node, 0, 1, Qtype::Greedy, shape, out),
+            _ => emit(node, shape, out),
+        },
+        Node::Repeat { node, min, max, kind, .. } => quantified(node, *min, *max, *kind, shape, out),
         Node::Assert(a) => out.push_str(&assertion_text(*a)),
         Node::BackRef { group, ci, .. } => {
-            if *group == 0 || *group > groups {
+            if *group == 0 || *group > shape.groups {
                 // A group the pattern does not have is never set.
                 out.push_str("(?!)");
             } else if *ci {
@@ -2982,16 +3028,16 @@ fn emit(node: &Node, groups: usize, out: &mut String) {
     }
 }
 
-fn quantified(node: &Node, min: i32, max: i32, kind: Qtype, groups: usize, out: &mut String) {
-    if node.zero_width() || matches!(node, Node::BackRef { group, .. } if *group == 0 || *group > groups) {
+fn quantified(node: &Node, min: i32, max: i32, kind: Qtype, shape: Shape, out: &mut String) {
+    if node.zero_width() || matches!(node, Node::BackRef { group, .. } if *group == 0 || *group > shape.groups) {
         // A zero-width operand matches once whatever the count; `fancy_regex` refuses to repeat one.
         if min > 0 {
-            emit(node, groups, out);
+            emit(node, shape, out);
         }
         return;
     }
     let mut operand = String::new();
-    emit(node, groups, &mut operand);
+    emit(node, shape, &mut operand);
     // `Ques`/`Curly` take their operand's first match (`Pattern.accept`): a quantified `\R` never gives the `\n` of a
     // `\r\n` back.
     // So does a possessive quantifier, which never backtracks into an iteration to fit the next one.
