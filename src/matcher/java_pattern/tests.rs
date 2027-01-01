@@ -571,3 +571,24 @@ fn class_intersections_are_refused_as_pattern_refuses_them() {
         assert_eq!(compile(pattern).unwrap_err().to_string(), expected, "{pattern}");
     }
 }
+
+/// A walk skips the starts where no match can begin, and a body without a literal every match takes: the spans and
+/// groups stay those of a search that tries every start (the JVM's).
+#[test]
+fn a_walked_search_skips_starts_without_changing_what_it_finds() {
+    let found = |pattern: &str, input: &str| {
+        let replaced = compile(pattern).unwrap().replace_all(input, "<$0>").unwrap();
+        (replaced, compile(pattern).unwrap().try_find(input))
+    };
+    assert_eq!(found("(x){0}foo", "a fo foo").0, "a fo <foo>");
+    assert_eq!(found("(?=(foo))foo|(?=(ba))b", "xfobafoo").0, "xfo<b>a<foo>");
+    assert_eq!(found("(a?)*x", "bb aax x").0, "bb <aax> <x>");
+    // Its overflowed `maxLength` leaves `Behind` nothing to try this early in the input.
+    assert_eq!(found(r"(?<=a+b+)x", "abx bx aabbx").0, "abx bx aabbx");
+    assert_eq!(found(r"(?<=z)(x){0}\bfo{1,3}", "zfoo fo").0, "zfoo fo");
+    assert_eq!(found(r"(?<!z)(x){0}\bfo{1,3}", "zfoo fooo").0, "zfoo <fooo>");
+    assert_eq!(found("(x){0}foo", "fo"), ("fo".into(), Some(false)));
+    // A negative look-ahead that sets a group where the search skips nothing: the group stays for later starts.
+    let groups = compile(r"(?!(a)x)b|c").unwrap();
+    assert_eq!(groups.replace_all("ax c", "[$1]").unwrap(), "ax [a]");
+}
