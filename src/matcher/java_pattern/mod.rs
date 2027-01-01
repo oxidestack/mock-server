@@ -22,6 +22,7 @@ mod engine;
 mod grapheme;
 mod tables;
 
+use crate::blocking::{off_worker, LARGE_BODY};
 use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -100,6 +101,8 @@ pub struct JavaRegex {
     /// Whether a search tries every UTF-16 index (`Start`) and a match can begin between a supplementary
     /// character's surrogates ([`parse_rooted`]): such a search walks UTF-16 units ([`JavaRegex::by_units`]).
     unit_starts: bool,
+    /// The input length from which a match runs off the runtime's worker ([`hand_over_at`]).
+    hand_over_at: usize,
     /// The walks of the pattern parsed with the surrogates' places taken by stand-ins, by the stand-ins' first code
     /// point ([`parse_units`]).
     units: Mutex<HashMap<u32, Option<Arc<engine::Program>>>>,
@@ -150,6 +153,16 @@ impl JavaRegex {
 
     /// `matcher(input).find()`, or `None` when the match cannot be run (the walk's backtracking limit).
     pub fn try_find(&self, input: &str) -> Option<bool> {
+        self.bounded(input, || self.try_find_here(input))
+    }
+
+    /// Runs `run`, a match over `input`, off the runtime's worker when the input is long enough for it to take long;
+    /// one that is long over a short input gets there by the walk's step count.
+    fn bounded<R>(&self, input: &str, run: impl FnOnce() -> R) -> R {
+        if input.len() >= self.hand_over_at { off_worker(run) } else { run() }
+    }
+
+    fn try_find_here(&self, input: &str) -> Option<bool> {
         if let Some((units, program)) = self.by_units(input, true) {
             return program.find_units(&units, 0, Some(0), 0).ok().map(|m| m.is_some());
         }
@@ -166,6 +179,10 @@ impl JavaRegex {
     /// `matcher(input).find()`, or the exception `Pattern` throws there (`GraphemeBound`'s); a match that cannot be
     /// run is none, as [`JavaRegex::find`].
     pub fn find_or_throw(&self, input: &str) -> Result<bool, MatchFailure> {
+        self.bounded(input, || self.find_or_throw_here(input))
+    }
+
+    fn find_or_throw_here(&self, input: &str) -> Result<bool, MatchFailure> {
         let found = if let Some((units, program)) = self.by_units(input, true) {
             program.find_units(&units, 0, Some(0), 0).map(|m| m.is_some())
         } else {
@@ -183,6 +200,10 @@ impl JavaRegex {
 
     /// `matcher(input).matches()`: the whole input, with backtracking into alternatives until it is consumed.
     pub fn matches(&self, input: &str) -> bool {
+        self.bounded(input, || self.matches_here(input))
+    }
+
+    fn matches_here(&self, input: &str) -> bool {
         if let Some((units, program)) = self.by_units(input, false) {
             return program.matches_units(&units).ok().flatten().is_some();
         }
@@ -216,6 +237,10 @@ impl JavaRegex {
     /// The groups of `matcher(input).find()`'s match; Java's capturing groups keep their numbers and names. `None`
     /// when nothing matches; the exception `Pattern` throws there (`GraphemeBound`'s) when the match cannot be run.
     pub fn captures_or_throw<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
+        self.bounded(input, || self.captures_here(input))
+    }
+
+    fn captures_here<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
         let thrown = |stop| match stop {
             engine::Stop::Thrown(_) => Err(MatchFailure::from(stop)),
             _ => Ok(None),
@@ -246,6 +271,10 @@ impl JavaRegex {
     /// The groups of `matcher(input).matches()`, or `None` when the whole input does not match; the exception
     /// `Pattern` throws there when the match cannot be run.
     pub fn matches_captures_or_throw<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
+        self.bounded(input, || self.matches_captures_here(input))
+    }
+
+    fn matches_captures_here<'t>(&self, input: &'t str) -> Result<Option<Groups<'t>>, MatchFailure> {
         let thrown = |stop| match stop {
             engine::Stop::Thrown(_) => Err(MatchFailure::from(stop)),
             _ => Ok(None),
@@ -295,7 +324,11 @@ impl JavaRegex {
     /// right before a supplementary character is between its surrogates: such a search is [`JavaRegex::find_split`],
     /// and its match's bounds there are byte 2 of the character (see [`slice`]). The error is the engine's (its
     /// backtracking limit).
-    fn each_match<'t, E: From<MatchFailure>>(&self, input: &'t str, mut take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
+    fn each_match<'t, E: From<MatchFailure>>(&self, input: &'t str, take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
+        self.bounded(input, || self.each_match_here(input, take))
+    }
+
+    fn each_match_here<'t, E: From<MatchFailure>>(&self, input: &'t str, mut take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
         if let Some((units, program)) = self.by_units(input, true) {
             let text = units.text();
             let (mut first, mut last, mut old_last) = (None, 0, 0);
@@ -742,6 +775,15 @@ fn capture_names(regex: &fancy_regex::Regex) -> Vec<(String, usize)> {
     regex.capture_names().enumerate().filter_map(|(i, name)| Some((name?.to_string(), i))).collect()
 }
 
+/// The input length from which a match of the translation `source` is handed off the runtime's worker. One that the
+/// `regex` crate runs whole is linear, so it waits as long as a body does ([`LARGE_BODY`]); one that backtracks
+/// (look-arounds, atomic groups, back references, or the walk) can be quadratic or worse well below that.
+fn hand_over_at(source: &str, walked: bool) -> usize {
+    let backtracks = walked || ["(?=", "(?!", "(?<=", "(?<!", "(?>", "\\k"].iter().any(|feature| source.contains(feature))
+        || source.as_bytes().windows(2).any(|pair| pair[0] == b'\\' && matches!(pair[1], b'1'..=b'9'));
+    if backtracks { LARGE_BODY / 16 } else { LARGE_BODY }
+}
+
 /// `node` with every repetition of an operand that takes at least one character limited to `bound` iterations: one
 /// that needs more can never match (it keeps its operand, and so its groups' numbers, behind a failing look-ahead).
 fn sized(node: &Node, bound: u64) -> Node {
@@ -867,6 +909,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
         let look_behind = node.any(&|n| matches!(n, Node::Look { behind: true, .. }));
         let node_placed_by_walk = node.any(&placed_by_walk);
         Arc::new(JavaRegex {
+            hand_over_at: hand_over_at(&source, walk.is_some() || counted),
             tree: (regex.is_none() && walk.is_none()).then_some((node, groups)),
             regex,
             walk,

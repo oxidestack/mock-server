@@ -110,11 +110,23 @@ impl Breakpoints {
         if matchers.is_empty() {
             return None;
         }
-        let index = matchers.iter().position(|m| {
+        let matches = |m: &Arc<Matcher>| {
             m.phases.contains(&phase)
                 && m.matcher.matches(request, Mode::ControlPlane)
                 && !(response.is_some() && m.has_response_condition() && !response.is_some_and(|(s, b)| m.response_condition_matches(s, b)))
-        })?;
+        };
+        // A body condition is a user's regex over a body, which may run for long: it is matched without the lock,
+        // which every other request would wait for.
+        let index = if response.is_some() && matchers.iter().any(|m| m.body_contains.is_some()) {
+            let snapshot = matchers.clone();
+            drop(matchers);
+            let found = snapshot.iter().find(|m| matches(m))?;
+            matchers = self.matchers.lock();
+            // Gone meanwhile (removed, or its last pause taken): nothing pauses.
+            matchers.iter().position(|m| Arc::ptr_eq(m, found))?
+        } else {
+            matchers.iter().position(matches)?
+        };
         let entry = matchers[index].clone();
         let pause = entry.should_pause();
         if entry.exhausted() {

@@ -3030,7 +3030,14 @@ fn xpath_evaluate(expr: &str, body: &str, millis: i64, namespaces: &XPathNamespa
     if spawned.is_err() {
         return Some(xpath_matches(expr, body, namespaces));
     }
-    match receiver.recv_timeout(std::time::Duration::from_millis(millis as u64)) {
+    // A fast evaluation is waited for where it is; a slow one off the runtime's worker.
+    let budget = std::time::Duration::from_millis(millis as u64);
+    let soon = budget.min(std::time::Duration::from_millis(2));
+    let answer = match receiver.recv_timeout(soon) {
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => crate::blocking::off_worker(|| receiver.recv_timeout(budget - soon)),
+        answer => answer,
+    };
+    match answer {
         Ok(result) => Some(result),
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Some(false),
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
