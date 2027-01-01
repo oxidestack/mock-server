@@ -73,6 +73,8 @@ pub(super) struct Program {
     unit_starts: bool,
     /// What every match begins with, so a search skips the starts that fail there.
     lead: Lead,
+    /// A literal every match takes: an input without it holds no match, however long the walk would take to say so.
+    literal: Option<Box<memchr::memmem::Finder<'static>>>,
 }
 
 /// What `root` must pass before anything else: an attempt that fails there leaves no trace (no group set, no
@@ -84,12 +86,29 @@ enum Lead {
     Begin,
     /// `\G`.
     LastMatch,
-    /// At least `min` characters of a set; `ascii` is its ASCII members, a bit each.
-    Set { ranges: Vec<(char, char)>, ascii: u128, min: usize },
+    /// At least `min` characters of a set; `ascii` is its ASCII members, a bit each, and `bytes` those members when
+    /// the set holds one to three of them and nothing else (`memchr`'s case).
+    Set { ranges: Vec<(char, char)>, ascii: u128, bytes: Option<([u8; 3], u8)>, min: usize },
+}
+
+fn set_lead(ranges: Vec<(char, char)>, min: usize) -> Lead {
+    let ascii = ascii_mask(&ranges);
+    let few = (1..=3).contains(&ascii.count_ones()) && ranges.last().is_some_and(|r| r.1.is_ascii());
+    let bytes = few.then(|| {
+        let (mut bytes, mut len) = ([0u8; 3], 0);
+        for b in 0..128u8 {
+            if in_mask(ascii, b) {
+                bytes[usize::from(len)] = b;
+                len += 1;
+            }
+        }
+        (bytes, len)
+    });
+    Lead::Set { ranges, ascii, bytes, min }
 }
 
 fn lead(node: &M) -> Lead {
-    let set = |ranges: &[(char, char)], min| Lead::Set { ranges: ranges.to_vec(), ascii: ascii_mask(ranges), min };
+    let set = |ranges: &[(char, char)], min| set_lead(ranges.to_vec(), min);
     match node {
         M::Assert(Assertion::Begin) => Lead::Begin,
         M::Assert(Assertion::LastMatch) => Lead::LastMatch,
@@ -103,6 +122,158 @@ fn lead(node: &M) -> Lead {
         },
         _ => Lead::Any,
     }
+}
+
+/// Whether the node or one under it is `wanted`.
+fn any_node(node: &M, wanted: &dyn Fn(&M) -> bool) -> bool {
+    wanted(node)
+        || match node {
+            M::Seq(nodes) | M::Alt(nodes) => nodes.iter().any(|n| any_node(n, wanted)),
+            M::Group { node, .. }
+            | M::Ahead { node, .. }
+            | M::Behind { node, .. }
+            | M::Atomic(node)
+            | M::Ques { node, .. }
+            | M::Possessive { node, .. }
+            | M::Repeat { node, .. }
+            | M::GroupCurly { node, .. } => any_node(node, wanted),
+            _ => false,
+        }
+}
+
+fn holds_captures(node: &M) -> bool {
+    any_node(node, &|n| matches!(n, M::Group { index: Some(_), .. } | M::GroupCurly { index: Some(_), .. }))
+}
+
+/// Adds to `set` the characters `node` can take first, and answers whether it can also go on without taking one; such
+/// that an attempt at any other character fails and leaves no trace (no group a later start of the search would see).
+/// `None` when that cannot be told. Not for a pattern with `\b{g}`, which reads the `Matcher.last` a passed node writes.
+fn first(node: &M, set: &mut Vec<(char, char)>) -> Option<bool> {
+    // A node whose groups stay set when the rest fails (`Pattern.accept`), and that can succeed taking nothing, leaves
+    // them behind at any start.
+    let leaks = |node: &M, nullable: bool| nullable && holds_captures(node);
+    match node {
+        M::Empty => Some(true),
+        M::Set(ranges) => {
+            set.extend_from_slice(ranges);
+            Some(false)
+        }
+        M::LineEnding => {
+            set.extend([('\n', '\r'), ('\u{85}', '\u{85}'), ('\u{2028}', '\u{2029}')]);
+            Some(false)
+        }
+        M::Assert(a) => (*a != Assertion::GraphemeBound).then_some(true),
+        M::Seq(nodes) => {
+            for n in nodes {
+                if !first(n, set)? {
+                    return Some(false);
+                }
+            }
+            Some(true)
+        }
+        M::Alt(alternatives) => alternatives.iter().try_fold(false, |nullable, a| Some(first(a, set)? | nullable)),
+        M::Group { node, .. } => first(node, set),
+        // A look-ahead that must take a character holds the start to it, whatever follows.
+        M::Ahead { negative: false, node } => {
+            let mark = set.len();
+            if !first(node, set)? {
+                return Some(false);
+            }
+            set.truncate(mark);
+            (!holds_captures(node)).then_some(true)
+        }
+        M::Ahead { node, .. } | M::Behind { node, .. } => (!holds_captures(node)).then_some(true),
+        M::Atomic(node) => {
+            let nullable = first(node, set)?;
+            (!leaks(node, nullable)).then_some(nullable)
+        }
+        M::Possessive { max: 0, .. } => Some(true),
+        M::Possessive { node, min, .. } => {
+            let nullable = first(node, set)?;
+            (!leaks(node, nullable)).then_some(*min == 0 || nullable)
+        }
+        M::Ques { node, .. } => {
+            let nullable = first(node, set)?;
+            (!leaks(node, nullable)).then_some(true)
+        }
+        M::Repeat { max: 0, .. } | M::GroupCurly { max: 0, .. } => Some(true),
+        M::Repeat { node, min, kind, .. } => {
+            let nullable = first(node, set)?;
+            (*kind != Qtype::Possessive || !leaks(node, nullable)).then_some(*min == 0 || nullable)
+        }
+        M::GroupCurly { node, min, .. } => {
+            let nullable = first(node, set)?;
+            (!leaks(node, nullable)).then_some(*min == 0 || nullable)
+        }
+        M::Nfc(_) | M::BackRef { .. } | M::Grapheme => None,
+    }
+}
+
+/// [`lead`], or else the set of the characters any match starts with ([`first`]).
+fn search_lead(root: &M) -> Lead {
+    match lead(root) {
+        Lead::Any => {
+            let mut set = Vec::new();
+            if first(root, &mut set) != Some(false) {
+                return Lead::Any;
+            }
+            set.sort_unstable();
+            let mut merged: Vec<(char, char)> = Vec::with_capacity(set.len());
+            for (lo, hi) in set {
+                match merged.last_mut() {
+                    Some(last) if u32::from(lo) <= u32::from(last.1) + 1 => last.1 = last.1.max(hi),
+                    _ => merged.push((lo, hi)),
+                }
+            }
+            set_lead(merged, 1)
+        }
+        found => found,
+    }
+}
+
+/// The most bytes a required literal is gathered to.
+const LITERAL_BYTES: usize = 32;
+
+/// Gathers the literals every match of `node` takes: `run` is the one being built, `best` the longest finished.
+/// Only single characters of the basic plane count, which are the same in a walk's text over UTF-16 units.
+fn literals(node: &M, run: &mut String, best: &mut String) {
+    match node {
+        M::Set(ranges) => match ranges[..] {
+            [(lo, hi)] if lo == hi && lo.len_utf16() == 1 => {
+                if run.len() < LITERAL_BYTES {
+                    run.push(lo);
+                } else {
+                    flush(run, best);
+                }
+            }
+            _ => flush(run, best),
+        },
+        M::Seq(nodes) => nodes.iter().for_each(|n| literals(n, run, best)),
+        M::Group { node, .. } | M::Atomic(node) => literals(node, run, best),
+        M::Repeat { node, min, max, .. } | M::GroupCurly { node, min, max, .. } | M::Possessive { node, min, max } => {
+            for _ in 0..(*min).min(LITERAL_BYTES) {
+                literals(node, run, best);
+            }
+            if min != max || *min > LITERAL_BYTES {
+                flush(run, best);
+            }
+        }
+        // Zero width: what a positive look-ahead takes lies at or after where it stands, on its own.
+        M::Ahead { negative: false, node } => {
+            let mut inner = String::new();
+            literals(node, &mut inner, best);
+            flush(&mut inner, best);
+        }
+        M::Empty | M::Assert(_) | M::Ahead { .. } | M::Behind { .. } => {}
+        M::Alt(_) | M::Ques { .. } | M::Nfc(_) | M::BackRef { .. } | M::LineEnding | M::Grapheme => flush(run, best),
+    }
+}
+
+fn flush(run: &mut String, best: &mut String) {
+    if run.len() > best.len() {
+        std::mem::swap(run, best);
+    }
+    run.clear();
 }
 
 /// The ASCII members of a set, a bit each.
@@ -174,8 +345,23 @@ impl Program {
         let root = convert(node, &mut next, &mut names);
         let mut info = super::TreeInfo::new();
         super::study_chain(&[node], &mut info);
-        let lead = lead(&root);
-        Program { root, groups, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false, lead }
+        // `\b{g}` reads the `Matcher.last` the skipped attempts would write, and can throw at a start that holds none
+        // of the literal.
+        let (lead, literal) = if any_node(&root, &|n| matches!(n, M::Assert(Assertion::GraphemeBound))) {
+            (lead(&root), None)
+        } else {
+            let (mut run, mut best) = (String::new(), String::new());
+            literals(&root, &mut run, &mut best);
+            flush(&mut run, &mut best);
+            let literal = (!best.is_empty()).then(|| Box::new(memchr::memmem::Finder::new(&best).into_owned()));
+            (search_lead(&root), literal)
+        };
+        Program { root, groups, min_length: info.min.max(0) as usize, names: Arc::new(names), unit_starts: false, lead, literal }
+    }
+
+    /// Whether the input from `from` lacks the literal every match takes.
+    fn lacks_literal(&self, input: &str, from: usize) -> bool {
+        self.literal.as_ref().is_some_and(|literal| literal.find(&input.as_bytes()[from.min(input.len())..]).is_none())
     }
 
     /// This program rooted at `Start` (`yes`) or `StartS` over [`Units`].
@@ -186,6 +372,9 @@ impl Program {
 
     /// `matcher(input).matches()`.
     pub(super) fn matches(&self, input: &str) -> Result<Option<Spans>, Stop> {
+        if self.lacks_literal(input, 0) {
+            return Ok(None);
+        }
         self.run(input, None, |walk| {
             let len = walk.input.len();
             walk.reset();
@@ -256,6 +445,9 @@ impl Program {
     }
 
     fn find_in(&self, input: &str, units: Option<&Units>, from: usize, last_match: Option<usize>, last: usize) -> Result<Option<Spans>, Stop> {
+        if self.lacks_literal(input, from) {
+            return Ok(None);
+        }
         self.run(input, units, |walk| {
             walk.last_match = last_match;
             walk.last = last;
@@ -304,9 +496,19 @@ impl Program {
             Lead::Begin => (start == 0).then_some(0),
             // `\G` holds at one position, never past the start of the search.
             Lead::LastMatch => walk.last_match.filter(|&at| at == start),
-            Lead::Set { ranges, ascii, min } => {
+            Lead::Set { ranges, ascii, bytes: few, min } => {
                 let bytes = walk.input.as_bytes();
                 loop {
+                    if let Some((needles, len)) = *few {
+                        // An ASCII set: no other byte is a member's, whatever character it is part of.
+                        let rest = bytes.get(start..)?;
+                        let [a, b, c] = needles;
+                        start += match len {
+                            1 => memchr::memchr(a, rest),
+                            2 => memchr::memchr2(a, b, rest),
+                            _ => memchr::memchr3(a, b, c, rest),
+                        }?;
+                    }
                     while bytes.get(start).is_some_and(|&b| b < 128 && !in_mask(*ascii, b)) {
                         start += 1;
                     }
