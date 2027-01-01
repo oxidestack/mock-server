@@ -2836,6 +2836,53 @@ fn image_analytics_values_read_as_our_defaults() {
     assert_eq!(as_ours(&cli), "  mockserver.dashboardAnalyticsEndpoint =    [default]\n  mockserver.dashboardAnalyticsKey = ***REDACTED***   [default]\n");
 }
 
+/// A pattern that is one letter or digit repeated exactly (`a{70000}`) as the text it matches, which
+/// `str::replace` finds in linear time with the same matches. As a regex it costs the input times the count: past the
+/// lazy DFA's cache the search falls back to the PikeVM, and one such mask over its 70 kB body ran for minutes in this
+/// unoptimised build, longer than the replay's stall limit.
+fn literal_run(pattern: &str) -> Option<String> {
+    let (unit, count) = pattern.strip_suffix('}')?.split_once('{')?;
+    let count: usize = count.parse().ok().filter(|n| *n > 0)?;
+    (unit.len() == 1 && unit.as_bytes()[0].is_ascii_alphanumeric()).then(|| unit.repeat(count))
+}
+
+enum Mask {
+    Literal(String),
+    Regex(fancy_regex::Regex),
+}
+
+impl Mask {
+    fn new(pattern: &str, with: &str) -> Mask {
+        // a `$` in the replacement expands only for a regex
+        match literal_run(pattern).filter(|_| !with.contains('$')) {
+            Some(run) => Mask::Literal(run),
+            None => Mask::Regex(cached_fancy_regex(pattern).expect("mask regex")),
+        }
+    }
+
+    fn apply(&self, s: &str, with: &str) -> String {
+        match self {
+            Mask::Literal(run) => s.replace(run.as_str(), with),
+            Mask::Regex(r) => r.replace_all(s, with).into_owned(),
+        }
+    }
+}
+
+/// How long the masks may take over one body.
+const MASK_LIMIT: Duration = Duration::from_secs(300);
+
+/// `f` on a thread of its own, panicking with `what` when it has not returned within `limit`. No timer of the runtime
+/// can interrupt a computation, so this is what fails a step stuck in one; the thread is left to finish by itself.
+fn within<R: Send + 'static>(limit: Duration, what: &str, f: impl FnOnce() -> R + Send + 'static) -> R {
+    let (done, result) = std::sync::mpsc::sync_channel(1);
+    let thread = std::thread::spawn(move || done.send(f()));
+    match result.recv_timeout(limit) {
+        Ok(result) => result,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("{what} did not finish within {limit:?}"),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => std::panic::resume_unwind(thread.join().map(drop).expect_err("it sent no result")),
+    }
+}
+
 /// `"mask": [regex, …]`: replaces each match in the body and header lines with `<masked>`, for values that
 /// legitimately differ run to run (the current time, random numbers).
 /// A mask is a regex whose matches become `<masked>`, or `{"regex", "replace"}` with a replacement of its own
@@ -2844,18 +2891,25 @@ fn image_analytics_values_read_as_our_defaults() {
 /// digit under load), and the body itself is still compared. That includes a length the port normalisation already
 /// turned into `<port>` (forward_override_body_formats step 151: the oracle's body was as long as its port number).
 fn mask(result: &mut Value, masks: &[Value]) {
-    let regexes: Vec<(fancy_regex::Regex, String)> = masks
+    let compiled: Vec<(Mask, String)> = masks
         .iter()
         .filter_map(|m| match m {
             Value::String(r) => Some((r.clone(), "<masked>".to_string())),
             Value::Object(o) => Some((o.get("regex")?.as_str()?.to_string(), o.get("replace").and_then(Value::as_str).unwrap_or("<masked>").to_string())),
             _ => None,
         })
-        .map(|(r, with)| (cached_fancy_regex(&r).expect("mask regex"), with))
+        .map(|(r, with)| (Mask::new(&r, &with), with))
         .collect();
-    let apply = |s: &str| regexes.iter().fold(s.to_string(), |s, (r, with)| r.replace_all(&s, with.as_str()).into_owned());
+    let compiled = std::sync::Arc::new(compiled);
+    let apply = |s: &str| compiled.iter().fold(s.to_string(), |s, (mask, with)| mask.apply(&s, with));
     if let Some(Value::String(body)) = result.get_mut("body") {
-        *body = off_worker_when_large(body.len(), || apply(body));
+        *body = if body.len() < 16 * 1024 {
+            apply(body)
+        } else {
+            let (compiled, body) = (compiled.clone(), std::mem::take(body));
+            let what = format!("the masks {} over {} bytes", Value::from(masks), body.len());
+            off_worker(|| within(MASK_LIMIT, &what, move || compiled.iter().fold(body, |s, (mask, with)| mask.apply(&s, with))))
+        };
     }
     // a tcp step's answer, base64 (a TLS server flight is random, only its first bytes compare)
     if let Some(Value::String(read)) = result.get_mut("tcp") {
@@ -4174,6 +4228,63 @@ async fn warm_event_loops(t: &Target) {
     }
 }
 
+/// A replay worker's shared server, warmed up.
+async fn replay_worker_server(workers: usize) -> (std::sync::Arc<mock_server::Server>, Target) {
+    let server = std::sync::Arc::new(start_replay_server(mock_server::Config::for_tests()).await);
+    image_healthcheck(server.ports()[0]).await;
+    let t = Target::replayed(&server);
+    // the warm-ups reset the server, which clears process-wide state (the LLM Responses store) a scenario
+    // replaying alone on another worker may be using
+    {
+        let _shared = if workers > 1 { Some(PROCESS_WIDE.read().await) } else { None };
+        warm_tls_contexts(&t).await;
+        warm_event_loops(&t).await;
+    }
+    (server, t)
+}
+
+async fn shut_down(server: std::sync::Arc<mock_server::Server>) {
+    std::sync::Arc::into_inner(server).expect("the replay server is held only here").shutdown().await;
+}
+
+/// How long one scenario's steps may take, its locks held: under the stall watch's limit, which ends the process.
+const SCENARIO_LIMIT: Duration = Duration::from_secs(480);
+
+/// `replay`, panicking when it is still waiting after `limit`.
+async fn within_scenario_limit<R>(limit: Duration, replay: impl Future<Output = R>) -> R {
+    tokio::time::timeout(limit, replay).await.unwrap_or_else(|_| panic!("the scenario did not finish within {limit:?}"))
+}
+
+/// A step that never finishes fails its scenario while the replay goes on: one that waits by
+/// [`within_scenario_limit`], one that computes by [`within`].
+#[test]
+fn a_stuck_step_panics_whether_it_waits_or_computes() {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let waits = AssertUnwindSafe(within_scenario_limit(Duration::from_millis(50), std::future::pending::<()>()));
+    assert_eq!(panic_text(&runtime.block_on(waits.catch_unwind()).unwrap_err()), "the scenario did not finish within 50ms");
+    let computes = std::panic::catch_unwind(|| within(Duration::from_millis(50), "a mask", || std::thread::sleep(Duration::from_secs(5))));
+    assert_eq!(panic_text(&computes.unwrap_err()), "a mask did not finish within 50ms");
+    let panics = std::panic::catch_unwind(|| within(Duration::from_secs(5), "a mask", || panic!("its own")));
+    assert_eq!(panic_text(&panics.unwrap_err()), "its own");
+}
+
+/// A counted mask of one character replaces what its regex would, in time linear in the body.
+#[test]
+fn a_counted_character_mask_is_replaced_in_linear_time() {
+    let mut result = json!({"body": format!("[{}]", "a".repeat(70_001))});
+    let started = std::time::Instant::now();
+    mask(&mut result, &[json!({"regex": "a{70000}", "replace": "<70000 a>"})]);
+    assert_eq!(result["body"], "[<70000 a>a]");
+    assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
+    for (pattern, text) in [("a{3}", "aaaaaaaa b aa"), ("7{2}", "77777")] {
+        let regex = fancy_regex::Regex::new(pattern).unwrap();
+        assert_eq!(text.replace(&literal_run(pattern).unwrap(), "<>"), regex.replace_all(text, "<>"), "{pattern}");
+    }
+    for pattern in ["a{3,}", "a{0}", "ab{3}", "(?:a){3}", ".{3}", "\\{3}", "a{3}b"] {
+        assert_eq!(literal_run(pattern), None, "{pattern}");
+    }
+}
+
 /// `MOCK_SERVER_REPLAY_WORKERS`: how many servers replay the top-level scenarios at once. Default: the
 /// available parallelism, at most 8 (as many as the harvested replay's servers). `1` replays them one after the
 /// other on one server, with the harvested replay held off until they are done, as before the pool.
@@ -4611,12 +4722,12 @@ async fn scenarios_match_the_oracle() {
     let skips = scenario_skips();
     let whole_skipped = |file: &PathBuf| skips.contains_key(&(stem(file), None));
     let mut replayed = Vec::new();
-    let mut image_panics = Vec::new();
+    let mut panicked_files = Vec::new();
     if image_replay().is_some() {
         // against the running image: the same files, one result list each, compared below as in-process results are
         let files = scenario_files().into_iter().filter(|f| !whole_skipped(f)).collect();
         let (runs, panics) = replay_files_on_image(files, false).await;
-        image_panics = panics;
+        panicked_files = panics;
         replayed = runs.into_iter().map(|(index, file, _, results)| (index, file, vec![("", results)], None)).collect();
     } else {
     let workers = replay_workers();
@@ -4631,17 +4742,8 @@ async fn scenarios_match_the_oracle() {
     for _ in 0..workers {
         let queue = queue.clone();
         handles.push(tokio::spawn(async move {
-            let server = std::sync::Arc::new(start_replay_server(mock_server::Config::for_tests()).await);
-            image_healthcheck(server.ports()[0]).await;
-            let t = Target::replayed(&server);
-            // the warm-ups reset the server, which clears process-wide state (the LLM Responses store) a scenario
-            // replaying alone on another worker may be using
-            {
-                let _shared = if workers > 1 { Some(PROCESS_WIDE.read().await) } else { None };
-                warm_tls_contexts(&t).await;
-                warm_event_loops(&t).await;
-            }
-            let mut done = Vec::new();
+            let (mut server, mut t) = replay_worker_server(workers).await;
+            let (mut done, mut panics) = (Vec::new(), Vec::new());
             loop {
                 let Some((index, file)) = queue.lock().unwrap().pop_front() else { break };
                 let scenario = load(&file);
@@ -4651,28 +4753,39 @@ async fn scenarios_match_the_oracle() {
                     let _exclusive = if alone { Some(PROCESS_WIDE.write().await) } else { None };
                     let _shared = if workers > 1 && !alone { Some(PROCESS_WIDE.read().await) } else { None };
                     let _tmp_names = tmp_name_locks(&scenario);
-                    let runs = replay_scenario(&t, &scenario).await;
-                    // still under the scenario's locks: what it left in flight belongs to it
-                    let waited = settle(&server, &file).await;
-                    (runs, undeclared_abandon(&file, &scenario, waited))
+                    within_scenario_limit(SCENARIO_LIMIT, async {
+                        let runs = replay_scenario(&t, &scenario).await;
+                        // still under the scenario's locks: what it left in flight belongs to it
+                        let waited = settle(&server, &file).await;
+                        (runs, undeclared_abandon(&file, &scenario, waited))
+                    })
+                    .await
                 };
                 match futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(replayed)).await {
                     Ok((runs, abandon)) => done.push((index, file, runs, abandon)),
+                    // a panic fails that file, not the replay
                     Err(panic) => {
-                        eprintln!("{}: replay panicked", file.file_stem().unwrap().to_string_lossy());
-                        std::sync::Arc::into_inner(server).expect("the replay server is held only here").shutdown().await;
-                        std::panic::resume_unwind(panic);
+                        let failure = format!("{}: panicked: {}", stem(&file), panic_text(&panic));
+                        eprintln!("{failure}");
+                        panics.push(failure);
+                        // whatever it left on the server goes with the server
+                        let (fresh, target) = replay_worker_server(workers).await;
+                        shut_down(std::mem::replace(&mut server, fresh)).await;
+                        t = target;
                     }
                 }
             }
-            std::sync::Arc::into_inner(server).expect("the replay server is held only here").shutdown().await;
-            done
+            shut_down(server).await;
+            (done, panics)
         }));
     }
     let mut panicked = None;
     for handle in handles {
         match handle.await {
-            Ok(done) => replayed.extend(done),
+            Ok((done, panics)) => {
+                replayed.extend(done);
+                panicked_files.extend(panics);
+            }
             Err(e) if e.is_panic() => panicked = panicked.or(Some(e.into_panic())),
             Err(e) => panic!("replay worker: {e}"),
         }
@@ -4683,7 +4796,7 @@ async fn scenarios_match_the_oracle() {
     }
     replayed.sort_by_key(|r| r.0);
 
-    let mut failures = image_panics;
+    let mut failures = panicked_files;
     for (_, file, runs, abandon) in replayed {
         failures.extend(abandon);
         let golden = load(&golden_path(&file));
