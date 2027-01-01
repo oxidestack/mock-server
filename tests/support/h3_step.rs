@@ -31,6 +31,15 @@ pub struct Request<'a> {
     /// How many empty frames of a reserved type (RFC 9114 section 7.2.8) go after the control stream's SETTINGS and
     /// ahead of the request's HEADERS.
     pub unknown_frames: usize,
+    /// The request's field section as given, in place of the pseudo-headers and `headers`: names keep their case, and
+    /// any pseudo-header may be left out or malformed.
+    pub fields: Option<Vec<(String, String)>>,
+    /// The request stream's bytes as given, in place of the request's own.
+    pub raw_stream: Option<Vec<u8>>,
+    /// Bytes after the request's own on its stream.
+    pub append_stream: Vec<u8>,
+    /// Bytes after the SETTINGS frame on the client's control stream.
+    pub append_control: Vec<u8>,
 }
 
 /// A reserved frame type, `0x1f * N + 0x21`, with no payload.
@@ -67,6 +76,11 @@ pub async fn exchange(port: u16, tls: rustls::ClientConfig, request: &Request<'_
     let mut control = connection.open_uni().await.expect("h3 step: control stream");
     let _ = control.write_all(&[0x00, 0x04, 0x00]).await;
     let _ = control.write_all(&UNKNOWN_FRAME.repeat(request.unknown_frames)).await;
+    if !request.append_control.is_empty() {
+        let _ = control.write_all(&request.append_control).await;
+        // ahead of the request, so the server has read it
+        tokio::time::sleep(CONTROL_LEAD).await;
+    }
     let settings = tokio::spawn(server_settings(connection.clone()));
     let (mut send, mut recv) = connection.open_bi().await.expect("h3 step: request stream");
     let _ = send.write_all(&request_bytes(request)).await;
@@ -197,6 +211,9 @@ pub const CONNECTION_STALL_STREAM_WINDOW: u32 = 1024 * 1024;
 /// what the connection's credit allows.
 const NEXT_STREAM_PAUSE: Duration = Duration::from_millis(50);
 
+/// How long `append_control` is given to arrive before the request is sent.
+const CONTROL_LEAD: Duration = Duration::from_millis(200);
+
 /// Several requests on one QUIC connection, each sent [`NEXT_STREAM_PAUSE`] after the first bytes of the
 /// one before arrived, so an earlier stream may hold the connection's credit. With `stall`, the client grants the
 /// connection [`CONNECTION_STALL_WINDOW`] bytes and each stream [`CONNECTION_STALL_STREAM_WINDOW`], and reads at most
@@ -305,16 +322,23 @@ async fn connect(port: u16, mut tls: rustls::ClientConfig, transport: quinn::Tra
 
 /// The request's HEADERS frame, then its body as one DATA frame, then its trailers as a second HEADERS frame.
 fn request_bytes(request: &Request<'_>) -> Vec<u8> {
+    if let Some(bytes) = &request.raw_stream {
+        return bytes.clone();
+    }
     let pseudo = [(":method", request.method), (":scheme", "https"), (":authority", request.authority), (":path", request.path)];
     let fields: Vec<(String, String)> = pseudo.iter().map(|(n, v)| (n.to_string(), v.to_string())).chain(request.headers.iter().cloned()).collect();
     let mut bytes = UNKNOWN_FRAME.repeat(request.unknown_frames);
-    bytes.extend(frame(0x01, &field_section(&fields)));
+    match &request.fields {
+        Some(fields) => bytes.extend(frame(0x01, &section_as_given(fields))),
+        None => bytes.extend(frame(0x01, &field_section(&fields))),
+    }
     if !request.body.is_empty() {
         bytes.extend(frame(0x00, &request.body));
     }
     if !request.trailers.is_empty() {
         bytes.extend(frame(0x01, &field_section(&request.trailers)));
     }
+    bytes.extend(&request.append_stream);
     bytes
 }
 
@@ -322,10 +346,14 @@ fn request_bytes(request: &Request<'_>) -> Vec<u8> {
 /// without Huffman coding. `h3_step.py`'s `field_section` writes the same bytes, so a section is as long
 /// on the wire whichever client sends it.
 fn field_section(fields: &[(String, String)]) -> Vec<u8> {
+    let lower: Vec<_> = fields.iter().map(|(n, v)| (n.to_ascii_lowercase(), v.clone())).collect();
+    section_as_given(&lower)
+}
+
+fn section_as_given(fields: &[(String, String)]) -> Vec<u8> {
     let mut block = vec![0, 0];
     for (name, value) in fields {
-        let name = name.to_ascii_lowercase();
-        match STATIC.iter().position(|(n, v)| *n == name && *v == value) {
+        match STATIC.iter().position(|(n, v)| *n == name && *v == value.as_str()) {
             Some(index) => encode_integer(&mut block, 0xc0, 6, index),
             None => literal(&mut block, name.as_bytes(), value.as_bytes()),
         }

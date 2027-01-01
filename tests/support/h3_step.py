@@ -29,6 +29,8 @@ from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.events import ConnectionTerminated, StreamDataReceived, StreamReset
 from pylsqpack import Decoder
 
+# how long `appendControl` is given to arrive before the request is sent
+CONTROL_LEAD = 0.2
 NEXT_STREAM_PAUSE = 0.05
 
 
@@ -168,13 +170,14 @@ def integer(flags, prefix, value):
     return bytes(out)
 
 
-def field_section(fields):
+def field_section(fields, as_given=False):
     """A field section as h3_step.rs encodes one: no dynamic table, a field the static table holds whole
     as an indexed line, any other as a literal name and value without Huffman coding, so a section is as long on the
     wire whichever client sends it (pylsqpack also refuses a field over about 4 KiB)."""
     out = bytearray(b"\x00\x00")
     for name, value in fields:
-        name = name.lower()
+        if not as_given:
+            name = name.lower()
         index = STATIC.get((name, value))
         if index is not None:
             out += integer(0xC0, 6, index)
@@ -289,6 +292,11 @@ async def main(spec):
         control = quic.get_next_available_stream_id(is_unidirectional=True)
         unknown = frame(0x21, b"") * (spec.get("unknownFrames") or 0)
         quic.send_stream_data(control, b"\x00" + frame(0x04, b"") + unknown)
+        if spec.get("appendControl"):
+            quic.send_stream_data(control, base64.b64decode(spec["appendControl"]))
+            client.transmit()
+            # ahead of the request, so the server has read it
+            await asyncio.sleep(CONTROL_LEAD)
         if stall:
             # aioquic raises MAX_STREAM_DATA and MAX_DATA as data arrives, not as it is read: those grants are held back
             quic._write_stream_limits = lambda *args, **kwargs: None
@@ -306,11 +314,16 @@ async def main(spec):
                 name, value, count = request["repeat"]
                 fields += [(name.encode(), value.encode())] * count
             block = field_section(fields)
+            if request.get("fields") is not None:
+                block = field_section([(k.encode(), v.encode()) for k, v in request["fields"]], as_given=True)
             body = base64.b64decode(request["body"])
             payload = unknown + frame(0x01, block) + (frame(0x00, body) if body else b"")
             if request.get("trailers"):
                 trailers = field_section([(k.encode(), v.encode()) for k, v in request["trailers"]])
                 payload += frame(0x01, trailers)
+            payload += base64.b64decode(request.get("appendStream") or "")
+            if request.get("rawStream") is not None:
+                payload = base64.b64decode(request["rawStream"])
             quic.send_stream_data(stream_id, payload, end_stream=True)
             client.transmit()
             if i + 1 < len(requests):

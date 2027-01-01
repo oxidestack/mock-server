@@ -3020,7 +3020,10 @@ impl serde::Serialize for LoggedView<'_> {
         let request = self.0;
         // the fields of `ordered_with` in its order, the body bare and no `originalBody`
         let mut o = s.serialize_map(None)?;
-        o.serialize_entry("method", &request.method)?;
+        // empty only for an HTTP/3 request whose `:method` was; left out like an empty path
+        if !request.method.is_empty() {
+            o.serialize_entry("method", &request.method)?;
+        }
         if !request.path.is_empty() {
             o.serialize_entry("path", &request.path)?;
         }
@@ -3743,7 +3746,9 @@ fn flat_with(request: &HttpRequest, form: BodyForm) -> Value {
     if transported && request.transport() != crate::request::Protocol::Http3 {
         o.insert("keepAlive".into(), Value::Bool(request.keep_alive));
     }
-    o.insert("method".into(), request.method.clone().into());
+    if !request.method.is_empty() {
+        o.insert("method".into(), request.method.clone().into());
+    }
     if let Some(original) = &request.original_body {
         o.insert("originalBody".into(), Value::String(B64.encode(original)));
     }
@@ -3770,7 +3775,9 @@ pub fn ordered(request: &HttpRequest) -> Value {
 
 pub fn ordered_with(request: &HttpRequest, form: BodyForm) -> Value {
     let mut o = Map::new();
-    o.insert("method".into(), request.method.clone().into());
+    if !request.method.is_empty() {
+        o.insert("method".into(), request.method.clone().into());
+    }
     // left out when empty, as in the flat form
     if !request.path.is_empty() {
         o.insert("path".into(), request.path.clone().into());
@@ -3867,7 +3874,9 @@ pub fn input_body(body: &[u8], content_type: Option<&str>) -> Option<Value> {
 /// A recorded request in input form (headers, query and cookies in the order they arrived).
 pub fn input_request(request: &HttpRequest) -> Value {
     let mut o = Map::new();
-    o.insert("method".into(), request.method.clone().into());
+    if !request.method.is_empty() {
+        o.insert("method".into(), request.method.clone().into());
+    }
     o.insert("path".into(), request.path.clone().into());
     if !request.query.is_empty() {
         o.insert("queryStringParameters".into(), literal_list_form(&request.query));

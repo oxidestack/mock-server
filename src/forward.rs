@@ -1316,6 +1316,7 @@ pub async fn unmatched(state: &State, request: &HttpRequest, host: &str, port: u
     let identity = request.secure.then(|| state.forward_identity(host)).flatten();
     let mut echoed = false;
     let out = Outbound { http2: unmatched_http2(state, request, request.secure), may_stream: may_stream(state, None), ..outbound(&forwarded) };
+    note_http3_forward(state, request);
     let result = send_via(state, host, port, request.secure, &out, identity, if exploratory { EXPLORATORY_CONNECT_TIMEOUT } else { client::connect_timeout(&state.config) }).await.inspect(|upstream| {
         echoed = upstream.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case(LOOP_HEADER) && *v == state.forwarded_by);
     });
@@ -1485,6 +1486,14 @@ fn retries_apply(state: &State, method: &str) -> bool {
     crate::forward_breaker::retry_count(&state.config) > 0 && crate::forward_breaker::is_idempotent(method)
 }
 
+/// `NettyHttpClient.sendRequest` for a request that arrived over HTTP/3.
+fn note_http3_forward(state: &State, received: &HttpRequest) {
+    if received.protocol == "HTTP_3" {
+        let message = "HTTP3 (QUIC) cannot be forwarded over a TCP connection so protocol will be negotiated by ALPN (HTTP1 or HTTP2)";
+        crate::log::warn_event(state, recorded::LogEntry::at(recorded::Level::Warn, message));
+    }
+}
+
 async fn send_forward(
     state: &State,
     received: &HttpRequest,
@@ -1495,6 +1504,7 @@ async fn send_forward(
     out: &Outbound,
 ) -> Result<Upstream, client::Error> {
     use crate::forward_breaker as breaker;
+    note_http3_forward(state, received);
     let identity = || secure.then(|| state.forward_identity(host)).flatten();
     let timeout = client::connect_timeout(&state.config);
     // `ForwardCircuitBreaker.keyFor`: no key (and no breaker) without a host.
