@@ -94,6 +94,9 @@ pub struct JavaRegex {
     whole: OnceLock<Option<engine::Program>>,
     /// Whether the pattern holds a look-behind, which reads UTF-16 units ([`JavaRegex::by_units`]).
     look_behind: bool,
+    /// Whether a translation finds the pattern where `Pattern` does but may place its matches or groups otherwise
+    /// ([`placed_by_walk`]): what reads them walks, what only asks whether there is a match does not.
+    placed_by_walk: bool,
     /// Whether a search tries every UTF-16 index (`Start`) and a match can begin between a supplementary
     /// character's surrogates ([`parse_rooted`]): such a search walks UTF-16 units ([`JavaRegex::by_units`]).
     unit_starts: bool,
@@ -223,7 +226,7 @@ impl JavaRegex {
                 Err(stop) => thrown(stop),
             };
         }
-        let walk = match self.run(input, Use::Find) {
+        let walk = match self.run_placed(input) {
             None => return Ok(None),
             Some(Run::Walk(walk)) => walk,
             Some(Run::Regex(regex)) => match regex.captures(input) {
@@ -279,7 +282,7 @@ impl JavaRegex {
             }
             return Ok(());
         }
-        let Some(mut run) = self.run(input, Use::Find) else {
+        let Some(mut run) = self.run_placed(input) else {
             return Ok(());
         };
         let names = match &run {
@@ -430,6 +433,20 @@ impl JavaRegex {
         }
         self.tree.as_ref()?;
         self.whole().map(Run::Walk)
+    }
+
+    /// [`JavaRegex::run`] for a search whose match bounds and groups are read: the walk for a pattern the
+    /// translation places otherwise ([`placed_by_walk`]), unless the translation finds no match to place, which it
+    /// tells in one pass where the walk may backtrack for long.
+    fn run_placed(&self, input: &str) -> Option<Run<'_>> {
+        let run = self.run(input, Use::Find)?;
+        if self.placed_by_walk
+            && !matches!(&run, Run::Regex(regex) if matches!(regex.is_match(input), Ok(false)))
+            && let Some(walk) = self.whole()
+        {
+            return Some(Run::Walk(walk));
+        }
+        Some(run)
     }
 
     fn whole(&self) -> Option<&engine::Program> {
@@ -808,6 +825,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
         let counted = node.any(&|n| matches!(n, Node::Repeat { min, max, .. } if large(*min) || large(*max)));
         let regex = if walk.is_some() || counted { None } else { Use::Find.build(&source) };
         let look_behind = node.any(&|n| matches!(n, Node::Look { behind: true, .. }));
+        let node_placed_by_walk = node.any(&placed_by_walk);
         Arc::new(JavaRegex {
             tree: (regex.is_none() && walk.is_none()).then_some((node, groups)),
             regex,
@@ -816,6 +834,7 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
             by_size: Mutex::default(),
             whole: OnceLock::new(),
             look_behind,
+            placed_by_walk: node_placed_by_walk,
             unit_starts,
             units: Mutex::default(),
             source,
@@ -2745,6 +2764,22 @@ fn group_curly_with_inner_groups(node: &Node) -> bool {
         },
         _ => false,
     }
+}
+
+/// A repetition whose iterations a translation may cut otherwise than `Pattern` does, so that the same pattern is
+/// found at other bounds or leaves other groups: one over a lazy piece that may match nothing (`(?:\\w??){2,}`,
+/// `(?:a*?\\.??a?)+`), and one over a piece that repeats a capturing group (`((a)+a(a)?){2,}`). Only the bounds: a
+/// match is there or not either way.
+fn placed_by_walk(node: &Node) -> bool {
+    let Node::Repeat { node: body, max: 2.., .. } = node else {
+        return false;
+    };
+    let lazy = |n: &Node| matches!(n, Node::Repeat { kind: Qtype::Lazy, .. } | Node::Ques { kind: Qtype::Lazy, .. });
+    let repeats_a_group = |n: &Node| match n {
+        Node::Repeat { node, .. } | Node::Ques { node, .. } => node.any(&|n| matches!(n, Node::Group { capture: true, .. })),
+        _ => false,
+    };
+    min_chars(body) == 0 && body.any(&lazy) || body.any(&repeats_a_group)
 }
 
 /// A look-around (`Pos`, `Neg`, `Behind`, `NotBehind`), an independent group (`Ques(INDEPENDENT)`) or a possessive

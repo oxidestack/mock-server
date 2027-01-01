@@ -667,3 +667,18 @@ fn a_repeated_run_is_translated_as_one() {
         assert_eq!(compile(pattern).unwrap().try_find(&input), Some(false), "{pattern}");
     }
 }
+
+/// Where the translation would cut a repetition otherwise than `Pattern`, the bounds and groups are the walk's.
+#[test]
+fn matches_and_groups_are_placed_as_pattern_places_them() {
+    let cases = [
+        (r"(?:\w??){2,}b", "xb_b", "<$0>", "<xb><_b>"),
+        (r"^(?:a*?\.??a?)+", "a...axaa.b", "<$0>", "<a>...axaa.b"),
+    ];
+    for (pattern, input, replacement, replaced) in cases {
+        assert_eq!(compile(pattern).unwrap().replace_all(input, replacement).unwrap(), replaced, "{pattern} over {input}");
+    }
+    // The inner group keeps what an earlier iteration set.
+    let captures = compile(r"((a)+a(a)?){2,}").unwrap();
+    assert_eq!(captures.captures("aaaaaxa").unwrap().get(2).unwrap().start(), 1);
+}
