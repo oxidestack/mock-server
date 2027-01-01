@@ -689,3 +689,42 @@ pub fn hold_chunks(held: HeldStream, mut chunks: Receiver<Bytes>) -> (Receiver<B
     (rx, cut)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `responseBodyContains` search is a user's regex and may run for long: nothing waits for it at the
+    /// registry's lock.
+    #[test]
+    fn the_registry_is_not_locked_while_a_body_condition_is_searched() {
+        let breakpoints = Arc::new(Breakpoints::default());
+        // A back reference to a group that never takes part: every way to cut the `a`s is tried, and fails.
+        let pattern = r"^(a|a)*(c)?\2$";
+        breakpoints.matchers.lock().push(Arc::new(Matcher {
+            id: "slow".into(),
+            definition: json!({}),
+            matcher: RequestMatcher::compile(&json!({})),
+            phases: vec!["RESPONSE"],
+            client_id: "client".into(),
+            skip_count: None,
+            max_hits: None,
+            status_min: None,
+            status_max: None,
+            body_contains: Some((pattern.into(), crate::matcher::java_pattern::compile(pattern).unwrap())),
+            hits: AtomicI64::new(0),
+            pauses: AtomicI64::new(0),
+        }));
+        let searching = {
+            let breakpoints = breakpoints.clone();
+            std::thread::spawn(move || {
+                let body = format!("{}!", "a".repeat(22));
+                breakpoints.find(&HttpRequest::default(), "RESPONSE", Some((200, &body))).is_some()
+            })
+        };
+        // Long enough for the search to have begun.
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(breakpoints.matchers.try_lock().is_some(), "the lock is held while the body is searched");
+        assert!(!searching.is_finished(), "the search ended too soon to show anything");
+        assert!(!searching.join().unwrap());
+    }
+}

@@ -56,6 +56,12 @@ impl<C: Emptiness> WatchedMutex<C> {
     pub fn is_empty(&self) -> bool {
         !self.filled.load(Ordering::Acquire)
     }
+
+    /// [`WatchedMutex::lock`] if nobody holds it.
+    #[cfg(test)]
+    pub fn try_lock(&self) -> Option<WatchedGuard<'_, parking_lot::MutexGuard<'_, C>>> {
+        self.inner.try_lock().map(|guard| WatchedGuard { guard, filled: &self.filled })
+    }
 }
 
 /// A [`parking_lot::RwLock`] whose emptiness is read without locking.
