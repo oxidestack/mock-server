@@ -36,6 +36,7 @@
 //!
 //! Key material (the shared secret, the traffic keys) lives in locals and is never logged.
 
+use crate::modp::ffdhe_power;
 use crypto_bigint::modular::ConstMontyParams;
 use crypto_bigint::{Choice, CtSelect, U448};
 use num_bigint::BigUint;
@@ -413,24 +414,20 @@ fn agree_ffdhe(group: u16, client_share: &[u8]) -> Option<Agreement> {
         _ => rustls::ffdhe_groups::FFDHE8192,
     };
     let p = BigUint::from_bytes_be(named.p);
-    let g = BigUint::from_bytes_be(named.g);
     let peer = BigUint::from_bytes_be(client_share);
-    let mut buf = [0u8; 64];
-    random(&mut buf)?;
-    let x = BigUint::from_bytes_be(&buf) | BigUint::from(1u8);
-    let pad = |n: &BigUint| {
-        let bytes = n.to_bytes_be();
-        let mut out = vec![0u8; named.p.len() - bytes.len()];
-        out.extend(bytes);
-        out
-    };
+    let mut x = [0u8; 64];
+    random(&mut x)?;
+    x[63] |= 1;
     if peer < BigUint::from(2u8) || peer > &p - BigUint::from(2u8) {
         // refused before any exponentiation; the ServerHello still carries a share, any value below p looks like g^x
         let mut filler = vec![0u8; named.p.len()];
         random(&mut filler)?;
-        return Some(Agreement::Failed(pad(&(BigUint::from_bytes_be(&filler) % &p))));
+        let bytes = (BigUint::from_bytes_be(&filler) % &p).to_bytes_be();
+        let mut share = vec![0u8; named.p.len() - bytes.len()];
+        share.extend(bytes);
+        return Some(Agreement::Failed(share));
     }
-    Some(Agreement::Secret(pad(&g.modpow(&x, &p)), pad(&peer.modpow(&x, &p))))
+    Some(Agreement::Secret(ffdhe_power(&named, named.g, &x)?, ffdhe_power(&named, client_share, &x)?))
 }
 
 const X448_BASE: [u8; 56] = {
