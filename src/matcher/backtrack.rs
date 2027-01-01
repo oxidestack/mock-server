@@ -66,7 +66,7 @@ enum Node {
     /// `Pos` / `Neg`: `body` ends at [`Node::Done`].
     Ahead { body: usize, negative: bool, next: usize },
     /// `Behind` / `NotBehind`: `body` ends at [`Node::BehindEnd`]; `min`/`max` its `TreeInfo` lengths.
-    Behind { body: usize, negative: bool, min: usize, max: usize, next: usize },
+    Behind { body: usize, negative: bool, min: usize, max: i32, next: usize },
     /// `Ques(INDEPENDENT)`: `body` ends at [`Node::Done`], the rest continues where its first match ended.
     Atomic { body: usize, next: usize },
     /// `Curly`/`Ques` with `POSSESSIVE` over more than one character: each iteration is `body`'s first match.
@@ -96,6 +96,9 @@ pub(crate) struct Program {
     min_len: usize,
     /// It reads grapheme clusters (`\X`, `\b{g}`, `NFCCharProperty`): the walk needs the input's byte offsets.
     graphemes: bool,
+    /// Whether the pattern has a look-behind, and whether it can leave groups the replay does not keep.
+    behind: bool,
+    stale_groups: bool,
 }
 
 /// The input as the walk reads it: characters, and for grapheme clusters the text with each character's byte offset.
@@ -147,12 +150,17 @@ impl Program {
         }
         let back_refs = has_back_ref(&tree);
         let graphemes = reads_graphemes(&tree);
+        let behind = any(&tree, &|n| matches!(n, Replay::Behind { .. }));
+        // A `GroupCurly`'s inner groups keep what an iteration set them to when the node after it fails; the replay's
+        // loop restores them.
+        let stale_groups = back_refs
+            && any(&tree, &|n| matches!(n, Replay::Repeat { node, accept: true, .. } if any(node, &|g| matches!(g, Replay::Group { node, .. } if any(node, &|i| matches!(i, Replay::Group { index: Some(_), .. }))))));
         let mut c = Compiler { nodes: Vec::new(), locals: 0, memos: 0, groups: 0, back_refs, done: 0, behind_end: 0 };
         let accept = c.push(Node::Accept)?;
         c.done = c.push(Node::Done)?;
         c.behind_end = c.push(Node::BehindEnd)?;
         let start = c.compile(&tree, accept, false)?;
-        Some(Program { nodes: c.nodes, start, locals: c.locals, memos: c.memos, groups: c.groups, min_len: min_len(&tree), graphemes })
+        Some(Program { nodes: c.nodes, start, locals: c.locals, memos: c.memos, groups: c.groups, min_len: min_len(&tree), graphemes, behind, stale_groups })
     }
 
     /// Replays `matcher.matches()` over `input` within `budget`; `None` when the replay is too deep to finish.
@@ -172,7 +180,7 @@ impl Program {
         let offsets = if self.graphemes { input.char_indices().map(|(o, _)| o).chain([input.len()]).collect() } else { Vec::new() };
         let chars = Input { chars: input.chars().collect(), text: input, offsets };
         let run = |max_stack| if find { self.find_with_depth(&chars, budget, max_stack) } else { self.run_with_depth(&chars, budget, max_stack) };
-        match run(INLINE_STACK) {
+        let outcome = match run(INLINE_STACK) {
             Err(Stop::TooDeep) => std::thread::scope(|s| {
                 std::thread::Builder::new()
                     .name("regex-replay".into())
@@ -194,6 +202,13 @@ impl Program {
             // Java's search ends at once with the exception.
             Err(Stop::Thrown) => Some(Outcome::Finished(false)),
             Ok(m) => Some(Outcome::Finished(m)),
+        };
+        // The replay reads code points, where `Start` tries and `Behind` steps back by UTF-16 unit: its time stands,
+        // and the verdict over such an input is left to the linear engines.
+        let supplementary = || chars.chars.iter().any(|&c| c > '\u{ffff}');
+        match outcome {
+            Some(Outcome::Finished(_)) if self.stale_groups || (find || self.behind) && supplementary() => None,
+            other => other,
         }
     }
 
@@ -228,8 +243,9 @@ impl Program {
             return m.matches(self.start, 0);
         }
         let Some(guard) = input.chars.len().checked_sub(self.min_len) else { return Ok(false) };
+        // `Matcher.search` clears the groups once: what a look-around, an independent group or a possessive
+        // quantifier set at one start is still there at the next.
         for i in 0..=guard {
-            m.groups.iter_mut().for_each(|g| *g = (-1, -1));
             if m.matches(self.start, i)? {
                 return Ok(true);
             }
@@ -248,6 +264,18 @@ fn min_len(tree: &Replay) -> usize {
         Replay::Alt(alts) => alts.iter().map(min_len).min().unwrap_or(0),
         _ => 0,
     }
+}
+
+/// Whether `wanted` holds of `tree` or of a node under it.
+fn any(tree: &Replay, wanted: &dyn Fn(&Replay) -> bool) -> bool {
+    wanted(tree)
+        || match tree {
+            Replay::Seq(parts) | Replay::Alt(parts) => parts.iter().any(|p| any(p, wanted)),
+            Replay::Group { node, .. } | Replay::Atomic(node) | Replay::Repeat { node, .. } | Replay::Ahead { node, .. } | Replay::Behind { node, .. } => {
+                any(node, wanted)
+            }
+            _ => false,
+        }
 }
 
 /// Whether the pattern reads grapheme clusters.
@@ -381,7 +409,7 @@ impl Compiler {
                 let body = self.compile(node, self.done, nested)?;
                 self.push(Node::Atomic { body, next })
             }
-            Replay::Repeat { node, min, max: bound, kind, accept } => {
+            Replay::Repeat { node, min, max: bound, kind, accept, atom } => {
                 let max = bound.unwrap_or(u32::MAX);
                 if let Some(ranges) = single_char_ranges(node, self.back_refs) {
                     return self.push(Node::Curly { ranges, min: *min, max, kind: *kind, accept: *accept, next });
@@ -394,7 +422,7 @@ impl Compiler {
                     return self.push(Node::Possessive { body, min: *min, max, next });
                 }
                 let greedy = *kind == ReplayKind::Greedy;
-                if matches!(**node, Replay::Grapheme | Replay::Nfc(_)) {
+                if *atom {
                     // `Curly` (or `Ques`) over the atom alone: neither a `Loop` nor a `Branch`.
                     let body = self.compile(node, self.done, nested_body)?;
                     return self.push(Node::Iterate { body, min: *min, max, greedy, next });
@@ -624,6 +652,19 @@ impl Machine<'_> {
             Node::Iterate { body, min, max, greedy, next } => {
                 // `Curly.match`: `min` iterations, then `match0` (greedy: as many as there are, then one fewer at a
                 // time) or `match1` (lazy: one more each time the rest fails).
+                if (*min, *max) == (0, 1) {
+                    // `Ques`: with the atom's first match and without it, an empty one included.
+                    if !*greedy && self.matches(*next, i)? {
+                        return Ok(true);
+                    }
+                    if self.matches(*body, i)? {
+                        let j = self.last;
+                        if self.matches(*next, j)? {
+                            return Ok(true);
+                        }
+                    }
+                    return if *greedy { self.matches(*next, i) } else { Ok(false) };
+                }
                 let mut at = i;
                 for _ in 0..*min {
                     if !self.matches(*body, at)? {
@@ -707,8 +748,14 @@ impl Machine<'_> {
                 let saved = self.behind_to;
                 self.behind_to = i;
                 let mut found = false;
-                if let Some(mut j) = i.checked_sub(*min) {
-                    let from = i.saturating_sub(*max);
+                // A `maxLength` that overflowed: `i - rmax` overflows too past `i32::MAX + rmax`, and the body is then
+                // tried back to the start; else it is above `i`, and nowhere.
+                let max = match usize::try_from(*max) {
+                    Ok(max) => Some(max),
+                    Err(_) => (i as i64 - i64::from(*max) > i64::from(i32::MAX)).then_some(usize::MAX),
+                };
+                if let Some((max, mut j)) = max.zip(i.checked_sub(*min)) {
+                    let from = i.saturating_sub(max);
                     while j >= from {
                         if self.matches(*body, j)? {
                             found = true;
@@ -756,10 +803,11 @@ impl Machine<'_> {
                 if *accept {
                     self.last = i;
                 }
-                if i as i64 <= self.locals[*begin] {
-                    return self.matches(*next, i);
-                }
                 let count = self.locals[*count_at];
+                if i as i64 <= self.locals[*begin] {
+                    // `GroupCurly` takes no optional iteration that matched nothing, so its group stays as it was.
+                    return if *accept && count > *min as i64 { Ok(false) } else { self.matches(*next, i) };
+                }
                 if count < *min as i64 {
                     self.locals[*count_at] = count + 1;
                     let b = self.matches(*body, i)?;

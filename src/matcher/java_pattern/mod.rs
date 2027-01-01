@@ -12,7 +12,11 @@
 //! their `Pattern` nodes. A look-behind is checked with `TreeInfo`'s `study` arithmetic.
 //! A pattern with a case-insensitive back reference, an inline `(?c)`, `\X` or `\b{g}` is not translated: [`engine`]
 //! walks its tree (`CIBackRef`, `NFCCharProperty`, and JDK 26's `Grapheme` in [`grapheme`]).
+//! So is a pattern whose groups, `\G` or look-behinds a translation cannot follow (the `walk` condition in
+//! [`compile_with_flags`]). `conformance/java-regex-fuzz` compares all of it with the oracle's JVM.
 
+#[cfg(test)]
+mod diff;
 mod engine;
 mod grapheme;
 mod tables;
@@ -76,17 +80,12 @@ pub struct JavaRegex {
     /// The parse and its group count, kept when `fancy_regex` cannot build `source` (a repetition count past its
     /// size limit): such a pattern is matched through translations sized to the input ([`sized`]).
     tree: Option<(Node, usize)>,
-    /// Whether the pattern holds `\G`.
-    last_match: bool,
     regex: Option<Arc<fancy_regex::Regex>>,
     /// For a pattern with a case-insensitive back reference, which `fancy_regex` compares otherwise: the tree to
     /// walk instead of any translation ([`engine`]).
     walk: Option<engine::Program>,
     /// The translation anchored at both ends, for `matches()`; built on first use.
     anchored: OnceLock<Option<Arc<fancy_regex::Regex>>>,
-    /// For a pattern with `\G`: the translation built so a search may be told that `\G` cannot hold at its start
-    /// ([`JavaRegex::find_all`]); built on first use.
-    continued: OnceLock<Option<Arc<fancy_regex::Regex>>>,
     /// Translations of `tree` by repetition bound and use.
     by_size: Mutex<HashMap<(u64, Use), Option<Translated>>>,
     /// The walk of the pattern for [`JavaRegex::matches_budgeted`], whatever else runs it; built on first use.
@@ -120,7 +119,6 @@ enum Run<'a> {
 enum Use {
     Find,
     Matches,
-    Continued,
 }
 
 impl Use {
@@ -128,7 +126,6 @@ impl Use {
         match self {
             Use::Find => fancy_regex::Regex::new(source),
             Use::Matches => fancy_regex::Regex::new(&format!(r"\A(?:{source})\z")),
-            Use::Continued => fancy_regex::RegexBuilder::new(source).allow_input_assertion_overrides(true).build(),
         }
         .ok()
         .map(Arc::new)
@@ -189,8 +186,11 @@ impl JavaRegex {
     /// way. Always the walk, which reads as `Pattern` does; a pattern that cannot be walked answers `None`.
     pub fn matches_budgeted(&self, input: &str, reads: u64, depth: usize) -> (Option<bool>, u64) {
         let program = self.budgeted.get_or_init(|| parse(&self.pattern, self.flags).ok().map(|(node, groups)| engine::Program::new(&node, groups)));
+        if let Some((units, program)) = self.by_units(input, false) {
+            return program.matches_budgeted(units.text(), Some(&units), reads, depth);
+        }
         match program {
-            Some(program) => program.matches_budgeted(input, reads, depth),
+            Some(program) => program.matches_budgeted(input, None, reads, depth),
             None => (None, 0),
         }
     }
@@ -224,16 +224,26 @@ impl JavaRegex {
         }
     }
 
-    /// Every match `Matcher.find()` reports in turn from a `reset()` matcher, as `replaceAll` walks them: each search
+    /// [`JavaRegex::each_match`]'s matches, collected.
+    #[cfg(test)]
+    pub fn find_all<'t>(&self, input: &'t str) -> Result<Vec<Groups<'t>>, MatchFailure> {
+        let mut found = Vec::new();
+        self.each_match(input, |groups| {
+            found.push(groups);
+            Ok::<_, MatchFailure>(())
+        })?;
+        Ok(found)
+    }
+
+    /// Hands `take` every match `Matcher.find()` reports in turn from a `reset()` matcher, as `replaceAll` walks them: each search
     /// starts where the previous match ended, one UTF-16 unit further when that match was empty, and `\G` holds only
     /// where the previous match ended (`oldLast`), so not at all after an empty match. One unit on from an empty match
     /// right before a supplementary character is between its surrogates: such a search is [`JavaRegex::find_split`],
     /// and its match's bounds there are byte 2 of the character (see [`slice`]). The error is the engine's (its
     /// backtracking limit).
-    pub fn find_all<'t>(&self, input: &'t str) -> Result<Vec<Groups<'t>>, MatchFailure> {
+    fn each_match<'t, E: From<MatchFailure>>(&self, input: &'t str, mut take: impl FnMut(Groups<'t>) -> Result<(), E>) -> Result<(), E> {
         if let Some((units, program)) = self.by_units(input, true) {
             let text = units.text();
-            let mut found = Vec::new();
             let (mut first, mut last, mut old_last) = (None, 0, 0);
             loop {
                 let mut next = last;
@@ -244,22 +254,23 @@ impl JavaRegex {
                         None => break,
                     }
                 }
-                let Some(spans) = program.find_units(&units, next, (next == old_last).then_some(next), last).map_err(MatchFailure::from)? else {
+                let Some(spans) = program.find_units(&units, next, Some(old_last), last).map_err(MatchFailure::from)? else {
                     break;
                 };
                 let (start, end) = spans[0].expect("group 0");
                 (first, last, old_last) = (Some(start), end, end);
-                found.push(Groups { input, spans: units_back(&units, spans), names: program.names.clone() });
+                take(Groups { input, spans: units_back(&units, spans), names: program.names.clone() })?;
             }
-            return Ok(found);
+            return Ok(());
         }
-        let Some(run) = self.run(input, if self.last_match { Use::Continued } else { Use::Find }) else { return Ok(Vec::new()) };
+        let Some(run) = self.run(input, Use::Find) else {
+            return Ok(());
+        };
         let names = match &run {
             Run::Walk(walk) => walk.names.clone(),
             Run::Regex(regex) => Arc::new(capture_names(regex)),
         };
         let names = |spans| Groups { input, spans, names: names.clone() };
-        let mut found = Vec::new();
         let (mut first, mut last, mut old_last) = (None, 0, 0);
         loop {
             let mut next = last;
@@ -269,51 +280,97 @@ impl JavaRegex {
                     next += 2;
                 } else {
                     match input[next..].chars().next() {
-                        Some(c) if c.len_utf16() == 2 => match self.find_split(input, next, last)? {
-                            Some(spans) => {
-                                let (start, end) = spans[0].expect("group 0");
-                                (first, last, old_last) = (Some(start), end, end);
-                                found.push(names(spans));
-                                continue;
+                        Some(c) if c.len_utf16() == 2 => {
+                            match self.find_split(input, next, last, old_last)? {
+                                Ok(spans) => {
+                                    let (start, end) = spans[0].expect("group 0");
+                                    (first, last, old_last) = (Some(start), end, end);
+                                    take(names(spans))?;
+                                    continue;
+                                }
+                                // `Start` goes on from the unit after the low surrogate.
+                                Err(left) => {
+                                    last = left;
+                                    next += c.len_utf8();
+                                }
                             }
-                            // `Start` goes on from the unit after the low surrogate.
-                            None => next += c.len_utf8(),
-                        },
+                        }
                         Some(c) => next += c.len_utf8(),
                         None => break,
                     }
                 }
             }
             let spans = match &run {
-                Run::Walk(walk) => match walk.find(input, next, (next == old_last).then_some(next), last).map_err(MatchFailure::from)? {
+                Run::Walk(walk) => match walk.find(input, next, Some(old_last), last).map_err(MatchFailure::from)? {
                     Some(spans) => spans,
                     None => break,
                 },
-                Run::Regex(regex) => {
-                    let search = fancy_regex::RegexInput::new(input).from_pos(next).continue_from_previous_match_end(next == old_last);
-                    match regex.captures_input(search).map_err(MatchFailure::from)? {
-                        Some(captures) => (0..captures.len()).map(|i| captures.get(i).map(|m| (m.start(), m.end()))).collect(),
-                        None => break,
-                    }
-                }
+                Run::Regex(regex) => match regex.captures_input(fancy_regex::RegexInput::new(input).from_pos(next)).map_err(MatchFailure::from)? {
+                    Some(captures) => (0..captures.len()).map(|i| captures.get(i).map(|m| (m.start(), m.end()))).collect(),
+                    None => break,
+                },
             };
             let (start, end) = spans[0].expect("group 0");
             (first, last, old_last) = (Some(start), end, end);
-            found.push(names(spans));
+            take(names(spans))?;
         }
-        Ok(found)
+        Ok(())
+    }
+
+    /// `matcher(input).replaceAll(replacement)` as the response's UTF-8 encoder writes it: a match may start or end
+    /// between a supplementary character's surrogates, and the halves that are still alone in the result come out `?`,
+    /// while two that meet again (nothing was put between them) are the character.
+    pub fn replace_all(&self, input: &str, replacement: &str) -> Result<String, java_compat::lang::JError> {
+        // Where a half may be left alone, it is carried as its stand-in ([`parse_units`]) until the result is whole.
+        let halves = if input.chars().any(|c| c.len_utf16() == 2) { stand_in_base(input) } else { None };
+        let mut split = false;
+        let mut out = String::new();
+        let mut last = 0;
+        // Each match is replaced as it is found, so a replacement's exception comes before a later search's.
+        self.each_match(input, |groups| {
+            let (start, end) = groups.spans[0].expect("group 0");
+            split |= !input.is_char_boundary(start) || !input.is_char_boundary(end);
+            push_slice(&mut out, input, last, start, halves);
+            groups.expand_into(replacement, halves, &mut out)?;
+            last = end;
+            Ok::<_, java_compat::lang::JError>(())
+        })?;
+        push_slice(&mut out, input, last, input.len(), halves);
+        let Some(base) = halves.filter(|_| split) else {
+            return Ok(out);
+        };
+        let units = out.chars().flat_map(|c| {
+            let stand_in = u32::from(c).wrapping_sub(base);
+            let mut units = [0u16; 2];
+            let len = if stand_in < SURROGATES {
+                units[0] = 0xD800 + stand_in as u16;
+                1
+            } else {
+                c.encode_utf16(&mut units).len()
+            };
+            units.into_iter().take(len)
+        });
+        Ok(char::decode_utf16(units).map(|c| c.unwrap_or('?')).collect())
     }
 
     /// A search that starts between the surrogates of the supplementary character at byte `at`, after an empty match
     /// before it: `Pattern` reads a lone low surrogate there (`Character.codePointAt`), which a `char` cannot hold.
-    /// The input is walked as UTF-16 units from the low surrogate's stand-in ([`engine::Units`]). `None` when no match
-    /// starts there; `Start` then goes on from the next character, as an ordinary search.
-    fn find_split(&self, input: &str, at: usize, last: usize) -> Result<Option<engine::Spans>, MatchFailure> {
-        let Some(base) = stand_in_base(input) else { return Ok(None) };
-        let Some(program) = self.units_program(base) else { return Ok(None) };
+    /// The input is walked as UTF-16 units from the low surrogate's stand-in ([`engine::Units`]). When no match starts
+    /// there, the error is `Matcher.last` as the attempt left it; `Start` then goes on from the next character, as an
+    /// ordinary search.
+    fn find_split(&self, input: &str, at: usize, last: usize, old_last: usize) -> Result<Result<engine::Spans, usize>, MatchFailure> {
+        let Some(base) = stand_in_base(input) else {
+            return Ok(Err(last));
+        };
+        let Some(program) = self.units_program(base) else {
+            return Ok(Err(last));
+        };
         let units = engine::Units::new(input, base);
-        let found = program.attempt_units(&units, units.forward(at) + 4, units.forward(last)).map_err(MatchFailure::from)?;
-        Ok(found.map(|spans| units_back(&units, spans)))
+        let found = program.attempt_units(&units, units.forward(at) + 4, units.forward(old_last), units.forward(last)).map_err(MatchFailure::from)?;
+        Ok(match found {
+            Ok(spans) => Ok(units_back(&units, spans)),
+            Err(left) => Err(units.back(left)),
+        })
     }
 
     /// For a pattern with a look-behind, over an input holding a supplementary character: the input as UTF-16 units
@@ -380,7 +437,6 @@ impl JavaRegex {
         let cell = match use_ {
             Use::Find => return self.regex.clone(),
             Use::Matches => &self.anchored,
-            Use::Continued => &self.continued,
         };
         cell.get_or_init(|| use_.build(&self.source)).clone()
     }
@@ -401,6 +457,12 @@ impl From<engine::Stop> for MatchFailure {
             engine::Stop::Steps | engine::Stop::Depth | engine::Stop::JavaStack | engine::Stop::Budget => "java.lang.StackOverflowError",
         };
         MatchFailure { class, message: stop.to_string() }
+    }
+}
+
+impl From<MatchFailure> for java_compat::lang::JError {
+    fn from(failure: MatchFailure) -> Self {
+        java_compat::lang::JError::new(failure.class, failure.message)
     }
 }
 
@@ -439,9 +501,11 @@ pub struct Group<'t> {
 }
 
 impl<'t> Group<'t> {
+    #[cfg(test)]
     pub fn start(&self) -> usize {
         self.start
     }
+    #[cfg(test)]
     pub fn end(&self) -> usize {
         self.end
     }
@@ -458,21 +522,33 @@ pub fn slice(input: &str, start: usize, end: usize) -> Cow<'_, str> {
     if input.is_char_boundary(start) && input.is_char_boundary(end) {
         return Cow::Borrowed(&input[start..end]);
     }
-    if start >= end {
-        return Cow::Borrowed("");
-    }
     let mut out = String::new();
+    push_slice(&mut out, input, start, end, None);
+    Cow::Owned(out)
+}
+
+/// [`slice`] onto `out`, a lone surrogate written as its stand-in from `halves` when given.
+fn push_slice(out: &mut String, input: &str, start: usize, end: usize, halves: Option<u32>) {
+    if start >= end {
+        return;
+    }
+    // The low surrogate at byte 2 of the character from `at`, or its high one.
+    let half = |at: usize, low: bool| {
+        let c = input[at..].chars().next()?;
+        let mut units = [0u16; 2];
+        let unit = c.encode_utf16(&mut units)[usize::from(low)];
+        char::from_u32(halves? + u32::from(unit) - 0xD800)
+    };
     let mut from = start;
     if !input.is_char_boundary(start) {
-        out.push('?');
+        out.push(half(start - 2, true).unwrap_or('?'));
         from += 2;
     }
     let to = if input.is_char_boundary(end) { end } else { end - 2 };
     out.push_str(&input[from..to.max(from)]);
     if to != end {
-        out.push('?');
+        out.push(half(to, false).unwrap_or('?'));
     }
-    Cow::Owned(out)
 }
 
 impl<'t> Groups<'t> {
@@ -493,49 +569,80 @@ impl<'t> Groups<'t> {
     }
 
     /// The named group, when the pattern has it and it took part in the match.
+    #[cfg(test)]
     pub fn name(&self, name: &str) -> Option<Group<'t>> {
         self.names.iter().find(|(n, _)| n == name).and_then(|&(_, i)| self.get(i))
     }
 
-    /// `Matcher.appendReplacement`'s expansion of `replacement` (`$1`, `${name}`, `\` escapes), as
-    /// `java_compat::methods::expand_replacement` does it for a `fancy_regex` match.
+    /// [`Groups::expand_into`] as a string, as the tests read it.
+    #[cfg(test)]
     pub fn expand(&self, replacement: &str) -> Result<String, java_compat::lang::JError> {
-        use java_compat::lang::JError;
         let mut out = String::new();
-        let mut it = replacement.chars().peekable();
-        while let Some(c) = it.next() {
-            match c {
-                '\\' => match it.next() {
-                    Some(n) => out.push(n),
-                    None => return Err(JError::new("java.lang.IllegalArgumentException", "character to be escaped is missing")),
-                },
-                '$' => {
-                    if it.peek() == Some(&'{') {
-                        it.next();
-                        let name: String = it.by_ref().take_while(|c| *c != '}').collect();
-                        out.push_str(&self.name(&name).map(|m| m.as_str()).unwrap_or_default());
-                    } else {
-                        let mut digits = String::new();
-                        while let Some(d) = it.peek().filter(|d| d.is_ascii_digit()) {
-                            let candidate = format!("{digits}{d}");
-                            if candidate.parse::<usize>().map(|n| n < self.len()).unwrap_or(false) || digits.is_empty() {
-                                digits = candidate;
-                                it.next();
-                            } else {
-                                break;
-                            }
-                        }
-                        let n: usize = digits.parse().map_err(|_| JError::new("java.lang.IllegalArgumentException", "Illegal group reference"))?;
-                        if n >= self.len() {
-                            return Err(JError::new("java.lang.IndexOutOfBoundsException", format!("No group {n}")));
-                        }
-                        out.push_str(&self.get(n).map(|m| m.as_str()).unwrap_or_default());
+        self.expand_into(replacement, None, &mut out).map(|()| out)
+    }
+
+    /// `Matcher.appendReplacement`'s expansion of `replacement` (`$1`, `${name}`, `\` escapes), with the exceptions
+    /// it throws.
+    fn expand_into(&self, replacement: &str, halves: Option<u32>, out: &mut String) -> Result<(), java_compat::lang::JError> {
+        use java_compat::lang::JError;
+        let illegal = |message: &str| JError::new("java.lang.IllegalArgumentException", message);
+        let mut rest = replacement;
+        while let Some(at) = rest.find(['\\', '$']) {
+            out.push_str(&rest[..at]);
+            let escape = rest.as_bytes()[at] == b'\\';
+            rest = &rest[at + 1..];
+            let mut chars = rest.chars();
+            let next = chars.next();
+            if escape {
+                out.push(next.ok_or_else(|| illegal("character to be escaped is missing"))?);
+                rest = chars.as_str();
+                continue;
+            }
+            let group = match next {
+                None => return Err(illegal("Illegal group reference: group index is missing")),
+                Some('{') => {
+                    rest = chars.as_str();
+                    let end = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
+                    let name = &rest[..end];
+                    if name.is_empty() {
+                        return Err(illegal("named capturing group has 0 length name"));
                     }
+                    if !rest[end..].starts_with('}') {
+                        return Err(illegal("named capturing group is missing trailing '}'"));
+                    }
+                    if name.starts_with(|c: char| c.is_ascii_digit()) {
+                        return Err(illegal(&format!("capturing group name {{{name}}} starts with digit character")));
+                    }
+                    let Some(&(_, group)) = self.names.iter().find(|(n, _)| n == name) else {
+                        return Err(illegal(&format!("No group with name {{{name}}}")));
+                    };
+                    rest = &rest[end + 1..];
+                    group
                 }
-                c => out.push(c),
+                Some(c) => {
+                    let mut group = c.to_digit(10).ok_or_else(|| illegal("Illegal group reference"))? as usize;
+                    rest = chars.as_str();
+                    // Further digits while the number still names a group.
+                    while let Some(digit) = rest.chars().next().and_then(|d| d.to_digit(10)) {
+                        let longer = group * 10 + digit as usize;
+                        if longer >= self.len() {
+                            break;
+                        }
+                        group = longer;
+                        rest = &rest[1..];
+                    }
+                    group
+                }
+            };
+            if group >= self.len() {
+                return Err(JError::new("java.lang.IndexOutOfBoundsException", format!("No group {group}")));
+            }
+            if let Some(m) = self.get(group) {
+                push_slice(out, m.input, m.start, m.end, halves);
             }
         }
-        Ok(out)
+        out.push_str(rest);
+        Ok(())
     }
 }
 
@@ -602,13 +709,16 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
     let compiled = parse_rooted(pattern, flags).map(|(node, groups, unit_starts)| {
         let mut source = String::new();
         emit(&node, groups, &mut source);
-        let walk = node
-            .any(&|n| {
-                matches!(n, Node::BackRef { ci: true, .. } | Node::Nfc(_) | Node::Grapheme | Node::Assert(Assertion::GraphemeBound))
-                    || group_curly_with_inner_groups(n)
-                    || accepting_with_inner_groups(n)
-            })
-            .then(|| engine::Program::new(&node, groups));
+        let walked = node.any(&|n| {
+            matches!(n, Node::BackRef { ci: true, .. } | Node::Nfc(_) | Node::Grapheme | Node::Assert(Assertion::GraphemeBound))
+                || group_curly_with_inner_groups(n)
+                || accepting_with_inner_groups(n)
+                || empty_repetition_of_captures(n)
+                || walked_look_behind(n)
+                // `\G` is where the previous match ended, which a look-behind, or a search one unit on, reaches.
+                || matches!(n, Node::Assert(Assertion::LastMatch))
+        });
+        let walk = (walked || refers_ahead(&node, groups)).then(|| engine::Program::new(&node, groups));
         // A count past `SIZED_LIMIT` builds into an automaton too large to search quickly: such a pattern is sized
         // to each input, or walked.
         let large = |n: i32| n != MAX_REPS && n as u64 > SIZED_LIMIT;
@@ -616,12 +726,10 @@ pub fn compile_with_flags(pattern: &str, flags: u32) -> Result<Arc<JavaRegex>, P
         let regex = if walk.is_some() || counted { None } else { Use::Find.build(&source) };
         let look_behind = node.any(&|n| matches!(n, Node::Look { behind: true, .. }));
         Arc::new(JavaRegex {
-            last_match: node.any(&|n| matches!(n, Node::Assert(Assertion::LastMatch))),
             tree: (regex.is_none() && walk.is_none()).then_some((node, groups)),
             regex,
             walk,
             anchored: OnceLock::new(),
-            continued: OnceLock::new(),
             by_size: Mutex::default(),
             whole: OnceLock::new(),
             budgeted: OnceLock::new(),
@@ -664,11 +772,13 @@ pub(crate) enum Replay {
     /// `X?` (`max` 1), `X*`, `X+`, `X{n,m}`; `max` is `None` when unbounded. `accept`: each iteration ends at
     /// `Pattern.accept`, which writes `Matcher.last` (`Ques`, `Curly`, `GroupCurly`; not `CharPropertyGreedy`, a
     /// group's `Branch` or `Loop`).
-    Repeat { node: Box<Replay>, min: u32, max: Option<u32>, kind: ReplayKind, accept: bool },
+    /// `atom`: the operand is no group, so each iteration is its first match ([`engine::first_match_operand`]).
+    Repeat { node: Box<Replay>, min: u32, max: Option<u32>, kind: ReplayKind, accept: bool, atom: bool },
     /// `Pos` / `Neg`.
     Ahead { negative: bool, node: Box<Replay> },
     /// `Behind` / `NotBehind`, with the body's `TreeInfo` lengths.
-    Behind { negative: bool, min: usize, max: usize, node: Box<Replay> },
+    /// `max` is `int`'s, negative when it overflowed.
+    Behind { negative: bool, min: usize, max: i32, node: Box<Replay> },
     /// `(?>X)`: `Ques` with `Qtype.INDEPENDENT`.
     Atomic(Box<Replay>),
     /// `^` without `MULTILINE`, `\A`, and `\G` (where the first search starts).
@@ -715,12 +825,13 @@ pub(crate) fn replay_tree(pattern: &str, flags: u32) -> Option<Replay> {
             Node::Look { behind: true, negative, node, .. } => {
                 let mut info = TreeInfo::new();
                 study_chain(&[&**node], &mut info);
-                Replay::Behind { negative: *negative, min: info.min.max(0) as usize, max: info.max.max(0) as usize, node: inner(node, next)? }
+                Replay::Behind { negative: *negative, min: info.min.max(0) as usize, max: info.max, node: inner(node, next)? }
             }
             Node::Atomic(node) => Replay::Atomic(inner(node, next)?),
             Node::Ques { node: atom, kind: k, group } => {
                 let accept = !*group || *k == Qtype::Possessive || self_terminal(atom);
-                Replay::Repeat { node: inner(atom, next)?, min: 0, max: Some(1), kind: kind(*k), accept }
+                let first = engine::first_match_operand(atom, *group, *k);
+                Replay::Repeat { node: inner(atom, next)?, min: 0, max: Some(1), kind: kind(*k), accept, atom: first }
             }
             Node::Repeat { node: atom, min, max, kind: k, group } => {
                 // As `engine::convert` decides it: `Curly` but `CharPropertyGreedy`; `GroupCurly` for a group whose
@@ -736,6 +847,7 @@ pub(crate) fn replay_tree(pattern: &str, flags: u32) -> Option<Replay> {
                     max: if *max == MAX_REPS { None } else { Some(u32::try_from(*max).ok()?) },
                     kind: kind(*k),
                     accept,
+                    atom: engine::first_match_operand(atom, *group, *k),
                 }
             }
             Node::Assert(Assertion::Begin | Assertion::LastMatch) => Replay::Begin,
@@ -814,9 +926,10 @@ fn parse(pattern: &str, flags: u32) -> Result<(Node, usize), PatternSyntaxExcept
     parse_rooted(pattern, flags).map(|(node, groups, _)| (node, groups))
 }
 
-/// [`parse`], and whether the pattern is rooted at `Start` with a match that can begin between a supplementary
-/// character's surrogates: no `hasSupplementary`, and a pattern that can match empty or holds a `.` (every other
-/// `Start` set leaves the surrogates out, since a predicate that reaches them is no `BmpCharPredicate`).
+/// [`parse`], and whether the pattern is rooted at `Start` with a try between a supplementary character's surrogates
+/// that can be seen: no `hasSupplementary`, and a pattern that can match empty, holds a `.`, `\X`, `\b{g}`, an
+/// `NFCCharProperty` or a literal run with a lone surrogate, or keeps groups from a failed try (every other set leaves
+/// the surrogates out, since a predicate that reaches them is no `BmpCharPredicate`).
 fn parse_rooted(pattern: &str, flags: u32) -> Result<(Node, usize, bool), PatternSyntaxException> {
     let mut p = Parser::new(pattern);
     p.flags = flags;
@@ -833,7 +946,16 @@ fn parse_rooted(pattern: &str, flags: u32) -> Result<(Node, usize, bool), Patter
     let unit_starts = !p.has_supplementary && {
         let mut info = TreeInfo::new();
         study_chain(&[&node], &mut info);
-        p.dot || info.min <= 0
+        p.dot
+            || p.surrogate_slice
+            || info.min <= 0
+            // `\X` and `NFCCharProperty` read a lone surrogate, and what a failed try leaves in `Matcher.last` or a
+            // group is seen by a later one.
+            || node.any(&|n| {
+                matches!(n, Node::Grapheme | Node::Nfc(_) | Node::Assert(Assertion::GraphemeBound))
+                    || group_curly_with_inner_groups(n)
+                    || accepting_with_inner_groups(n)
+            })
     };
     Ok((node, p.capturing_group_count - 1, unit_starts))
 }
@@ -957,6 +1079,8 @@ struct Parser<'p> {
     /// Whether the pattern holds a `.`, the one `CharProperty` without `hasSupplementary` that matches a lone low
     /// surrogate (`new CharProperty(DOT())`, not `newCharProperty`).
     dot: bool,
+    /// Whether a literal run holds a lone surrogate: `newSlice` does not set `hasSupplementary`.
+    surrogate_slice: bool,
 }
 
 /// `Pattern.isSupplementary`: a supplementary code point or a surrogate (an escape such as `\uD800` makes one).
@@ -1009,6 +1133,7 @@ impl<'p> Parser<'p> {
             named: HashMap::new(),
             has_supplementary,
             dot: false,
+            surrogate_slice: false,
         };
         p.remove_qe_quoting();
         p
@@ -1358,6 +1483,7 @@ impl<'p> Parser<'p> {
             return Ok(self.new_char_property(self.single(buffer[0]), bmp));
         }
         // `newSlice`: `SliceI`/`SliceU` compare each character as `single` does.
+        self.surrogate_slice |= buffer.len() > 1 && buffer.iter().any(|c| (0xD800..=0xDFFF).contains(c));
         Ok(match buffer.len() {
             0 => Node::Empty,
             _ => Node::Seq(buffer.into_iter().map(|c| Node::Char(self.single(c))).collect()),
@@ -1541,7 +1667,12 @@ impl<'p> Parser<'p> {
                 _ => {}
             }
             match self.range(&mut bits)? {
-                None => has_bits = true,
+                // `curr = range(bits)` is null for a character that went to the bits, so `&&` with no right operand
+                // after one is a "Bad intersection syntax".
+                None => {
+                    has_bits = true;
+                    curr = None;
+                }
                 Some(c) => {
                     prev = Some(match prev {
                         None => c.clone(),
@@ -1592,8 +1723,12 @@ impl<'p> Parser<'p> {
                 let upper = java_upper(ch);
                 let lower = java_lower(upper);
                 // JDK 26: `ß` folds with `ẞ` although `toUpperCase('ß')` is still `ß`.
+                // `SingleU(lower)`, over every character with a case mapping: `İ` and `ı` fold with `i` here though no
+                // case folding orbit of `i` holds them.
                 if upper != lower || ch == 0xdf {
-                    return fold_filtered(set(&[(ch, ch), (lower, lower)]), |c| c == lower || java_lower(java_upper(c)) == lower);
+                    let mut ranges = vec![(lower, lower)];
+                    ranges.extend(cased().iter().copied().filter(|&c| java_lower(java_upper(c)) == lower).map(|c| (c, c)));
+                    return set(&ranges);
                 }
             } else if is_ascii(ch) {
                 let (lower, upper) = (ascii_lower(ch), ascii_upper(ch));
@@ -1657,26 +1792,21 @@ impl<'p> Parser<'p> {
                 let in_range = |c: u32| (ch..=m).contains(&c);
                 return Ok(Some((if self.has(UNICODE_CASE) {
                     // `CIRangeU` with JDK 26's `CaseFolding.getClassRangeClosingCharacters`: the folds, outside the
-                    // range, of the range's characters `toUpperCase`/`toLowerCase` do not reach.
+                    // range, of the range's characters `toUpperCase`/`toLowerCase` do not reach. Only a character
+                    // with a case mapping, or a closing one, can match from outside the range.
                     let closing = class_range_closing_characters(ch, m);
-                    let mut candidates = range.clone();
-                    for c in &closing {
-                        candidates.union(&set(&[(*c, *c)]));
-                    }
-                    case_fold_simple(&mut candidates);
-                    candidates.difference(&range);
-                    // A closing character is only a candidate; it matches through the predicate, as any other.
-                    let mut out = range;
-                    for r in candidates.ranges() {
-                        for c in r.start() as u32..=r.end() as u32 {
+                    let added: Vec<(u32, u32)> = cased()
+                        .iter()
+                        .chain(&closing)
+                        .copied()
+                        .filter(|&c| {
                             let up = java_upper(c);
                             let lo = java_lower(up);
-                            if in_range(c) || in_range(up) || in_range(lo) || closing.iter().any(|cp| *cp == up || *cp == lo) {
-                                out.union(&set(&[(c, c)]));
-                            }
-                        }
-                    }
-                    out
+                            in_range(c) || in_range(up) || in_range(lo) || closing.iter().any(|cp| *cp == up || *cp == lo)
+                        })
+                        .map(|c| (c, c))
+                        .collect();
+                    union(range, &set(&added))
                 } else {
                     fold_filtered(range, |c| in_range(c) || is_ascii(c) && (in_range(ascii_upper(c)) || in_range(ascii_lower(c))))
                 }, false)));
@@ -2197,6 +2327,17 @@ fn class_range_closing_characters(start: u32, end: u32) -> Vec<u32> {
 static EXPANDED_SUPPLEMENTARY: std::sync::LazyLock<Vec<(u32, u32)>> =
     std::sync::LazyLock::new(|| (0x10D50..=0x10D65).map(|c| (c, c + 0x20)).chain((0x16EA0..=0x16EB8).map(|c| (c, c + 0x1B))).collect());
 
+/// Every code point with a simple upper or lower case mapping.
+fn cased() -> &'static [u32] {
+    static CASED: OnceLock<Vec<u32>> = OnceLock::new();
+    CASED.get_or_init(|| {
+        let mut all: Vec<u32> = tables::SIMPLE_UPPERCASE.iter().chain(tables::SIMPLE_LOWERCASE).map(|&(from, _)| from).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    })
+}
+
 /// `set` with the characters simple case folding adds kept only where `keep` (the folding `Pattern` applies) says.
 fn fold_filtered(base: ClassUnicode, keep: impl Fn(u32) -> bool) -> ClassUnicode {
     let mut folded = base.clone();
@@ -2540,6 +2681,63 @@ fn accepting_with_inner_groups(node: &Node) -> bool {
     body.any(&|n| matches!(n, Node::Group { capture: true, .. }))
 }
 
+/// A repetition that holds a capturing group and may run its operand zero times over, or over nothing: `Pattern`'s
+/// `GroupCurly` leaves such a group unset after an empty iteration and `Loop` sets it from one last empty iteration,
+/// where a translation does the opposite, and `fancy_regex` drops the groups of a `{0}` altogether; such a pattern is
+/// walked.
+fn empty_repetition_of_captures(node: &Node) -> bool {
+    match node {
+        Node::Repeat { node: atom, max, .. } => (*max == 0 || min_chars(atom) == 0) && atom.any(&|n| matches!(n, Node::Group { capture: true, .. })),
+        _ => false,
+    }
+}
+
+/// A look-behind a translation does not try as `Behind` does; such a pattern is walked. `Behind` tries the body from
+/// `rmin` back to `rmax` units, and `rmax` is `TreeInfo`'s `int` sum: one unbounded repetition behind other characters
+/// overflows it (harmlessly, while `i - rmax` overflows too at every `i` the body fits before), two unbounded ones or
+/// an alternative beside one leave it far short of what the body takes. Nor does `fancy_regex` evaluate a position
+/// test or a look-around from each start of a body of variable length.
+fn walked_look_behind(node: &Node) -> bool {
+    let Node::Look { behind: true, node: body, .. } = node else {
+        return false;
+    };
+    let mut info = TreeInfo::new();
+    study_chain(&[&**body], &mut info);
+    if info.min != info.max && body.any(&|n| matches!(n, Node::Assert(_) | Node::Look { .. })) {
+        return true;
+    }
+    if !body.any(&|n| matches!(n, Node::Repeat { max: MAX_REPS, .. })) {
+        return info.max < 0;
+    }
+    // The least `i` at which `i - rmax` overflows.
+    let from = i64::from(i32::MAX) + i64::from(info.max) + 1;
+    let reaches_all = info.max == MAX_REPS || info.max < 0 && from <= i64::from(info.min);
+    body.any(&|n| matches!(n, Node::Alt(_) | Node::Ques { group: true, .. })) || !reaches_all
+}
+
+/// Whether a back reference reads a group that has not closed where the reference stands (its own, or a later one):
+/// it sees what an earlier iteration set, which a translation does otherwise; such a pattern is walked.
+fn refers_ahead(node: &Node, groups: usize) -> bool {
+    fn walk(node: &Node, groups: usize, opened: &mut usize, open: &mut Vec<usize>) -> bool {
+        match node {
+            Node::BackRef { group, .. } => (1..=groups).contains(group) && (*group > *opened || open.contains(group)),
+            Node::Seq(nodes) | Node::Alt(nodes) => nodes.iter().any(|n| walk(n, groups, opened, open)),
+            Node::Group { capture: true, node, .. } => {
+                *opened += 1;
+                open.push(*opened);
+                let found = walk(node, groups, opened, open);
+                open.pop();
+                found
+            }
+            Node::Group { node, .. } | Node::Look { node, .. } | Node::Atomic(node) | Node::Ques { node, .. } | Node::Repeat { node, .. } => {
+                walk(node, groups, opened, open)
+            }
+            _ => false,
+        }
+    }
+    walk(node, groups, &mut 0, &mut Vec::new())
+}
+
 /// A group `group0` returns as one node (`head == tail`): a look-around or an independent group, which a quantifier
 /// wraps as a plain `Ques`/`Curly`.
 fn self_terminal(atom: &Node) -> bool {
@@ -2628,12 +2826,20 @@ fn assertion_text(a: Assertion) -> String {
             // `Bound.check`: a word character, or a non-spacing mark that follows a letter or digit through marks.
             let mut w = String::new();
             class_text(&if unicode { word() } else { ascii_word() }, &mut w);
+            // `hasBaseCharacter` steps back one UTF-16 unit at a time, so the base and the marks behind are
+            // characters of the Basic Multilingual Plane.
+            let bmp = |mut class: ClassUnicode| {
+                class.intersect(&set(&[(0, 0xFFFF)]));
+                class
+            };
             let mut base = String::new();
-            class_text(&union(letter(), &ucd("gc=Nd")), &mut base);
+            class_text(&bmp(union(letter(), &ucd("gc=Nd"))), &mut base);
             let mut mn = String::new();
             class_text(&categories(&["Mn"]), &mut mn);
-            let left = format!(r"(?:(?<={w})|(?<={base}{mn}+))");
-            let right = format!(r"(?:(?={w})|(?={mn})(?<={base}{mn}*))");
+            let mut bmp_mn = String::new();
+            class_text(&bmp(categories(&["Mn"])), &mut bmp_mn);
+            let left = format!(r"(?:(?<={w})|(?<={base}{bmp_mn}+))");
+            let right = format!(r"(?:(?={w})|(?={mn})(?<={base}{bmp_mn}*))");
             if negated {
                 format!("(?:{left}{right}|(?!{left})(?!{right}))")
             } else {
@@ -2714,6 +2920,12 @@ fn quantified(node: &Node, min: i32, max: i32, kind: Qtype, groups: usize, out: 
     }
     let mut operand = String::new();
     emit(node, groups, &mut operand);
+    // `Ques`/`Curly` take their operand's first match (`Pattern.accept`): a quantified `\R` never gives the `\n` of a
+    // `\r\n` back.
+    // So does a possessive quantifier, which never backtracks into an iteration to fit the next one.
+    if matches!(node, Node::LineEnding) || kind == Qtype::Possessive && !matches!(node, Node::Char(_)) {
+        operand = format!("(?>{operand})");
+    }
     let atomic = matches!(node, Node::Char(_) | Node::Group { .. });
     let quantifier = match (min, max) {
         (0, 1) => "?".to_string(),

@@ -33,8 +33,19 @@ enum M {
     Ahead { negative: bool, node: Box<M> },
     /// `min`/`max` are the fewest and most UTF-16 units the body takes (`TreeInfo.minLength`/`maxLength`);
     /// `by_code_point` for `BehindS`/`NotBehindS`, which count them as code points.
-    Behind { negative: bool, min: usize, max: usize, by_code_point: bool, node: Box<M> },
+    /// A negative `max` is `TreeInfo.maxLength` overflowed (a greedy unbounded set after other characters): then
+    /// `i - max` overflows too at every `i` past it, and the body is tried all the way back to the start.
+    Behind { negative: bool, min: usize, max: i32, by_code_point: bool, node: Box<M> },
     Atomic(Box<M>),
+    /// `Ques` over an operand taken at its first match: one try with it and one without (greedy), or the reverse
+    /// (lazy), an empty match of the operand included.
+    Ques {
+        node: Box<M>,
+        greedy: bool,
+    },
+    /// A possessive `Curly`/`Ques`: the first match of the walk inside, never backtracked into; only its iterations
+    /// reach `Pattern.accept`, so it writes no `Matcher.last` of its own.
+    First(Box<M>),
     /// `accept`: the operand ends at `Pattern.accept` (`Ques`, `Curly`, `GroupCurly`), which writes `Matcher.last`
     /// at the end of each iteration; not for `CharPropertyGreedy`, a group's `Branch` or `Loop`.
     Repeat { node: Box<M>, min: usize, max: usize, kind: Qtype, accept: bool },
@@ -130,6 +141,8 @@ impl Program {
         self.run(input, None, |walk| {
             let len = walk.input.len();
             walk.reset();
+            // `Matcher.match` from a reset matcher: `\G` holds at 0.
+            walk.last_match = Some(0);
             Ok(walk.m(&self.root, 0, &mut |_, j| Ok(j == len))?.then(|| walk.spans(0, len)))
         })
     }
@@ -139,11 +152,12 @@ impl Program {
     /// levels stands for the `StackOverflowError` a long input makes `java.util.regex` throw. The answer is `None`
     /// when either stopped it, and the characters read are returned either way (one past the budget when it ran
     /// out, as `charAt` counts before it throws).
-    pub(super) fn matches_budgeted(&self, input: &str, reads: u64, depth: usize) -> (Option<bool>, u64) {
+    pub(super) fn matches_budgeted(&self, input: &str, units: Option<&Units>, reads: u64, depth: usize) -> (Option<bool>, u64) {
         let used = std::sync::atomic::AtomicU64::new(0);
-        let answer = self.run_limited(Limits { reads, depth }, INLINE_STACK, THREAD_STACK, input, None, |walk| {
+        let answer = self.run_limited(Limits { reads, depth }, INLINE_STACK, THREAD_STACK, input, units, |walk| {
             let len = walk.input.len();
             walk.reset();
+            walk.last_match = Some(0);
             let found = walk.m(&self.root, 0, &mut |_, j| Ok(j == len));
             used.store(walk.reads.get(), std::sync::atomic::Ordering::Relaxed);
             let found = found?;
@@ -164,6 +178,8 @@ impl Program {
         self.run_sized(inline, thread, input, None, |walk| {
             let len = walk.input.len();
             walk.reset();
+            // `Matcher.match` from a reset matcher: `\G` holds at 0.
+            walk.last_match = Some(0);
             Ok(walk.m(&self.root, 0, &mut |_, j| Ok(j == len))?.then(|| walk.spans(0, len)))
         })
     }
@@ -185,6 +201,8 @@ impl Program {
         self.run(&units.text, Some(units), |walk| {
             let len = walk.input.len();
             walk.reset();
+            // `Matcher.match` from a reset matcher: `\G` holds at 0.
+            walk.last_match = Some(0);
             Ok(walk.m(&self.root, 0, &mut |_, j| Ok(j == len))?.then(|| walk.spans(0, len)))
         })
     }
@@ -236,20 +254,21 @@ impl Program {
     /// The match a search from `at` in `units` finds there and nowhere else, if any: from a low surrogate's stand-in,
     /// a search started between a supplementary character's surrogates (`JavaRegex::find_split`), `last` being where
     /// the previous (empty) match ended.
-    pub(super) fn attempt_units(&self, units: &Units, at: usize, last: usize) -> Result<Option<Spans>, Stop> {
+    /// Without a match, also where `Matcher.last` was left (a position in the text), for the search that goes on.
+    pub(super) fn attempt_units(&self, units: &Units, at: usize, last_match: usize, last: usize) -> Result<Result<Spans, usize>, Stop> {
         self.run(&units.text, Some(units), |walk| {
-            if walk.units(at, walk.input.len()) < self.min_length {
-                return Ok(None);
-            }
+            walk.last_match = Some(last_match);
             walk.last = last;
+            if walk.units(at, walk.input.len()) < self.min_length {
+                return Ok(Err(last));
+            }
             walk.reset();
             let mut end = None;
-            Ok(walk
-                .m(&self.root, at, &mut |_, j| {
-                    end = Some(j);
-                    Ok(true)
-                })?
-                .then(|| walk.spans(at, end.expect("end"))))
+            let found = walk.m(&self.root, at, &mut |_, j| {
+                end = Some(j);
+                Ok(true)
+            })?;
+            Ok(if found { Ok(walk.spans(at, end.expect("end"))) } else { Err(walk.last) })
         })
     }
 
@@ -321,10 +340,23 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
         Node::Look { behind: true, negative, by_code_point, node } => {
             let mut info = super::TreeInfo::new();
             super::study_chain(&[&**node], &mut info);
-            let (min, max) = (info.min.max(0) as usize, info.max.max(0) as usize);
+            let (min, max) = (info.min.max(0) as usize, info.max);
             M::Behind { negative: *negative, min, max, by_code_point: *by_code_point, node: inner(node, next, names) }
         }
         Node::Atomic(node) => M::Atomic(inner(node, next, names)),
+        // `Ques`/`Curly` over anything but a character set take each iteration as the operand's first match, so they
+        // walk as `GroupCurly` does, with no group of their own.
+        Node::Ques { node: atom, kind, group } if first_match_operand(atom, *group, *kind) => {
+            let node = Box::new(convert(atom, next, names));
+            match kind {
+                Qtype::Greedy => M::Ques { node, greedy: true },
+                Qtype::Lazy => M::Ques { node, greedy: false },
+                Qtype::Possessive => curly(*node, 0, 1, *kind),
+            }
+        }
+        Node::Repeat { node: atom, min, max, kind, group } if first_match_operand(atom, *group, *kind) => {
+            curly(convert(atom, next, names), count(*min), count(*max), *kind)
+        }
         Node::Ques { node: atom, kind, group } => {
             let accept = !*group || *kind == Qtype::Possessive || super::self_terminal(atom);
             M::Repeat { node: inner(atom, next, names), min: 0, max: 1, kind: *kind, accept }
@@ -353,6 +385,21 @@ fn convert(node: &Node, next: &mut usize, names: &mut Vec<(String, usize)>) -> M
         Node::BackRef { group, ci, unicode } => M::BackRef { group: *group, ci: ci.then_some(*unicode) },
         Node::LineEnding => M::LineEnding,
         Node::Grapheme => M::Grapheme,
+    }
+}
+
+/// Whether a quantifier over `atom` is a `Ques`/`Curly` whose iterations cannot be backtracked into: the operand is
+/// no group (or a look-around or independent group, or the quantifier is possessive) and is no single character set.
+pub(super) fn first_match_operand(atom: &Node, group: bool, kind: Qtype) -> bool {
+    (!group || kind == Qtype::Possessive || super::self_terminal(atom)) && !matches!(atom, Node::Char(_))
+}
+
+fn curly(node: M, min: usize, max: usize, kind: Qtype) -> M {
+    let walk = M::GroupCurly { index: None, node: Box::new(node), min, max, greedy: kind != Qtype::Lazy };
+    if kind == Qtype::Possessive {
+        M::First(Box::new(walk))
+    } else {
+        walk
     }
 }
 
@@ -541,6 +588,8 @@ impl Walk<'_> {
                 }
                 u.forward(grapheme::next_boundary(u.input, u.back(i), u.input.len()))
             }
+            // `Matcher.last` between a pair's surrogates (an empty match there): the lone low one is a cluster.
+            None if !self.input.is_char_boundary(i) => i + 2,
             None => grapheme::next_boundary(self.input, i, self.input.len()),
         }
     }
@@ -631,6 +680,22 @@ impl Walk<'_> {
                 let back = |w: &Walk, j: usize| {
                     if *by_code_point { w.read_before(j).map(|(_, b, _)| (b, 1)) } else { w.unit_before(j) }
                 };
+                let wrapped = *max < 0;
+                let max = match usize::try_from(*max) {
+                    Ok(max) => max,
+                    // `BehindS` counts `-rmax` code points, which for a negative `rmax` runs forward from `i`: the
+                    // body is tried as many units back as that took.
+                    Err(_) if *by_code_point => {
+                        // `-Integer.MIN_VALUE` is itself, and counts nothing back.
+                        let count = max.checked_neg().map_or(0, |n| n as usize);
+                        let forward = self.input[i..].chars().count().min(count);
+                        let end = self.input[i..].char_indices().nth(forward).map_or(self.input.len(), |(at, _)| i + at);
+                        self.units(i, end)
+                    }
+                    // `i - rmax` in `int`: past `i32::MAX` it is negative, below every index; else above `i`.
+                    Err(_) if self.units(0, i) as i64 - i64::from(*max) > i64::from(i32::MAX) => usize::MAX,
+                    Err(_) => return if *negative { k(self, i) } else { Ok(false) },
+                };
                 let (mut j, mut units) = (i, 0);
                 let mut start = Some(i);
                 while units < *min {
@@ -647,15 +712,21 @@ impl Walk<'_> {
                         }
                     }
                 }
+                // A wrapped `rmaxChars` is in UTF-16 units, the steps so far in code points.
+                let in_units = *by_code_point && wrapped;
+                if in_units && let Some(j) = start {
+                    units = self.units(j, i);
+                }
+                // A farthest start nearer than the nearest one tries nothing.
                 let mut found = false;
-                if let Some(mut j) = start.filter(|_| *by_code_point || units <= *max) {
+                if let Some(mut j) = start.filter(|_| units <= max) {
                     loop {
                         if self.m(node, j, &mut |_, end| Ok(end == i))? {
                             found = true;
                             break;
                         }
-                        match back(self, j) {
-                            Some((b, u)) if units + u <= *max => {
+                        match back(self, j).map(|(b, u)| (b, if in_units { self.units(j - b, j) } else { u })) {
+                            Some((b, u)) if units + u <= max => {
                                 j -= b;
                                 units += u;
                             }
@@ -670,6 +741,31 @@ impl Walk<'_> {
                 }
             }
             M::Atomic(node) => self.atomic(node, i, k),
+            M::Ques { node, greedy } => {
+                if !*greedy && k(self, i)? {
+                    return Ok(true);
+                }
+                if let Some(j) = self.atom(node, i)?
+                    && k(self, j)?
+                {
+                    return Ok(true);
+                }
+                if *greedy {
+                    k(self, i)
+                } else {
+                    Ok(false)
+                }
+            }
+            M::First(node) => {
+                let mut end = None;
+                if self.m(node, i, &mut |_, j| {
+                    end = Some(j);
+                    Ok(true)
+                })? {
+                    return k(self, end.expect("end"));
+                }
+                Ok(false)
+            }
             // `Curly`/`Ques` `POSSESSIVE`: the operand ends at `Pattern.accept`, so the groups it set are kept when the
             // next node fails.
             M::Repeat { node, min, max, kind: Qtype::Possessive, accept } => {
@@ -685,6 +781,10 @@ impl Walk<'_> {
             M::Repeat { node, min, max, kind, accept } => self.repeat(node, *min, *max, *kind == Qtype::Greedy, *accept, i, k),
             M::GroupCurly { index, node, min, max, greedy } => self.group_curly(*index, node, *min, *max, *greedy, i, k),
             M::Assert(a) => {
+                // Between a pair's surrogates (a walk over units) is no boundary, and reads nothing.
+                if *a == Assertion::GraphemeBound && self.splits_pair(i) {
+                    return Ok(false);
+                }
                 if *a == Assertion::GraphemeBound && i != 0 && i < self.input.len() && self.last >= self.input.len() {
                     return Err(Stop::Thrown(self.units(0, self.input.len())));
                 }
@@ -886,6 +986,15 @@ impl Walk<'_> {
         Ok(end)
     }
 
+    /// Whether `i` is between a surrogate pair's halves.
+    fn splits_pair(&self, i: usize) -> bool {
+        let Some(units) = self.units else {
+            return false;
+        };
+        let high = self.input[..i].chars().next_back().and_then(|c| units.surrogate(c)).is_some_and(|s| s < 0xDC00);
+        high && self.input[i..].chars().next().and_then(|c| units.surrogate(c)).is_some_and(|s| s >= 0xDC00)
+    }
+
     /// The UTF-16 units `a..b` holds; over UTF-16 units, one a character.
     fn units(&self, a: usize, b: usize) -> usize {
         match self.units {
@@ -1064,6 +1173,11 @@ impl Walk<'_> {
                 let mut marks = 0;
                 let mut base = None;
                 for c in input[..i].chars().rev() {
+                    // `hasBaseCharacter` steps back one UTF-16 unit at a time: a supplementary character is read at its
+                    // low surrogate, which is neither.
+                    if c.len_utf16() == 2 {
+                        break;
+                    }
                     if is(&classes.mn, c) {
                         marks += 1;
                     } else {
@@ -1119,6 +1233,11 @@ pub(super) fn assertion_at(a: Assertion, input: &[char], i: usize) -> bool {
             let mut marks = 0;
             let mut base = None;
             for &c in input[..i].iter().rev() {
+                // `hasBaseCharacter` steps back one UTF-16 unit at a time: a supplementary character is read at its
+                // low surrogate, which is neither.
+                if c.len_utf16() == 2 {
+                    break;
+                }
                 if is(&classes.mn, c) {
                     marks += 1;
                 } else {
