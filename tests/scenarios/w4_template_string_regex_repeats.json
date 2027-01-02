@@ -1,0 +1,149 @@
+{
+ "source": "Java string methods in a template (String.matches, replaceAll, replaceFirst, split) with patterns a regex engine may rewrite: an optional part between two repetitions (\\d+\\.?\\d+ does not match 5), and a repeated lazy repetition",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/mockserver/reset"
+  },
+  {
+   "note": "template 0: matches, one digit",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-0",
+    "httpRequest": {
+     "path": "/repeat0"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = '5')#set($r = $s.matches('\\d+\\.?\\d+')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 0: matches, one digit",
+   "method": "GET",
+   "path": "/repeat0"
+  },
+  {
+   "note": "template 1: matches, two digits",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-1",
+    "httpRequest": {
+     "path": "/repeat1"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = '15')#set($r = $s.matches('\\d+\\.?\\d+')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 1: matches, two digits",
+   "method": "GET",
+   "path": "/repeat1"
+  },
+  {
+   "note": "template 2: matches, path",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-2",
+    "httpRequest": {
+     "path": "/repeat2"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = '/v1')#set($r = $s.matches('/v\\d+/?\\d+')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 2: matches, path",
+   "method": "GET",
+   "path": "/repeat2"
+  },
+  {
+   "note": "template 3: replaceAll",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-3",
+    "httpRequest": {
+     "path": "/repeat3"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = '5 15 1.5')#set($r = $s.replaceAll('\\d+\\.?\\d+', 'N')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 3: replaceAll",
+   "method": "GET",
+   "path": "/repeat3"
+  },
+  {
+   "note": "template 4: replaceFirst",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-4",
+    "httpRequest": {
+     "path": "/repeat4"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = '5 15 1.5')#set($r = $s.replaceFirst('\\d+\\.?\\d+', 'N')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 4: replaceFirst",
+   "method": "GET",
+   "path": "/repeat4"
+  },
+  {
+   "note": "template 5: replaceAll, a lazy repetition repeated",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-5",
+    "httpRequest": {
+     "path": "/repeat5"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = 'aa')#set($r = $s.replaceAll('(a+?)*', '<$0>')){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 5: replaceAll, a lazy repetition repeated",
+   "method": "GET",
+   "path": "/repeat5"
+  },
+  {
+   "note": "template 6: split",
+   "method": "PUT",
+   "path": "/mockserver/expectation",
+   "body": {
+    "id": "repeat-6",
+    "httpRequest": {
+     "path": "/repeat6"
+    },
+    "httpResponseTemplate": {
+     "templateType": "VELOCITY",
+     "template": "#set($s = 'a5b15c')#set($r = $s.split('\\d+\\.?\\d+').size()){\"statusCode\": 200, \"body\": \"$!esc.java($r)\"}"
+    }
+   }
+  },
+  {
+   "note": "render 6: split",
+   "method": "GET",
+   "path": "/repeat6"
+  }
+ ]
+}
