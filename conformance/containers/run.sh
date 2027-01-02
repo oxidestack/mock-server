@@ -168,6 +168,20 @@ not_applicable() {
   [[ "${TARGET}" == "rs" ]] && cut -f1 "${HERE}/not-applicable.txt" | grep -qx "$1"
 }
 
+# pull_pinned <case>: the images the case's scripts pin by digest, pulled before it with a few tries. The scripts
+# `docker run` them, which pulls once: one 502 from the registry would fail the case. A pull that never succeeds is
+# left to the case to report.
+pull_pinned() {
+  local image try
+  for image in $(grep -rhoE '[a-z0-9][a-z0-9./-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}' "${UPSTREAM_DIR:?}/$1" | sort -u); do
+    for try in 1 2 3 4 5; do
+      if docker image inspect "${image}" >/dev/null 2>&1 || docker pull -q "${image}" >/dev/null; then continue 2; fi
+      echo "pull of ${image} failed (try ${try} of 5)" >&2
+      if [[ "${try}" != 5 ]]; then sleep $((try * 10)); fi
+    done
+  done
+}
+
 set +euo pipefail
 for c in "${DOCKER_CASES[@]}" "${RS_CASES[@]}"; do
   if wanted docker "${c}" && ! not_applicable "${c}"; then
@@ -177,7 +191,7 @@ done
 if wanted docker docker_healthcheck; then test_healthcheck; fi
 if wanted docker docker_nonroot_user; then test_nonroot_user; fi
 # The documented 512 MiB floor under sustained load, on the image as shipped (upstream runs it after the two above).
-if wanted docker docker_memory_floor_512m; then test "docker_memory_floor_512m"; fi
+if wanted docker docker_memory_floor_512m; then pull_pinned "docker_memory_floor_512m"; test "docker_memory_floor_512m"; fi
 
 if [[ ",${WANTED_GROUPS}," == *",helm,"* ]]; then
   helm_selected=false
