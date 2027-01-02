@@ -21,8 +21,10 @@ const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 const DATA: u8 = 0x0;
 const HEADERS: u8 = 0x1;
+const PRIORITY_FRAME: u8 = 0x2;
 const RST_STREAM: u8 = 0x3;
 const SETTINGS: u8 = 0x4;
+const PUSH_PROMISE: u8 = 0x5;
 const PING: u8 = 0x6;
 const GOAWAY: u8 = 0x7;
 const WINDOW_UPDATE: u8 = 0x8;
@@ -41,9 +43,13 @@ const FLOW_CONTROL_ERROR: u32 = 0x3;
 const STREAM_CLOSED: u32 = 0x5;
 pub const CANCEL: u32 = 0x8;
 const FRAME_SIZE_ERROR: u32 = 0x6;
+const REFUSED_STREAM: u32 = 0x7;
 const COMPRESSION_ERROR: u32 = 0x9;
+const ENHANCE_YOUR_CALM: u32 = 0xb;
 
 const DEFAULT_WINDOW: i64 = 65_535;
+/// What is used of a window before it is returned to the peer (`DefaultHttp2LocalFlowController`'s ratio of a half).
+const RETURN_THRESHOLD: i64 = DEFAULT_WINDOW - DEFAULT_WINDOW / 2;
 /// The largest flow-control window (RFC 9113 section 6.9.1).
 const MAX_WINDOW: i64 = 0x7fff_ffff;
 const DEFAULT_MAX_FRAME: usize = 16_384;
@@ -51,6 +57,12 @@ const DEFAULT_MAX_FRAME: usize = 16_384;
 const LARGEST_FRAME: usize = 16_777_215;
 /// `DefaultHttp2FrameReader.lengthWithoutTrailingPadding`'s message.
 const PADDING_TOO_LONG: &str = "Frame payload too small for padding.";
+/// `SETTINGS_MAX_CONCURRENT_STREAMS`, as announced.
+const MAX_STREAMS: u32 = 100;
+/// `DefaultHttp2FrameReader.maxSmallContinuationFrames`: the fragments of a header block, its last one aside, that may be
+/// shorter than `SMALL_FRAGMENT`.
+const MAX_SMALL_FRAGMENTS: u32 = 16;
+const SMALL_FRAGMENT: usize = DEFAULT_MAX_FRAME / 2;
 
 /// Headers a response must not carry over HTTP/2 (`HttpConversionUtil`'s connection-specific headers).
 const CONNECTION_SPECIFIC: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "host"];
@@ -71,7 +83,8 @@ enum Out {
     /// A SETTINGS frame's entries; `last_stream`: the last stream the client had opened when it arrived.
     PeerSettings { initial_window: Option<u32>, max_frame: Option<u32>, table_size: Option<u32>, last_stream: u32 },
     /// A WINDOW_UPDATE; `open`: on a stream the client has opened and not yet seen answered or reset.
-    PeerWindow { stream: u32, increment: u32, open: bool },
+    /// `overflow`: told whether it takes the stream's window past 2^31-1, in which case it is not applied.
+    PeerWindow { stream: u32, increment: u32, open: bool, overflow: Option<tokio::sync::oneshot::Sender<bool>> },
     /// The peer reset the stream: whatever is still queued for it is dropped.
     Forget(u32),
     /// Write what can be written, then reset the whole TCP connection (chaos `resetMidResponse`).
@@ -83,6 +96,9 @@ enum Out {
     /// `Http2GoAwayEmitter.emit`: a GOAWAY advertising `last` (`None`: `Integer.MAX_VALUE`, Netty's "every stream so
     /// far") with `code`, as `Http2ConnectionHandler.goAway` sends it (see [`write_loop`]).
     GoAway { last: Option<u32>, code: u32 },
+    /// The GOAWAY of a connection error, naming every stream: not sent behind another one, whose last stream it could
+    /// only raise.
+    Refuse { code: u32, debug: Vec<u8> },
 }
 
 fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8> {
@@ -162,7 +178,7 @@ where
     let (mut reader, writer_half) = tokio::io::split(io);
     let (tx, rx) = mpsc::unbounded_channel();
     let killed = Arc::new(tokio::sync::Notify::new());
-    let go_away_last = Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX));
+    let go_away_last = Arc::new(GoneAway { last: std::sync::atomic::AtomicU32::new(u32::MAX), lowered: tokio::sync::Notify::new() });
     let stalls = crate::write_stall::StreamStalls::new(&state, conn.remote);
     let tasks = Tasks::default();
     let backlog = Arc::new(Backlog::default());
@@ -173,7 +189,7 @@ where
     // (`Http2RequestHeaderLimit.tunnelServerHandler`) leaves the frame size at its default, unannounced.
     let max_frame = max_request_body(&state).clamp(DEFAULT_MAX_FRAME as i64, 0xff_ffff) as u32;
     let mut settings = Vec::new();
-    let announced = [(0x3u16, 100u32), (0x5, max_frame), (0x6, max_header_size(&state))];
+    let announced = [(0x3u16, MAX_STREAMS), (0x5, max_frame), (0x6, max_header_size(&state))];
     for (id, value) in announced.into_iter().filter(|(id, _)| !relay || *id != 0x5) {
         settings.extend(id.to_be_bytes());
         settings.extend(value.to_be_bytes());
@@ -200,10 +216,16 @@ where
         go_away_last,
         unreturned_conn: 0,
         unreturned_stream: HashMap::new(),
+        cancelled: Vec::new(),
         grpc: false,
         last_stream: 0,
         max_header_list,
-        max_frame: if relay { DEFAULT_MAX_FRAME } else { max_frame as usize },
+        max_frame: DEFAULT_MAX_FRAME,
+        announced_max_frame: if relay { DEFAULT_MAX_FRAME } else { max_frame as usize },
+        pending: None,
+        peer_initial_window: DEFAULT_WINDOW,
+        granted_conn: DEFAULT_WINDOW,
+        granted_stream: HashMap::new(),
         relay,
         client_left: false,
     };
@@ -255,16 +277,28 @@ async fn fill_to<R: AsyncRead + Unpin>(reader: &mut R, buf: &mut BytesMut, n: us
     Ok(())
 }
 
+/// The last stream a GOAWAY of ours has named (`u32::MAX`: none sent), written by the writer.
+struct GoneAway {
+    last: std::sync::atomic::AtomicU32,
+    /// Wakes the reader to close the streams above it.
+    lowered: tokio::sync::Notify,
+}
+
+impl GoneAway {
+    fn lower(&self, last: u32) {
+        self.last.store(last, std::sync::atomic::Ordering::SeqCst);
+        self.lowered.notify_one();
+    }
+}
+
 /// A request being received on a stream.
 #[derive(Default)]
 struct Incoming {
     fields: Vec<(Vec<u8>, Vec<u8>)>,
     body: BytesMut,
-    /// A header block still waiting for CONTINUATION frames, and whether it ends the stream.
-    pending_block: Option<(Vec<u8>, bool)>,
     dispatched: bool,
-    /// Reset for a stream error: what else arrives on it is refused.
-    closed: bool,
+    /// Answered before the client ended it: what else arrives on it is passed over.
+    drained: bool,
     /// The request ended with its HEADERS frame, so no body was ever aggregated.
     headers_only: bool,
     /// A gRPC bidirectional stream served as it arrives: its DATA goes here instead of `body`.
@@ -275,31 +309,74 @@ struct Incoming {
     limit: u64,
 }
 
+/// `Http2Error`'s name of a code sent from here.
+fn error_name(code: u32) -> &'static str {
+    match code {
+        FLOW_CONTROL_ERROR => "FLOW_CONTROL_ERROR",
+        STREAM_CLOSED => "STREAM_CLOSED",
+        FRAME_SIZE_ERROR => "FRAME_SIZE_ERROR",
+        COMPRESSION_ERROR => "COMPRESSION_ERROR",
+        ENHANCE_YOUR_CALM => "ENHANCE_YOUR_CALM",
+        _ => "PROTOCOL_ERROR",
+    }
+}
+
+/// A header block whose END_HEADERS has not arrived (`DefaultHttp2FrameReader.HeadersContinuation`).
+struct PendingBlock {
+    stream: u32,
+    block: Vec<u8>,
+    end_stream: bool,
+    /// A PUSH_PROMISE's.
+    promise: bool,
+    small: u32,
+}
+
+/// What Netty throws for a frame it refuses: the error's code and message.
+enum Fault {
+    /// Ends the connection.
+    Connection(u32, String),
+    /// Resets the frame's stream.
+    Stream(u32, String),
+}
+
 /// The tasks answering a connection's streams, shared by the reader (a reset from the client aborts its stream's
 /// task) and the writer (a stream reset for a write stall aborts it too, which drops a streamed response's producer
 /// and so closes a quiet upstream: `Http2StreamWriteStallHandler` closes the stream's child channel).
 #[derive(Clone, Default)]
-struct Tasks(Arc<std::sync::Mutex<HashMap<u32, tokio::task::AbortHandle>>>);
+struct Tasks(Arc<std::sync::Mutex<HashMap<u32, Answering>>>);
+
+struct Answering {
+    task: tokio::task::AbortHandle,
+    /// The response's end, or the stream's reset, is written: the stream is closed, though its task may not be over.
+    closed: bool,
+}
 
 impl Tasks {
-    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<u32, tokio::task::AbortHandle>> {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Answering>> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn insert(&self, stream: u32, task: tokio::task::AbortHandle) {
-        self.map().insert(stream, task);
+        self.map().insert(stream, Answering { task, closed: false });
     }
 
     fn remove(&self, stream: &u32) -> Option<tokio::task::AbortHandle> {
-        self.map().remove(stream)
+        self.map().remove(stream).map(|a| a.task)
     }
 
+    /// Whether `stream` is still being answered.
     fn contains(&self, stream: u32) -> bool {
-        self.map().contains_key(&stream)
+        self.map().get(&stream).is_some_and(|a| !a.closed)
+    }
+
+    fn close(&self, stream: u32) {
+        if let Some(answering) = self.map().get_mut(&stream) {
+            answering.closed = true;
+        }
     }
 
     fn forget_finished(&self) {
-        self.map().retain(|_, t| !t.is_finished());
+        self.map().retain(|_, a| !a.task.is_finished());
     }
 
     fn clear(&self) {
@@ -307,7 +384,7 @@ impl Tasks {
     }
 
     fn drain(&self) -> Vec<(u32, tokio::task::AbortHandle)> {
-        self.map().drain().collect()
+        self.map().drain().map(|(stream, a)| (stream, a.task)).collect()
     }
 }
 
@@ -322,6 +399,8 @@ const BACKLOG_HIGH_WATER: usize = 64 * 1024;
 struct Backlog {
     streams: std::sync::Mutex<BacklogStreams>,
     changed: tokio::sync::Notify,
+    /// The DATA written on the connection, in octets.
+    sent: std::sync::atomic::AtomicI64,
     /// The relayed forwards' streams, so that a client's reset or its connection's end can be told from a close
     /// MockServer makes (`recordClientClosedStreamsComplete`).
     relayed: std::sync::Mutex<HashMap<u32, Arc<crate::client::StreamEnd>>>,
@@ -433,19 +512,31 @@ struct Reader {
     tasks: Tasks,
     /// The last stream of the GOAWAY sent on this connection (`u32::MAX`: none sent): Netty's decoder ignores frames
     /// for any stream above it.
-    go_away_last: Arc<std::sync::atomic::AtomicU32>,
+    go_away_last: Arc<GoneAway>,
     /// Bytes consumed but not yet returned to the peer, on the connection and per stream: Netty returns them in
     /// one WINDOW_UPDATE once half the window is used.
     unreturned_conn: i64,
     unreturned_stream: HashMap<u32, i64>,
+    /// The streams reset with CANCEL since the socket was last read. Netty writes that reset without a flush, so the
+    /// stream is there until the read is over, its frames passed over; a stream error's own reset is flushed at once.
+    cancelled: Vec<u32>,
     /// Whether the gRPC handlers were installed for this connection (see [`crate::grpc_plane::PIPELINE`]).
     grpc: bool,
     /// The highest stream the client opened (`lastStreamCreated` of the remote endpoint).
     last_stream: u32,
     /// `SETTINGS_MAX_HEADER_LIST_SIZE` as announced: `maxHeaderSize` when the connection opened.
     max_header_list: u32,
-    /// The largest frame taken from the peer, as announced to it.
+    /// The largest frame taken from the peer: what was announced to it once it has acknowledged the SETTINGS
+    /// (`DefaultHttp2ConnectionDecoder.applyLocalSettings`).
     max_frame: usize,
+    announced_max_frame: usize,
+    /// The header block still waiting for CONTINUATION frames.
+    pending: Option<PendingBlock>,
+    /// The peer's `SETTINGS_INITIAL_WINDOW_SIZE`.
+    peer_initial_window: i64,
+    /// What the peer has granted in all on the connection, and by WINDOW_UPDATE on each stream.
+    granted_conn: i64,
+    granted_stream: HashMap<u32, i64>,
     /// The HTTP/2 of a CONNECT or SOCKS tunnel (`Http2RequestHeaderLimit.tunnelServerHandler`).
     relay: bool,
     /// The read side ended by the client's close or a failed read, not by a protocol error found here.
@@ -455,10 +546,32 @@ struct Reader {
 
 impl Reader {
     async fn run<R: AsyncRead + Unpin>(&mut self, reader: &mut R, buf: &mut BytesMut) -> Result<(), ()> {
+        if fill_to(reader, buf, 5).await.is_err() {
+            self.client_left = true;
+            return Err(());
+        }
+        // `Http2ConnectionHandler.PrefaceDecoder.verifyFirstFrameIsSettings`
+        let unexpected = match (buf[3], buf[4] & ACK) {
+            (SETTINGS, 0) => None,
+            (SETTINGS, _) => Some("First received frame was SETTINGS frame but had ACK flag set."),
+            _ => Some("First received frame was not SETTINGS."),
+        };
+        if let Some(unexpected) = unexpected {
+            let dump = buf[..5].iter().fold(0u64, |dump, byte| dump << 8 | u64::from(*byte));
+            self.go_away(PROTOCOL_ERROR, &format!("{unexpected} Hex dump for first 5 bytes: {dump:010x}"));
+            return Err(());
+        }
         loop {
-            if fill_to(reader, buf, 9).await.is_err() {
-                self.client_left = true;
-                return Err(());
+            while buf.len() < 9 {
+                self.cancelled.clear();
+                tokio::select! {
+                    biased;
+                    _ = self.go_away_last.lowered.notified() => self.close_past_go_away(),
+                    filled = fill_to(reader, buf, 9) => if filled.is_err() {
+                        self.client_left = true;
+                        return Err(());
+                    },
+                }
             }
             let length = ((buf[0] as usize) << 16) | ((buf[1] as usize) << 8) | buf[2] as usize;
             let (kind, flags) = (buf[3], buf[4]);
@@ -467,6 +580,14 @@ impl Reader {
                 self.go_away(FRAME_SIZE_ERROR, &format!("Frame length: {length} exceeds maximum: {}", self.max_frame));
                 return Err(());
             }
+            let verified = self.verify(kind, flags, stream, length);
+            if let Err(Fault::Connection(code, message)) = &verified {
+                self.go_away(*code, message);
+                return Err(());
+            }
+            if buf.len() < 9 + length {
+                self.cancelled.clear();
+            }
             if fill_to(reader, buf, 9 + length).await.is_err() {
                 self.client_left = true;
                 return Err(());
@@ -474,7 +595,8 @@ impl Reader {
             buf.advance(9);
             let payload = buf.split_to(length).freeze();
             self.tasks.forget_finished();
-            if matches!(kind, HEADERS | CONTINUATION | DATA) && stream > self.go_away_last.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Err(fault) = verified {
+                self.refuse(stream, fault)?;
                 continue;
             }
             match kind {
@@ -482,33 +604,68 @@ impl Reader {
                     let (mut initial_window, mut max_frame, mut table_size) = (None, None, None);
                     for setting in payload.as_chunks::<6>().0 {
                         let value = u32::from_be_bytes([setting[2], setting[3], setting[4], setting[5]]);
-                        match u16::from_be_bytes([setting[0], setting[1]]) {
-                            0x1 => table_size = Some(value),
-                            0x4 => initial_window = Some(value),
-                            0x5 => max_frame = Some(value),
-                            _ => {}
+                        // `Http2Settings.verifyStandardSetting`
+                        let (name, valid, expected) = match u16::from_be_bytes([setting[0], setting[1]]) {
+                            0x1 => {
+                                table_size = Some(value);
+                                continue;
+                            }
+                            0x2 => ("ENABLE_PUSH", value <= 1, "[0, 1]"),
+                            0x4 => {
+                                initial_window = Some(value);
+                                ("INITIAL_WINDOW_SIZE", i64::from(value) <= MAX_WINDOW, "[0, 2147483647]")
+                            }
+                            0x5 => {
+                                max_frame = Some(value);
+                                ("MAX_FRAME_SIZE", (DEFAULT_MAX_FRAME..=LARGEST_FRAME).contains(&(value as usize)), "[16384, 16777215]")
+                            }
+                            0x8 => ("ENABLE_CONNECT_PROTOCOL", value <= 1, "[0, 1]"),
+                            _ => continue,
+                        };
+                        if !valid {
+                            let (code, prefix) = match name {
+                                "INITIAL_WINDOW_SIZE" => (FLOW_CONTROL_ERROR, "Failed setting initial window size"),
+                                _ => (PROTOCOL_ERROR, "Protocol error"),
+                            };
+                            let cause = format!("Setting {name} is invalid: {value}, expected {expected}");
+                            self.go_away_for(code, &format!("{prefix}: {cause}"), Some(&cause));
+                            return Err(());
                         }
+                    }
+                    if let Some(window) = initial_window {
+                        self.peer_initial_window = i64::from(window);
                     }
                     let _ = self.tx.send(Out::PeerSettings { initial_window, max_frame, table_size, last_stream: self.last_stream });
                     let _ = self.tx.send(Out::Frame(frame(SETTINGS, ACK, 0, &[])));
                 }
+                SETTINGS => self.max_frame = self.announced_max_frame,
                 PING if flags & ACK == 0 => {
                     let _ = self.tx.send(Out::Frame(frame(PING, ACK, 0, &payload)));
                 }
-                WINDOW_UPDATE if payload.len() >= 4 => {
+                WINDOW_UPDATE => {
                     let increment = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff;
-                    // a stream the client opened has a send window from then on, before its response starts
-                    let open = stream != 0 && (self.streams.contains_key(&stream) || self.tasks.contains(stream));
-                    let _ = self.tx.send(Out::PeerWindow { stream, increment, open });
+                    if let Err(fault) = self.window_update(stream, increment).await {
+                        self.refuse(stream, fault)?;
+                    }
                 }
-                HEADERS if stream != 0 => {
+                PRIORITY_FRAME if u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff == stream => {
+                    self.refuse(stream, Fault::Stream(PROTOCOL_ERROR, "A stream cannot depend on itself.".into()))?;
+                }
+                HEADERS | PUSH_PROMISE => {
                     let mut block = payload;
                     let mut pad = 0;
-                    if flags & PADDED != 0 && !block.is_empty() {
+                    if flags & PADDED != 0 {
                         pad = block[0] as usize;
                         block.advance(1);
                     }
-                    if flags & PRIORITY != 0 && block.len() >= 5 {
+                    let promise = kind == PUSH_PROMISE;
+                    if promise {
+                        block.advance(4);
+                    } else if flags & PRIORITY != 0 {
+                        if u32::from_be_bytes([block[0], block[1], block[2], block[3]]) & 0x7fff_ffff == stream {
+                            self.go_away(PROTOCOL_ERROR, &format!("HEADERS frame for stream {stream} cannot depend on itself."));
+                            return Err(());
+                        }
                         block.advance(5);
                     }
                     if pad > block.len() {
@@ -522,30 +679,31 @@ impl Reader {
                         return Err(());
                     }
                     if flags & END_HEADERS != 0 {
-                        self.header_block(stream, &block, end_stream)?;
+                        self.header_block(stream, &block, end_stream, promise)?;
                     } else {
-                        self.streams.entry(stream).or_default().pending_block = Some((block.to_vec(), end_stream));
+                        let small = u32::from(block.len() < SMALL_FRAGMENT);
+                        self.pending = Some(PendingBlock { stream, block: block.to_vec(), end_stream, promise, small });
                     }
                 }
-                CONTINUATION if stream != 0 => {
+                CONTINUATION => {
                     let block_limit = self.header_block_limit();
-                    let Some(incoming) = self.streams.get_mut(&stream) else { continue };
-                    let Some((mut block, end_stream)) = incoming.pending_block.take() else { continue };
-                    if (block.len() + payload.len()) as u64 > block_limit {
+                    let Some(mut pending) = self.pending.take() else { continue };
+                    if (pending.block.len() + payload.len()) as u64 > block_limit {
                         self.header_block_too_large();
                         return Err(());
                     }
-                    block.extend_from_slice(&payload);
+                    pending.block.extend_from_slice(&payload);
                     if flags & END_HEADERS != 0 {
-                        self.header_block(stream, &block, end_stream)?;
+                        self.header_block(stream, &pending.block, pending.end_stream, pending.promise)?;
                     } else {
-                        incoming.pending_block = Some((block, end_stream));
+                        pending.small += u32::from(payload.len() < SMALL_FRAGMENT);
+                        self.pending = Some(pending);
                     }
                 }
-                DATA if stream != 0 => {
+                DATA => {
                     let flow = payload.len() as u32;
                     let mut data = payload;
-                    if flags & PADDED != 0 && !data.is_empty() {
+                    if flags & PADDED != 0 {
                         let pad = data[0] as usize;
                         data.advance(1);
                         if pad > data.len() {
@@ -559,38 +717,35 @@ impl Reader {
                         self.tunnel_data(stream, flow, data, end_stream);
                         continue;
                     }
+                    if !self.opened(stream) {
+                        self.go_away(PROTOCOL_ERROR, &format!("Stream {stream} does not exist for inbound frame DATA, endOfStream = {end_stream}"));
+                        return Err(());
+                    }
+                    self.return_connection_window(flow);
+                    if self.past_go_away(stream) || self.cancelled.contains(&stream) {
+                        continue;
+                    }
+                    if !self.streams.contains_key(&stream) {
+                        // `DefaultHttp2ConnectionDecoder.onDataRead` on a stream whose request has ended: a STREAM_CLOSED
+                        // stream error, which resets it alone; an answer still to come goes nowhere
+                        self.unreturned_stream.remove(&stream);
+                        let message = format!("Stream {stream} in unexpected state: HALF_CLOSED_REMOTE");
+                        self.refuse(stream, Fault::Stream(STREAM_CLOSED, message))?;
+                        continue;
+                    }
                     if flow > 0 {
                         // Whatever arrives is consumed at once; Netty returns it once half the window is used.
-                        let threshold = DEFAULT_WINDOW - DEFAULT_WINDOW / 2;
-                        let mut update = Vec::new();
-                        self.unreturned_conn += flow as i64;
-                        if self.unreturned_conn >= threshold {
-                            update.extend(window_update(0, self.unreturned_conn as u32));
-                            self.unreturned_conn = 0;
-                        }
                         let unreturned = self.unreturned_stream.entry(stream).or_default();
                         *unreturned += flow as i64;
                         if end_stream {
                             self.unreturned_stream.remove(&stream);
-                        } else if *unreturned >= threshold {
-                            update.extend(window_update(stream, *unreturned as u32));
+                        } else if *unreturned >= RETURN_THRESHOLD {
+                            let _ = self.tx.send(Out::Frame(window_update(stream, *unreturned as u32)));
                             *unreturned = 0;
                         }
-                        if !update.is_empty() {
-                            let _ = self.tx.send(Out::Frame(update));
-                        }
-                    }
-                    if !self.streams.contains_key(&stream) && self.tasks.contains(stream) {
-                        // `DefaultHttp2ConnectionDecoder.onDataRead` on a stream whose request has ended (half-closed
-                        // remote, its answer still to come): a STREAM_CLOSED stream error, which resets it alone; its
-                        // answer goes nowhere and the connection carries on
-                        self.unreturned_stream.remove(&stream);
-                        let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
-                        continue;
                     }
                     if let Some(incoming) = self.streams.get_mut(&stream) {
-                        if incoming.closed {
-                            let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
+                        if incoming.drained {
                             if end_stream {
                                 self.streams.remove(&stream);
                             }
@@ -609,7 +764,7 @@ impl Reader {
                             return Err(());
                         }
                         if incoming.body.len() as u64 > incoming.limit {
-                            self.too_large(stream);
+                            self.too_large(stream, end_stream);
                             continue;
                         }
                         if let Some(declared) = incoming.declared {
@@ -628,6 +783,10 @@ impl Reader {
                     }
                 }
                 RST_STREAM => {
+                    if !self.opened(stream) {
+                        self.go_away(PROTOCOL_ERROR, &format!("Stream {stream} does not exist for inbound frame RST_STREAM, endOfStream = false"));
+                        return Err(());
+                    }
                     // a reset on a tunnel's loopback leg is the relay's own, not the client's
                     if !self.relay {
                         self.backlog.client_closed(stream);
@@ -649,6 +808,176 @@ impl Reader {
         }
     }
 
+    /// `DefaultHttp2FrameReader.verifyFrameState`: what a frame's header alone shows to be wrong.
+    fn verify(&self, kind: u8, flags: u8, stream: u32, length: usize) -> Result<(), Fault> {
+        let connection = |code, message| Err(Fault::Connection(code, message));
+        if stream == 0 && matches!(kind, DATA | HEADERS | PRIORITY_FRAME | RST_STREAM | PUSH_PROMISE | CONTINUATION) {
+            return connection(PROTOCOL_ERROR, format!("Frame of type {kind} must be associated with a stream."));
+        }
+        if let Some(pending) = self.pending.as_ref().filter(|_| kind != CONTINUATION) {
+            return connection(PROTOCOL_ERROR, format!("Received frame of type {kind} while processing headers on stream {}.", pending.stream));
+        }
+        if stream != 0 && matches!(kind, SETTINGS | PING | GOAWAY) {
+            return connection(PROTOCOL_ERROR, "A stream ID must be zero.".into());
+        }
+        let padding = usize::from(flags & PADDED != 0);
+        match kind {
+            DATA if length < padding => Err(Fault::Stream(FRAME_SIZE_ERROR, format!("Frame length {length} too small."))),
+            HEADERS if length < padding + if flags & PRIORITY != 0 { 5 } else { 0 } => {
+                connection(FRAME_SIZE_ERROR, format!("Frame length {length} too small for HEADERS frame with stream {stream}."))
+            }
+            PRIORITY_FRAME if length != 5 => Err(Fault::Stream(FRAME_SIZE_ERROR, format!("Invalid frame length {length}."))),
+            RST_STREAM | WINDOW_UPDATE if length != 4 => connection(FRAME_SIZE_ERROR, format!("Invalid frame length {length}.")),
+            SETTINGS if flags & ACK != 0 && length > 0 => connection(FRAME_SIZE_ERROR, "Ack settings frame must have an empty payload.".into()),
+            SETTINGS if !length.is_multiple_of(6) => connection(FRAME_SIZE_ERROR, format!("Frame length {length} invalid.")),
+            PUSH_PROMISE if length < padding + 4 => {
+                connection(FRAME_SIZE_ERROR, format!("Frame length {length} too small for PUSH_PROMISE frame with stream id {stream}."))
+            }
+            PING if length != 8 => connection(FRAME_SIZE_ERROR, format!("Frame length {length} incorrect size for ping.")),
+            GOAWAY if length < 8 => connection(FRAME_SIZE_ERROR, format!("Frame length {length} too small.")),
+            CONTINUATION => match &self.pending {
+                None => connection(PROTOCOL_ERROR, format!("Received {kind} frame but not currently processing headers.")),
+                Some(pending) if pending.stream != stream => {
+                    connection(PROTOCOL_ERROR, format!("Continuation stream ID does not match pending headers. Expected {}, but received {stream}.", pending.stream))
+                }
+                Some(pending) if pending.small >= MAX_SMALL_FRAGMENTS => {
+                    connection(ENHANCE_YOUR_CALM, format!("Number of small consecutive continuations frames {} exceeds maximum: {MAX_SMALL_FRAGMENTS}", pending.small))
+                }
+                Some(_) => Ok(()),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    /// `Http2ConnectionHandler.onError`: `Err` when the connection is to close.
+    fn refuse(&mut self, stream: u32, fault: Fault) -> Result<(), ()> {
+        use crate::recorded::{Arg, Level, LogEntry};
+        let (code, message) = match fault {
+            Fault::Connection(code, message) => {
+                self.go_away(code, &message);
+                return Err(());
+            }
+            Fault::Stream(code, message) => (code, message),
+        };
+        if !self.opened(stream) {
+            self.reset_unopened(stream, code);
+            return Ok(());
+        }
+        let cancelled = self.cancelled.contains(&stream);
+        // a closed stream is reset without a word
+        if self.streams.remove(&stream).is_some() || self.tasks.contains(stream) || cancelled {
+            let entry = LogEntry::at(Level::Warn, "resetting HTTP/2 stream:{}from:{}for stream error:{}because:{}").args([
+                Arg::from(serde_json::json!(stream)),
+                crate::http1::socket_address_arg(self.conn.remote),
+                Arg::from(error_name(code).to_string()),
+                Arg::from(message),
+            ]);
+            crate::log::warn_event(&self.state, entry);
+        }
+        if cancelled {
+            // `Http2ConnectionHandler.resetStream`: one reset a stream
+            return Ok(());
+        }
+        self.tunnels.remove(&stream);
+        self.unreturned_stream.remove(&stream);
+        self.tasks.close(stream);
+        let _ = self.tx.send(Out::Reset { stream, code });
+        Ok(())
+    }
+
+    /// Resets a stream that does not exist: the client may still open it.
+    fn reset_unopened(&self, stream: u32, code: u32) {
+        let _ = self.tx.send(Out::Frame(frame(RST_STREAM, 0, stream, &code.to_be_bytes())));
+    }
+
+    /// Whether the stream is above the last one a GOAWAY of ours has named.
+    fn past_go_away(&self, stream: u32) -> bool {
+        stream > self.go_away_last.last.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// `DefaultHttp2Connection.closeStreamsGreaterThanLastKnownStreamId`: a request still being received above the last
+    /// stream is given up, its aggregator saying so.
+    fn close_past_go_away(&mut self) {
+        let mut cut: Vec<u32> = self.streams.iter().filter(|(s, i)| self.past_go_away(**s) && i.bidi.is_none()).map(|(s, _)| *s).collect();
+        cut.sort_unstable();
+        for stream in cut {
+            self.unreturned_stream.remove(&stream);
+            if self.streams.remove(&stream).is_some_and(|incoming| !incoming.drained) {
+                handler::decode_failed(&self.state, &handler::DecodeFailure::cut_short());
+            }
+        }
+    }
+
+    /// `DefaultHttp2Connection.streamMayHaveExisted`.
+    fn opened(&self, stream: u32) -> bool {
+        stream % 2 == 1 && stream <= self.last_stream
+    }
+
+    /// `DefaultHttp2RemoteFlowController.incrementWindowSize`: a window past 2^31-1 is refused.
+    async fn window_update(&mut self, stream: u32, increment: u32) -> Result<(), Fault> {
+        if increment == 0 {
+            return Err(match stream {
+                0 => Fault::Connection(PROTOCOL_ERROR, "Received WINDOW_UPDATE with delta 0 for connection stream".into()),
+                _ => Fault::Stream(PROTOCOL_ERROR, format!("Received WINDOW_UPDATE with delta 0 for stream: {stream}")),
+            });
+        }
+        if stream == 0 {
+            self.granted_conn += i64::from(increment);
+            if self.granted_conn > MAX_WINDOW && self.granted_conn - self.backlog.sent.load(std::sync::atomic::Ordering::Acquire) > MAX_WINDOW {
+                return Err(Fault::Connection(FLOW_CONTROL_ERROR, "Window size overflow for stream: 0".into()));
+            }
+        } else if !self.opened(stream) {
+            let message = format!("Stream {stream} does not exist for inbound frame WINDOW_UPDATE, endOfStream = false");
+            return Err(Fault::Connection(PROTOCOL_ERROR, message));
+        }
+        // a stream the client opened has a send window from then on, before its response starts
+        let open = stream != 0 && self.active(stream);
+        let mut answer = None;
+        if open {
+            if self.granted_stream.len() >= 2 * MAX_STREAMS as usize {
+                let (streams, tasks) = (&self.streams, &self.tasks);
+                self.granted_stream.retain(|s, _| streams.contains_key(s) || tasks.contains(*s));
+            }
+            let granted = self.granted_stream.entry(stream).or_default();
+            *granted += i64::from(increment);
+            // only the writer knows how much of it is used
+            if *granted + self.peer_initial_window > MAX_WINDOW {
+                answer = Some(tokio::sync::oneshot::channel());
+            }
+        }
+        let (overflow, overflowed) = answer.unzip();
+        let _ = self.tx.send(Out::PeerWindow { stream, increment, open, overflow });
+        if let Some(overflowed) = overflowed
+            && overflowed.await == Ok(true)
+        {
+            return Err(Fault::Stream(FLOW_CONTROL_ERROR, format!("Window size overflow for stream: {stream}")));
+        }
+        Ok(())
+    }
+
+    fn active(&self, stream: u32) -> bool {
+        self.streams.contains_key(&stream) || self.tasks.contains(stream)
+    }
+
+    /// Whether the client has as many streams open as it may (`DefaultHttp2Connection.canOpenStream`).
+    fn full(&self) -> bool {
+        let max = MAX_STREAMS as usize;
+        if self.streams.len() + self.tasks.map().len() < max {
+            return false;
+        }
+        let answering = self.tasks.map().iter().filter(|(s, a)| !a.closed && !self.streams.contains_key(s)).count();
+        self.streams.len() + answering >= max
+    }
+
+    /// The connection's window is returned once half of it is used, whatever becomes of the DATA.
+    fn return_connection_window(&mut self, flow: u32) {
+        self.unreturned_conn += i64::from(flow);
+        if self.unreturned_conn >= RETURN_THRESHOLD {
+            let _ = self.tx.send(Out::Frame(window_update(0, self.unreturned_conn as u32)));
+            self.unreturned_conn = 0;
+        }
+    }
+
     /// Netty's direct-memory limit (`io.netty.maxDirectMemory`) refused the connection's next read buffer
     /// while a stream's aggregator held the request's DATA: the pool's ERROR, then, as the connection closes,
     /// `Http2StreamFaults.logEndedWithConnection` for the stream (the caller ends the connection).
@@ -665,26 +994,37 @@ impl Reader {
 
     /// `HttpObjectAggregator.handleOversizedMessage` on the stream's child channel: `413` with `content-length: 0`,
     /// ending the stream; the request is never handled and what else arrives for it is ignored.
-    fn too_large(&mut self, stream: u32) {
-        self.streams.remove(&stream);
+    fn too_large(&mut self, stream: u32, ended: bool) {
+        self.drain(stream, ended);
         let fields = vec![(b":status".to_vec(), b"413".to_vec()), (b"content-length".to_vec(), b"0".to_vec())];
         let _ = self.tx.send(Out::Headers { stream, fields, end: true });
     }
 
+    /// The stream is answered: unless the client has `ended` it, what is still to come on it is passed over.
+    fn drain(&mut self, stream: u32, ended: bool) {
+        self.streams.remove(&stream);
+        if !ended {
+            self.streams.insert(stream, Incoming { drained: true, ..Default::default() });
+        }
+    }
+
     /// A connection error: `GOAWAY` naming every stream, `message` (Netty's) as its debug data, and a WARN.
     fn go_away(&self, code: u32, message: &str) {
-        let name = match code {
-            COMPRESSION_ERROR => "COMPRESSION_ERROR",
-            FRAME_SIZE_ERROR => "FRAME_SIZE_ERROR",
-            _ => "PROTOCOL_ERROR",
-        };
+        self.go_away_for(code, message, None);
+    }
+
+    /// `cause`: the message of the `IllegalArgumentException` the error wraps.
+    fn go_away_for(&self, code: u32, message: &str, cause: Option<&str>) {
+        let mut throwable = format!("shaded_package.io.netty.handler.codec.http2.Http2Exception: {message}");
+        if let Some(cause) = cause {
+            throwable.push_str("\nCaused by: java.lang.IllegalArgumentException: ");
+            throwable.push_str(cause);
+        }
         let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "closing HTTP/2 connection from:{}for connection error:{}")
-            .args([crate::http1::socket_address_arg(self.conn.remote), crate::recorded::Arg::from(name.to_string())]);
+            .args([crate::http1::socket_address_arg(self.conn.remote), crate::recorded::Arg::from(error_name(code).to_string())])
+            .throwable(throwable);
         crate::log::warn_event(&self.state, entry);
-        let mut payload = 0x7fff_ffffu32.to_be_bytes().to_vec();
-        payload.extend_from_slice(&code.to_be_bytes());
-        payload.extend_from_slice(message.as_bytes());
-        let _ = self.tx.send(Out::Frame(frame(GOAWAY, 0, 0, &payload)));
+        let _ = self.tx.send(Out::Refuse { code, debug: message.as_bytes().to_vec() });
     }
 
     /// `Http2CodecUtil.calculateMaxHeaderListSizeGoAway`: a header block whose encoded bytes exceed the header list
@@ -701,10 +1041,8 @@ impl Reader {
         let entry = LogEntry::at(Level::Warn, "closing HTTP/2 connection from:{}because a request's header block is more than a quarter larger than maxHeaderSize:{}")
             .args([crate::http1::socket_address_arg(self.conn.remote), Arg::from(serde_json::json!(self.max_header_list))]);
         crate::log::warn_event(&self.state, entry);
-        let mut payload = 0x7fff_ffffu32.to_be_bytes().to_vec();
-        payload.extend_from_slice(&PROTOCOL_ERROR.to_be_bytes());
-        payload.extend_from_slice(format!("Header size exceeded max allowed size ({})", self.header_block_limit()).as_bytes());
-        let _ = self.tx.send(Out::Frame(frame(GOAWAY, 0, 0, &payload)));
+        let message = format!("Header size exceeded max allowed size ({})", self.header_block_limit());
+        let _ = self.tx.send(Out::Refuse { code: PROTOCOL_ERROR, debug: message.into_bytes() });
     }
 
     /// A header list over `SETTINGS_MAX_HEADER_LIST_SIZE` once decoded (`HpackDecoder`'s `Http2HeadersSink`, which
@@ -716,7 +1054,6 @@ impl Reader {
     fn header_list_too_large(&mut self, stream: u32) {
         use crate::recorded::{Arg, Level, LogEntry};
         let known = stream <= self.last_stream;
-        self.last_stream = self.last_stream.max(stream);
         let message = if known {
             "resetting HTTP/2 stream:{}from:{}because the request's trailers are larger than maxHeaderSize:{}"
         } else {
@@ -728,6 +1065,12 @@ impl Reader {
             Arg::from(serde_json::json!(self.max_header_list)),
         ]);
         crate::log::warn_event(&self.state, entry);
+        if self.past_go_away(stream) {
+            // no stream can be opened to answer on
+            self.reset_unopened(stream, PROTOCOL_ERROR);
+            return;
+        }
+        self.last_stream = self.last_stream.max(stream);
         let bidi = self.streams.remove(&stream).is_some_and(|incoming| incoming.bidi.is_some());
         self.unreturned_stream.remove(&stream);
         if let Some(task) = self.tasks.remove(&stream) {
@@ -746,30 +1089,7 @@ impl Reader {
         }
     }
 
-    /// A header block after the request's that does not end the stream: a stream error of
-    /// `DefaultHttp2ConnectionDecoder.onHeadersRead`.
-    fn second_headers(&mut self, stream: u32) {
-        use crate::recorded::{Arg, Level, LogEntry};
-        let incoming = self.streams.entry(stream).or_default();
-        if incoming.closed {
-            let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
-            return;
-        }
-        // the fields stay, so that a later block is not taken for a request
-        incoming.closed = true;
-        incoming.body = BytesMut::new();
-        incoming.bidi = None;
-        let entry = LogEntry::at(Level::Warn, "resetting HTTP/2 stream:{}from:{}for stream error:{}because:{}").args([
-            Arg::from(serde_json::json!(stream)),
-            crate::http1::socket_address_arg(self.conn.remote),
-            Arg::from("PROTOCOL_ERROR".to_string()),
-            Arg::from(format!("Stream {stream} received too many headers EOS: false state: OPEN")),
-        ]);
-        crate::log::warn_event(&self.state, entry);
-        let _ = self.tx.send(Out::Reset { stream, code: PROTOCOL_ERROR });
-    }
-
-    fn header_block(&mut self, stream: u32, block: &[u8], end_stream: bool) -> Result<(), ()> {
+    fn header_block(&mut self, stream: u32, block: &[u8], end_stream: bool, promise: bool) -> Result<(), ()> {
         let limit = u64::from(self.max_header_list);
         let mut size = 0u64;
         let mut fields = Vec::new();
@@ -783,18 +1103,59 @@ impl Reader {
             self.go_away(COMPRESSION_ERROR, malformed.0);
             return Err(());
         }
+        if promise {
+            self.go_away(PROTOCOL_ERROR, "A client cannot push.");
+            return Err(());
+        }
         if size > limit {
             self.header_list_too_large(stream);
+            return Ok(());
+        }
+        if self.past_go_away(stream) {
+            // `DefaultHttp2Connection.checkNewStreamAllowed`, before any other check of the stream's number; the
+            // frames of a stream opened before the GOAWAY are passed over
+            if !self.opened(stream) {
+                self.reset_unopened(stream, REFUSED_STREAM);
+            }
+            return Ok(());
+        }
+        if self.cancelled.contains(&stream) {
+            return Ok(());
+        }
+        let tunnel = self.tunnels.contains_key(&stream);
+        if stream.is_multiple_of(2) {
+            self.go_away(PROTOCOL_ERROR, &format!("Request stream {stream} is not correct for client connection"));
+            return Err(());
+        } else if stream > self.last_stream {
+            if self.full() {
+                self.reset_unopened(stream, REFUSED_STREAM);
+                return Ok(());
+            }
+        } else if tunnel || self.active(stream) {
+            let state = match self.streams.get(&stream) {
+                Some(incoming) if incoming.drained => "HALF_CLOSED_LOCAL",
+                None if !tunnel => "HALF_CLOSED_REMOTE",
+                _ => "OPEN",
+            };
+            if !end_stream || state == "HALF_CLOSED_REMOTE" {
+                // `DefaultHttp2ConnectionDecoder.onHeadersRead`
+                let message = format!("Stream {stream} received too many headers EOS: {end_stream} state: {state}");
+                return self.refuse(stream, Fault::Stream(PROTOCOL_ERROR, message));
+            }
+            if state == "HALF_CLOSED_LOCAL" {
+                self.streams.remove(&stream);
+                return Ok(());
+            }
+        } else {
+            let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
             return Ok(());
         }
         // No request header is refused: the multiplex codec's inbound validation is off (Netty 4.2.18 upgrade, after
         // 8.0.0), so upper-case names, connection-specific headers and `TE` other than `trailers` are accepted.
         self.last_stream = self.last_stream.max(stream);
-        if !self.tunnels.is_empty() && self.tunnels.contains_key(&stream) {
+        if tunnel {
             // a tunnel's stream takes no trailers: the end of its half is the end of its data
-            if end_stream {
-                self.tunnels.remove(&stream);
-            }
+            self.tunnels.remove(&stream);
             return Ok(());
         }
         let first = self.streams.get(&stream).is_none_or(|i| i.fields.is_empty());
@@ -807,13 +1168,11 @@ impl Reader {
                     if let Unconvertible::Fault(class, message) = refused {
                         handler::log_decoder_fault(&self.state, class, message);
                         let _ = self.tx.send(Out::Reset { stream, code: CANCEL });
+                        self.cancelled.push(stream);
                     }
                     return Ok(());
                 }
             }
-        } else if !first && !end_stream {
-            self.second_headers(stream);
-            return Ok(());
         }
         let limit = max_request_body(&self.state).max(0) as u64;
         let incoming = self.streams.entry(stream).or_default();
@@ -826,7 +1185,7 @@ impl Reader {
             incoming.limit = limit;
             if incoming.declared.is_some_and(|declared| declared > limit) {
                 // `HttpObjectAggregator` refuses a request announcing more than `maxRequestBodySize` on its head.
-                self.too_large(stream);
+                self.too_large(stream, end_stream);
                 return Ok(());
             }
             if !self.relay && is_connect(&fields) {
@@ -840,7 +1199,7 @@ impl Reader {
             let expect = fields.iter().find(|(n, _)| n.eq_ignore_ascii_case(b"expect")).map(|(_, v)| v.clone());
             if let Some(expect) = expect.filter(|_| !end_stream) {
                 if !expect.eq_ignore_ascii_case(b"100-continue") {
-                    self.streams.remove(&stream);
+                    self.drain(stream, false);
                     let fields = vec![(b":status".to_vec(), b"417".to_vec()), (b"content-length".to_vec(), b"0".to_vec())];
                     let _ = self.tx.send(Out::Headers { stream, fields, end: true });
                     return Ok(());
@@ -875,19 +1234,15 @@ impl Reader {
     /// DATA on a tunnel's stream goes to the tunnel; the stream's window is returned as the tunnel takes it
     /// ([`pump_in`]), so a tunnel that reads slowly holds its client back. The connection's is returned at once.
     fn tunnel_data(&mut self, stream: u32, flow: u32, data: Bytes, end_stream: bool) {
-        if flow > 0 {
-            let threshold = DEFAULT_WINDOW - DEFAULT_WINDOW / 2;
-            self.unreturned_conn += i64::from(flow);
-            if self.unreturned_conn >= threshold {
-                let _ = self.tx.send(Out::Frame(window_update(0, self.unreturned_conn as u32)));
-                self.unreturned_conn = 0;
-            }
-        }
+        self.return_connection_window(flow);
         let Some(sink) = self.tunnels.get(&stream) else { return };
         // a tunnel that has ended takes nothing more
         let gone = sink.send(data).is_err();
         if gone || end_stream {
             self.tunnels.remove(&stream);
+        }
+        if gone {
+            self.drain(stream, end_stream);
         }
     }
 
@@ -1018,13 +1373,14 @@ impl Reader {
             Ok(request) => request,
             Err(failure) if failure.too_large() => {
                 // Longer than `maxRequestBodySize` once decoded: the aggregator answers 413.
-                self.too_large(stream);
+                self.too_large(stream, true);
                 return;
             }
             Err(failure) => {
                 // The decompressor failed the body: the stream's child channel closes, which resets it with CANCEL.
                 handler::decode_failed(&self.state, &failure);
                 let _ = self.tx.send(Out::Reset { stream, code: CANCEL });
+                self.cancelled.push(stream);
                 return;
             }
         };
@@ -1478,7 +1834,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
     mut rx: mpsc::UnboundedReceiver<Out>,
     socket: crate::chaos::io::Socket,
     killed: Arc<tokio::sync::Notify>,
-    go_away_last: Arc<std::sync::atomic::AtomicU32>,
+    go_away_last: Arc<GoneAway>,
     relay: bool,
     mut stalls: Option<crate::write_stall::StreamStalls>,
     tasks: Tasks,
@@ -1542,6 +1898,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                     out.extend(headers_frames(&mut encoder, relay && !informational, max_frame, stream, &fields, end));
                     if end {
                         windows.remove(&stream);
+                        tasks.close(stream);
                     }
                 }
                 Out::Data { stream, data, end } => pending.push_back((stream, Pending::Data(data, end))),
@@ -1549,7 +1906,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                 Out::Reset { stream, code } => {
                     closed.insert(stream);
                     pending.retain(|(s, _)| *s != stream);
-                    end_stream(&mut windows, &mut stalls, backlog, stream);
+                    end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                     out.extend(frame(RST_STREAM, 0, stream, &code.to_be_bytes()));
                 }
                 Out::RefuseHeaderList { stream } => {
@@ -1558,13 +1915,13 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                     }
                     closed.insert(stream);
                     pending.retain(|(s, _)| *s != stream);
-                    end_stream(&mut windows, &mut stalls, backlog, stream);
+                    end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                     out.extend(frame(RST_STREAM, 0, stream, &PROTOCOL_ERROR.to_be_bytes()));
                 }
                 Out::Forget(stream) => {
                     closed.insert(stream);
                     pending.retain(|(s, _)| *s != stream);
-                    end_stream(&mut windows, &mut stalls, backlog, stream);
+                    end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                 }
                 Out::Frame(bytes) => out.extend(bytes),
                 Out::Kill => kill = true,
@@ -1579,7 +1936,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                         payload.extend_from_slice(&code.to_be_bytes());
                         out.extend(frame(GOAWAY, 0, 0, &payload));
                         sent_last = Some(last);
-                        go_away_last.store(last, std::sync::atomic::Ordering::SeqCst);
+                        go_away_last.lower(last);
                         for &(s, _) in pending.iter().filter(|(s, _)| *s > last) {
                             backlog.close(s);
                         }
@@ -1590,6 +1947,16 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                         }
                     }
                 }
+                Out::Refuse { code, debug } => {
+                    if sent_last.is_none() {
+                        let last = 0x7fff_ffffu32;
+                        let mut payload = last.to_be_bytes().to_vec();
+                        payload.extend_from_slice(&code.to_be_bytes());
+                        payload.extend_from_slice(&debug);
+                        out.extend(frame(GOAWAY, 0, 0, &payload));
+                        sent_last = Some(last);
+                    }
+                }
                 Out::PeerSettings { initial_window: window, max_frame: frame_size, table_size, last_stream } => {
                     if let Some(window) = window {
                         let delta = window as i64 - initial_window;
@@ -1597,11 +1964,13 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                             // `DefaultHttp2RemoteFlowController.initialWindowSize`: a rise that takes a stream's window
                             // past 2^31-1 is a FLOW_CONTROL_ERROR (RFC 9113 section 6.9.2), which closes the connection
                             // with a GOAWAY naming the last stream the client opened
-                            let mut payload = last_stream.to_be_bytes().to_vec();
-                            payload.extend_from_slice(&FLOW_CONTROL_ERROR.to_be_bytes());
-                            out.extend(frame(GOAWAY, 0, 0, &payload));
-                            sent_last = Some(last_stream);
-                            go_away_last.store(last_stream, std::sync::atomic::Ordering::SeqCst);
+                            if sent_last.is_none_or(|previous| last_stream < previous) {
+                                let mut payload = last_stream.to_be_bytes().to_vec();
+                                payload.extend_from_slice(&FLOW_CONTROL_ERROR.to_be_bytes());
+                                out.extend(frame(GOAWAY, 0, 0, &payload));
+                                sent_last = Some(last_stream);
+                                go_away_last.lower(last_stream);
+                            }
                             pending.clear();
                             close = true;
                             continue;
@@ -1618,7 +1987,14 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                         encoder.set_max_table_size(size as usize);
                     }
                 }
-                Out::PeerWindow { stream, increment, open } => {
+                Out::PeerWindow { stream, increment, open, overflow } => {
+                    if let Some(overflow) = overflow {
+                        let past = windows.get(&stream).copied().unwrap_or(initial_window) + i64::from(increment) > MAX_WINDOW;
+                        let _ = overflow.send(past);
+                        if past {
+                            continue;
+                        }
+                    }
                     // what the client returns orders which timed-out stream is reset first (`WrittenBytesFlowController`)
                     if let Some(stalls) = stalls.as_mut() {
                         stalls.window_returned(stream, increment as u64);
@@ -1644,7 +2020,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             }
             if let Pending::Trailers(fields) = &pending[i].1 {
                 out.extend(headers_frames(&mut encoder, relay, max_frame, stream, fields, true));
-                end_stream(&mut windows, &mut stalls, backlog, stream);
+                end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                 pending.remove(i);
                 continue;
             }
@@ -1653,7 +2029,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             if data.is_empty() {
                 out.extend(frame(DATA, if *end { END_STREAM } else { 0 }, stream, &[]));
                 if *end {
-                    end_stream(&mut windows, &mut stalls, backlog, stream);
+                    end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                 }
                 pending.remove(i);
                 continue;
@@ -1670,6 +2046,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             }
             backlog.written(stream, n);
             connection_window -= n as i64;
+            backlog.sent.fetch_add(n as i64, std::sync::atomic::Ordering::Release);
             if let Some(w) = windows.get_mut(&stream) {
                 *w -= n as i64;
             }
@@ -1677,7 +2054,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             out.extend(frame(DATA, if finished && *end { END_STREAM } else { 0 }, stream, &chunk));
             if finished {
                 if *end {
-                    end_stream(&mut windows, &mut stalls, backlog, stream);
+                    end_stream(&mut windows, &mut stalls, (backlog, &tasks), stream);
                 }
                 pending.remove(i);
             }
@@ -1718,9 +2095,10 @@ async fn write_loop<W: AsyncWrite + Unpin>(
 
 /// A stream that ended or was reset: no window is kept for it, the write-stall watcher forgets it, and nothing waits
 /// on its backlog.
-fn end_stream(windows: &mut HashMap<u32, i64>, stalls: &mut Option<crate::write_stall::StreamStalls>, backlog: &Backlog, stream: u32) {
+fn end_stream(windows: &mut HashMap<u32, i64>, stalls: &mut Option<crate::write_stall::StreamStalls>, (backlog, tasks): (&Backlog, &Tasks), stream: u32) {
     windows.remove(&stream);
     backlog.close(stream);
+    tasks.close(stream);
     if let Some(stalls) = stalls.as_mut() {
         stalls.closed(stream);
     }
