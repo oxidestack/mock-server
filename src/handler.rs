@@ -205,6 +205,13 @@ pub fn decode_failed(state: &State, failure: &DecodeFailure) {
     crate::log::error_event(state, LogEntry::at(Level::Error, "web socket server caught exception").throwable(closed));
 }
 
+/// The WARN of an exception of `class` with `message`, thrown in a decoder and so wrapped in a `DecoderException`.
+pub fn log_decoder_fault(state: &State, class: &str, message: &str) {
+    use crate::recorded::{Level, LogEntry};
+    let trace = format!("shaded_package.io.netty.handler.codec.DecoderException: {class}: {message}\nCaused by: {class}: {message}");
+    crate::log::warn_event(state, LogEntry::at(Level::Warn, "web socket server caught SSL or decoder fault").throwable(trace));
+}
+
 fn log_decoder_faults(state: &State, failure: &DecodeFailure) {
     use crate::recorded::{Level, LogEntry};
     for fault in &failure.faults {

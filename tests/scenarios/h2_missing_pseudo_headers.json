@@ -1,0 +1,187 @@
+{
+  "properties": {
+    "logLevel": "INFO"
+  },
+  "steps": [
+    {
+      "method": "PUT",
+      "path": "/mockserver/expectation",
+      "body": [
+        {
+          "httpRequest": {
+            "path": "/"
+          },
+          "httpResponse": {
+            "body": "served"
+          }
+        }
+      ],
+      "mask": [
+        "\"id\" : \"[^\"]+\""
+      ]
+    },
+    {
+      "note": "no :method, the stream ended: taken as trailers",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010500000001868441096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "no :method, then DATA",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010400000001868441096c6f63616c686f7374000003000100000001616263"
+        }
+      ]
+    },
+    {
+      "note": "no field at all, then DATA",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "000000040100000000000000010400000001000003000100000001616263"
+        }
+      ]
+    },
+    {
+      "note": "no :path",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010500000001828641096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "no :path, then DATA",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010400000001828641096c6f63616c686f7374000003000100000001616263"
+        }
+      ]
+    },
+    {
+      "note": "no :scheme",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010500000001828441096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "no :authority",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "000000040100000000000003010500000001828684"
+        }
+      ]
+    },
+    {
+      "note": "an empty :path",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000f0105000000018286040041096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "an empty :method",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000f0105000000010200868441096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "a :status and no :method",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000e01050000000188868441096c6f63616c686f7374"
+        }
+      ]
+    },
+    {
+      "note": "a second block without END_STREAM",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000e01040000000182868441096c6f63616c686f73740000050104000000010001610162000003000100000001616263"
+        }
+      ]
+    },
+    {
+      "note": "the next stream after one without :method is served",
+      "tcp": [
+        {
+          "hex": "505249202a20485454502f322e300d0a0d0a534d0d0a0d0a000000040000000000"
+        },
+        {
+          "hex": "00000004010000000000000d010500000001868441096c6f63616c686f7374000004010500000003828684be"
+        }
+      ]
+    },
+    {
+      "note": "what was logged",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS",
+      "mask": [
+        {
+          "regex": "from:\n\n  /[^\n]+",
+          "replace": "from:\n\n  <client>",
+          "reason": "the client's address seen from inside the oracle's container"
+        }
+      ]
+    },
+    {
+      "note": "the entries, with their exceptions",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        "(?s)\"stackTrace\" : \\[.*?\\]",
+        "\"epochTime\" : \\d+",
+        "content-length: \\d+",
+        {
+          "regex": "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+          "reason": "the client's address seen from inside the oracle's container"
+        },
+        {
+          "regex": "\\n\\s*\"port\" : (<port>|\\d+),",
+          "replace": "",
+          "reason": "the port the server was started on"
+        }
+      ]
+    }
+  ]
+}

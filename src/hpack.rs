@@ -113,12 +113,18 @@ impl Encoder {
 /// A field's name and value.
 type Field = (Vec<u8>, Vec<u8>);
 
-/// A header block that cannot be decoded, a `COMPRESSION_ERROR` of its connection.
+/// A header block that cannot be decoded, a `COMPRESSION_ERROR` of its connection, with `HpackDecoder`'s message.
 #[derive(Debug, PartialEq)]
-pub struct Malformed;
+pub struct Malformed(pub &'static str);
 
-/// Decodes a peer's header blocks (RFC 7541). Huffman-coded strings go through two buffers it keeps, so a field costs the
-/// heap only what its caller and the dynamic table keep of it.
+const ILLEGAL_INDEX: Malformed = Malformed("HPACK - illegal index value");
+/// The block ends where a representation goes on.
+const INCOMPLETE: Malformed = Malformed("Incomplete header block fragment.");
+/// The block ends inside a string. Netty names its buffer after this, which we have none of.
+const CUT_STRING: Malformed = Malformed("Error decoding headers: decode only works with an entire header block!");
+
+/// Decodes a peer's header blocks (RFC 7541) as `HpackDecoder` does. Huffman-coded strings go through two buffers it
+/// keeps, so a field costs the heap only what its caller and the dynamic table keep of it.
 pub struct Decoder {
     /// Newest first: entry `i` has index `62 + i`.
     dynamic: VecDeque<Field>,
@@ -139,35 +145,47 @@ impl Decoder {
         Self::default()
     }
 
-    /// Hands each field of `block` to `each`, in order. A block that ends with a table size update is malformed.
+    /// Hands each field of `block` to `each`, in order.
     pub fn decode_with(&mut self, block: &[u8], mut each: impl FnMut(&[u8], &[u8])) -> Result<(), Malformed> {
         let mut rest = block;
-        let mut sized = false;
+        // `decodeDynamicTableSizeUpdates`: before the first field only, none above the size announced
+        while let Some(first) = rest.first()
+            && first & 0xe0 == 0x20
+        {
+            let size = match first & 0x1f {
+                0x1f if rest.len() == 1 => return Err(DECOMPRESSION),
+                _ => decode_long(&mut rest, 5)?,
+            };
+            if size > DEFAULT_TABLE_SIZE as u64 {
+                return Err(Malformed("HPACK - invalid max dynamic table size"));
+            }
+            self.max_size = size as usize;
+            self.evict();
+        }
         while let Some(&first) = rest.first() {
-            sized = first & 0xe0 == 0x20;
             if first & 0x80 != 0 {
                 let (name, value) = entry(&self.dynamic, decode_integer(&mut rest, 7)?)?;
                 each(name, value);
-            } else if sized {
-                self.max_size = decode_integer(&mut rest, 5)?;
+                continue;
+            }
+            if first & 0xe0 == 0x20 {
+                return Err(Malformed("Dynamic table size update must happen at the beginning of the header block"));
+            }
+            let indexed = first & 0x40 != 0;
+            let name = match decode_integer(&mut rest, if indexed { 6 } else { 4 })? {
+                0 => decode_string(&mut rest, &mut self.name)?,
+                index => entry(&self.dynamic, index)?.0,
+            };
+            let value = decode_string(&mut rest, &mut self.value)?;
+            each(name, value);
+            if indexed {
+                self.size += entry_size(name, value);
+                let field = (name.to_vec(), value.to_vec());
+                self.dynamic.push_front(field);
                 self.evict();
-            } else {
-                let indexed = first & 0x40 != 0;
-                let name = match decode_integer(&mut rest, if indexed { 6 } else { 4 })? {
-                    0 => decode_string(&mut rest, &mut self.name)?,
-                    index => entry(&self.dynamic, index)?.0,
-                };
-                let value = decode_string(&mut rest, &mut self.value)?;
-                each(name, value);
-                if indexed {
-                    self.size += entry_size(name, value);
-                    let field = (name.to_vec(), value.to_vec());
-                    self.dynamic.push_front(field);
-                    self.evict();
-                }
             }
         }
-        if sized { Err(Malformed) } else { Ok(()) }
+        Ok(())
     }
 
     /// The fields of `block`.
@@ -188,31 +206,42 @@ impl Decoder {
 
 /// The field at `index` of the static table, then the dynamic one.
 fn entry(dynamic: &VecDeque<Field>, index: usize) -> Result<(&[u8], &[u8]), Malformed> {
-    let at = index.checked_sub(1).ok_or(Malformed)?;
+    let at = index.checked_sub(1).ok_or(ILLEGAL_INDEX)?;
     match STATIC_TABLE.get(at) {
         Some(field) => Ok(*field),
-        None => dynamic.get(at - STATIC_TABLE.len()).map(|(name, value)| (&name[..], &value[..])).ok_or(Malformed),
+        None => dynamic.get(at - STATIC_TABLE.len()).map(|(name, value)| (&name[..], &value[..])).ok_or(ILLEGAL_INDEX),
     }
 }
 
-/// An integer with a prefix of `prefix` bits, of five octets at most, taken off `rest`.
+const DECOMPRESSION: Malformed = Malformed("HPACK - decompression failure");
+
+/// An index or a length with a prefix of `prefix` bits, taken off `rest`: an `int` at most.
 fn decode_integer(rest: &mut &[u8], prefix: u8) -> Result<usize, Malformed> {
-    let (&first, mut after) = rest.split_first().ok_or(Malformed)?;
-    let mask = (1usize << prefix) - 1;
-    let mut value = usize::from(first) & mask;
+    let value = decode_long(rest, prefix)?;
+    if value > i32::MAX as u64 { Err(Malformed("HPACK - int overflow")) } else { Ok(value as usize) }
+}
+
+/// `decodeULE128`: an integer with a prefix of `prefix` bits, a `long` at most, taken off `rest`.
+fn decode_long(rest: &mut &[u8], prefix: u8) -> Result<u64, Malformed> {
+    let (&first, mut after) = rest.split_first().ok_or(INCOMPLETE)?;
+    let mask = (1u64 << prefix) - 1;
+    let mut value = u64::from(first) & mask;
     if value == mask {
+        if after.is_empty() {
+            return Err(INCOMPLETE);
+        }
         let mut shift = 0;
         loop {
-            let (&byte, next) = after.split_first().ok_or(Malformed)?;
+            let (&byte, next) = after.split_first().ok_or(DECOMPRESSION)?;
             after = next;
-            value += usize::from(byte & 0x7f) << shift;
+            if shift == 56 && byte >= 0x7f {
+                return Err(Malformed("HPACK - long overflow"));
+            }
+            value += u64::from(byte & 0x7f) << shift;
             if byte & 0x80 == 0 {
                 break;
             }
             shift += 7;
-            if shift == 28 {
-                return Err(Malformed);
-            }
         }
     }
     *rest = after;
@@ -223,13 +252,15 @@ fn decode_integer(rest: &mut &[u8], prefix: u8) -> Result<usize, Malformed> {
 fn decode_string<'a, 'b: 'a>(rest: &mut &'b [u8], buffer: &'a mut Vec<u8>) -> Result<&'a [u8], Malformed> {
     let huffman = rest.first().is_some_and(|first| first & 0x80 != 0);
     let length = decode_integer(rest, 7)?;
-    let (string, after) = rest.split_at_checked(length).ok_or(Malformed)?;
+    let Some((string, after)) = rest.split_at_checked(length) else {
+        return Err(if rest.is_empty() { INCOMPLETE } else { CUT_STRING });
+    };
     *rest = after;
     if !huffman {
         return Ok(string);
     }
     buffer.clear();
-    crate::huffman::decode(string, buffer).ok_or(Malformed)?;
+    crate::huffman::decode(string, buffer).ok_or(Malformed("HPACK - Bad Encoding"))?;
     Ok(buffer)
 }
 
@@ -403,6 +434,7 @@ mod tests {
     /// dynamic tables in step from one block to the next.
     #[test]
     fn decodes_as_loona_hpack_does() {
+        use loona_hpack::decoder::{DecoderError, IntegerDecodingError};
         let mut state = 88_172_645_463_325_252u64;
         let mut random = move |below: usize| {
             state ^= state << 13;
@@ -451,7 +483,13 @@ mod tests {
                 if random(25) == 0 {
                     block.truncate(random(block.len() + 1));
                 }
-                let (a, b) = (ours.decode(&block).ok(), theirs.decode(&block).ok());
+                let (a, b) = (ours.decode(&block), theirs.decode(&block));
+                // where Netty has rules of its own
+                let size_update = matches!(a, Err(Malformed(m)) if m.contains("dynamic table size") || m.starts_with("Dynamic table size"));
+                if size_update || matches!(b, Err(DecoderError::SizeUpdateAtEnd | DecoderError::IntegerDecodingError(IntegerDecodingError::TooManyOctets))) {
+                    break;
+                }
+                let (a, b) = (a.ok(), b.ok());
                 assert_eq!(a, b, "{block:02x?}");
                 if a.is_none() {
                     // the connection ends there

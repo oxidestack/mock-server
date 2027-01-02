@@ -47,8 +47,10 @@ const DEFAULT_WINDOW: i64 = 65_535;
 /// The largest flow-control window (RFC 9113 section 6.9.1).
 const MAX_WINDOW: i64 = 0x7fff_ffff;
 const DEFAULT_MAX_FRAME: usize = 16_384;
-/// The largest frame accepted from the peer (`SETTINGS_MAX_FRAME_SIZE`'s upper bound).
-const MAX_FRAME_ACCEPTED: usize = 16_777_215;
+/// `SETTINGS_MAX_FRAME_SIZE`'s upper bound.
+const LARGEST_FRAME: usize = 16_777_215;
+/// `DefaultHttp2FrameReader.lengthWithoutTrailingPadding`'s message.
+const PADDING_TOO_LONG: &str = "Frame payload too small for padding.";
 
 /// Headers a response must not carry over HTTP/2 (`HttpConversionUtil`'s connection-specific headers).
 const CONNECTION_SPECIFIC: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "host"];
@@ -201,6 +203,7 @@ where
         grpc: false,
         last_stream: 0,
         max_header_list,
+        max_frame: if relay { DEFAULT_MAX_FRAME } else { max_frame as usize },
         relay,
         client_left: false,
     };
@@ -260,6 +263,8 @@ struct Incoming {
     /// A header block still waiting for CONTINUATION frames, and whether it ends the stream.
     pending_block: Option<(Vec<u8>, bool)>,
     dispatched: bool,
+    /// Reset for a stream error: what else arrives on it is refused.
+    closed: bool,
     /// The request ended with its HEADERS frame, so no body was ever aggregated.
     headers_only: bool,
     /// A gRPC bidirectional stream served as it arrives: its DATA goes here instead of `body`.
@@ -439,6 +444,8 @@ struct Reader {
     last_stream: u32,
     /// `SETTINGS_MAX_HEADER_LIST_SIZE` as announced: `maxHeaderSize` when the connection opened.
     max_header_list: u32,
+    /// The largest frame taken from the peer, as announced to it.
+    max_frame: usize,
     /// The HTTP/2 of a CONNECT or SOCKS tunnel (`Http2RequestHeaderLimit.tunnelServerHandler`).
     relay: bool,
     /// The read side ended by the client's close or a failed read, not by a protocol error found here.
@@ -456,8 +463,8 @@ impl Reader {
             let length = ((buf[0] as usize) << 16) | ((buf[1] as usize) << 8) | buf[2] as usize;
             let (kind, flags) = (buf[3], buf[4]);
             let stream = u32::from_be_bytes([buf[5], buf[6], buf[7], buf[8]]) & 0x7fff_ffff;
-            if length > MAX_FRAME_ACCEPTED {
-                self.go_away(FRAME_SIZE_ERROR);
+            if length > self.max_frame {
+                self.go_away(FRAME_SIZE_ERROR, &format!("Frame length: {length} exceeds maximum: {}", self.max_frame));
                 return Err(());
             }
             if fill_to(reader, buf, 9 + length).await.is_err() {
@@ -505,7 +512,7 @@ impl Reader {
                         block.advance(5);
                     }
                     if pad > block.len() {
-                        self.go_away(PROTOCOL_ERROR);
+                        self.go_away(PROTOCOL_ERROR, PADDING_TOO_LONG);
                         return Err(());
                     }
                     let block = block.slice(..block.len() - pad);
@@ -541,7 +548,11 @@ impl Reader {
                     if flags & PADDED != 0 && !data.is_empty() {
                         let pad = data[0] as usize;
                         data.advance(1);
-                        data.truncate(data.len().saturating_sub(pad));
+                        if pad > data.len() {
+                            self.go_away(PROTOCOL_ERROR, PADDING_TOO_LONG);
+                            return Err(());
+                        }
+                        data.truncate(data.len() - pad);
                     }
                     let end_stream = flags & END_STREAM != 0;
                     if !self.tunnels.is_empty() && self.tunnels.contains_key(&stream) {
@@ -578,6 +589,13 @@ impl Reader {
                         continue;
                     }
                     if let Some(incoming) = self.streams.get_mut(&stream) {
+                        if incoming.closed {
+                            let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
+                            if end_stream {
+                                self.streams.remove(&stream);
+                            }
+                            continue;
+                        }
                         if let Some(bidi) = &incoming.bidi {
                             let _ = bidi.send(data);
                             if end_stream {
@@ -653,10 +671,19 @@ impl Reader {
         let _ = self.tx.send(Out::Headers { stream, fields, end: true });
     }
 
-    fn go_away(&self, code: u32) {
-        let last = self.streams.keys().copied().max().unwrap_or(0);
-        let mut payload = last.to_be_bytes().to_vec();
+    /// A connection error: `GOAWAY` naming every stream, `message` (Netty's) as its debug data, and a WARN.
+    fn go_away(&self, code: u32, message: &str) {
+        let name = match code {
+            COMPRESSION_ERROR => "COMPRESSION_ERROR",
+            FRAME_SIZE_ERROR => "FRAME_SIZE_ERROR",
+            _ => "PROTOCOL_ERROR",
+        };
+        let entry = crate::recorded::LogEntry::at(crate::recorded::Level::Warn, "closing HTTP/2 connection from:{}for connection error:{}")
+            .args([crate::http1::socket_address_arg(self.conn.remote), crate::recorded::Arg::from(name.to_string())]);
+        crate::log::warn_event(&self.state, entry);
+        let mut payload = 0x7fff_ffffu32.to_be_bytes().to_vec();
         payload.extend_from_slice(&code.to_be_bytes());
+        payload.extend_from_slice(message.as_bytes());
         let _ = self.tx.send(Out::Frame(frame(GOAWAY, 0, 0, &payload)));
     }
 
@@ -719,6 +746,29 @@ impl Reader {
         }
     }
 
+    /// A header block after the request's that does not end the stream: a stream error of
+    /// `DefaultHttp2ConnectionDecoder.onHeadersRead`.
+    fn second_headers(&mut self, stream: u32) {
+        use crate::recorded::{Arg, Level, LogEntry};
+        let incoming = self.streams.entry(stream).or_default();
+        if incoming.closed {
+            let _ = self.tx.send(Out::Reset { stream, code: STREAM_CLOSED });
+            return;
+        }
+        // the fields stay, so that a later block is not taken for a request
+        incoming.closed = true;
+        incoming.body = BytesMut::new();
+        incoming.bidi = None;
+        let entry = LogEntry::at(Level::Warn, "resetting HTTP/2 stream:{}from:{}for stream error:{}because:{}").args([
+            Arg::from(serde_json::json!(stream)),
+            crate::http1::socket_address_arg(self.conn.remote),
+            Arg::from("PROTOCOL_ERROR".to_string()),
+            Arg::from(format!("Stream {stream} received too many headers EOS: false state: OPEN")),
+        ]);
+        crate::log::warn_event(&self.state, entry);
+        let _ = self.tx.send(Out::Reset { stream, code: PROTOCOL_ERROR });
+    }
+
     fn header_block(&mut self, stream: u32, block: &[u8], end_stream: bool) -> Result<(), ()> {
         let limit = u64::from(self.max_header_list);
         let mut size = 0u64;
@@ -729,8 +779,8 @@ impl Reader {
                 fields.push((name.to_vec(), value.to_vec()));
             }
         });
-        if decoded.is_err() {
-            self.go_away(COMPRESSION_ERROR);
+        if let Err(malformed) = decoded {
+            self.go_away(COMPRESSION_ERROR, malformed.0);
             return Err(());
         }
         if size > limit {
@@ -748,6 +798,23 @@ impl Reader {
             return Ok(());
         }
         let first = self.streams.get(&stream).is_none_or(|i| i.fields.is_empty());
+        if first && !self.relay && !is_connect(&fields) {
+            match unconvertible(&fields, end_stream) {
+                None => {}
+                Some(refused) => {
+                    // the head never reaches the aggregator, so nothing is answered
+                    self.streams.remove(&stream);
+                    if let Unconvertible::Fault(class, message) = refused {
+                        handler::log_decoder_fault(&self.state, class, message);
+                        let _ = self.tx.send(Out::Reset { stream, code: CANCEL });
+                    }
+                    return Ok(());
+                }
+            }
+        } else if !first && !end_stream {
+            self.second_headers(stream);
+            return Ok(());
+        }
         let limit = max_request_body(&self.state).max(0) as u64;
         let incoming = self.streams.entry(stream).or_default();
         // A second block on a stream is its trailers.
@@ -975,6 +1042,41 @@ impl Reader {
 
 /// What a CONNECT tunnel's stream may hold between the stream and the tunnel's server, each way.
 const TUNNEL_BUFFER: usize = 64 * 1024;
+
+/// Why `Http2StreamFrameToHttpObjectCodec` makes no request of a header block.
+enum Unconvertible {
+    /// Without `:method` and `:status`, the block that ends the stream is trailers.
+    Trailers,
+    /// The exception's class and message; it closes the stream's child channel.
+    Fault(&'static str, &'static str),
+}
+
+/// Whether the request's header block (not a CONNECT's) makes no request. The pseudo-header fields alone are looked at,
+/// wherever they stand.
+fn unconvertible(fields: &[(Vec<u8>, Vec<u8>)], end_stream: bool) -> Option<Unconvertible> {
+    let (mut method, mut path, mut status) = (None, false, false);
+    for (name, value) in fields {
+        match name.as_slice() {
+            b":method" => method = method.or(Some(value)),
+            b":path" => path = true,
+            b":status" => status = true,
+            _ => {}
+        }
+        if method.is_some_and(|m| !m.is_empty()) && path {
+            return None;
+        }
+    }
+    if method.is_some_and(|m| m.as_slice() == b"CONNECT") {
+        // its target is `:authority`
+        return None;
+    }
+    Some(match method {
+        None if end_stream && !status => Unconvertible::Trailers,
+        None => Unconvertible::Fault("java.lang.NullPointerException", "method header cannot be null in conversion to HTTP/1.x"),
+        Some(_) if !path => Unconvertible::Fault("java.lang.NullPointerException", "path header cannot be null in conversion to HTTP/1.x"),
+        Some(_) => Unconvertible::Fault("java.lang.IllegalArgumentException", "name cannot be empty"),
+    })
+}
 
 /// A request for a tunnel: method `CONNECT` and no `:protocol` (RFC 8441's extended CONNECT is a request like any
 /// other). Only the pseudo-header fields, which come first, are looked at.
@@ -1510,7 +1612,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                         initial_window = window as i64;
                     }
                     if let Some(size) = frame_size {
-                        max_frame = (size as usize).clamp(DEFAULT_MAX_FRAME, MAX_FRAME_ACCEPTED);
+                        max_frame = (size as usize).clamp(DEFAULT_MAX_FRAME, LARGEST_FRAME);
                     }
                     if let Some(size) = table_size {
                         encoder.set_max_table_size(size as usize);
@@ -2016,7 +2118,7 @@ impl ClientState {
                             }
                             self.peer_initial_window = value as i64;
                         }
-                        0x5 => self.max_frame = (value as usize).clamp(DEFAULT_MAX_FRAME, MAX_FRAME_ACCEPTED),
+                        0x5 => self.max_frame = (value as usize).clamp(DEFAULT_MAX_FRAME, LARGEST_FRAME),
                         _ => {}
                     }
                 }
