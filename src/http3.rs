@@ -216,7 +216,7 @@ async fn serve_connection(state: Arc<State>, connection: quinn::Connection, conn
     let raw_authorities = connect_udp.then(raw_headers::RawAuthorities::default);
     let refusals = raw_headers::Refusals::default();
     let asides = raw_headers::Asides::default();
-    let sections = raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone(), asides: asides.clone(), link: raw_headers::Link::new(quic.clone(), state.clone()) };
+    let sections = Arc::new(raw_headers::Sections { limit, raw: raw_authorities.clone(), refusals: refusals.clone(), asides: asides.clone(), link: raw_headers::Link::new(quic.clone(), state.clone()) });
     let mut h3 = match builder.build::<_, Bytes>(raw_headers::Connection::new(connection, sections, state.clone())).await {
         Ok(h3) => h3,
         Err(_) => return,

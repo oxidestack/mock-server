@@ -364,7 +364,7 @@ mod h2c {
         hello.extend(window_update(0, CONNECTION_WINDOW - 65535));
         stream.write_all(&hello).await.map_err(io)?;
         stream.flush().await.map_err(io)?;
-        let mut decoder = loona_hpack::Decoder::new();
+        let mut decoder = crate::hpack::Decoder::new();
         let mut block: Vec<u8> = Vec::new();
         let mut block_ends_stream = false;
         let mut status: Option<u16> = None;

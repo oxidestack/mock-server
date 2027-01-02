@@ -3,6 +3,8 @@
 //! its name taken from the static table (the first entry of that name) or else from the dynamic one. A header larger
 //! than the table is a literal without indexing; with a table size of zero the static table alone is used. Strings
 //! are Huffman-coded only from 512 octets on (`HUFF_CODE_THRESHOLD`), and then only when that is shorter.
+//!
+//! And [`Decoder`], for the header blocks a peer sends.
 
 use std::collections::VecDeque;
 
@@ -13,7 +15,7 @@ const HUFF_CODE_THRESHOLD: usize = 512;
 
 pub struct Encoder {
     /// Newest first: entry `i` has index `62 + i`.
-    dynamic: VecDeque<(Vec<u8>, Vec<u8>)>,
+    dynamic: VecDeque<Field>,
     size: usize,
     max_table_size: usize,
     /// `pendingHeaderTableSizeUpdate` / `pendingMinHeaderTableSize`.
@@ -108,6 +110,129 @@ impl Encoder {
     }
 }
 
+/// A field's name and value.
+type Field = (Vec<u8>, Vec<u8>);
+
+/// A header block that cannot be decoded, a `COMPRESSION_ERROR` of its connection.
+#[derive(Debug, PartialEq)]
+pub struct Malformed;
+
+/// Decodes a peer's header blocks (RFC 7541). Huffman-coded strings go through two buffers it keeps, so a field costs the
+/// heap only what its caller and the dynamic table keep of it.
+pub struct Decoder {
+    /// Newest first: entry `i` has index `62 + i`.
+    dynamic: VecDeque<Field>,
+    size: usize,
+    max_size: usize,
+    name: Vec<u8>,
+    value: Vec<u8>,
+}
+
+impl Default for Decoder {
+    fn default() -> Self {
+        Decoder { dynamic: VecDeque::new(), size: 0, max_size: DEFAULT_TABLE_SIZE, name: Vec::new(), value: Vec::new() }
+    }
+}
+
+impl Decoder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Hands each field of `block` to `each`, in order. A block that ends with a table size update is malformed.
+    pub fn decode_with(&mut self, block: &[u8], mut each: impl FnMut(&[u8], &[u8])) -> Result<(), Malformed> {
+        let mut rest = block;
+        let mut sized = false;
+        while let Some(&first) = rest.first() {
+            sized = first & 0xe0 == 0x20;
+            if first & 0x80 != 0 {
+                let (name, value) = entry(&self.dynamic, decode_integer(&mut rest, 7)?)?;
+                each(name, value);
+            } else if sized {
+                self.max_size = decode_integer(&mut rest, 5)?;
+                self.evict();
+            } else {
+                let indexed = first & 0x40 != 0;
+                let name = match decode_integer(&mut rest, if indexed { 6 } else { 4 })? {
+                    0 => decode_string(&mut rest, &mut self.name)?,
+                    index => entry(&self.dynamic, index)?.0,
+                };
+                let value = decode_string(&mut rest, &mut self.value)?;
+                each(name, value);
+                if indexed {
+                    self.size += entry_size(name, value);
+                    let field = (name.to_vec(), value.to_vec());
+                    self.dynamic.push_front(field);
+                    self.evict();
+                }
+            }
+        }
+        if sized { Err(Malformed) } else { Ok(()) }
+    }
+
+    /// The fields of `block`.
+    pub fn decode(&mut self, block: &[u8]) -> Result<Vec<Field>, Malformed> {
+        let mut fields = Vec::new();
+        self.decode_with(block, |name, value| fields.push((name.to_vec(), value.to_vec())))?;
+        Ok(fields)
+    }
+
+    /// Drops the oldest entries until the table is within its size.
+    fn evict(&mut self) {
+        while self.size > self.max_size {
+            let Some((name, value)) = self.dynamic.pop_back() else { break };
+            self.size -= entry_size(&name, &value);
+        }
+    }
+}
+
+/// The field at `index` of the static table, then the dynamic one.
+fn entry(dynamic: &VecDeque<Field>, index: usize) -> Result<(&[u8], &[u8]), Malformed> {
+    let at = index.checked_sub(1).ok_or(Malformed)?;
+    match STATIC_TABLE.get(at) {
+        Some(field) => Ok(*field),
+        None => dynamic.get(at - STATIC_TABLE.len()).map(|(name, value)| (&name[..], &value[..])).ok_or(Malformed),
+    }
+}
+
+/// An integer with a prefix of `prefix` bits, of five octets at most, taken off `rest`.
+fn decode_integer(rest: &mut &[u8], prefix: u8) -> Result<usize, Malformed> {
+    let (&first, mut after) = rest.split_first().ok_or(Malformed)?;
+    let mask = (1usize << prefix) - 1;
+    let mut value = usize::from(first) & mask;
+    if value == mask {
+        let mut shift = 0;
+        loop {
+            let (&byte, next) = after.split_first().ok_or(Malformed)?;
+            after = next;
+            value += usize::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                break;
+            }
+            shift += 7;
+            if shift == 28 {
+                return Err(Malformed);
+            }
+        }
+    }
+    *rest = after;
+    Ok(value)
+}
+
+/// A string literal taken off `rest`, decoded into `buffer` where it is Huffman-coded.
+fn decode_string<'a, 'b: 'a>(rest: &mut &'b [u8], buffer: &'a mut Vec<u8>) -> Result<&'a [u8], Malformed> {
+    let huffman = rest.first().is_some_and(|first| first & 0x80 != 0);
+    let length = decode_integer(rest, 7)?;
+    let (string, after) = rest.split_at_checked(length).ok_or(Malformed)?;
+    *rest = after;
+    if !huffman {
+        return Ok(string);
+    }
+    buffer.clear();
+    crate::huffman::decode(string, buffer).ok_or(Malformed)?;
+    Ok(buffer)
+}
+
 fn static_index(name: &[u8], value: &[u8]) -> Option<usize> {
     STATIC_TABLE.iter().position(|(n, v)| *n == name && *v == value).map(|i| i + 1)
 }
@@ -196,7 +321,7 @@ const STATIC_TABLE: [(&[u8], &[u8]); 61] = [
 ];
 
 /// RFC 7541 Appendix B, the Huffman code of each octet and EOS: (code, length in bits).
-const HUFFMAN_CODES: [(u32, u8); 257] = [
+pub(crate) const HUFFMAN_CODES: [(u32, u8); 257] = [
     (0x1ff8, 13), (0x7fffd8, 23), (0xfffffe2, 28), (0xfffffe3, 28), (0xfffffe4, 28), (0xfffffe5, 28), (0xfffffe6, 28), (0xfffffe7, 28),
     (0xfffffe8, 28), (0xffffea, 24), (0x3ffffffc, 30), (0xfffffe9, 28), (0xfffffea, 28), (0x3ffffffd, 30), (0xfffffeb, 28), (0xfffffec, 28),
     (0xfffffed, 28), (0xfffffee, 28), (0xfffffef, 28), (0xffffff0, 28), (0xffffff1, 28), (0xffffff2, 28), (0x3ffffffe, 30), (0xffffff3, 28),
@@ -237,7 +362,7 @@ mod tests {
     use super::*;
 
     fn decode(blocks: &[Vec<u8>]) -> Vec<Vec<(Vec<u8>, Vec<u8>)>> {
-        let mut decoder = loona_hpack::Decoder::new();
+        let mut decoder = Decoder::new();
         blocks.iter().map(|b| decoder.decode(b).expect("decodes")).collect()
     }
 
@@ -272,5 +397,70 @@ mod tests {
         assert_eq!(&block[..1], &[0x40]);
         assert!(block.len() < 400);
         assert_eq!(decode(&[block])[0], vec![(b"x-long".to_vec(), value)]);
+    }
+
+    /// Blocks made of valid and broken representations decode as loona-hpack decodes them, which also keeps the two
+    /// dynamic tables in step from one block to the next.
+    #[test]
+    fn decodes_as_loona_hpack_does() {
+        let mut state = 88_172_645_463_325_252u64;
+        let mut random = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as usize % below
+        };
+        let (mut decoded, mut refused) = (0, 0);
+        for _ in 0..3_000 {
+            let (mut ours, mut theirs) = (Decoder::new(), loona_hpack::Decoder::new());
+            for _ in 0..12 {
+                let mut block = Vec::new();
+                for _ in 0..random(7) {
+                    let string = |out: &mut Vec<u8>, random: &mut dyn FnMut(usize) -> usize| {
+                        let long = if random(40) == 0 { 2_500 } else { 24 };
+                        let text: Vec<u8> = (0..random(long)).map(|_| if random(9) == 0 { random(256) } else { 32 + random(95) } as u8).collect();
+                        if random(3) == 0 {
+                            encode_integer(out, 0, 7, text.len());
+                            out.extend_from_slice(&text);
+                        } else {
+                            let mut coded = Vec::new();
+                            huffman_encode(&mut coded, &text);
+                            encode_integer(out, 0x80, 7, coded.len());
+                            out.extend_from_slice(&coded);
+                        }
+                    };
+                    let index = if random(3) == 0 { 60 + random(20) } else { random(64) };
+                    match random(12) {
+                        0..4 => encode_integer(&mut block, 0x80, 7, index),
+                        4 if random(4) == 0 => encode_integer(&mut block, 0x20, 5, random(5_000)),
+                        kind => {
+                            let (mask, prefix) = [(0x40, 6), (0x00, 4), (0x10, 4)][kind % 3];
+                            let named = random(2) == 0;
+                            encode_integer(&mut block, mask, prefix, if named { index } else { 0 });
+                            if !named || index == 0 {
+                                string(&mut block, &mut random);
+                            }
+                            string(&mut block, &mut random);
+                        }
+                    }
+                }
+                if !block.is_empty() && random(12) == 0 {
+                    let at = random(block.len());
+                    block[at] ^= 1 << random(8);
+                }
+                if random(25) == 0 {
+                    block.truncate(random(block.len() + 1));
+                }
+                let (a, b) = (ours.decode(&block).ok(), theirs.decode(&block).ok());
+                assert_eq!(a, b, "{block:02x?}");
+                if a.is_none() {
+                    // the connection ends there
+                    refused += 1;
+                    break;
+                }
+                decoded += 1;
+            }
+        }
+        assert!(decoded > 3_000 && refused > 500, "{decoded} decoded, {refused} refused");
     }
 }
