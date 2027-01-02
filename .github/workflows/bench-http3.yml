@@ -1,0 +1,57 @@
+# Requests a second and CPU time a request over HTTP/3 of two revisions of ours (bench/ab.sh; the revisions are
+# bench/ab-revisions.env's): both images built natively on one GitHub-hosted amd64 runner, then ten rounds of the same
+# load, their order alternating. The server has one CPU and the load generator the other physical core's. The run takes
+# about two hours; the run directory and the comparison are kept as an artifact.
+name: bench-http3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['bench-http3*']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read  # actions/checkout reads the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # bench/ab.sh builds two revisions of this branch's history
+          persist-credentials: false
+      # As in ci.yml: the image's build stages outgrow the runner's free disk without these.
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: bench/ab.sh
+        run: |
+          # The server gets the first CPU, the load generator those that share no core with it; the first CPU's
+          # sibling stays idle. Where every CPU is its sibling, the load generator takes the others.
+          read -r server load < <(python3 - <<'PY'
+          import os
+          siblings = set()
+          for part in open("/sys/devices/system/cpu/cpu0/topology/thread_siblings_list").read().strip().split(","):
+              first, _, last = part.partition("-")
+              siblings.update(range(int(first), int(last or first) + 1))
+          cpus = sorted(os.sched_getaffinity(0))
+          load = [c for c in cpus if c not in siblings] or cpus[1:]
+          print(cpus[0], ",".join(map(str, load)))
+          PY
+          )
+          export SERVER_CPUSET="$server" LOAD_CPUSET="$load"
+          export MACHINE_KIND="GitHub-hosted runner" NOTE="GitHub-hosted ubuntu-24.04 runner."
+          export RUN_DIR="$PWD/out/run"
+          export LEVELS=WARN
+          bash bench/ab.sh
+          cat out/run/ab.md >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bench-http3-results
+          path: out
+          if-no-files-found: error
+          retention-days: 30

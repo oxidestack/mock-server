@@ -42,6 +42,10 @@ IMAGE=mock-server:latest WARMUP=3 DURATION=3 ROUNDS=1 LEVELS=INFO EXPECTATIONS=1
 | `OURS_CONFIGS` | `default;MOCKSERVER_MAX_LOG_ENTRIES=100000` | our configurations, `;`-separated; each `default` or `NAME=VALUE ...` |
 | `ORACLE_CONFIGS` | `default` | MockServer's, the same way |
 | `METRICS` | `false` | `MOCKSERVER_METRICS_ENABLED` of both servers |
+| `HTTP` | `1.1` | `2` or `3`: the load over HTTP/2 or HTTP/3, see [Over HTTP/3](#over-http3) |
+| `BASE_IMAGE` | | a second image of ours, measured as the server `base`: see [Comparing two revisions](#comparing-two-revisions) |
+| `SERVER_CPUSET`, `LOAD_CPUSET` | | `--cpuset-cpus` of the server and of `oha` |
+| `BENCH_PREFIX` | `mock-server-bench` | what the names of the network and containers start with |
 | `SETTLE_MAX` | `60` | the longest wait, in seconds, for a console to stop growing |
 | `ALLOC_IMAGE` | | an image built with `alloc-count`; adds the allocations a request |
 | `MACHINE_KIND` | `Docker host` | how `results.json` names the machine: `cloud VM`, ... |
@@ -58,6 +62,7 @@ does with a mock: answer its calls, match what it posts, and tell it afterwards 
 | `REQUESTS` | The request | What it models |
 | --- | --- | --- |
 | `matched` | `GET /e<n-1>`; expectations `GET /e<i>` answered `e<i>` | the floor: the cheapest call a server answers, mostly the kernel's and HTTP's cost |
+| `paths` (not in the default) | `GET /p/<8 random digits>`; one expectation for them all, `/p/.*` | a client whose paths hardly repeat, so HTTP/2 and HTTP/3 cannot send the path from their header tables |
 | `unmatched` | `GET /none`, answered 404 | a call the test did not expect: the server logs it with its closest expectation |
 | `json` | `POST /orders` with a ~4 KiB JSON order whose `order.id` is `e<n-1>`; expectations `POST /orders` with a JSON body matcher `{"order":{"id":"e<i>"}}`, `ONLY_MATCHING_FIELDS`, answered 201 | a service posting a document, told apart from the others by one field of it, as `json(..., ONLY_MATCHING_FIELDS)` expectations do; at 1,000 every request is compared with every expectation's JSON |
 | `headers` | `GET /e<n-1>`; each expectation answered 200 with 8 headers (`Content-Type`, `Cache-Control`, `ETag`, request and correlation ids, rate-limit headers, `Vary`) and a ~2 KiB JSON body | a realistic response a client parses: the cost of writing headers and a JSON body instead of two bytes |
@@ -100,6 +105,35 @@ by default: a DNS lookup, a connection to itself and a second pass, measured ins
 
 The readings come from a probe container (`mock-server-bench-probe`) in the Docker host's PID namespace with the host's
 cgroup tree and container logs mounted read-only, so they are the same on a Linux host and under a Docker VM.
+
+## Over HTTP/3
+
+Upstream's `oha` image and binaries are built without HTTP/3, so there the script uses the same `oha` version built
+with its `http3` feature ([`oha-http3.Dockerfile`](oha-http3.Dockerfile), built on first use, a few minutes; or
+`OHA_IMAGE`).
+
+`HTTP=2` sends the load over HTTP/2 without TLS (prior knowledge), `:authority` from the URL as below.
+
+`HTTP=3` sends the load, its warm-up and the fills with `oha --http-version 3` over QUIC to the server's `http3Port`
+(`MOCKSERVER_HTTP3_PORT=1080`, set by the script); the control plane's calls stay on TCP. The server signs its own
+certificate, so `oha` runs with `--insecure`. `oha` takes `:authority` from the URL, and a `--host` beside it would be
+refused as differing; so the URL is `https://localhost:1080` and `--connect-to` takes it to the server, which sees the
+same name as over HTTP/1.1. MockServer's image gets the same
+variable, but its rows over HTTP/3 have not been tried: use `SERVERS=ours`, or `base ours`.
+
+## Comparing two revisions
+
+`bench/ab.sh` builds the images of the two revisions [`ab-revisions.env`](ab-revisions.env) names, each from a
+`git worktree` of it and from nothing (no shared `target` cache), and runs `run.sh` with `SERVERS="base ours"`: the
+two take turns going first. Its defaults: HTTP/3, ten rounds, `matched` and `json` at `WARN` and `INFO`, `--cpus 1`.
+[`ab.py`](ab.py) writes `$RUN_DIR/ab.md`: for each case every round's requests a second and CPU time a request on both
+sides, each side's median and spread, and head over base paired by round with its 95 % half-width. A difference below
+the half-width is noise. `.github/workflows/bench-http3.yml` runs it on one amd64 runner (about two hours) on a push to
+a `bench-http3*` branch.
+
+```sh
+ROUNDS=2 WARMUP=2 DURATION=3 LTO=thin bench/ab.sh   # a smoke test; `LTO=thin` is for it only
+```
 
 ## What it writes
 
