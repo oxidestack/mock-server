@@ -24,6 +24,7 @@ LEVELS=${LEVELS:-INFO WARN}                      # MOCKSERVER_LOG_LEVEL, both se
 EXPECTATIONS=${EXPECTATIONS:-1 1000}             # expectations created before the load; the request matches the last
 # The requests, each a row (bench/README.md, "The rows"):
 #   matched:   GET /e<n-1> among GET /e0 .. /e<n-1>, each answered with its name
+#   paths:     GET /p/<8 random digits>, a path the connection has not seen, answered by one expectation for them all
 #   unmatched: GET /none, answered 404
 #   json:      POST /orders with a ~4 KiB JSON order, among POST /orders expectations matching an order id with a JSON
 #              body matcher (ONLY_MATCHING_FIELDS); the order's id is the last expectation's
@@ -42,6 +43,16 @@ SERVERS=${SERVERS:-oracle ours}
 OURS_CONFIGS=${OURS_CONFIGS:-default;MOCKSERVER_MAX_LOG_ENTRIES=100000}
 ORACLE_CONFIGS=${ORACLE_CONFIGS:-default}
 METRICS=${METRICS:-false}                        # MOCKSERVER_METRICS_ENABLED, both servers
+# HTTP=3: the load goes over HTTP/3 (oha --http-version 3, QUIC on the server's http3Port); the control plane's calls
+# stay on TCP. HTTP=2: over HTTP/2 without TLS, prior knowledge. Off by default.
+HTTP=${HTTP:-1.1}
+# A second image of ours to compare $IMAGE with: SERVERS="base ours" (bench/ab.sh), configured by OURS_CONFIGS.
+BASE_IMAGE=${BASE_IMAGE:-}
+# --cpuset-cpus of the server and of oha; empty leaves both to the scheduler.
+SERVER_CPUSET=${SERVER_CPUSET:-}
+LOAD_CPUSET=${LOAD_CPUSET:-}
+# The names of the network and containers start with this.
+BENCH_PREFIX=${BENCH_PREFIX:-mock-server-bench}
 SETTLE_MAX=${SETTLE_MAX:-60}                     # longest wait, in seconds, for a console to stop growing
 # ALLOC_IMAGE: an image of ours built with the alloc-count feature; when set, one more pass per case of ours counts
 # allocator calls per request with it (`docker build --build-arg CARGO_FEATURES=alloc-count -t <tag> .`).
@@ -52,14 +63,28 @@ RUN_DIR=${RUN_DIR:-$here/runs/$(date -u +%Y%m%dT%H%M%SZ)}
 # RESULTS=<file>: also copy results.json there and pack the run directory beside it as <file without .json>-raw.tar.gz
 RESULTS=${RESULTS:-}
 
-OHA_IMAGE=ghcr.io/hatoo/oha:1.17.0@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb
+# Over HTTP/3, an oha of the same version built with it (oha-http3.Dockerfile), unless OHA_IMAGE names one.
+if [ "$HTTP" = 3 ]; then
+  OHA_IMAGE=${OHA_IMAGE:-mock-server-bench-oha-http3:1.17.0}
+else
+  OHA_IMAGE=ghcr.io/hatoo/oha:1.17.0@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb
+fi
 CURL_IMAGE=curlimages/curl:8.16.0@sha256:463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6
-NET=mock-server-bench
-PROBE=mock-server-bench-probe
-SUT=mock-server-bench-server
+NET=$BENCH_PREFIX
+PROBE=$BENCH_PREFIX-probe
+SUT=$BENCH_PREFIX-server
 # The Host header every request carries: a name both servers take as their own, so an unmatched request is answered
 # 404 instead of proxied (attemptToProxyIfNoMatchingExpectation, on by default, forwards a request naming another host).
 HOST_HEADER=localhost:1080
+case $HTTP in
+  1.1 | 2 | 3) ;;
+  *) echo "HTTP is 1.1, 2 or 3, not $HTTP" >&2; exit 1 ;;
+esac
+with_base=false
+if [[ " $SERVERS " == *" base "* ]]; then
+  [ -n "$BASE_IMAGE" ] || { echo "SERVERS names base: set BASE_IMAGE" >&2; exit 1; }
+  with_base=true
+fi
 
 mkdir -p "$RUN_DIR/raw"
 RUN_DIR=$(cd "$RUN_DIR" && pwd)
@@ -87,7 +112,10 @@ probe 'test -f /cg/cgroup.controllers' || { echo "bench/run.sh needs cgroup v2 o
 image_ref() {  # name, then the image's id and repository digests, as one JSON object
   docker image inspect -f '{"name":"'"$1"'","id":"{{.Id}}","digests":[{{range $i, $d := .RepoDigests}}{{if $i}},{{end}}"{{$d}}"{{end}}]}' "$1"
 }
-for image in "$IMAGE" "$ORACLE_IMAGE" "$OHA_IMAGE" ${ALLOC_IMAGE:+"$ALLOC_IMAGE"}; do
+if [ "$HTTP" = 3 ] && ! docker image inspect "$OHA_IMAGE" >/dev/null 2>&1; then
+  docker build -q -t "$OHA_IMAGE" - <"$here/oha-http3.Dockerfile" >/dev/null
+fi
+for image in "$IMAGE" "$ORACLE_IMAGE" "$OHA_IMAGE" ${ALLOC_IMAGE:+"$ALLOC_IMAGE"} ${BASE_IMAGE:+"$BASE_IMAGE"}; do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 done
 
@@ -95,8 +123,10 @@ done
 # Docker's own description of the host, read for meta.json and not kept: it also names the host and its registries.
 docker info --format '{{json .}}' >"$RUN_DIR/docker-info.json"
 {
-  printf '{"ours":%s,"oracle":%s,"oha":%s,"alloc_count":%s}' "$(image_ref "$IMAGE")" "$(image_ref "$ORACLE_IMAGE")" \
+  printf '{"ours":%s,"oracle":%s,"oha":%s,"alloc_count":%s' "$(image_ref "$IMAGE")" "$(image_ref "$ORACLE_IMAGE")" \
     "$(image_ref "$OHA_IMAGE")" "$(if [ -n "$ALLOC_IMAGE" ]; then image_ref "$ALLOC_IMAGE"; else echo null; fi)"
+  if $with_base; then printf ',"base":%s' "$(image_ref "$BASE_IMAGE")"; fi
+  printf '}'
 } >"$RUN_DIR/images.json"
 # the CPU's name: lscpu on a Linux host, the Mac's own name under a Docker VM on macOS, else the Docker host's cpuinfo
 cpu_model=$( (lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1) || true)
@@ -112,6 +142,7 @@ COMMIT=$commit DIRTY=$dirty CPU_MODEL=$cpu_model LOAD_START=$(probe 'cut -d" " -
   SERVERS=$SERVERS OURS_CONFIGS=$OURS_CONFIGS \
   ORACLE_CONFIGS=$ORACLE_CONFIGS METRICS=$METRICS SETTLE_MAX=$SETTLE_MAX HOST_HEADER=$HOST_HEADER \
   MACHINE_KIND=$MACHINE_KIND NOTE=$NOTE ORACLE_VERSION=$ORACLE_VERSION \
+  HTTP=$HTTP SERVER_CPUSET=$SERVER_CPUSET LOAD_CPUSET=$LOAD_CPUSET \
   python3 - "$RUN_DIR" <<'PY'
 import json, os, sys, datetime
 e = os.environ
@@ -138,11 +169,20 @@ meta = {
              "oracle_configs": e["ORACLE_CONFIGS"].split(";"), "metrics": e["METRICS"] == "true",
              "settle_max_s": int(e["SETTLE_MAX"]), "host_header": e["HOST_HEADER"], "memory_limit": e["MEMORY"]},
 }
+for name, key in (("http", "HTTP"), ("server_cpuset", "SERVER_CPUSET"), ("load_cpuset", "LOAD_CPUSET")):
+  if e[key] not in ("", "1.1"):
+    meta["params"][name] = e[key]
 json.dump(meta, open(f"{run}/meta.json", "w"), indent=1)
 PY
 rm -f "$RUN_DIR/docker-info.json"
 
-server_name() { if [ "$1" = oracle ]; then echo "MockServer $ORACLE_VERSION"; else echo mock-server; fi; }
+server_name() {
+  case $1 in
+    oracle) echo "MockServer $ORACLE_VERSION" ;;
+    base) echo "mock-server (base)" ;;
+    *) echo mock-server ;;
+  esac
+}
 slug() { printf '%s' "$1" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | sed 's/-$//'; }
 
 # The console log's file in the probe and its line count, and the cgroup's directory.
@@ -197,6 +237,7 @@ expectations() {  # request n: the JSON array of the request's n expectations
     case $request in
       json) body+="{\"httpRequest\":{\"method\":\"POST\",\"path\":\"/orders\",\"body\":{\"type\":\"JSON\",\"json\":{\"order\":{\"id\":\"e$i\"}},\"matchType\":\"ONLY_MATCHING_FIELDS\"}},\"httpResponse\":{\"statusCode\":201,\"body\":\"e$i\"}}," ;;
       headers) body+="{\"httpRequest\":{\"method\":\"GET\",\"path\":\"/e$i\"},\"httpResponse\":{\"statusCode\":200,\"headers\":$RESPONSE_HEADERS,\"body\":{\"type\":\"JSON\",\"json\":$(customer_body "e$i")}}}," ;;
+      paths) body+="{\"httpRequest\":{\"method\":\"GET\",\"path\":\"/p/.*\"},\"httpResponse\":{\"body\":\"e$i\"}}," ;;
       *) body+="{\"httpRequest\":{\"method\":\"GET\",\"path\":\"/e$i\"},\"httpResponse\":{\"body\":\"e$i\"}}," ;;
     esac
   done
@@ -205,28 +246,48 @@ expectations() {  # request n: the JSON array of the request's n expectations
   printf '%s]' "${body%,}"
 }
 
-oha() {  # oha in a container on the network, its arguments passed on
-  docker run --rm --name mock-server-bench-oha --network "$NET" "$OHA_IMAGE" -c "$CONNECTIONS" --host "$HOST_HEADER" \
-    --no-tui "$@"
+# Where the load goes, oha's flags for it and the server's environment. Over HTTP/3 oha takes :authority from the URL
+# and would send a --host beside it, which a server refuses as differing; so the URL names $HOST_HEADER and
+# --connect-to takes it to the server. The certificate is one the server signs itself.
+ORIGIN=http://$SUT:1080
+oha_http=(--host "$HOST_HEADER")
+server_http=()
+if [ "$HTTP" = 3 ]; then
+  ORIGIN=https://$HOST_HEADER
+  oha_http=(--http-version 3 --insecure --connect-to "$HOST_HEADER:$SUT:1080")
+  server_http=(-e MOCKSERVER_HTTP3_PORT=1080)
+elif [ "$HTTP" = 2 ]; then
+  ORIGIN=http://$HOST_HEADER
+  oha_http=(--http-version 2 --connect-to "$HOST_HEADER:$SUT:1080")
+fi
+oha_container() {  # oha in a container on the network, its arguments passed on
+  docker run --rm --name "$BENCH_PREFIX-oha" --network "$NET" ${LOAD_CPUSET:+--cpuset-cpus "$LOAD_CPUSET"} \
+    "$OHA_IMAGE" "$@"
 }
+oha() { oha_container -c "$CONNECTIONS" "${oha_http[@]}" --no-tui "$@"; }
 # Fills the event log: $FILL orders to random paths /orders/<4 digits>, then 3 to /orders/00000; their oha output to
 # $1.oha.json and $1-target.oha.json.
 fill() {
   local order
   order=$(order_body fill)
   oha -n "$FILL" --output-format json -m POST -H 'Content-Type: application/json' -d "$order" \
-    --rand-regex-url "http://$SUT:1080/orders/[0-9]{4}" >"$1.oha.json"
-  docker run --rm --name mock-server-bench-oha --network "$NET" "$OHA_IMAGE" -n 3 -c 1 --host "$HOST_HEADER" --no-tui \
-    --output-format json -m POST -H 'Content-Type: application/json' -d "$order" "http://$SUT:1080/orders/00000" \
+    --rand-regex-url "$ORIGIN/orders/[0-9]{4}" >"$1.oha.json"
+  oha_container -n 3 -c 1 "${oha_http[@]}" --no-tui \
+    --output-format json -m POST -H 'Content-Type: application/json' -d "$order" "$ORIGIN/orders/00000" \
     >"$1-target.oha.json"
 }
 
 measure() {  # round server config level n request [alloc]
   local round=$1 server=$2 config=$3 level=$4 n=$5 request=$6 alloc=${7:-}
   local image path id cg envs=() load=() warmup window control=false
-  if [ "$server" = oracle ]; then image=$ORACLE_IMAGE; else image=${alloc:+$ALLOC_IMAGE}; image=${image:-$IMAGE}; fi
+  case $server in
+    oracle) image=$ORACLE_IMAGE ;;
+    base) image=$BASE_IMAGE ;;
+    *) image=${alloc:+$ALLOC_IMAGE}; image=${image:-$IMAGE} ;;
+  esac
   case $request in
     matched | headers) path=/e$((n - 1)) ;;
+    paths) path='/p/[0-9]{8}'; load=(--rand-regex-url) ;;
     unmatched) path=/none ;;
     json) path=/orders; load=(-m POST -H 'Content-Type: application/json' -d "$(order_body "e$((n - 1))")") ;;
     verify) path=/mockserver/verify; load=(-m PUT -d "$VERIFY_BODY"); control=true ;;
@@ -240,7 +301,8 @@ measure() {  # round server config level n request [alloc]
   local raw="$RUN_DIR/raw/$tag"
 
   docker run -d --name "$SUT" --network "$NET" --cpus "$CPUS" --memory "$MEMORY" -e MOCKSERVER_LOG_LEVEL="$level" \
-    -e MOCKSERVER_METRICS_ENABLED="$METRICS" ${envs[@]+"${envs[@]}"} "$image" >/dev/null
+    -e MOCKSERVER_METRICS_ENABLED="$METRICS" ${server_http[@]+"${server_http[@]}"} \
+    ${SERVER_CPUSET:+--cpuset-cpus "$SERVER_CPUSET"} ${envs[@]+"${envs[@]}"} "$image" >/dev/null
   id=$(docker inspect -f '{{.Id}}' "$SUT")
   cg=$(probe "find /cg -maxdepth 4 -type d -name '*$id*' | head -1")
   [ -n "$cg" ] || { echo "no cgroup for container $id" >&2; exit 1; }
@@ -252,7 +314,7 @@ measure() {  # round server config level n request [alloc]
     docker exec -i "$PROBE" curl -sf -o /dev/null -X PUT --data-binary @- "http://$SUT:1080/mockserver/expectation"
 
   if $control; then fill "$raw.fill1"; fi
-  oha "${warmup[@]}" ${load[@]+"${load[@]}"} --output-format json "http://$SUT:1080$path" >"$raw.warmup.oha.json"
+  oha "${warmup[@]}" ${load[@]+"${load[@]}"} --output-format json "$ORIGIN$path" >"$raw.warmup.oha.json"
   if $control; then fill "$raw.fill2"; fi
   local before settled_before
   read -r before settled_before < <(settle "$id")
@@ -266,7 +328,7 @@ measure() {  # round server config level n request [alloc]
   load_before=$(probe 'cut -d" " -f1-3 /proc/loadavg')
   cpu0=$(cpu_usec "$cg")
   t0=$(date +%s)
-  oha "${window[@]}" ${load[@]+"${load[@]}"} --output-format json "http://$SUT:1080$path" >"$raw.oha.json"
+  oha "${window[@]}" ${load[@]+"${load[@]}"} --output-format json "$ORIGIN$path" >"$raw.oha.json"
   t1=$(date +%s)
   cpu1=$(cpu_usec "$cg")
   # the steady state: resident memory at the window's end, the event log as full as the load left it
@@ -356,7 +418,10 @@ PY
 }
 
 echo "# readings in $RUN_DIR"  # on the terminal only: run.log is published with the run
-say "# $IMAGE and $ORACLE_IMAGE; --cpus $CPUS, --memory $MEMORY, $CONNECTIONS connections, ${WARMUP}s warm-up, ${DURATION}s window (verify, retrieve: $CONTROL_WARMUP and $CONTROL_CALLS calls after $FILL orders), $ROUNDS rounds; Host: $HOST_HEADER"
+compared="$IMAGE and $ORACLE_IMAGE"
+if $with_base; then compared="$BASE_IMAGE (base) and $IMAGE"; fi
+if [ "$HTTP" = 3 ]; then compared="$compared over HTTP/3"; fi
+say "# $compared; --cpus $CPUS, --memory $MEMORY, $CONNECTIONS connections, ${WARMUP}s warm-up, ${DURATION}s window (verify, retrieve: $CONTROL_WARMUP and $CONTROL_CALLS calls after $FILL orders), $ROUNDS rounds; Host: $HOST_HEADER"
 say "| round | server | config | level | expectations | request | req/s | CPU µs/req | p50 / p99 / p99.9 ms | VmHWM / VmRSS at the end MiB | console lines / received of requests | status codes |"
 say "|---|---|---|---|---|---|---|---|---|---|---|---|"
 read -r -a servers <<<"$SERVERS"
