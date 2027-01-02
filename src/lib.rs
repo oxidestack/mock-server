@@ -50,6 +50,7 @@ mod handler;
 mod hpack;
 mod http1;
 mod http3;
+mod huffman;
 mod import;
 mod inet_address;
 #[doc(hidden)]

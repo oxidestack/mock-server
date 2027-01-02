@@ -303,12 +303,22 @@ fn plain_pseudo(name: &[u8], value: &[u8]) -> bool {
     match name {
         b":method" => !value.is_empty() && value.iter().all(|&b| token_byte(b)),
         b":scheme" => value == b"https" || value == b"http",
+        b":authority" if plain_host(value) => true,
         b":authority" => {
             !value.is_empty() && value.iter().all(|&b| b.is_ascii_alphanumeric() || b".-_[]:".contains(&b)) && http::uri::Authority::try_from(value).is_ok()
         }
         b":path" => value.first() == Some(&b'/') && value.iter().all(|&b| b.is_ascii_graphic() && !b"\"#<>\\^`{|}".contains(&b)),
         _ => true,
     }
+}
+
+/// A name and maybe a port, as nearly every `:authority` is: one `http` takes, known without parsing it.
+fn plain_host(authority: &[u8]) -> bool {
+    let (host, port) = match authority.iter().position(|&b| b == b':') {
+        Some(at) => (&authority[..at], &authority[at + 1..]),
+        None => (authority, &b"0"[..]),
+    };
+    !host.is_empty() && host.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && (1..=5).contains(&port.len()) && port.iter().all(u8::is_ascii_digit)
 }
 
 /// A frame type neither h3 nor Netty has a reading for (RFC 9114 section 7.2), the reserved HTTP/2 types aside.
@@ -318,7 +328,6 @@ fn unknown_frame(kind: u64) -> bool {
 }
 
 /// What every request stream of a connection checks its field sections against, and where it notes what it finds.
-#[derive(Clone)]
 pub(super) struct Sections {
     /// `maxHeaderSize`.
     pub(super) limit: u64,
@@ -372,13 +381,13 @@ impl Link {
 /// (`write_stall::Http3Bidi`).
 pub(super) struct Connection {
     inner: h3_quinn::Connection,
-    sections: Sections,
+    sections: Arc<Sections>,
     state: Arc<crate::state::State>,
     stalls: Http3Stalls,
 }
 
 impl Connection {
-    pub(super) fn new(connection: quinn::Connection, sections: Sections, state: Arc<crate::state::State>) -> Self {
+    pub(super) fn new(connection: quinn::Connection, sections: Arc<Sections>, state: Arc<crate::state::State>) -> Self {
         // `Http3StreamWriteStallHandler` reads the grants from `peerTransportParameters()`
         let grants = super::peer_grants::of(&connection);
         let holder_bytes = grants.map_or(0, |g| crate::write_stall::http3_holder_bytes(g.initial_max_data, g.initial_max_stream_data_bidi_local));
@@ -465,7 +474,7 @@ enum Role {
 /// A client's stream's frames as they pass: a request's HEADERS frames are collected whole and checked (the first maybe
 /// rewritten), frames of unknown types are dropped, any other frame passes through as it arrives.
 struct Frames {
-    sections: Sections,
+    sections: Arc<Sections>,
     role: Role,
     /// What is left of the unknown frame being dropped (its header included).
     skip: u64,
@@ -502,7 +511,7 @@ enum Stop {
 }
 
 impl Frames {
-    fn new(sections: Sections, id: StreamId, role: Role) -> Self {
+    fn new(sections: Arc<Sections>, id: StreamId, role: Role) -> Self {
         Frames { sections, role, skip: 0, aside: false, id, buf: BytesMut::new(), pass: 0, headers_seen: false, ended: false, refused: false, control: None, past: None }
     }
 
@@ -975,20 +984,23 @@ fn measure(section: &[u8], limit: u64) -> Option<Measure> {
     let (_delta_base, mut at) = integer(section, at, 7)?;
     let mut measure = Measure { size: 0, unusual: false };
     let (mut seen, mut regular, mut length) = (0u8, false, false);
+    // every field of a section goes through these
+    let (mut name_buffer, mut value_buffer) = (Vec::new(), Vec::new());
     while at < section.len() && measure.size <= limit {
-        let (field, next) = field_line(section, at)?;
-        let (name, value) = field?;
+        let (line, next) = coded_line(section, at)?;
+        let (name, value) = line?;
+        let (name, value) = (name.read(&mut name_buffer)?, value.read(&mut value_buffer)?);
         measure.size += (name.len() + value.len()) as u64 + 32;
-        measure.unusual |= prohibited(&value).is_some();
+        measure.unusual |= prohibited(value).is_some();
         if name.first() == Some(&b':') {
             let bit = PSEUDO_HEADERS[..4].iter().position(|p| *p == name).map_or(0, |i| 1 << i);
-            measure.unusual |= regular || bit == 0 || seen & bit != 0 || !plain_pseudo(&name, &value) || (bit == METHOD && value.eq_ignore_ascii_case(b"CONNECT"));
+            measure.unusual |= regular || bit == 0 || seen & bit != 0 || !plain_pseudo(name, value) || (bit == METHOD && value.eq_ignore_ascii_case(b"CONNECT"));
             seen |= bit;
         } else {
             regular = true;
             measure.unusual |= name.is_empty()
                 || !name.iter().all(|&b| token_byte(b) && !b.is_ascii_uppercase())
-                || match name.as_slice() {
+                || match name {
                     b"host" | b"connection" | b"keep-alive" | b"proxy-connection" | b"transfer-encoding" | b"upgrade" => true,
                     b"te" => value != b"trailers",
                     // anything but one number in its shortest form is refused or rewritten
@@ -1148,10 +1160,45 @@ fn lines(section: &[u8]) -> Option<(usize, Vec<Line>)> {
 /// A field line's name and value.
 pub(super) type FieldLine = (Vec<u8>, Vec<u8>);
 
+/// A string of a field line as it lies in the section, or the static table's.
+#[derive(Clone, Copy)]
+struct Coded<'a> {
+    bytes: &'a [u8],
+    huffman: bool,
+}
+
+impl<'a> Coded<'a> {
+    fn plain(bytes: &'a [u8]) -> Self {
+        Coded { bytes, huffman: false }
+    }
+
+    /// The string, decoded into `buffer` where it is Huffman-coded.
+    fn read(self, buffer: &'a mut Vec<u8>) -> Option<&'a [u8]> {
+        if !self.huffman {
+            return Some(self.bytes);
+        }
+        buffer.clear();
+        crate::huffman::decode(self.bytes, buffer)?;
+        Some(buffer)
+    }
+
+    fn to_vec(self) -> Option<Vec<u8>> {
+        let mut buffer = Vec::new();
+        self.read(&mut buffer).map(<[u8]>::to_vec)
+    }
+}
+
 /// One field line at `at` (RFC 9204 section 4.5): its name and value when it is static-table indexed or a literal
 /// (`None` for an index past the static table), and where the next line starts. `None` for a reference to
 /// the dynamic table or a malformed line.
 pub(super) fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>, usize)> {
+    let (line, next) = coded_line(section, at)?;
+    let Some((name, value)) = line else { return Some((None, next)) };
+    Some((Some((name.to_vec()?, value.to_vec()?)), next))
+}
+
+/// [`field_line`], its strings not decoded yet.
+fn coded_line(section: &[u8], at: usize) -> Option<(Option<(Coded<'_>, Coded<'_>)>, usize)> {
     let first = *section.get(at)?;
     if first & 0x80 != 0 {
         // indexed field line; T must say static
@@ -1159,7 +1206,7 @@ pub(super) fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>
             return None;
         }
         let (index, next) = integer(section, at, 6)?;
-        return Some((static_entry(index).map(|(n, v)| (n.to_vec(), v.to_vec())), next));
+        return Some((static_entry(index).map(|(n, v)| (Coded::plain(n), Coded::plain(v))), next));
     }
     if first & 0xc0 == 0x40 {
         // literal field line with a name reference
@@ -1168,7 +1215,11 @@ pub(super) fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>
         }
         let (index, next) = integer(section, at, 4)?;
         let (value, next) = string(section, next, 7)?;
-        return Some((static_entry(index).map(|(n, _)| (n.to_vec(), value)), next));
+        let Some((name, _)) = static_entry(index) else {
+            value.to_vec()?;
+            return Some((None, next));
+        };
+        return Some((Some((Coded::plain(name), value)), next));
     }
     if first & 0xe0 == 0x20 {
         // literal field line with a literal name
@@ -1183,7 +1234,7 @@ pub(super) fn field_line(section: &[u8], at: usize) -> Option<(Option<FieldLine>
 pub(super) fn value_missing(section: &[u8], at: usize) -> bool {
     let next = match section.get(at) {
         Some(&first) if first & 0xd0 == 0x50 => integer(section, at, 4).filter(|(index, _)| static_entry(*index).is_some()).map(|(_, next)| next),
-        Some(&first) if first & 0xe0 == 0x20 => string(section, at, 3).map(|(_, next)| next),
+        Some(&first) if first & 0xe0 == 0x20 => string(section, at, 3).filter(|(name, _)| name.to_vec().is_some()).map(|(_, next)| next),
         _ => None,
     };
     next == Some(section.len())
@@ -1195,13 +1246,11 @@ fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
 }
 
 /// A string literal whose Huffman flag sits just above its `prefix`-bit length.
-fn string(section: &[u8], at: usize, prefix: u8) -> Option<(Vec<u8>, usize)> {
+fn string(section: &[u8], at: usize, prefix: u8) -> Option<(Coded<'_>, usize)> {
     let huffman = section.get(at)? & (1 << prefix) != 0;
     let (length, at) = integer(section, at, prefix)?;
     let end = at.checked_add(usize::try_from(length).ok()?)?;
-    let bytes = section.get(at..end)?;
-    let value = if huffman { loona_hpack::huffman::HuffmanDecoder::new().decode(bytes).ok()? } else { bytes.to_vec() };
-    Some((value, end))
+    Some((Coded { bytes: section.get(at..end)?, huffman }, end))
 }
 
 /// A prefixed integer (RFC 7541 section 5.1) in the low `prefix` bits of the byte at `at`.
@@ -1519,5 +1568,17 @@ mod tests {
         out.extend_from_slice(name);
         put_integer(out, 0x80, 7, encoded.len());
         out.extend_from_slice(encoded);
+    }
+
+    /// What [`plain_host`] takes without parsing, `http` takes as sent.
+    #[test]
+    fn a_plain_host_is_an_authority() {
+        for host in ["a", "a.test", "a-b.test:1", "127.0.0.1:1080", "localhost:65535", "a.test:99999", "-", ".", "1:0", "a..b:00001"] {
+            assert!(plain_host(host.as_bytes()), "{host}");
+            assert_eq!(http::uri::Authority::try_from(host).unwrap().as_str(), host);
+        }
+        for host in ["", ":1", "a:", "a:b", "a:1:2", "[::1]:1", "a_b", "u@a", "a:123456", "a b"] {
+            assert!(!plain_host(host.as_bytes()), "{host}");
+        }
     }
 }

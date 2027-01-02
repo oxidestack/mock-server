@@ -191,7 +191,7 @@ where
         conn,
         secure,
         tx: tx.clone(),
-        decoder: loona_hpack::Decoder::new(),
+        decoder: crate::hpack::Decoder::new(),
         streams: HashMap::new(),
         tunnels: HashMap::new(),
         tasks,
@@ -421,7 +421,7 @@ struct Reader {
     conn: Connection,
     secure: bool,
     tx: mpsc::UnboundedSender<Out>,
-    decoder: loona_hpack::Decoder<'static>,
+    decoder: crate::hpack::Decoder,
     streams: HashMap<u32, Incoming>,
     /// The streams carrying a CONNECT tunnel (RFC 9113 section 8.5): what the client sends on each goes to its tunnel.
     tunnels: HashMap<u32, mpsc::UnboundedSender<Bytes>>,
@@ -723,10 +723,10 @@ impl Reader {
         let limit = u64::from(self.max_header_list);
         let mut size = 0u64;
         let mut fields = Vec::new();
-        let decoded = self.decoder.decode_with_cb(block, |name, value| {
+        let decoded = self.decoder.decode_with(block, |name, value| {
             size += (name.len() + value.len() + 32) as u64;
             if size <= limit {
-                fields.push((name.into_owned(), value.into_owned()));
+                fields.push((name.to_vec(), value.to_vec()));
             }
         });
         if decoded.is_err() {
@@ -1793,7 +1793,7 @@ enum Next {
 
 struct ClientState {
     encoder: crate::hpack::Encoder,
-    decoder: loona_hpack::Decoder<'static>,
+    decoder: crate::hpack::Decoder,
     active: Option<Active>,
     next_stream: u32,
     connection_window: i64,
@@ -1814,7 +1814,7 @@ where
     let (mut reader, mut writer) = tokio::io::split(io);
     let mut state = ClientState {
         encoder: crate::hpack::Encoder::new(),
-        decoder: loona_hpack::Decoder::new(),
+        decoder: crate::hpack::Decoder::new(),
         active: None,
         next_stream: CLIENT_STREAM,
         connection_window: DEFAULT_WINDOW,
