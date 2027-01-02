@@ -689,7 +689,7 @@ async fn k8s_webhook_dsa_pair_picks_the_tls13_suite_and_scheme_as_the_image_does
 #[tokio::test]
 async fn k8s_webhook_dsa_pair_refuses_other_clients_with_handshake_failure() {
     let server = serve(CERT_1024, KEY_1024).await;
-    let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(rustls::RootCertStore::empty())

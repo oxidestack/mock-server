@@ -436,7 +436,7 @@ struct TlsOutcome {
 /// configured certificate closes the connection at the handshake (`afterReady` `tls` steps).
 fn tls_status_answered(port: u16, sni: &str) -> TlsOutcome {
     let none = TlsOutcome { answered: false, certificate: None };
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .expect("protocol versions")
@@ -467,7 +467,7 @@ fn https_as(port: u16, host_port: u16, method: &str, path: &str, body: &str, tim
     let certs: Vec<rustls_pki_types::CertificateDer<'static>> =
         rustls_pki_types::CertificateDer::pem_file_iter(files.join(cert)).expect("clientCertificate.cert").map(|c| c.expect("clientCertificate.cert")).collect();
     let key = rustls_pki_types::PrivateKeyDer::from_pem_file(files.join(key)).expect("clientCertificate.key");
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .expect("protocol versions")

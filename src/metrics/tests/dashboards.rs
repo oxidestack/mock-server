@@ -234,7 +234,7 @@ async fn put(port: u16, path: &str, body: &str) -> String {
 async fn https_get(port: u16, path: &str) -> String {
     use std::sync::Arc;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(crate::tls::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .dangerous()

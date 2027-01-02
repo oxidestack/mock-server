@@ -114,7 +114,7 @@ impl DsaKey {
 
     /// `sign` with the ring provider's randomness.
     pub fn sign_with_system_random(&self, scheme: SignatureScheme, message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
-        let random = rustls::crypto::ring::default_provider().secure_random;
+        let random = crate::tls::ring_provider().secure_random;
         let failed = std::cell::Cell::new(false);
         let signature = self.sign(scheme, message, &|buf| {
             if random.fill(buf).is_err() {
@@ -292,7 +292,7 @@ const SERVED_SUITES: [u16; 6] = [0x0032, 0x0038, 0x0040, 0x006a, 0x00a2, 0x00a3]
 /// signing step fails, so `server::handshake` sends all of it (the ServerHello as the JDK builds it: a fresh random
 /// session id, and of `extended_master_secret`, `session_ticket` and `renegotiation_info` those the client offered).
 pub fn internal_error_flight(hello: &HelloInfo, chain: &[rustls_pki_types::CertificateDer<'static>]) -> Option<Vec<u8>> {
-    let random = rustls::crypto::ring::default_provider().secure_random;
+    let random = crate::tls::ring_provider().secure_random;
     let mut server_random = [0u8; 32];
     let mut session_id = [0u8; 32];
     random.fill(&mut server_random).ok()?;
@@ -454,7 +454,7 @@ impl SupportedKxGroup for Ffdhe2048 {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, rustls::Error> {
         let group = rustls::ffdhe_groups::FFDHE2048;
         let mut x = [0u8; 40];
-        rustls::crypto::ring::default_provider().secure_random.fill(&mut x).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
+        crate::tls::ring_provider().secure_random.fill(&mut x).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
         x[39] |= 1;
         let public = ffdhe_power(&group, group.g, &x).ok_or_else(ffdhe_failed)?;
         Ok(Box::new(ActiveFfdhe { x, public, name: self.0 }))
@@ -513,7 +513,7 @@ static SUITES: OnceLock<[&'static Tls12CipherSuite; 6]> = OnceLock::new();
 fn suites() -> &'static [&'static Tls12CipherSuite; 6] {
     SUITES.get_or_init(|| {
         let base = |suite: CipherSuite| -> &'static Tls12CipherSuite {
-            match rustls::crypto::ring::default_provider().cipher_suites.iter().find(|s| s.suite() == suite) {
+            match crate::tls::ring_provider().cipher_suites.iter().find(|s| s.suite() == suite) {
                 Some(SupportedCipherSuite::Tls12(s)) => s,
                 _ => unreachable!("the ring provider has {suite:?}"),
             }
@@ -582,7 +582,7 @@ fn suites() -> &'static [&'static Tls12CipherSuite; 6] {
 fn scheme_keepers() -> &'static [&'static rustls::Tls13CipherSuite; 6] {
     static KEEPERS: OnceLock<[&'static rustls::Tls13CipherSuite; 6]> = OnceLock::new();
     KEEPERS.get_or_init(|| {
-        let base = match rustls::crypto::ring::default_provider().cipher_suites.iter().find(|s| s.suite() == CipherSuite::TLS13_AES_128_GCM_SHA256) {
+        let base = match crate::tls::ring_provider().cipher_suites.iter().find(|s| s.suite() == CipherSuite::TLS13_AES_128_GCM_SHA256) {
             Some(SupportedCipherSuite::Tls13(s)) => *s,
             _ => unreachable!("the ring provider has TLS13_AES_128_GCM_SHA256"),
         };
@@ -601,7 +601,7 @@ fn scheme_keepers() -> &'static [&'static rustls::Tls13CipherSuite; 6] {
 
 /// A TLS 1.2 provider with the DHE-DSS suites and ffdhe2048 only.
 pub fn provider() -> CryptoProvider {
-    let mut provider = rustls::crypto::ring::default_provider();
+    let mut provider = crate::tls::ring_provider();
     provider.cipher_suites = suites()
         .iter()
         .map(|s| SupportedCipherSuite::Tls12(s))
@@ -665,7 +665,7 @@ mod tests {
 
     fn random(len: usize) -> Vec<u8> {
         let mut out = vec![0u8; len];
-        rustls::crypto::ring::default_provider().secure_random.fill(&mut out).unwrap();
+        crate::tls::ring_provider().secure_random.fill(&mut out).unwrap();
         out
     }
 

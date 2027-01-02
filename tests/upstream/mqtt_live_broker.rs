@@ -494,7 +494,7 @@ fn trusting_client_should_complete_tls_handshake_and_deliver_via_secured_broker(
     let ssl_properties = trust_store_ssl_properties("broker-ca", &broker.broker_ca);
     let mut roots = rustls::RootCertStore::empty();
     roots.add(rustls::pki_types::CertificateDer::from(broker.broker_ca.clone())).unwrap();
-    let plain_tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let plain_tls = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots)

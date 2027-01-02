@@ -227,7 +227,7 @@ fn connect(t: &Target) -> Result<Box<dyn Stream>, String> {
     if !t.https {
         return Ok(Box::new(tcp));
     }
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(crate::tls::ring_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
         .with_root_certificates(crate::asyncapi::tls::jdk_roots())

@@ -27,7 +27,7 @@ async fn server() -> (common::Running, u16) {
 
 /// One gRPC call over HTTP/3 with `headers` added, its whole body sent, the answer read to the end.
 async fn call(port: u16, method: &str, headers: &[(&str, &str)], body: Vec<u8>) {
-    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

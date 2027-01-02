@@ -77,7 +77,7 @@ async fn echo_requiring_client_certificate(dir: &str) -> u16 {
     use rustls_pki_types::pem::PemObject;
     let pem = |name: &str| rustls_pki_types::CertificateDer::pem_file_iter(tls(&format!("{dir}{name}"))).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
     let key = rustls_pki_types::PrivateKeyDer::from_pem_file(tls(&format!("{dir}leaf-key-pkcs8.pem"))).unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let subject = |cert: &rustls_pki_types::CertificateDer<'_>| {
         let (_, parsed) = x509_parser::parse_x509_certificate(cert.as_ref()).unwrap();
         rustls::DistinguishedName::from(parsed.subject().as_raw().to_vec())

@@ -456,7 +456,7 @@ impl ClientTls {
     }
 
     pub fn config(self) -> Result<Arc<rustls::ClientConfig>, Error> {
-        let mut provider = rustls::crypto::ring::default_provider();
+        let mut provider = crate::tls::ring_provider();
         if let Some(names) = &self.cipher_suites {
             let wanted: Vec<String> = names.iter().map(|n| n.trim().replace("TLS_AES", "TLS13_AES").replace("TLS_CHACHA20", "TLS13_CHACHA20")).collect();
             provider.cipher_suites.retain(|s| wanted.iter().any(|w| format!("{:?}", s.suite()) == *w));
@@ -646,7 +646,7 @@ pub async fn dial_alertless(host: &str, port: u16, timeout: std::time::Duration,
 /// 5.x): the JDK's `cacerts` ([`jdk_roots`]), HTTPS endpoint identification of the host, no client
 /// certificate. A refused server certificate is answered with SunJSSE's alert (see [`JsseRejection`]).
 pub fn jdk_default_context() -> Result<Arc<rustls::ClientConfig>, Error> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls::ring_provider());
     let webpki = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(jdk_roots()), provider.clone())
         .build()
         .map_err(|e| Error::of_kind(ErrorKind::Tls, e.to_string()))?;

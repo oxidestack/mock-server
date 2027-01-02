@@ -66,12 +66,35 @@ pub fn server_config(certs: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'st
         }
         _ => None,
     };
-    let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let config = ServerConfig::builder_with_provider(Arc::new(ring_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|e| JavaException::new("java.security.KeyStoreException", e.to_string()))?
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(KeyEntry(certified)));
     Ok(Arc::new(config))
+}
+
+/// The *ring* provider. rustls deprecates it for having no post-quantum group; the JDK's `HttpsServer` offers none
+/// either.
+#[allow(deprecated)]
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+/// `config` for a client listing `groups`: with the first of them the server has as its only one, as the JDK takes it.
+/// rustls 0.23.48 and later takes P-384 wherever the client lists it, with no setting.
+pub(crate) fn for_groups(config: &Arc<ServerConfig>, groups: &[rustls::NamedGroup]) -> Arc<ServerConfig> {
+    let provider = ring_provider();
+    let Some(first) = groups.iter().find_map(|group| provider.kx_groups.iter().find(|kx| kx.name() == *group).copied()) else {
+        return config.clone();
+    };
+    let provider = rustls::crypto::CryptoProvider { kx_groups: vec![first], ..provider };
+    let Ok(builder) = ServerConfig::builder_with_provider(Arc::new(provider)).with_safe_default_protocol_versions() else {
+        return config.clone();
+    };
+    let mut single = builder.with_no_client_auth().with_cert_resolver(config.cert_resolver.clone());
+    single.session_storage = config.session_storage.clone();
+    Arc::new(single)
 }
 
 /// The key store's single entry, whether or not its key can sign for its certificate.

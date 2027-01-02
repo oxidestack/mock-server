@@ -83,13 +83,13 @@ impl rustls::client::danger::ServerCertVerifier for TrustAll {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+        mock_server::ring_provider().signature_verification_algorithms.supported_schemes()
     }
 }
 
 /// One TLS handshake to `port` with SNI `sni`: the certificate chain the server presents, leaf first, as DER.
 async fn served_chain(port: u16, sni: &str) -> Vec<Vec<u8>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

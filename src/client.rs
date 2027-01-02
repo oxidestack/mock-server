@@ -3311,7 +3311,7 @@ fn jdk_tls_config(sni: bool) -> Arc<rustls::ClientConfig> {
     static CONFIGS: [OnceLock<Arc<rustls::ClientConfig>>; 2] = [OnceLock::new(), OnceLock::new()];
     CONFIGS[sni as usize]
         .get_or_init(|| {
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let provider = Arc::new(crate::tls::ring_provider());
             let mut store = rustls::RootCertStore::empty();
             store.add_parsable_certificates(crate::tls::client_cert::pem_chain(JDK_CACERTS).into_iter().map(CertificateDer::from));
             let verifier = Arc::new(ValidatingServerCertificate { provider: provider.clone(), roots: Arc::new(store), exact: Vec::new() });
@@ -3438,7 +3438,7 @@ fn tls_config_alpn(config: Option<&Config>, identity: Option<ForwardIdentity>, h
     if let Some(found) = configs.lock().get(&key) {
         return found.clone();
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls::ring_provider());
     let verifier: Arc<dyn ServerCertVerifier> = match trust {
         Trust::Any => Arc::new(AnyServerCertificate(provider.clone())),
         Trust::Validating { roots, jvm, exact } => {
@@ -3545,7 +3545,7 @@ impl CredentialTls {
             store.add_parsable_certificates(crate::tls::client_cert::pem_chain(JDK_CACERTS).into_iter().map(CertificateDer::from));
         }
         store.add_parsable_certificates(exact.clone());
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(crate::tls::ring_provider());
         Ok((CredentialTls { provider, roots: Arc::new(store), exact, configs: Mutex::new(HashMap::new()) }, warnings))
     }
 

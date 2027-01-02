@@ -165,7 +165,7 @@ impl MessageEncrypter for Encrypter {
         plain.extend(std::iter::repeat_n((padding - 1) as u8, padding));
 
         let mut iv = [0u8; BLOCK];
-        rustls::crypto::ring::default_provider().secure_random.fill(&mut iv).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
+        crate::tls::ring_provider().secure_random.fill(&mut iv).map_err(|_| rustls::Error::FailedToGetRandomBytes)?;
 
         let mut payload = PrefixedPayload::with_capacity(self.encrypted_payload_len(plain.len() - mac.len() - padding));
         payload.extend_from_slice(&iv);

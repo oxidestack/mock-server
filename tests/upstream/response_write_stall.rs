@@ -335,7 +335,7 @@ async fn should_reset_a_stalled_http3_stream_of_a_streamed_response_and_close_it
     let (port, mut closed) = upstream().await;
     common::expect(server.port, &serde_json::json!({"httpRequest": {"path": "/forward/.*"}, "httpForward": {"host": "127.0.0.1", "port": port}})).await;
 
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

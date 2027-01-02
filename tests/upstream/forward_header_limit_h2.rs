@@ -81,7 +81,7 @@ impl H2Upstream {
         use rustls_pki_types::pem::PemObject;
         let chain = rustls_pki_types::CertificateDer::pem_file_iter(tls_file("foreign-leaf-cert.pem")).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
         let key = rustls_pki_types::PrivateKeyDer::from_pem_file(tls_file("foreign-leaf-key.pem")).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(mock_server::ring_provider());
         let mut config = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(chain, key).unwrap();
         config.alpn_protocols = vec![b"h2".to_vec()];
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
