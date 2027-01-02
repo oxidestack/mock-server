@@ -92,6 +92,23 @@ impl Spec<'_> {
     }
 }
 
+/// Pulls `image` unless it is there, trying again when that fails: `docker create` pulls once, and one 502 from the
+/// registry would fail the test. An image that never comes is left to `docker create` to report.
+fn pull(image: &str) {
+    let present = Command::new("docker").args(["image", "inspect", image]).output().is_ok_and(|o| o.status.success());
+    if present {
+        return;
+    }
+    for wait in [5, 15, 30, 0] {
+        let out = Command::new("docker").args(["pull", "-q", image]).output().expect("docker pull");
+        if out.status.success() {
+            return;
+        }
+        eprintln!("docker pull {image}: {}", String::from_utf8_lossy(&out.stderr).trim());
+        std::thread::sleep(Duration::from_secs(wait));
+    }
+}
+
 impl Container {
     pub fn start(spec: Spec) -> Container {
         Container::try_start(spec).unwrap_or_else(|e| panic!("docker start: {e}"))
@@ -120,6 +137,7 @@ impl Container {
     /// `docker start`'s error text when the container could not start (it is removed then).
     fn try_start(spec: Spec) -> Result<Container, String> {
         register_cleanup();
+        pull(spec.image);
         let name = spec.name.clone().unwrap_or_else(unique_name);
         let mut create = Command::new("docker");
         create.args(["create", "--name", &name, "--label", "mock-server-broker-tests=1"]);
