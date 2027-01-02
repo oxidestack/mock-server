@@ -150,6 +150,26 @@
           "reason": "the filler values, thousands of bytes each"
         }
       ]
+    },
+    {
+      "note": "the entries, with their exceptions",
+      "method": "PUT",
+      "path": "/mockserver/retrieve?type=LOGS&format=LOG_ENTRIES",
+      "mask": [
+        "(?s)\"stackTrace\" : \\[.*?\\]",
+        "\"epochTime\" : \\d+",
+        "content-length: \\d+",
+        {
+          "regex": "\\d+\\.\\d+\\.\\d+\\.\\d+:(<port>|\\d+)",
+          "reason": "the client's address seen from inside the oracle's container"
+        },
+        {
+          "regex": "\\n\\s*\"port\" : (<port>|\\d+),",
+          "replace": "",
+          "reason": "the port the server was started on"
+        },
+        "(?<=\"totalTimeInMillis\" : )\\d+"
+      ]
     }
   ]
 }
