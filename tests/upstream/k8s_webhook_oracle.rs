@@ -27,7 +27,7 @@ async fn start(env: &HashMap<String, String>) -> (WebhookServer, Arc<rustls::Cli
     server.start();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.der().clone()).unwrap();
-    let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots)
@@ -131,7 +131,7 @@ async fn handshake_with_key(key_pem: &str) -> std::io::Result<()> {
     server.start();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.der().clone()).unwrap();
-    let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots)

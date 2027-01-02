@@ -45,13 +45,13 @@ impl rustls::client::danger::ServerCertVerifier for TrustAll {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+        mock_server::ring_provider().signature_verification_algorithms.supported_schemes()
     }
 }
 
 /// `doSendHttp3Request`: one request on a fresh QUIC connection, trusting any certificate.
 async fn send(port: u16, method: &str, path: &str, body: Option<&str>, headers: &[(&str, &str)]) -> Captured {
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

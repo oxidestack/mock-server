@@ -110,8 +110,8 @@ pub fn start(state: &Arc<State>) -> Result<(), UdpStartFailure> {
 fn bind(state: &Arc<State>, port: u16) -> Result<Http3, UdpStartFailure> {
     let other = |e: &dyn std::fmt::Display| UdpStartFailure::other(UdpListener::Http3, i64::from(port), e.to_string());
     let tls = state.tls.as_ref().ok_or_else(|| other(&"no TLS configuration"))?;
-    let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls.quic_config()).map_err(|e| other(&e))?;
-    let mut server = quinn::ServerConfig::with_crypto(Arc::new(peer_grants::GrantsServerConfig(Arc::new(crypto))));
+    let crypto = tls.quic_config().map_err(|e| other(&e))?;
+    let mut server = quinn::ServerConfig::with_crypto(Arc::new(peer_grants::GrantsServerConfig(crypto)));
     let long = |name: &str, default: i64| state.config.int_property(name, default).max(0) as u64;
     let var = |v: u64| quinn::VarInt::from_u64(v).unwrap_or(quinn::VarInt::MAX);
     let mut transport = quinn::TransportConfig::default();

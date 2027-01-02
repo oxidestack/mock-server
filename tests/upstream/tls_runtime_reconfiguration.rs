@@ -56,7 +56,7 @@ pub(crate) async fn connect(port: u16, alpn: &[&[u8]]) -> Option<Outcome> {
 
 /// [`connect`] offering only the given protocol versions.
 async fn connect_with(port: u16, alpn: &[&[u8]], versions: &[&'static rustls::SupportedProtocolVersion]) -> Option<Outcome> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .unwrap()

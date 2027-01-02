@@ -29,7 +29,7 @@ struct Exchange {
 
 /// One request on a fresh QUIC connection, with `body` as its DATA.
 async fn send(port: u16, method: &str, path: &str, body: &[u8]) -> Exchange {
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

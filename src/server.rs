@@ -1167,8 +1167,9 @@ async fn serve_connection(state: Arc<State>, mut conn: Connection, mut stream: T
             tls_warnings(&state);
             return unusable_key_handshake(&state, &conn, &mut stream, &refusal).await;
         }
-        let acceptor = tls.acceptor();
+        let configs = tls.server_config();
         tls_warnings(&state);
+        let acceptor = tokio_rustls::TlsAcceptor::from(configs.for_groups(client_hello_groups(&buf)).clone());
         // Fallible: the connection is closed only after the fault is logged, as Netty's `exceptionCaught` logs before
         // `ctx.close()`; a client that saw the close and then reset must not find the entry arriving after it.
         let started = std::time::Instant::now();
@@ -1960,12 +1961,12 @@ async fn tunnel(state: Arc<State>, mut conn: Connection, mut io: Box<dyn Io>, se
     let Some(tls) = state.tls.as_ref() else { return };
     // `RelayConnectHandler` builds the server's context (`createServerSslContext`) as soon as it sees TLS.
     tls.server_context_needed(&state, client_hello_server_name(&buf).as_deref());
-    let acceptor = tls.acceptor();
+    let configs = tls.server_config();
     tls_warnings(&state);
     // the fault is logged before the connection closes
     let started = std::time::Instant::now();
     let handshaking = conn.idle.handshake();
-    let handshake = inbound_handshake(&state, conn.event_loop, acceptor.accept(Rewind { prefix: buf, inner: io }).into_fallible()).await;
+    let handshake = inbound_handshake(&state, conn.event_loop, accept_tunnelled(&configs, io, buf)).await;
     handshake_measured(&state, started, &handshake, None);
     let tls_stream = match handshake {
         Some(Ok(tls_stream)) => {
@@ -2007,6 +2008,32 @@ async fn inbound_handshake<T>(state: &State, event_loop: usize, handshake: impl 
     }
 }
 
+/// The handshake of a TLS connection carried by another, `buf` holding its first bytes: the first record is read whole, for
+/// the key-exchange groups its ClientHello lists.
+async fn accept_tunnelled<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    configs: &crate::tls::ServerConfigs,
+    mut io: S,
+    mut buf: BytesMut,
+) -> Result<tokio_rustls::server::TlsStream<Rewind<S>>, (std::io::Error, Rewind<S>)> {
+    // what is no handshake record, or longer than one may be, is refused on its first bytes
+    let incomplete = |buf: &[u8]| match *buf {
+        [TLS_HANDSHAKE, _, _, a, b, ref record @ ..] => {
+            let length = usize::from(u16::from_be_bytes([a, b]));
+            length <= 18_432 && record.len() < length
+        }
+        [] | [TLS_HANDSHAKE, ..] => true,
+        _ => false,
+    };
+    while incomplete(&buf) {
+        // an end or an error is the handshake's to meet again and report
+        if !matches!(io.read_buf(&mut buf).await, Ok(n) if n > 0) {
+            break;
+        }
+    }
+    let acceptor = tokio_rustls::TlsAcceptor::from(configs.for_groups(client_hello_groups(&buf)).clone());
+    acceptor.accept(Rewind { prefix: buf, inner: io }).into_fallible().await
+}
+
 /// `PortUnificationHandler.decode` on a binary connection in the clear whose read opens a TLS handshake (a protocol
 /// that turns TLS on part way through, as PostgreSQL's and MySQL's SSLRequest do): `enableTls` puts the `SniHandler`
 /// in front, so the handshake is answered as one at the start of a connection is (the server's context, its
@@ -2029,10 +2056,10 @@ pub(crate) async fn accept_binary_tls(state: &Arc<State>, conn: &mut Connection,
         unusable_key_handshake(state, conn, &mut stream, &refusal).await;
         return None;
     }
-    let acceptor = tls.acceptor();
+    let configs = tls.server_config();
     tls_warnings(state);
     let handshaking = conn.idle.handshake();
-    match inbound_handshake(state, conn.event_loop, acceptor.accept(Rewind { prefix, inner: stream }).into_fallible()).await? {
+    match inbound_handshake(state, conn.event_loop, accept_tunnelled(&configs, stream, prefix)).await? {
         Ok(tls_stream) => {
             handshaking.completed();
             if let Some(chain) = tls_stream.get_ref().1.peer_certificates() {
@@ -2259,6 +2286,14 @@ fn client_hello_cipher_suites(buf: &[u8]) -> Vec<u16> {
         take(&mut hello, n)
     };
     suites().map(|list| list.as_chunks::<2>().0.iter().map(|v| u16::from_be_bytes([v[0], v[1]])).collect()).unwrap_or_default()
+}
+
+/// The key-exchange groups a buffered ClientHello lists (`supported_groups`), in its order.
+pub(crate) fn client_hello_groups(buf: &[u8]) -> impl Iterator<Item = u16> {
+    let mut data = client_hello_extension(buf, 10).unwrap_or_default();
+    let n = client_hello_length(&mut data, 2).unwrap_or(0);
+    let list = client_hello_take(&mut data, n).unwrap_or_default();
+    list.as_chunks::<2>().0.iter().map(|v| u16::from_be_bytes(*v))
 }
 
 /// The protocol versions a buffered ClientHello offers: its `supported_versions` list, else its `legacy_version`.

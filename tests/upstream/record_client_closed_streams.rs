@@ -144,7 +144,7 @@ enum H3Leaves {
 }
 
 async fn http3_client_leaves(h3: u16, upstream: u16, how: H3Leaves) {
-    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

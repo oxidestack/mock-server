@@ -16,7 +16,7 @@ const READ_CEILING: Duration = Duration::from_millis(6000);
 
 /// The first flight of a TLS client: a ClientHello for `localhost`.
 fn client_hello() -> Vec<u8> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

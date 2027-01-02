@@ -159,7 +159,7 @@ impl StartTlsUpstream {
         let answers: Answers = Arc::new(answers.iter().map(|(m, a)| (m.to_vec(), a.to_vec())).collect());
         let chain = rustls_pki_types::CertificateDer::pem_file_iter(tls_file("leaf-cert.pem")).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
         let key = rustls_pki_types::PrivateKeyDer::from_pem_file(tls_file("leaf-key-pkcs8.pem")).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(mock_server::ring_provider());
         let builder = rustls::ServerConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().unwrap();
         let config = match options.require_client_certificate {
             true => builder.with_client_cert_verifier(Arc::new(AnyClientCertificate(provider))).with_single_cert(chain, key).unwrap(),
@@ -661,7 +661,7 @@ async fn tls_echo_upstream(messages: Arc<Mutex<Vec<String>>>) -> u16 {
     use rustls_pki_types::pem::PemObject;
     let chain = rustls_pki_types::CertificateDer::pem_file_iter(tls_file("leaf-cert.pem")).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
     let key = rustls_pki_types::PrivateKeyDer::from_pem_file(tls_file("leaf-key-pkcs8.pem")).unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(chain, key).unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

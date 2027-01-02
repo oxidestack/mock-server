@@ -177,6 +177,8 @@ async fn handshake(tcp: TcpStream, config: Arc<rustls::ServerConfig>) -> std::io
     // a DSA key signs with the DSA scheme the client lists first, which rustls hides from its own signing step
     // (`dsa.rs`); the handshake's first flight is made synchronously inside `into_stream`
     crate::dsa::remember_client_schemes(start.client_hello().signature_schemes());
+    // (a DSA key's configuration has its own groups and TLS 1.2 only)
+    let config = if dsa { config } else { crate::tls::for_groups(&config, start.client_hello().named_groups().unwrap_or_default()) };
     let accepted = start.into_stream(config);
     crate::dsa::forget_client_schemes();
     match accepted.into_fallible().await {

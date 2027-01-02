@@ -42,7 +42,7 @@ fn fields(map: &http::HeaderMap) -> Vec<String> {
 }
 
 async fn call(port: u16, path: &str, timeout: Option<&str>, body: Vec<u8>) -> Answer {
-    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

@@ -169,4 +169,6 @@ pub use server::{BindFailure, Server};
 pub use udp_start::{UdpListener, UdpStartFailure};
 /// `Ipv4UdpPortProbe.heldOnIpv4`, for the ports of `Http3ServerIpv4PortConflictTest` (`tests/upstream/udp_start_failure.rs`).
 pub use udp_probe::held_on_ipv4 as udp_port_held_on_ipv4;
+#[doc(hidden)]
+pub use tls::ring_provider;
 pub use telemetry::{Attribute as SpanAttribute, Kind as SpanKind, Span, SpanCapture};

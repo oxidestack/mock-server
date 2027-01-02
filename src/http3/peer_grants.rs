@@ -9,8 +9,12 @@ use std::sync::Arc;
 
 use quinn::crypto::{self, ExportKeyingMaterialError, HeaderKey, KeyPair, Keys, PacketKey, UnsupportedVersion};
 use quinn::{ConnectionId, Side};
+use quinn::crypto::rustls::QuicServerConfig;
 use quinn_proto::TransportError;
 use quinn_proto::transport_parameters::TransportParameters;
+
+use crate::server::client_hello_groups;
+use crate::tls::PerGroup;
 
 /// `initial_max_data` (RFC 9000 section 18.2).
 const INITIAL_MAX_DATA: u64 = 0x04;
@@ -29,20 +33,25 @@ pub(crate) fn of(connection: &quinn::Connection) -> Option<Grants> {
     connection.handshake_data()?.downcast::<Handshake>().ok()?.grants
 }
 
-/// The server's QUIC TLS configuration, its sessions wrapped in [`GrantsSession`].
-pub(super) struct GrantsServerConfig(pub(super) Arc<quinn::crypto::rustls::QuicServerConfig>);
+/// The server's QUIC TLS configurations, one per key-exchange group ([`PerGroup`]), their sessions wrapped in
+/// [`GrantsSession`].
+pub(super) struct GrantsServerConfig(pub(super) PerGroup<Arc<QuicServerConfig>>);
 
 impl crypto::ServerConfig for GrantsServerConfig {
     fn initial_keys(&self, version: u32, dst_cid: &ConnectionId) -> Result<Keys, UnsupportedVersion> {
-        self.0.initial_keys(version, dst_cid)
+        self.0.likeliest().initial_keys(version, dst_cid)
     }
 
     fn retry_tag(&self, version: u32, orig_dst_cid: &ConnectionId, packet: &[u8]) -> [u8; 16] {
-        self.0.retry_tag(version, orig_dst_cid, packet)
+        self.0.likeliest().retry_tag(version, orig_dst_cid, packet)
     }
 
     fn start_session(self: Arc<Self>, version: u32, params: &TransportParameters) -> Box<dyn crypto::Session> {
-        Box::new(GrantsSession(self.0.clone().start_session(version, params)))
+        let config = self.0.likeliest().clone();
+        Box::new(GrantsSession {
+            inner: config.clone().start_session(version, params),
+            hello: Some(Hello { configs: self, config, version, params: *params, read: vec![0; RECORD_HEADER] }),
+        })
     }
 }
 
@@ -53,11 +62,47 @@ pub(crate) struct Handshake {
     pub(crate) grants: Option<Grants>,
 }
 
-struct GrantsSession(Box<dyn crypto::Session>);
+/// A session started for the likeliest key-exchange group; once the whole ClientHello is in, it is started again where
+/// the client lists another group first.
+struct GrantsSession {
+    inner: Box<dyn crypto::Session>,
+    /// `None` once the ClientHello went to `inner`.
+    hello: Option<Hello>,
+}
+
+struct Hello {
+    configs: Arc<GrantsServerConfig>,
+    /// What `inner` was started from.
+    config: Arc<QuicServerConfig>,
+    version: u32,
+    params: TransportParameters,
+    /// The ClientHello read so far, behind the space of a TLS record's header (QUIC has none), as
+    /// [`client_hello_groups`] reads it.
+    read: Vec<u8>,
+}
+
+const RECORD_HEADER: usize = 5;
+const CLIENT_HELLO: u8 = 1;
+/// A longer ClientHello is left to rustls, which refuses it.
+const MAX_CLIENT_HELLO: usize = 0xffff;
+
+impl Hello {
+    /// Whether `inner` can read what there is: a whole ClientHello, or what rustls refuses anyway.
+    fn complete(&self) -> bool {
+        match self.read[RECORD_HEADER..] {
+            [CLIENT_HELLO, a, b, c, ref body @ ..] => {
+                let length = usize::from(a) << 16 | usize::from(b) << 8 | usize::from(c);
+                body.len() >= length || length > MAX_CLIENT_HELLO
+            }
+            [] | [CLIENT_HELLO, ..] => false,
+            _ => true,
+        }
+    }
+}
 
 impl GrantsSession {
     fn grants(&self) -> Option<Grants> {
-        let params = self.0.transport_parameters().ok()??;
+        let params = self.inner.transport_parameters().ok()??;
         let mut wire = Vec::new();
         params.write(&mut wire);
         Some(decode(&wire))
@@ -94,51 +139,62 @@ fn varint(buf: &[u8], at: usize) -> Option<(u64, usize)> {
 
 impl crypto::Session for GrantsSession {
     fn initial_keys(&self, dst_cid: &ConnectionId, side: Side) -> Keys {
-        self.0.initial_keys(dst_cid, side)
+        self.inner.initial_keys(dst_cid, side)
     }
 
     fn handshake_data(&self) -> Option<Box<dyn Any>> {
-        let inner = self.0.handshake_data()?;
+        let inner = self.inner.handshake_data()?;
         Some(Box::new(Handshake { inner, grants: self.grants() }))
     }
 
     fn peer_identity(&self) -> Option<Box<dyn Any>> {
-        self.0.peer_identity()
+        self.inner.peer_identity()
     }
 
     fn early_crypto(&self) -> Option<(Box<dyn HeaderKey>, Box<dyn PacketKey>)> {
-        self.0.early_crypto()
+        self.inner.early_crypto()
     }
 
     fn early_data_accepted(&self) -> Option<bool> {
-        self.0.early_data_accepted()
+        self.inner.early_data_accepted()
     }
 
     fn is_handshaking(&self) -> bool {
-        self.0.is_handshaking()
+        self.inner.is_handshaking()
     }
 
     fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
-        self.0.read_handshake(buf)
+        let Some(hello) = &mut self.hello else { return self.inner.read_handshake(buf) };
+        hello.read.extend_from_slice(buf);
+        if !hello.complete() {
+            return Ok(false);
+        }
+        let config = hello.configs.0.for_groups(client_hello_groups(&hello.read));
+        if !Arc::ptr_eq(config, &hello.config) {
+            self.inner = crypto::ServerConfig::start_session(config.clone(), hello.version, &hello.params);
+        }
+        let read = self.inner.read_handshake(&hello.read[RECORD_HEADER..]);
+        self.hello = None;
+        read
     }
 
     fn transport_parameters(&self) -> Result<Option<TransportParameters>, TransportError> {
-        self.0.transport_parameters()
+        self.inner.transport_parameters()
     }
 
     fn write_handshake(&mut self, buf: &mut Vec<u8>) -> Option<Keys> {
-        self.0.write_handshake(buf)
+        self.inner.write_handshake(buf)
     }
 
     fn next_1rtt_keys(&mut self) -> Option<KeyPair<Box<dyn PacketKey>>> {
-        self.0.next_1rtt_keys()
+        self.inner.next_1rtt_keys()
     }
 
     fn is_valid_retry(&self, orig_dst_cid: &ConnectionId, header: &[u8], payload: &[u8]) -> bool {
-        self.0.is_valid_retry(orig_dst_cid, header, payload)
+        self.inner.is_valid_retry(orig_dst_cid, header, payload)
     }
 
     fn export_keying_material(&self, output: &mut [u8], label: &[u8], context: &[u8]) -> Result<(), ExportKeyingMaterialError> {
-        self.0.export_keying_material(output, label, context)
+        self.inner.export_keying_material(output, label, context)
     }
 }

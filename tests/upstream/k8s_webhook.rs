@@ -563,7 +563,7 @@ async fn start_server() -> TestServer {
     server.start();
     let mut roots = rustls::RootCertStore::empty();
     roots.add(cert.der().clone()).unwrap();
-    let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(mock_server::ring_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_root_certificates(roots)
@@ -783,4 +783,29 @@ fn webhook_server_private_key_loading_non_key_pem_is_rejected_with_clear_message
     let e = tls::load_private_key("this file contains no PEM private key\n").unwrap_err();
     assert_eq!(e.class, "java.lang.IllegalArgumentException");
     assert!(e.message_text().contains("no supported PEM private key"));
+}
+
+/// The key-exchange group is the first of the client's list the server has, as the JDK takes it, not rustls's pick.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handshake_takes_the_first_group_the_client_lists() {
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
+    let server = start_server().await;
+    let offers: [(Vec<&'static dyn rustls::crypto::SupportedKxGroup>, rustls::NamedGroup); 3] = [
+        (vec![X25519, SECP256R1, SECP384R1], rustls::NamedGroup::X25519),
+        (vec![SECP256R1, SECP384R1, X25519], rustls::NamedGroup::secp256r1),
+        (vec![SECP384R1, X25519], rustls::NamedGroup::secp384r1),
+    ];
+    for (groups, expected) in offers {
+        let provider = rustls::crypto::CryptoProvider { kx_groups: groups.clone(), ..mock_server::ring_provider() };
+        let client = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(crate::http3_mcp::TrustAll))
+            .with_no_client_auth();
+        let tcp = tokio::net::TcpStream::connect(("127.0.0.1", server.server.port())).await.unwrap();
+        let stream = tokio_rustls::TlsConnector::from(Arc::new(client)).connect("localhost".try_into().unwrap(), tcp).await.unwrap();
+        assert_eq!(stream.get_ref().1.negotiated_key_exchange_group().unwrap().name(), expected, "{groups:?}");
+    }
+    server.server.stop(std::time::Duration::ZERO).await;
 }

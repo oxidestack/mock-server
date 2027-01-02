@@ -681,7 +681,7 @@ async fn send_tcp(t: &Target, step: &Value) -> Value {
             read.extend_from_slice(&yes);
             let mut config = (*trust_all_tls_client()).clone();
             if chunk.get("tls12").and_then(Value::as_bool) == Some(true) {
-                let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+                let provider = std::sync::Arc::new(mock_server::ring_provider());
                 config = rustls::ClientConfig::builder_with_provider(provider.clone())
                     .with_protocol_versions(&[&rustls::version::TLS12])
                     .unwrap()
@@ -2259,7 +2259,7 @@ impl rustls::client::danger::ServerCertVerifier for TrustAll {
 
 /// A TLS client trusting any server certificate, offering ALPN `http/1.1`.
 fn trust_all_tls_client() -> std::sync::Arc<rustls::ClientConfig> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(mock_server::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -2373,7 +2373,7 @@ fn negotiating_tls_client(
     tls12: bool,
     seen: std::sync::Arc<std::sync::Mutex<Option<rustls::SignatureScheme>>>,
 ) -> std::sync::Arc<rustls::ClientConfig> {
-    let mut provider = rustls::crypto::ring::default_provider();
+    let mut provider = mock_server::ring_provider();
     if let Some(names) = suites {
         provider.cipher_suites = names
             .iter()
@@ -2396,7 +2396,7 @@ fn negotiating_tls_client(
 /// A TLS client trusting any server certificate, offering ALPN `http/1.1`, the signature schemes `schemes` and, with
 /// `tls12`, TLS 1.2 only.
 fn scheme_tls_client(schemes: Vec<rustls::SignatureScheme>, tls12: bool) -> std::sync::Arc<rustls::ClientConfig> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(mock_server::ring_provider());
     let versions: &[&rustls::SupportedProtocolVersion] = if tls12 { &[&rustls::version::TLS12] } else { rustls::DEFAULT_VERSIONS };
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
@@ -2410,7 +2410,7 @@ fn scheme_tls_client(schemes: Vec<rustls::SignatureScheme>, tls12: bool) -> std:
 
 /// A TLS client with no trusted roots: it rejects any server certificate with a fatal `unknown_ca` alert.
 fn trust_none_tls_client() -> std::sync::Arc<rustls::ClientConfig> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(mock_server::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

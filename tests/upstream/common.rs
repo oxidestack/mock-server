@@ -176,7 +176,7 @@ pub fn tls_client_config(alpn: &[u8]) -> std::sync::Arc<rustls::ClientConfig> {
 
 /// [`tls_client_config`] presenting `chain` (leaf first) with `key` as its client certificate.
 pub fn tls_client_config_with_client_auth(alpn: &[u8], chain: Vec<rustls_pki_types::CertificateDer<'static>>, key: rustls_pki_types::PrivateKeyDer<'static>) -> std::sync::Arc<rustls::ClientConfig> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(mock_server::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -192,7 +192,7 @@ pub fn tls_client_config_with_client_auth(alpn: &[u8], chain: Vec<rustls_pki_typ
 
 /// [`tls_client_config`] offering only `versions`.
 pub fn tls_client_config_for(alpn: &[u8], versions: &[&'static rustls::SupportedProtocolVersion]) -> std::sync::Arc<rustls::ClientConfig> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(mock_server::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .unwrap()

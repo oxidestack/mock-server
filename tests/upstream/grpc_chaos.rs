@@ -541,7 +541,7 @@ async fn h3_get(port: u16, path: &str) -> H3Response {
 /// One request on a fresh QUIC connection: the response head, the body, and the trailing HEADERS frame's fields.
 async fn h3_request(port: u16, method: &str, path: &str, content_type: Option<&str>, body_out: Vec<u8>) -> H3Response {
     use bytes::Buf;
-    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

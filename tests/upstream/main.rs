@@ -136,6 +136,7 @@ mod tls_certificate_generation;
 mod tls_fixed_certificate_validation;
 mod tls_forward_trust;
 mod tls_handshake_timeout;
+mod tls_key_exchange_group;
 mod tls_runtime_reconfiguration;
 mod udp_start_failure;
 mod validation_errors;

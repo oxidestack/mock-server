@@ -2508,14 +2508,14 @@ mod tests {
             Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
         }
         fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-            rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+            crate::tls::ring_provider().signature_verification_algorithms.supported_schemes()
         }
     }
 
     /// One HTTP/3 GET on a fresh QUIC connection; its status.
     async fn http3_get(port: u16, path: &str) -> u16 {
         use std::sync::Arc;
-        let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(crate::tls::ring_provider()))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .unwrap()
             .dangerous()
@@ -2726,7 +2726,7 @@ mod tests {
         };
         assert_eq!(put(&mut control, "/mockserver/expectation", r#"[{"httpRequest":{"path":"/drop"},"httpError":{"dropConnection":true}},{"httpRequest":{"path":"/ok"},"httpResponse":{"statusCode":202}}]"#).await, "HTTP/1.1 201");
         let tls_client = |verify: bool| {
-            let builder = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider())).with_safe_default_protocol_versions().unwrap();
+            let builder = rustls::ClientConfig::builder_with_provider(Arc::new(crate::tls::ring_provider())).with_safe_default_protocol_versions().unwrap();
             let config = match verify {
                 true => builder.with_root_certificates(rustls::RootCertStore::empty()).with_no_client_auth(),
                 false => builder.dangerous().with_custom_certificate_verifier(Arc::new(TrustAll)).with_no_client_auth(),

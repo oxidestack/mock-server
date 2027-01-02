@@ -114,7 +114,7 @@ async fn status_through_connect(forwarder_port: u16, target_port: u16) -> String
     let mut head = [0u8; 1024];
     let n = tcp.read(&mut head).await.unwrap();
     assert!(String::from_utf8_lossy(&head[..n]).starts_with("HTTP/1.1 200"), "CONNECT: {}", String::from_utf8_lossy(&head[..n]));
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(mock_server::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()

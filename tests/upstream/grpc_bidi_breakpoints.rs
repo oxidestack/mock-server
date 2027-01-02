@@ -376,7 +376,7 @@ async fn h3_open(port: u16) -> H3Call {
 
 /// A gRPC call to `path` over HTTP/3, its request still open.
 pub(crate) async fn h3_open_at(port: u16, path: &str) -> H3Call {
-    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+    let mut tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(mock_server::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .dangerous()

@@ -80,7 +80,7 @@ mod tests {
 
     fn random(len: usize) -> Vec<u8> {
         let mut out = vec![0u8; len];
-        rustls::crypto::ring::default_provider().secure_random.fill(&mut out).unwrap();
+        crate::tls::ring_provider().secure_random.fill(&mut out).unwrap();
         out
     }
 

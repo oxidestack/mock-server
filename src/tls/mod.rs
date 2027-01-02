@@ -314,7 +314,7 @@ const BUNDLED_CA_KEY_PATH: &str = "file:/mockserver.jar!/org/mockserver/socket/P
 struct Built {
     signature: String,
     resolver: Arc<Resolver>,
-    server: Arc<rustls::ServerConfig>,
+    server: Arc<ServerConfigs>,
 }
 
 /// `NettySslContextFactory.serverContextSignature`, restricted to the inputs this server's context bakes in: a change
@@ -384,10 +384,50 @@ fn protocol_versions(config: &Config) -> Vec<&'static rustls::SupportedProtocolV
     versions
 }
 
+/// The *ring* provider with its key-exchange groups in the order X25519, P-256, P-384, whatever order rustls gives
+/// them (P-384 first from 0.23.48 on): the order our clients offer them in. rustls deprecates the provider for
+/// having no post-quantum group; MockServer's image offers none either.
+#[allow(deprecated)]
+pub fn ring_provider() -> rustls::crypto::CryptoProvider {
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
+    let mut provider = rustls::crypto::ring::default_provider();
+    provider.kx_groups = vec![X25519, SECP256R1, SECP384R1];
+    provider
+}
+
+/// The server's TLS configuration once per key-exchange group, each offering that group alone, and once with all of them.
+/// rustls 0.23.48 and later ranks P-384 above the group a client lists first, with no setting, where MockServer's image
+/// takes the client's first: so the group is chosen here, from the ClientHello, and rustls is left with no choice. All
+/// of them share one session store, so a session resumes whichever it began under.
+pub struct PerGroup<T> {
+    all: T,
+    single: Box<[(u16, T)]>,
+}
+
+pub type ServerConfigs = PerGroup<Arc<rustls::ServerConfig>>;
+
+impl<T> PerGroup<T> {
+    /// For a client's `supported_groups`: the configuration of the first of them the server has; the one with every
+    /// group where the client names none of them, or its list was not read (a ClientHello spread over several records).
+    pub fn for_groups(&self, groups: impl IntoIterator<Item = u16>) -> &T {
+        groups.into_iter().find_map(|group| self.single.iter().find(|(g, _)| *g == group)).map_or(&self.all, |(_, config)| config)
+    }
+
+    /// The server's first group's: most clients list it first.
+    pub(crate) fn likeliest(&self) -> &T {
+        self.single.first().map_or(&self.all, |(_, config)| config)
+    }
+
+    pub(crate) fn try_map<U, E>(&self, f: impl Fn(&T) -> Result<U, E>) -> Result<PerGroup<U>, E> {
+        let single = self.single.iter().map(|(group, config)| Ok((*group, f(config)?))).collect::<Result<_, E>>()?;
+        Ok(PerGroup { all: f(&self.all)?, single })
+    }
+}
+
 /// The ring provider with the cipher suites the oracle's JDK engine enables, in the order it prefers them: TLS 1.3 AES-128, AES-256, ChaCha20, then TLS 1.2 ECDHE_ECDSA and ECDHE_RSA with the same three, nothing else
 /// (probed with OpenSSL 3.5 against the oracle: no CBC, no static RSA, no DHE). rustls's own order puts AES-256 first.
 fn jdk_provider() -> rustls::crypto::CryptoProvider {
-    let mut provider = rustls::crypto::ring::default_provider();
+    let mut provider = ring_provider();
     // (TLS 1.2 key exchange is ECDSA before RSA; within each, 128-bit AES, 256-bit AES, ChaCha20)
     let rank = |suite: &rustls::SupportedCipherSuite| {
         let name = format!("{:?}", suite.suite());
@@ -429,22 +469,38 @@ impl rustls::sign::SigningKey for ClientOrderKey {
 
 /// The rustls server configuration for the current values of `tlsMutualAuthenticationRequired`,
 /// `tlsMutualAuthenticationCertificateChain` and `http2Enabled`.
-fn build_server(config: &Config, resolver: &Arc<Resolver>) -> Result<Arc<rustls::ServerConfig>, String> {
+fn build_server(config: &Config, resolver: &Arc<Resolver>) -> Result<Arc<ServerConfigs>, String> {
     let client_certificates = ClientCertificates::new(config, &resolver.authority.cert_der)?;
-    let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(jdk_provider()))
-        .with_protocol_versions(&protocol_versions(config))
-        .map_err(|e| e.to_string())?
-        .with_client_cert_verifier(Arc::new(client_certificates))
-        .with_cert_resolver(resolver.clone());
-    // Netty's `SslContext` ciphers in the JDK engine, which applies the server's order (`useCipherSuitesOrder`).
-    server.ignore_client_order = true;
-    // `http2Enabled=false`: ALPN offers only HTTP/1.1.
-    server.alpn_protocols = if config.bool_property("http2Enabled", true) {
-        vec![b"h2".to_vec(), b"http/1.1".to_vec()]
-    } else {
-        vec![b"http/1.1".to_vec()]
+    let client_certificates = Arc::new(client_certificates);
+    let build = |provider: rustls::crypto::CryptoProvider| {
+        let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_protocol_versions(&protocol_versions(config))
+            .map_err(|e| e.to_string())?
+            .with_client_cert_verifier(client_certificates.clone())
+            .with_cert_resolver(resolver.clone());
+        // Netty's `SslContext` ciphers in the JDK engine, which applies the server's order (`useCipherSuitesOrder`).
+        server.ignore_client_order = true;
+        // `http2Enabled=false`: ALPN offers only HTTP/1.1.
+        server.alpn_protocols = if config.bool_property("http2Enabled", true) {
+            vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+        } else {
+            vec![b"http/1.1".to_vec()]
+        };
+        Ok::<_, String>(server)
     };
-    Ok(Arc::new(server))
+    let provider = jdk_provider();
+    let all = build(provider.clone())?;
+    let single = provider
+        .kx_groups
+        .iter()
+        .map(|group| {
+            let mut server = build(rustls::crypto::CryptoProvider { kx_groups: vec![*group], ..provider.clone() })?;
+            server.session_storage = all.session_storage.clone();
+            server.ticketer = all.ticketer.clone();
+            Ok((group.name().into(), Arc::new(server)))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Arc::new(PerGroup { all: Arc::new(all), single }))
 }
 
 /// The certificate authority's certificate in effect (dynamic, configured, or the bundled one), as DER.
@@ -1051,7 +1107,7 @@ impl Tls {
     /// A certificate resolver and server configuration for the current configuration. `previous` lends the
     /// SAN names discovered at runtime, which a CA or protocol change does not forget (upstream
     /// keeps them in `Configuration`); a change of the configured SAN lists starts again from them.
-    fn assemble(config: &Config, previous: Option<&Resolver>, notices: &Arc<Mutex<Notices>>) -> Result<(Arc<Resolver>, Arc<rustls::ServerConfig>), String> {
+    fn assemble(config: &Config, previous: Option<&Resolver>, notices: &Arc<Mutex<Notices>>) -> Result<(Arc<Resolver>, Arc<ServerConfigs>), String> {
         let authority = authority_pems(config).and_then(|(c, k)| pem_der(&c, "CERTIFICATE").map(|d| (c, k, d)).ok_or_else(|| "certificate authority certificate is not PEM".to_string()));
         let mut broken: Option<(String, String)> = None;
         let (cert_pem, key_pem, cert_der) = match authority {
@@ -1139,7 +1195,7 @@ impl Tls {
 
     /// `createServerSslContext`: the cached server configuration while its signature holds, else a rebuilt one. A
     /// rebuild that fails keeps serving the previous configuration.
-    fn server_config(&self) -> Arc<rustls::ServerConfig> {
+    pub fn server_config(&self) -> Arc<ServerConfigs> {
         self.current.read().resolver.refresh_fixed();
         let signature = context_signature(&self.config);
         {
@@ -1264,11 +1320,13 @@ impl Tls {
     }
 
     /// The server configuration for QUIC: the same certificates and client-certificate policy, ALPN `h3`.
-    pub fn quic_config(&self) -> Arc<rustls::ServerConfig> {
-        let mut config = (*self.server_config()).clone();
-        config.alpn_protocols = vec![b"h3".to_vec()];
-        config.max_early_data_size = 0;
-        Arc::new(config)
+    pub(crate) fn quic_config(&self) -> Result<PerGroup<Arc<quinn::crypto::rustls::QuicServerConfig>>, quinn::crypto::rustls::NoInitialCipherSuite> {
+        self.server_config().try_map(|config| {
+            let mut config = (**config).clone();
+            config.alpn_protocols = vec![b"h3".to_vec()];
+            config.max_early_data_size = 0;
+            quinn::crypto::rustls::QuicServerConfig::try_from(config).map(Arc::new)
+        })
     }
 
     /// `Http3Server.buildQuicSslContext` over a fixed pair, which it reads at the start where the TCP path waits for a
@@ -1295,10 +1353,6 @@ impl Tls {
         }
         let invalid = "java.security.KeyStoreException: Certificate chain is not valid";
         (!key_store_chain_valid(&chain)).then(|| vec![format!("java.lang.IllegalArgumentException: {invalid}"), invalid.to_string()])
-    }
-
-    pub fn acceptor(&self) -> tokio_rustls::TlsAcceptor {
-        tokio_rustls::TlsAcceptor::from(self.server_config())
     }
 }
 
@@ -2213,7 +2267,7 @@ fn java_io_reason(error: &std::io::Error) -> &'static str {
 
 impl ClientCertificates {
     fn new(config: &Config, authority: &CertificateDer<'static>) -> Result<ClientCertificates, String> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(ring_provider());
         let mandatory = config.hot_bool(crate::config::Hot::TlsMutualAuthenticationRequired, false);
         let chain_path = config.property("tlsMutualAuthenticationCertificateChain").filter(|p| !p.trim().is_empty());
         let trust = if mandatory || chain_path.is_some() {
