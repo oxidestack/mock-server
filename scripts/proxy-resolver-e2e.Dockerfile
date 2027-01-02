@@ -4,7 +4,7 @@
 # EbpfOriginalDestinationEndToEndIntegrationTest: a release binary plus iptables/iproute2/bpftool, driven by
 # scripts/proxy-resolver-e2e.sh (`make proxy-resolver-e2e`). No dashboard UI stage — build.rs embeds nothing
 # without one (a `cargo:warning`, not a failure) and these cases never touch `/mockserver/dashboard`.
-FROM rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
+FROM rust:1-alpine@sha256:8d4d01b8a90fa378730b35ca7a07c6dae02c95a3b4ca5e4905807206f26ae997 AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
